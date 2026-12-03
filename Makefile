@@ -5,6 +5,7 @@ BINDIR ?= $(HOME)/.local/bin
 
 # Standard Linux build; use installed libraries for matching native operations.
 ifneq ($(shell pkg-config --atleast-version=2.14 jansson 2>/dev/null && echo yes),)
+EDIT_HOOK = build/cops-after-edit
 NATIVE_CFLAGS += -DCOPS_JANSSON $(shell pkg-config --cflags jansson)
 NATIVE_LIBS += $(shell pkg-config --libs jansson)
 ifneq ($(shell pkg-config --atleast-version=7.63.0 libcurl 2>/dev/null && echo yes),)
@@ -23,8 +24,8 @@ HASH_CFLAGS = $(shell pkg-config --cflags libcrypto)
 HASH_LIBS = $(shell pkg-config --libs libcrypto)
 endif
 
-.PHONY: all install install-reader
-all: build/cops build/cops-read
+.PHONY: all install install-reader install-edit-hook
+all: build/cops build/cops-read $(EDIT_HOOK)
 
 build/commands.inc: native/generate.py $(wildcard cops*.py)
 	@mkdir -p build
@@ -41,11 +42,15 @@ build/hash.so: native/hash.c Makefile
 build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | $(MAIL_PLUGIN) $(HASH_PLUGIN)
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
+build/cops-after-edit: native/edit_feedback.c Makefile
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $(shell pkg-config --cflags jansson) $< $(LDFLAGS) $(shell pkg-config --libs jansson) -o "$$tmp"; mv "$$tmp" "$@"
+
 build/cops-read: native/source_read.c Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
-install: build/cops build/cops-read
+install: build/cops build/cops-read $(EDIT_HOOK)
 	@test ! -e "$(BINDIR)/cops-read" && test ! -L "$(BINDIR)/cops-read" || test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)"
 	./cops.py link "$(BINDIR)" --native
 	@test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)" || ln -sT -- "$$(realpath build/cops-read)" "$(BINDIR)/cops-read"
@@ -54,6 +59,13 @@ install-reader: build/cops-read
 	@test "$(origin BINDIR)" != file && test -n "$(BINDIR)" || { echo 'specify BINDIR for the agent command r' >&2; exit 2; }
 	@mkdir -p -- "$(BINDIR)"
 	@target="$$(realpath build/cops-read)"; link="$(BINDIR)/r"; \
+	ln -sT -- "$$target" "$$link" 2>/dev/null || \
+	{ test -L "$$link" && test "$$(readlink -e -- "$$link")" = "$$target"; } || \
+	{ echo "command name already in use: $$link" >&2; exit 1; }
+
+install-edit-hook: build/cops-after-edit
+	@mkdir -p -- "$(BINDIR)"
+	@target="$$(realpath build/cops-after-edit)"; link="$(BINDIR)/cops-after-edit"; \
 	ln -sT -- "$$target" "$$link" 2>/dev/null || \
 	{ test -L "$$link" && test "$$(readlink -e -- "$$link")" = "$$target"; } || \
 	{ echo "command name already in use: $$link" >&2; exit 1; }
