@@ -627,7 +627,7 @@ def remote_flags(parser, *, timeout=True):
         parser.add_argument('--timeout', type=positive_float, default=30, help='operation budget seconds (default: 30)')
 
 
-def parser():
+def parser(command=None):
     from cops_mail import add_mail_parsers
     from cops_codes import add_code_parsers
     from cops_remote import ssh_run
@@ -645,13 +645,12 @@ cops link DIR installs IDs. c id GROUP VERB finds one. +500 for JSON.
 cops ssh HOST -- COMMAND ARG...''')
     output_flags(p)
     commands = p.add_subparsers(dest='command', metavar='COMMAND', required=True)
-    add_github_parsers(commands)
-    add_reads(commands)
-    add_brief_reads(commands)
-    add_lookups(commands)
-    add_code_parsers(commands)
-    add_mail_parsers(commands)
-    add_file_shortcuts(commands)
+    for register in (add_github_parsers, add_reads, add_brief_reads, add_lookups,
+                     add_code_parsers, add_mail_parsers, add_file_shortcuts):
+        register(commands)
+        # Each registrar completes its branches. Catalog queries inspect every branch.
+        if command != 'q' and command in commands.choices:
+            return p
     q = commands.add_parser('frame', description='Codex Code Mode recipe for compact full shell results with named or positional metadata')
     q.add_argument('format', nargs='?', choices=('p',), metavar='p', help='positional headers (default: named)')
     output_flags(q); q.set_defaults(handler=shell_frame)
@@ -833,7 +832,8 @@ def main(argv=None):
         from cops_pytest import run
         json_mode = argv[0] == '--json'
         return run(argv[2 if json_mode else 1:], json_mode)
-    p = parser()
+    first = argv[1:2] if argv[:1] == ['--json'] else argv[:1]
+    p = parser(first[0] if first else None)
     if command_index(p, argv):
         return 0
     args, extra = p.parse_known_args(argv)
