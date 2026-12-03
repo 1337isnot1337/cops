@@ -475,6 +475,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "text.inc"
 #include "git_reads.inc"
 #include "lookup.inc"
+#include "process_reads.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
 
@@ -542,6 +543,9 @@ static handler implementation(int id) {
     case 130:
     case 131:
         return process_link;
+    case 132:
+    case 133:
+        return process_read;
     default:
         return NULL;
     }
