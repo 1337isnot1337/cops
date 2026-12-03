@@ -58,7 +58,18 @@ def child_trace_plugin(pytest):
 
         def pytest_assertrepr_compare(self, op, left, right):
             self.matched = None
-            if op not in ('==', '!=') or type(left) not in (bytes, str) or type(right) not in (bytes, str):
+            # Common subprocess assertion: (returncode, stderr) == (expected, "").
+            # Inspect only the captured channel, with an exact empty peer.
+            if type(left) is tuple and type(right) is tuple:
+                if (op != '==' or len(left) != 2 or len(right) != 2
+                        or type(left[0]) is not int or type(right[0]) is not int):
+                    return
+                left, right = left[1], right[1]
+                if (type(left) is not type(right) or (type(left) is not bytes and type(left) is not str)
+                        or (left and right)):
+                    return
+            if (op not in ('==', '!=') or (type(left) is not bytes and type(left) is not str)
+                    or (type(right) is not bytes and type(right) is not str)):
                 return
             a, b = child_traceback(left), child_traceback(right)
             if bool(a) == bool(b):
