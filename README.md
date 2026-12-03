@@ -1,4 +1,4 @@
-# cops
+# cops (Compact OPerationS)
 
 `cops` gives shell users and coding agents short commands for inspecting Git repositories, GitHub issues and runs, source files, JSON, and Linux services, processes, and jobs. The default output is compact text. Use `--json` for scripts and `--save FILE` for the full result.
 
