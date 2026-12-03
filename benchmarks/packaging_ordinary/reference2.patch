@@ -1,0 +1,48 @@
+--- a/docs/markers.rst
++++ b/docs/markers.rst
+@@ -120 +120,12 @@
+     assert matching_targets(Marker('extra == "sphinx"'), targets) == ("docs",)
++
++To audit requirements together, supply their original text lines and the target
++mapping. Invalid rows carry a physical line number and later rows still appear.
++
++.. code-block:: python
++
++    from packaging.marker_report import requirement_report
++
++    report = requirement_report(["bad =>", "Sphinx; extra == 'sphinx'"], targets)
++    assert report["issues"][0]["line"] == 1
++    assert report["requirements"][0]["targets"] == ["docs"]
+--- a/src/packaging/marker_report.py
++++ b/src/packaging/marker_report.py
+@@ -21 +21,17 @@
+     return tuple(selected)
++
++
++def requirement_report(lines, targets):
++    result = {"targets": list(targets), "requirements": [], "issues": []}
++    for line, source in enumerate(lines, 1):
++        source = source.strip()
++        if not source or source.startswith("#"):
++            continue
++        try:
++            requirement = Requirement(source)
++        except InvalidRequirement:
++            result["issues"].append({"line": line, "text": source, "error": "invalid requirement"})
++            continue
++        result["requirements"].append({"line": line, "text": source,
++            "name": canonicalize_name(requirement.name), "targets": list(matching_targets(requirement.marker, targets))})
++    return result
+--- a/tests/test_marker_report.py
++++ b/tests/test_marker_report.py
+@@ -6 +6,10 @@
+     assert matching_targets(Marker('extra == "a-b"'), {"chosen": {"extras": ["a_b"]}, "base": {}}) == ("chosen",)
++
++
++
++def test_keep_invalid_and_valid_rows():
++    from packaging.marker_report import requirement_report
++
++    report = requirement_report(["bad =>", "Py_Test"], {"build": {}})
++    assert report["issues"][0]["line"] == 1
++    assert report["requirements"] == [{"line": 2, "text": "Py_Test", "name": "py-test", "targets": ["build"]}]

@@ -1,0 +1,66 @@
+--- a/docs/markers.rst
++++ b/docs/markers.rst
+@@ -131 +131,9 @@
+     assert report["requirements"][0]["targets"] == ["docs"]
++
++The command accepts UTF-8 JSON from a named file or standard input. Exit statuses
++0, 1 and 2 distinguish a clean report, invalid requirement rows, and an invalid
++document respectively.
++
++.. code-block:: console
++
++    $ echo '{"requirements":["pytest"],"targets":{"base":{}}}' | python -m packaging.marker_report -
+--- a/src/packaging/marker_report.py
++++ b/src/packaging/marker_report.py
+@@ -37 +37,35 @@
+     return result
++
++
++def _strings(value):
++    return isinstance(value, list) and all(isinstance(s, str) for s in value)
++
++
++def _validate(doc):
++    if not isinstance(doc, dict) or not _strings(doc.get("requirements")) or not isinstance(doc.get("targets"), dict):
++        raise ValueError("expected requirements array and targets object")
++    for target in doc["targets"].values():
++        if not isinstance(target, dict) or not _strings(target.get("extras", [])):
++            raise ValueError("expected a target record with a string extras array")
++        env = target.get("environment", {})
++        if not isinstance(env, dict) or not all(isinstance(v, str) for v in env.values()):
++            raise ValueError("expected string environment values")
++
++
++def main(args):
++    try:
++        if len(args) > 1:
++            raise ValueError("expected at most one input file")
++        raw = Path(args[0]).read_bytes() if args and args[0] != "-" else sys.stdin.buffer.read()
++        doc = json.loads(raw.decode("utf-8"))
++        _validate(doc)
++        report = requirement_report(doc["requirements"], doc["targets"])
++    except (ValueError, OSError) as exc:
++        print(f"marker-report: {exc}", file=sys.stderr)
++        return 2
++    print(json.dumps(report, ensure_ascii=False))
++    return int(bool(report["issues"]))
++
++
++if __name__ == "__main__":
++    raise SystemExit(main(sys.argv[1:]))
+--- a/tests/test_marker_report.py
++++ b/tests/test_marker_report.py
+@@ -15 +15,13 @@
+     assert report["requirements"] == [{"line": 2, "text": "Py_Test", "name": "py-test", "targets": ["build"]}]
++
++
++
++def test_command():
++    import json
++    import subprocess
++    import sys
++
++    result = subprocess.run([sys.executable, "-m", "packaging.marker_report", "-"],
++        input=b'{"requirements":["bad =>", "x"],"targets":{"base":{}}}', capture_output=True)
++    assert result.returncode == 1
++    assert json.loads(result.stdout)["requirements"][0]["name"] == "x"

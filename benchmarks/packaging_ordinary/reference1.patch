@@ -1,0 +1,51 @@
+--- a/docs/markers.rst
++++ b/docs/markers.rst
+@@ -106 +106,15 @@
+     missing from the evaluation environment.
++
++CI target matrices
++------------------
++
++Compare a marker with named installation targets. Each target includes its base
++installation and any selected extras.
++
++.. code-block:: python
++
++    from packaging.marker_report import matching_targets
++    from packaging.markers import Marker
++
++    targets = {"docs": {"extras": ["sphinx"]}, "base": {}}
++    assert matching_targets(Marker('extra == "sphinx"'), targets) == ("docs",)
+--- /dev/null
++++ b/src/packaging/marker_report.py
+@@ -0,0 +1,21 @@
++"""Report PEP 508 dependencies for a matrix of installation targets."""
++from __future__ import annotations
++
++import json
++import sys
++from pathlib import Path
++
++from .requirements import InvalidRequirement, Requirement
++from .utils import canonicalize_name
++
++
++def matching_targets(marker, targets):
++    selected = []
++    for name, target in targets.items():
++        environment = target.get("environment", {})
++        if marker is None or any(
++            marker.evaluate({**environment, "extra": extra})
++            for extra in ("", *target.get("extras", []))
++        ):
++            selected.append(name)
++    return tuple(selected)
+--- /dev/null
++++ b/tests/test_marker_report.py
+@@ -0,0 +1,6 @@
++from packaging.markers import Marker
++from packaging.marker_report import matching_targets
++
++
++def test_extra_selection():
++    assert matching_targets(Marker('extra == "a-b"'), {"chosen": {"extras": ["a_b"]}, "base": {}}) == ("chosen",)
