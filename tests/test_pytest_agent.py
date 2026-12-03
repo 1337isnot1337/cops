@@ -47,6 +47,24 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertEqual(log.stat().st_mode & 0o777, 0o600)
         self.assertIn('UserWarning: detail', log.read_text())
 
+    def test_bounded_warning_example_respects_disabled_summary(self):
+        self.env['COPS_PYTEST'] = 'warnings'
+        self.test.write_text(
+            'import warnings\ndef test_two():\n'
+            '    warnings.warn("a" * 900 + "\\nsecond line")\n'
+            '    warnings.warn("other", DeprecationWarning)\n')
+        result = self.invoke('-q')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary, example, location = result.stdout.splitlines()
+        self.assertEqual(summary, '1 passed, 2 warnings')
+        self.assertLessEqual(len(example), 163)
+        self.assertTrue(example.startswith('eg UserWarning: ') and example.endswith('…'))
+        self.assertIn('DeprecationWarning: other', Path(location.removeprefix('log ')).read_text())
+        quiet = self.invoke('-q', '--disable-warnings')
+        self.assertEqual(quiet.returncode, 0, quiet.stderr)
+        self.assertNotIn('UserWarning', quiet.stdout)
+        self.assertNotIn('eg ', quiet.stdout)
+
     def test_many_failures_execute_once_and_recover_full_report(self):
         self.test.write_text(
             'from pathlib import Path\nimport pytest\n'
