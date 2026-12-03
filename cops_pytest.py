@@ -87,11 +87,20 @@ def child_trace_plugin(pytest):
     return ChildTracePlugin()
 
 
-def failure_text(failure):
-    detail = failure['message']
-    if 'child_traceback' in failure:
-        detail = 'compared traceback: ' + failure['child_traceback']
-    return f"{failure['node']} {failure['location']} {detail}"
+def failure_lines(failures):
+    lines = []
+    first = {}
+    for number, failure in enumerate(failures, 1):
+        detail = failure['message']
+        child = failure.get('child_traceback')
+        if child:
+            if child in first:
+                detail = f'same traceback as #{first[child]}'
+            else:
+                first[child] = number
+                detail = 'compared traceback: ' + child
+        lines.append(f"{failure['node']} {failure['location']} {detail}")
+    return lines
 
 
 class Reports:
@@ -201,7 +210,7 @@ def worker(report_fd, log, json_mode, args):
             diagnostics = (['…'] if len(candidates) > 5 else []) + candidates[-5:]
     elif status == 2:
         diagnostics = [short(line) for line in lines if 'KeyboardInterrupt' in line][-1:]
-    output = [failure_text(f) for f in details]
+    output = failure_lines(details)
     if omitted:
         output.append(f'+{omitted} more failed reports')
     output.extend([*diagnostics, short(summary)])

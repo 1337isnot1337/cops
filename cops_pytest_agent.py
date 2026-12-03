@@ -8,7 +8,7 @@ import tempfile
 import pytest
 from _pytest.terminal import TerminalReporter
 
-from cops_pytest import Reports, child_trace_plugin, failure_text
+from cops_pytest import Reports, child_trace_plugin, failure_lines
 
 
 def _custom_reporter(config):
@@ -118,8 +118,8 @@ def pytest_sessionfinish(session):
                 return
     terminal._tw._file = stream
     log.close()
-    for failure in reports.failures:
-        print(failure_text(failure), file=stream)
+    for line in failure_lines(reports.failures):
+        print(line, file=stream)
     if reports.failed_reports > len(reports.failures):
         print(f'+{reports.failed_reports - len(reports.failures)} more failed reports', file=stream)
     print(summary, file=stream)
