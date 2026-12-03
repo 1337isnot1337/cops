@@ -8,6 +8,8 @@ Four fresh agents each completed a three-stage release of wheel, writing 42–65
 
 On a second three-stage task in PyPA packaging, all four agents passed the 33 final hidden checks. COPS reduced recorded shell output by 29.5%, but used 655,575 provider tokens per correct release versus 609,726.5 with stock pytest (+7.52%). Mean elapsed time rose from 227.27 to 241.47 seconds. One COPS agent reran two passing test selections with plugin autoload disabled. The other COPS agent kept compact reporting and finished with fewer tokens than its paired control. [Run data and independent checks](benchmarks/packaging_ordinary/README.md) · [Tokens and elapsed time for all four pairs](benchmarks/packaging_ordinary/pairs.svg)
 
+Four fresh TOMLKit sessions tested the optional shell-result guide. All four agents passed milestone one. COPS reduced visible tool text by 7.8% and used 5.6% more provider tokens at that checkpoint. All four reached the token cap before finishing the three-stage task. [Provider receipts, timings and blind grades](benchmarks/tomlkit-frame.md)
+
 ## Install in the agent shell
 
 Build on Linux with a C17 compiler, Make and Python 3.11+. Choose a directory on the agent’s `PATH`.
