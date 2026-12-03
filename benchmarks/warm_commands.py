@@ -23,7 +23,7 @@ else:
 
 TOOLS = {'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'imageView'}
 GROUPS = ('practice', 'scored')
-METRICS = ('turns', 'turns_with_tools', 'tool_rounds', 'tool_calls', 'shell_calls', 'unparsed_shell_calls',
+METRICS = ('turns', 'turns_with_tools', 'provider_requests', 'tool_rounds', 'tool_calls', 'shell_calls', 'unparsed_shell_calls',
            'known_simple_commands', 'cops_dispatches', 'numeric_dispatches')
 
 
@@ -48,6 +48,7 @@ def simple_commands(script, parser):
 def turn_items(path, thread=None):
     turns = {}
     threads = set()
+    requests = Counter()
     rounds = Counter()
     pending = set()
     previous_usage = None
@@ -59,6 +60,8 @@ def turn_items(path, thread=None):
                 usage = params['tokenUsage']['total']
                 if usage != previous_usage:
                     turn = params['turnId']
+                    threads.add(params['threadId'])
+                    requests[turn] += 1
                     if turn in pending:
                         rounds[turn] += 1
                         pending.remove(turn)
@@ -81,12 +84,12 @@ def turn_items(path, thread=None):
         raise ValueError('expected one app-server thread per attempt')
     if pending:
         raise ValueError('completed tools lack a matching usage update')
-    return turns, rounds
+    return turns, rounds, requests
 
 
 def measure_arm(private, phases, parser, thread=None):
-    turns, rounds = turn_items(private / 'events.jsonl', thread)
-    groups = {k: Counter() for k in GROUPS}
+    turns, rounds, requests = turn_items(private / 'events.jsonl', thread)
+    stages = {}
     meter = private / 'dispatch-meter'
     log = meter / 'operations'
     operations = []
@@ -101,12 +104,10 @@ def measure_arm(private, phases, parser, thread=None):
     start = 0
     for phase in phases:
         name = phase['stage']
-        if name.startswith('practice'):
-            group = groups['practice']
-        elif name.startswith('scored'):
-            group = groups['scored']
-        else:
-            raise ValueError('unexpected phase')
+        if name in stages or not name.startswith(GROUPS):
+            raise ValueError('unexpected or duplicate phase')
+        stage = Counter()
+        stages[name] = stage
         items = list(turns.pop(phase['turn_id'], {}).values())
         shells = [script for kind, script in items if kind == 'commandExecution']
         if (len(items), len(shells)) != (phase['tool_calls'], phase['shell_calls']):
@@ -117,24 +118,26 @@ def measure_arm(private, phases, parser, thread=None):
             raise ValueError('phase dispatches disagree with the operations log')
         numeric = sum(n for op, n in observed.items() if op.isascii() and op.isdecimal())
         start = end
-        group.update(turns=1, turns_with_tools=int(bool(items)), tool_rounds=rounds[phase['turn_id']],
-                     tool_calls=len(items),
-                     shell_calls=len(shells), cops_dispatches=phase['dispatches'],
-                     numeric_dispatches=numeric)
+        stage.update(turns=1, turns_with_tools=int(bool(items)), tool_rounds=rounds[phase['turn_id']],
+                     tool_calls=len(items), provider_requests=requests.pop(phase['turn_id'], 0),
+                     shell_calls=len(shells), cops_dispatches=phase['dispatches'], numeric_dispatches=numeric)
         for script in shells:
             count = simple_commands(script, parser)
             if count is None:
-                group['unparsed_shell_calls'] += 1
+                stage['unparsed_shell_calls'] += 1
             else:
-                group['known_simple_commands'] += count
-    if turns or start != len(operations):
-        raise ValueError('trace contains unassigned tool calls or dispatches')
-    return groups
+                stage['known_simple_commands'] += count
+    if turns or requests or start != len(operations):
+        raise ValueError('trace contains unassigned requests, tool calls or dispatches')
+    return stages
 
 
 def render(counts):
     result = {k: counts[k] for k in METRICS}
-    result['simple_commands'] = None if counts['unparsed_shell_calls'] else counts['known_simple_commands']
+    if counts['turns'] and not counts['unparsed_shell_calls']:
+        result['simple_commands'] = counts['known_simple_commands']
+    else:
+        result['simple_commands'] = None
     return result
 
 
@@ -148,8 +151,8 @@ def planned_attempts(root, plan):
             if raw['arm'] != arm:
                 raise ValueError('arm record does not match plan')
             row = dict(seed=plan['practice_seed'], position=position, arm=arm, status=raw['status'])
-            phases = [dict(raw[name], stage=name) for name in GROUPS]
-            yield private, row, phases, None
+            phases = raw['turns'] if 'turns' in raw else [dict(raw[name], stage=name) for name in GROUPS]
+            yield private, row, phases, raw.get('thread_id')
         return
     for pair in plan['pairs']:
         if sorted(pair['arms']) != ['control', 'treatment']:
@@ -169,7 +172,12 @@ def report(root, parser):
     totals = {arm: {g: Counter() for g in GROUPS} for arm in ('control', 'treatment')}
     attempts = []
     for private, row, phases, thread in planned_attempts(root, plan):
-        groups = measure_arm(private, phases, parser, thread)
+        stages = measure_arm(private, phases, parser, thread)
+        row['stages'] = {name: render(counts) for name, counts in stages.items()}
+        groups = {name: Counter() for name in GROUPS}
+        for stage, counts in stages.items():
+            group = 'practice' if stage.startswith('practice') else 'scored'
+            groups[group].update(counts)
         for name, counts in groups.items():
             totals[row['arm']][name].update(counts)
             row[name] = render(counts)
