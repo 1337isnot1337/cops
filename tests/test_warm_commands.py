@@ -71,13 +71,24 @@ class TestWarmCommands(unittest.TestCase):
             self.assertTrue(treatment['scored_at_least_24'])
             self.assertEqual(treatment['practice']['numeric_dispatches'], 1)
             result = treatment['scored']
-            self.assertEqual([result[k] for k in ('turns_with_tools', 'tool_rounds', 'tool_calls', 'shell_calls',
+            self.assertEqual([result[k] for k in ('turns_with_tools', 'usage_windows_with_completed_tools', 'tool_calls', 'shell_calls',
                                                   'simple_commands', 'cops_dispatches', 'numeric_dispatches')],
                              [1, 1, 2, 1, 24, 3, 2])
             self.assertIsNone(control['scored_at_least_24'])
             self.assertEqual(control['scored']['unparsed_shell_calls'], 1)
             self.assertNotIn('private-thread', json.dumps(report))
             self.assertNotIn('echo x', json.dumps(report))
+            for arm in arms:
+                path = root / arm / 'row.json'
+                row = json.loads(path.read_text())
+                row['thread_id'] = 'private-thread'
+                row['turns'] = [dict(row.pop(name), stage=name + '1') for name in ('practice', 'scored')]
+                path.write_text(json.dumps(row))
+            lifecycle = warm_commands.report(root, self.parser)
+            self.assertEqual(lifecycle['by_arm'], report['by_arm'])
+            stages = lifecycle['attempts'][0]['stages']
+            self.assertEqual(stages['scored1']['provider_requests'], 1)
+            self.assertEqual(stages['practice1']['simple_commands'], 1)
             (root / 'treatment' / 'dispatch-meter' / 'count').write_bytes(b'x')
             with self.assertRaisesRegex(ValueError, 'operations log'):
                 warm_commands.report(root, self.parser)
