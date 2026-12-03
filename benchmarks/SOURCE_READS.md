@@ -35,8 +35,8 @@ A separately registered exploratory pair used fresh environments. The control ha
 
 | Three-stage session | Provider tokens | Model requests | Shell calls | Time | Native read calls |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Ordinary shell | 844,190 | 29 | 385.02 s | 0 |
-| Final reader offered | 642,666 | 24 | 370.61 s | 0 |
+| Ordinary shell | 844,190 | 29 | 22 | 385.02 s | 0 |
+| Final reader offered | 642,666 | 24 | 12 | 370.61 s | 0 |
 
 Both agents passed all 609 independent checks across their saved submissions, and their documented examples produced the expected exit codes. The offered session used **23.87% fewer provider tokens**. It used ordinary file utilities throughout and its reader history stayed empty. The measured difference therefore provides no evidence of savings from executing the final reader. The CI milestone accounted for 178,569 of the 201,524-token gap. The ordinary agent encountered 13 failed tests and later passed twice. The offered agent's single CI-stage pytest command passed. The time spent inside recorded tools rose from 10.87 to 11.55 seconds, while overall time fell by 14.41 seconds. [Per-stage usage, adoption and independent grades](source_package/results.json)
 
