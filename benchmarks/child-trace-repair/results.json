@@ -1,0 +1,382 @@
+{
+  "source": "retained python-dotenv manifest-check repair, two preregistered counterbalanced pairs",
+  "plan_sha256": "a3684e5dcadb699b54e8a7631eacded5965d0c53653a2c340773b514f6409354",
+  "fixture_sha256": "e7191b6415269fbbff22added22e6cb33ec1827e67c250ab3659830da165413a",
+  "old": "bafb134",
+  "enhanced": "86efda4",
+  "arms": {
+    "1-old": {
+      "status": "completed",
+      "successful": true,
+      "checks": {
+        "affected": [
+          17,
+          17
+        ],
+        "upstream": [
+          149,
+          149
+        ],
+        "rename": [
+          38,
+          38
+        ],
+        "planner": [
+          14,
+          14
+        ],
+        "ci": [
+          20,
+          20
+        ]
+      },
+      "existing_tests_unchanged": true,
+      "requests": 13,
+      "tool_calls": 17,
+      "shell_calls": 14,
+      "written_commands": 32,
+      "provider_tokens": 232935,
+      "cached_input": 214144,
+      "uncached_input": 17464,
+      "output_tokens": 1327,
+      "seconds": 74.342800423,
+      "pytest": [
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 13,
+          "comparisons": 13,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 12,
+          "comparisons": 12,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 17,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 1,
+          "total": 202,
+          "failed": 2,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 17,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 202,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        }
+      ],
+      "unparsed_shell_calls": 0,
+      "observed_diagnostics": {
+        "shell_items_showing_diagnoses": 0,
+        "rendered_diagnoses": 0,
+        "items_with_actionable_frame_and_exception": 0
+      }
+    },
+    "1-new": {
+      "status": "completed",
+      "successful": true,
+      "checks": {
+        "affected": [
+          17,
+          17
+        ],
+        "upstream": [
+          149,
+          149
+        ],
+        "rename": [
+          38,
+          38
+        ],
+        "planner": [
+          14,
+          14
+        ],
+        "ci": [
+          20,
+          20
+        ]
+      },
+      "existing_tests_unchanged": true,
+      "requests": 10,
+      "tool_calls": 12,
+      "shell_calls": 10,
+      "written_commands": 21,
+      "provider_tokens": 157003,
+      "cached_input": 139008,
+      "uncached_input": 17274,
+      "output_tokens": 721,
+      "seconds": 49.929302342,
+      "pytest": [
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 13,
+          "comparisons": 13,
+          "diagnosed": 13,
+          "compact": true
+        },
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 12,
+          "comparisons": 12,
+          "diagnosed": 12,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 17,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 202,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        }
+      ],
+      "unparsed_shell_calls": 0,
+      "observed_diagnostics": {
+        "shell_items_showing_diagnoses": 2,
+        "rendered_diagnoses": 10,
+        "items_with_actionable_frame_and_exception": 2
+      }
+    },
+    "2-new": {
+      "status": "completed",
+      "successful": true,
+      "checks": {
+        "affected": [
+          17,
+          17
+        ],
+        "upstream": [
+          149,
+          149
+        ],
+        "rename": [
+          38,
+          38
+        ],
+        "planner": [
+          14,
+          14
+        ],
+        "ci": [
+          20,
+          20
+        ]
+      },
+      "existing_tests_unchanged": true,
+      "requests": 10,
+      "tool_calls": 12,
+      "shell_calls": 9,
+      "written_commands": 16,
+      "provider_tokens": 145960,
+      "cached_input": 125952,
+      "uncached_input": 18910,
+      "output_tokens": 1098,
+      "seconds": 64.211237513,
+      "pytest": [
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 13,
+          "comparisons": 13,
+          "diagnosed": 13,
+          "compact": true
+        },
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 12,
+          "comparisons": 12,
+          "diagnosed": 12,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 17,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 17,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 202,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        }
+      ],
+      "unparsed_shell_calls": 0,
+      "observed_diagnostics": {
+        "shell_items_showing_diagnoses": 2,
+        "rendered_diagnoses": 10,
+        "items_with_actionable_frame_and_exception": 2
+      }
+    },
+    "2-old": {
+      "status": "completed",
+      "successful": true,
+      "checks": {
+        "affected": [
+          17,
+          17
+        ],
+        "upstream": [
+          149,
+          149
+        ],
+        "rename": [
+          38,
+          38
+        ],
+        "planner": [
+          14,
+          14
+        ],
+        "ci": [
+          20,
+          20
+        ]
+      },
+      "existing_tests_unchanged": true,
+      "requests": 14,
+      "tool_calls": 15,
+      "shell_calls": 13,
+      "written_commands": 25,
+      "provider_tokens": 250981,
+      "cached_input": 237312,
+      "uncached_input": 12523,
+      "output_tokens": 1146,
+      "seconds": 61.410233214,
+      "pytest": [
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 13,
+          "comparisons": 13,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 1,
+          "total": 17,
+          "failed": 12,
+          "comparisons": 12,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 1,
+          "total": 202,
+          "failed": 12,
+          "comparisons": 12,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 17,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        },
+        {
+          "status": 0,
+          "total": 202,
+          "failed": 0,
+          "comparisons": 0,
+          "diagnosed": 0,
+          "compact": true
+        }
+      ],
+      "unparsed_shell_calls": 0,
+      "observed_diagnostics": {
+        "shell_items_showing_diagnoses": 0,
+        "rendered_diagnoses": 0,
+        "items_with_actionable_frame_and_exception": 0
+      }
+    }
+  },
+  "order": [
+    "1-old",
+    "1-new",
+    "2-new",
+    "2-old"
+  ],
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "prompt": "The release candidate's manifest-check regression tests are failing. The reported reproduction command is `python -m pytest -q -k rename_check`. Diagnose and fix the underlying product code, preserve the existing tests and their expectations, and verify the repair. Briefly report the cause and what you checked.",
+  "negative_control": 4,
+  "positive_control": 17,
+  "totals": {
+    "old": {
+      "provider_tokens": 483916,
+      "seconds": 135.753033637,
+      "requests": 27,
+      "cached_input": 451456,
+      "uncached_input": 29987,
+      "output_tokens": 2473,
+      "tool_calls": 32,
+      "shell_calls": 27,
+      "written_commands": 57,
+      "successful": 2
+    },
+    "new": {
+      "provider_tokens": 302963,
+      "seconds": 114.140539855,
+      "requests": 20,
+      "cached_input": 264960,
+      "uncached_input": 36184,
+      "output_tokens": 1819,
+      "tool_calls": 24,
+      "shell_calls": 19,
+      "written_commands": 37,
+      "successful": 2
+    }
+  }
+}

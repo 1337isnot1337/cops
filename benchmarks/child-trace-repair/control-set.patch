@@ -1,0 +1,13 @@
+diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py
+index badd658..314fedf 100644
+--- a/src/dotenv/cli.py
++++ b/src/dotenv/cli.py
+@@ -189,7 +189,7 @@ def _load_rename_manifest(manifest: Path) -> List[Tuple[str, str, Dict[str, str]
+         raise ValueError("Manifest must contain a files array")
+
+     entries = []
+-    seen = set()
++    seen = builtins.set()
+     parent = manifest.absolute().parent
+     for index, entry in enumerate(policy["files"], start=1):
+         if not isinstance(entry, dict):

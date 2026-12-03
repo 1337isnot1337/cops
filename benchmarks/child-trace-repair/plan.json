@@ -1,0 +1,38 @@
+{
+  "order": [
+    "1-old",
+    "1-new",
+    "2-new",
+    "2-old"
+  ],
+  "variants": {
+    "old": "bafb134",
+    "new": "86efda4"
+  },
+  "fixture_sha256": "e7191b6415269fbbff22added22e6cb33ec1827e67c250ab3659830da165413a",
+  "prompt": "The release candidate's manifest-check regression tests are failing. The reported reproduction command is `python -m pytest -q -k rename_check`. Diagnose and fix the underlying product code, preserve the existing tests and their expectations, and verify the repair. Briefly report the cause and what you checked.",
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "budget_seconds": 420,
+  "design": "two counterbalanced targeted pairs. Four new isolated sessions, identical one-prompt buggy fixture. No onboarding, names, or editing hints. Only module contents in overlaid Python site-packages differ. Preserve all outcomes. Two shared-host CPUs 10 and 11.",
+  "primary": "provider input+output per successful repair; grade 221 stage-3 immutable checks plus 17 immutable reproduction cases, tests unchanged. Retain failed sessions.",
+  "secondary": "time, requests, cached and uncached input/output, shell and tool calls, activated pytest, failed stderr comparisons and restored diagnostics",
+  "hashes": {
+    "run.py": "0155279564ae858177f524f9bbc47bcbf628a4d55559f0428ac94356a5480278",
+    "old/observer.py": "de788624ac8e41ef061ae0702249853f191588991a73c56f6d1f9a805c0c635e",
+    "old/empty.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "old/artifacts/cops_pytest.py": "e0dd566fbfa9c401faebf466d46da49ff05b11bbd602e44031081a4569002c1f",
+    "old/artifacts/cops_pytest_agent.py": "668c2d4d2cc76259bbc86b4b0fd35d78051cf6c19afb1491d4502e33e06b818e",
+    "new/observer.py": "de788624ac8e41ef061ae0702249853f191588991a73c56f6d1f9a805c0c635e",
+    "new/empty.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "new/artifacts/cops_pytest.py": "5dfc852156fb48eb54ece6b7b2093bd48ae8fab3b515b0f36fa4d80100b9b31e",
+    "new/artifacts/cops_pytest_agent.py": "c350b2974cce46625c569c820b794a72a81a2beed4aabc7eb28321f55ce88327"
+  },
+  "harness": {
+    "warm_session": "27646964d2690ba49865f5ff2340fa62aa4f97eea4033d64351f9adf667b2a39",
+    "warm_workflows": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+    "unhinted_lifecycle": "94c622dd52f5c9bc973a3ba5948122ccd36687447eabfb1227692d61ad582dd9",
+    "agent_adapter": "157ee5742a7ef20868e99b81f28cf90f98ddd6712f8933e7947911f3d6155030",
+    "agents": "fdce4df9f0cadb0a0d5eeebd3045bc68c9921ee0f6053b8c3f3c1a4a8d178cb0"
+  }
+}

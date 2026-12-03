@@ -1,0 +1,759 @@
+diff --git a/pytest.ini b/pytest.ini
+new file mode 100644
+index 0000000..a29b641
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,3 @@
++[pytest]
++testpaths = tests
++pythonpath = src .bench/sh-2.2.2-py3-none-any.whl
+diff --git a/src/dotenv/__init__.py b/src/dotenv/__init__.py
+index 7f4c631..180ab2d 100644
+--- a/src/dotenv/__init__.py
++++ b/src/dotenv/__init__.py
+@@ -1,7 +1,7 @@
+ from typing import Any, Optional
+
+-from .main import (dotenv_values, find_dotenv, get_key, load_dotenv, set_key,
+-                   unset_key)
++from .main import (dotenv_values, find_dotenv, get_key, load_dotenv, plan_renames,
++                   rename_keys, set_key, unset_key)
+
+
+ def load_ipython_extension(ipython: Any) -> None:
+@@ -45,5 +45,7 @@ __all__ = ['get_cli_string',
+            'get_key',
+            'set_key',
+            'unset_key',
++           'rename_keys',
++           'plan_renames',
+            'find_dotenv',
+            'load_ipython_extension']
+diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py
+index 65ead46..86f35ba 100644
+--- a/src/dotenv/cli.py
++++ b/src/dotenv/cli.py
+@@ -3,8 +3,9 @@ import os
+ import shlex
+ import sys
+ from contextlib import contextmanager
++from pathlib import Path
+ from subprocess import Popen
+-from typing import Any, Dict, IO, Iterator, List
++from typing import Any, Dict, IO, Iterator, List, Tuple
+
+ try:
+     import click
+@@ -13,7 +14,8 @@ except ImportError:
+                      'Run pip install "python-dotenv[cli]" to fix this.')
+     sys.exit(1)
+
+-from .main import dotenv_values, set_key, unset_key
++from .main import (_open_without_atime, _prepare_renames, _validate_rename_mapping,
++                   dotenv_values, plan_renames, rename_keys, set_key, unset_key)
+ from .version import __version__
+
+
+@@ -136,6 +138,113 @@ def unset(ctx: click.Context, key: Any) -> None:
+         exit(1)
+
+
++@cli.command()
++@click.pass_context
++@click.option('--dry-run', is_flag=True, help="Count changes without editing the file.")
++@click.option('--plan-json', is_flag=True, help="Show planned key changes as JSON.")
++@click.argument('pairs', metavar='OLD=NEW', nargs=-1, required=True)
++def rename(ctx: click.Context, dry_run: bool, plan_json: bool, pairs: Tuple[str, ...]) -> None:
++    """Rename one or more keys simultaneously."""
++    if dry_run and plan_json:
++        raise click.UsageError("--dry-run and --plan-json are mutually exclusive")
++    mapping: Dict[str, str] = {}
++    for pair in pairs:
++        old, separator, new = pair.partition('=')
++        if not separator:
++            raise click.UsageError(f"Expected OLD=NEW, got {pair!r}")
++        if old in mapping:
++            raise click.UsageError(f"Repeated source key: {old}")
++        mapping[old] = new
++    file = ctx.obj['FILE']
++    try:
++        if plan_json:
++            output = json.dumps({"file": file, "changes": plan_renames(file, mapping)})
++        else:
++            output = str(rename_keys(file, mapping, dry_run=dry_run))
++    except (ValueError, OSError) as exc:
++        raise click.ClickException(str(exc)) from exc
++    click.echo(output)
++
++
++def _unique_manifest_object(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
++    result: Dict[str, Any] = {}
++    for key, value in pairs:
++        if key in result:
++            raise ValueError("Duplicate object member in manifest")
++        result[key] = value
++    return result
++
++
++def _reject_manifest_constant(_constant: str) -> None:
++    raise ValueError("Manifest must contain valid JSON")
++
++
++def _load_rename_manifest(manifest: Path) -> List[Tuple[str, str, Dict[str, str]]]:
++    with open(manifest, encoding="utf-8", opener=_open_without_atime) as stream:
++        policy = json.load(
++            stream, object_pairs_hook=_unique_manifest_object, parse_constant=_reject_manifest_constant,
++        )
++    if not isinstance(policy, dict) or not isinstance(policy.get("files"), list):
++        raise ValueError("Manifest must contain a files array")
++
++    entries = []
++    seen = set()
++    parent = manifest.absolute().parent
++    for index, entry in enumerate(policy["files"], start=1):
++        if not isinstance(entry, dict):
++            raise ValueError(f"Manifest entry {index} must be an object")
++        path = entry.get("path")
++        renames = entry.get("renames")
++        if not isinstance(path, str) or not path or "\0" in path or Path(path).anchor:
++            raise ValueError(f"Manifest entry {index} requires a nonempty relative path")
++        if not isinstance(renames, dict):
++            raise ValueError(f"Manifest entry {index} requires a renames object")
++        try:
++            _validate_rename_mapping(renames)
++        except ValueError as exc:
++            raise ValueError(f"Invalid rename names or repeated destinations in entry {index}") from exc
++        if renames.keys() & renames.values():
++            raise ValueError(f"Sources and destinations must be disjoint in entry {index}")
++
++        target = os.path.join(parent, path)
++        identity = os.path.normcase(os.path.realpath(target))
++        if identity in seen:
++            raise ValueError(f"Duplicate path in manifest entry {index}")
++        seen.add(identity)
++        entries.append((path, target, renames))
++    return entries
++
++
++@cli.command("rename-check")
++@click.pass_context
++@click.argument("manifest")
++def rename_check(ctx: click.Context, manifest: str) -> None:
++    """Check the rename policies in a JSON manifest."""
++    files: List[Dict[str, Any]] = []
++    errors: List[Dict[str, Any]] = []
++    try:
++        entries = _load_rename_manifest(Path(manifest))
++    except (UnicodeError, json.JSONDecodeError, RecursionError):
++        errors.append({"path": None, "message": "Manifest must contain valid UTF-8 JSON"})
++    except (OSError, ValueError) as exc:
++        errors.append({"path": None, "message": str(exc) or "Cannot read manifest"})
++    else:
++        for path, target, renames in entries:
++            try:
++                changes, _, _ = _prepare_renames(
++                    target, renames, "utf-8", preserve_atime=True, allow_missing=True,
++                )
++            except UnicodeError:
++                errors.append({"path": path, "message": "File is not valid UTF-8"})
++            except (OSError, ValueError) as exc:
++                errors.append({"path": path, "message": str(exc) or "Cannot plan renames"})
++            else:
++                files.append({"path": path, "changes": changes})
++
++    click.echo(json.dumps({"files": files, "errors": errors}))
++    ctx.exit(2 if errors else int(any(entry["changes"] for entry in files)))
++
++
+ @cli.command(context_settings={'ignore_unknown_options': True})
+ @click.pass_context
+ @click.option(
+diff --git a/src/dotenv/main.py b/src/dotenv/main.py
+index 7bc5428..06a5d77 100644
+--- a/src/dotenv/main.py
++++ b/src/dotenv/main.py
+@@ -1,16 +1,19 @@
++import codecs
+ import io
+ import logging
+ import os
+ import pathlib
++import re
+ import shutil
++import stat
+ import sys
+ import tempfile
+ from collections import OrderedDict
+ from contextlib import contextmanager
+-from typing import (IO, Dict, Iterable, Iterator, Mapping, Optional, Tuple,
+-                    Union)
++from typing import (IO, Dict, Iterable, Iterator, List, Mapping, Optional, Tuple,
++                    TypedDict, Union)
+
+-from .parser import Binding, parse_stream
++from .parser import Binding, parse_stream, parse_stream_with_key_offsets
+ from .variables import parse_variables
+
+ # A type alias for a string path to be used for the paths in this file.
+@@ -229,6 +232,163 @@ def unset_key(
+     return removed, key_to_unset
+
+
++def _replace_key_bytes(
++    data: bytes, codec: str, edits: Iterable[Tuple[int, int, str]],
++) -> bytes:
++    """Copy the original bytes between key spans."""
++    decoder = codecs.getincrementaldecoder(codec)()
++    byte_offset = char_offset = copied = 0
++    parts = []
++    for start, end, replacement in edits:
++        for boundary in (start, end):
++            while char_offset < boundary and byte_offset < len(data):
++                char_offset += len(decoder.decode(data[byte_offset:byte_offset + 1]))
++                byte_offset += 1
++            if char_offset != boundary:
++                raise ValueError(f"Cannot isolate key bytes in {codec} encoding")
++            if boundary == start:
++                parts.append(data[copied:byte_offset])
++        parts.append(replacement.encode(codec))
++        copied = byte_offset
++    parts.append(data[copied:])
++    return b"".join(parts)
++
++
++class _RenameChange(TypedDict):
++    line: int
++    old: str
++    new: str
++
++
++def _open_without_atime(path: str, flags: int) -> int:
++    return os.open(path, flags | getattr(os, "O_NOATIME", 0))
++
++
++def _validate_rename_mapping(renames: Mapping[str, str]) -> None:
++    name_pattern = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
++    for old, new in renames.items():
++        for name in (old, new):
++            if not isinstance(name, str) or not name_pattern.fullmatch(name):
++                raise ValueError(f"Invalid key name: {name!r}")
++    destinations = set(renames.values())
++    if len(destinations) != len(renames):
++        raise ValueError("Repeated destination keys")
++
++
++def _prepare_renames(
++    path: str,
++    mapping: Mapping[str, str],
++    encoding: str,
++    *,
++    preserve_atime: bool = False,
++    allow_missing: bool = False,
++) -> Tuple[List[_RenameChange], Optional[bytes], int]:
++    renames = dict(mapping)
++    _validate_rename_mapping(renames)
++
++    with open(path, "rb", opener=_open_without_atime if preserve_atime else None) as source:
++        mode = stat.S_IMODE(os.fstat(source.fileno()).st_mode)
++        data = source.read()
++
++    # Generic UTF-16 and UTF-32 encoders otherwise write in native byte order.
++    codec = codecs.lookup(encoding).name
++    bom = b""
++    if codec == "utf-16" and data.startswith((codecs.BOM_UTF16_BE, codecs.BOM_UTF16_LE)):
++        bom = data[:2]
++        codec = "utf-16-be" if bom == codecs.BOM_UTF16_BE else "utf-16-le"
++    elif codec == "utf-32" and data.startswith((codecs.BOM_UTF32_BE, codecs.BOM_UTF32_LE)):
++        bom = data[:4]
++        codec = "utf-32-be" if bom == codecs.BOM_UTF32_BE else "utf-32-le"
++    elif codec == "utf-8-sig":
++        if data.startswith(codecs.BOM_UTF8):
++            bom = codecs.BOM_UTF8
++        codec = "utf-8"
++
++    keys = set()
++    edits = []
++    parts = []
++    position = 0
++    payload = data[len(bom):]
++    decoded = payload.decode(codec)
++    changes: List[_RenameChange] = []
++    newline = re.compile(r"\r\n|\r|\n")
++    line = 1
++    previous_start = 0
++    with io.StringIO(decoded, newline="") as source_text:
++        for binding, offset in parse_stream_with_key_offsets(source_text):
++            key = binding.key
++            original = binding.original.string
++            if key is not None:
++                keys.add(key)
++                replacement = renames.get(key, key)
++                if replacement != key:
++                    start = position + offset
++                    edits.append((start, start + len(key), replacement))
++                    line += sum(1 for _ in newline.finditer(decoded, previous_start, start))
++                    changes.append({"line": line, "old": key, "new": replacement})
++                    previous_start = start
++                    original = original[:offset] + replacement + original[offset + len(key):]
++            parts.append(original)
++            position += len(binding.original.string)
++
++    missing = renames.keys() - keys
++    if missing and not allow_missing:
++        raise ValueError(f"Missing source keys: {', '.join(sorted(missing))}")
++    destinations = {new for old, new in renames.items() if old in keys}
++    collisions = (destinations & keys) - renames.keys()
++    if collisions:
++        raise ValueError(f"Destination keys already exist: {', '.join(sorted(collisions))}")
++    if not edits:
++        return changes, None, mode
++
++    updated = _replace_key_bytes(payload, codec, edits)
++    if updated.decode(codec) != "".join(parts):
++        raise ValueError(f"Cannot rename keys while preserving {codec} encoding")
++    return changes, bom + updated, mode
++
++
++def plan_renames(
++    path: StrPath,
++    mapping: Mapping[str, str],
++    *,
++    encoding: str = "utf-8",
++) -> List[_RenameChange]:
++    """Preview simultaneous renames as line numbers and old and new keys."""
++    changes, _, _ = _prepare_renames(os.fspath(path), mapping, encoding, preserve_atime=True)
++    return changes
++
++
++def rename_keys(
++    path: StrPath,
++    mapping: Mapping[str, str],
++    *,
++    dry_run: bool = False,
++    encoding: str = "utf-8",
++) -> int:
++    """Rename keys simultaneously, returning the number of affected bindings.
++
++    A dry run validates the same mapping and returns the count without editing
++    the file. Invalid names, missing sources, and collisions raise ValueError.
++    """
++    path = os.path.realpath(path)
++    changes, updated, mode = _prepare_renames(path, mapping, encoding)
++    if dry_run or updated is None:
++        return len(changes)
++
++    dest = tempfile.NamedTemporaryFile(
++        mode="wb", dir=os.path.dirname(path), delete=False,
++    )
++    try:
++        with dest:
++            dest.write(updated)
++        os.chmod(dest.name, mode)
++        os.replace(dest.name, path)
++    finally:
++        if os.path.exists(dest.name):
++            os.unlink(dest.name)
++    return len(changes)
++
++
+ def resolve_variables(
+     values: Iterable[Tuple[str, Optional[str]]],
+     override: bool,
+diff --git a/src/dotenv/parser.py b/src/dotenv/parser.py
+index 735f14a..6dcabd0 100644
+--- a/src/dotenv/parser.py
++++ b/src/dotenv/parser.py
+@@ -132,7 +132,7 @@ def parse_value(reader: Reader) -> str:
+         return parse_unquoted_value(reader)
+
+
+-def parse_binding(reader: Reader) -> Binding:
++def _parse_binding(reader: Reader) -> Tuple[Binding, int]:
+     reader.set_mark()
+     try:
+         reader.read_regex(_multiline_whitespace)
+@@ -142,8 +142,11 @@ def parse_binding(reader: Reader) -> Binding:
+                 value=None,
+                 original=reader.get_marked(),
+                 error=False,
+-            )
++            ), 0
+         reader.read_regex(_export)
++        key_start = reader.position.chars - reader.mark.chars
++        if reader.peek(1) == "'":
++            key_start += 1
+         key = parse_key(reader)
+         reader.read_regex(_whitespace)
+         if reader.peek(1) == "=":
+@@ -158,7 +161,7 @@ def parse_binding(reader: Reader) -> Binding:
+             value=value,
+             original=reader.get_marked(),
+             error=False,
+-        )
++        ), key_start
+     except Error:
+         reader.read_regex(_rest_of_line)
+         return Binding(
+@@ -166,7 +169,18 @@ def parse_binding(reader: Reader) -> Binding:
+             value=None,
+             original=reader.get_marked(),
+             error=True,
+-        )
++        ), 0
++
++
++def parse_binding(reader: Reader) -> Binding:
++    binding, _ = _parse_binding(reader)
++    return binding
++
++
++def parse_stream_with_key_offsets(stream: IO[str]) -> Iterator[Tuple[Binding, int]]:
++    reader = Reader(stream)
++    while reader.has_next():
++        yield _parse_binding(reader)
+
+
+ def parse_stream(stream: IO[str]) -> Iterator[Binding]:
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index fc309b4..d0838f2 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -1,5 +1,8 @@
++import json
+ import os
+ import sh
++import subprocess
++import sys
+ from pathlib import Path
+ from typing import Optional
+
+@@ -10,6 +13,195 @@ from dotenv.cli import cli as dotenv_cli
+ from dotenv.version import __version__
+
+
++def run_rename_check(manifest, cwd):
++    src = Path(dotenv.__file__).resolve().parents[1]
++    result = subprocess.run(
++        [sys.executable, "-m", "dotenv", "rename-check", str(manifest)],
++        cwd=cwd, env=dict(os.environ, PYTHONPATH=str(src)), capture_output=True, text=True,
++    )
++    assert result.stderr == ""
++    assert len(result.stdout.splitlines()) == 1
++    return result.returncode, json.loads(result.stdout)
++
++
++def test_rename_check_pending_and_clean_from_outside_manifest_dir(tmp_path):
++    repo = tmp_path / "repo"
++    repo.mkdir()
++    manifest = repo / "policy.json"
++    policy = {"files": [
++        {"path": "./pending.env", "renames": {"A": "NEW", "OPTIONAL": "ABSENT"}},
++        {"path": "clean.env", "renames": {"A": "NEW"}},
++    ]}
++    manifest.write_text(json.dumps(policy), encoding="utf-8")
++    pending = b'# comment\r\n\r\nexport \'A\'="secret\r\nA=inside"\r\nA'
++    clean = b"NEW=already_migrated"
++    (repo / "pending.env").write_bytes(pending)
++    (repo / "clean.env").write_bytes(clean)
++
++    code, report = run_rename_check(Path("repo/policy.json"), tmp_path)
++
++    assert code == 1
++    assert report == {"files": [
++        {"path": "./pending.env", "changes": [
++            {"line": 3, "old": "A", "new": "NEW"},
++            {"line": 5, "old": "A", "new": "NEW"},
++        ]},
++        {"path": "clean.env", "changes": []},
++    ], "errors": []}
++    assert (repo / "pending.env").read_bytes() == pending
++    assert (repo / "clean.env").read_bytes() == clean
++    assert json.loads(manifest.read_bytes()) == policy
++
++
++def test_rename_check_mixed_errors_and_successes(tmp_path):
++    manifest = tmp_path / "policy.json"
++    paths = ["missing.env", "pending.env", "collision.env", "invalid.env", "clean.env"]
++    inputs = {
++        "pending.env": b"A=secret",
++        "collision.env": b"A=unrevealed\nNEW=occupied",
++        "invalid.env": b"A=\xff",
++        "clean.env": b"NEW=already_migrated",
++    }
++    for path, content in inputs.items():
++        (tmp_path / path).write_bytes(content)
++    manifest.write_text(json.dumps({"files": [
++        {"path": path, "renames": {"A": "NEW"}} for path in paths
++    ]}), encoding="utf-8")
++
++    code, report = run_rename_check(manifest, tmp_path)
++
++    assert code == 2
++    assert report["files"] == [
++        {"path": "pending.env", "changes": [{"line": 1, "old": "A", "new": "NEW"}]},
++        {"path": "clean.env", "changes": []},
++    ]
++    assert [error["path"] for error in report["errors"]] == [
++        "missing.env", "collision.env", "invalid.env",
++    ]
++    for error in report["errors"]:
++        assert set(error) == {"path", "message"}
++        assert isinstance(error["message"], str) and error["message"]
++    assert all(value not in json.dumps(report) for value in ("secret", "unrevealed", "already_migrated"))
++    assert not (tmp_path / "missing.env").exists()
++    for path, content in inputs.items():
++        assert (tmp_path / path).read_bytes() == content
++
++
++@pytest.mark.parametrize("contents", [
++    None, b"\xff", b"{", b"[]", b'{"files":{}}',
++    b'{"files":[{"path":"","renames":{}}]}',
++    b'{"files":[{"path":"/absolute.env","renames":{}}]}',
++    b'{"files":[{"path":"a","renames":[]}]}',
++    b'{"files":[{"path":"a","renames":{"A":"A"}}]}',
++    b'{"files":[{"path":"a","renames":{"A":"B","B":"A"}}]}',
++    b'{"files":[{"path":"a","renames":{"A":"B","B":"C"}}]}',
++    b'{"files":[{"path":"a","renames":{"A":"C","B":"C"}}]}',
++    b'{"files":[{"path":"a","renames":{"A":"2B"}}]}',
++    b'{"files":[{"path":"a","renames":{}},{"path":"./a","renames":{}}]}',
++])
++def test_rename_check_invalid_manifest(tmp_path, contents):
++    manifest = tmp_path / "policy.json"
++    if contents is not None:
++        manifest.write_bytes(contents)
++
++    code, report = run_rename_check(manifest, tmp_path)
++
++    assert code == 2
++    assert report["files"] == []
++    error, = report["errors"]
++    assert error["path"] is None
++    assert isinstance(error["message"], str) and error["message"]
++
++
++def test_rename_check_empty_manifest(tmp_path):
++    manifest = tmp_path / "policy.json"
++    manifest.write_text('{"files":[]}', encoding="utf-8")
++
++    assert run_rename_check(manifest, tmp_path) == (0, {"files": [], "errors": []})
++
++
++def test_rename_plan_json(cli):
++    file = "./.env"
++    path = Path(file)
++    original = b"# comment\r\n\r\nexport 'A'=\"secret\r\nB=inside\"\r\nA"
++    path.write_bytes(original)
++
++    result = cli.invoke(dotenv_cli, ["-f", file, "rename", "--plan-json", "A=B"])
++
++    assert result.exit_code == 0
++    assert len(result.output.splitlines()) == 1
++    assert "secret" not in result.output
++    assert json.loads(result.output) == {
++        "file": file,
++        "changes": [
++            {"line": 3, "old": "A", "new": "B"},
++            {"line": 5, "old": "A", "new": "B"},
++        ],
++    }
++    assert path.read_bytes() == original
++
++
++@pytest.mark.parametrize("options,pairs,message", [
++    (["--dry-run"], ["A=C"], "mutually exclusive"),
++    ([], ["A=B"], "already exist"),
++    ([], ["A=C", "A=D"], "Repeated source key"),
++])
++def test_rename_plan_json_errors(cli, dotenv_path, options, pairs, message):
++    original = b"A=1\r\nB=2"
++    dotenv_path.write_bytes(original)
++
++    result = cli.invoke(dotenv_cli, ["-f", dotenv_path, "rename", "--plan-json", *options, *pairs])
++
++    assert result.exit_code != 0
++    assert message in result.output
++    assert dotenv_path.read_bytes() == original
++
++
++@pytest.mark.parametrize("options,expected", [
++    (["--dry-run", "A=B", "B=A"], b"A=1\r\nB=2"),
++    (["A=B", "B=A"], b"B=1\r\nA=2"),
++    (["A=A"], b"A=1\r\nB=2"),
++])
++def test_rename(cli, dotenv_path, options, expected):
++    dotenv_path.write_bytes(b"A=1\r\nB=2")
++
++    result = cli.invoke(dotenv_cli, ["-f", dotenv_path, "rename", *options])
++
++    count = 0 if options == ["A=A"] else 2
++    assert (result.exit_code, result.output) == (0, f"{count}\n")
++    assert dotenv_path.read_bytes() == expected
++
++
++@pytest.mark.parametrize("pairs,message", [
++    ([], "Missing argument"),
++    (["A"], "Expected OLD=NEW"),
++    (["A=C", "A=D"], "Repeated source key"),
++    (["A=C", "B=C"], "Repeated destination"),
++    (["A=B"], "already exist"),
++    (["C=D"], "Missing source"),
++    (["A=2D"], "Invalid key name"),
++])
++def test_rename_invalid(cli, dotenv_path, pairs, message):
++    original = b"A=1\r\nB=2"
++    dotenv_path.write_bytes(original)
++
++    result = cli.invoke(dotenv_cli, ["-f", dotenv_path, "rename", *pairs])
++
++    assert result.exit_code != 0
++    assert message in result.output
++    assert dotenv_path.read_bytes() == original
++
++
++def test_rename_missing_file(cli, tmp_path):
++    path = tmp_path / "missing"
++
++    result = cli.invoke(dotenv_cli, ["-f", path, "rename", "A=B"])
++
++    assert result.exit_code != 0
++    assert "Error:" in result.output
++    assert not path.exists()
++
++
+ @pytest.mark.parametrize(
+     "format,content,expected",
+     (
+diff --git a/tests/test_main.py b/tests/test_main.py
+index fd5e390..efc916c 100644
+--- a/tests/test_main.py
++++ b/tests/test_main.py
+@@ -1,6 +1,8 @@
++import codecs
+ import io
+ import logging
+ import os
++import stat
+ import sys
+ import textwrap
+ from unittest import mock
+@@ -11,6 +13,120 @@ import sh
+ import dotenv
+
+
++def test_plan_renames_reports_physical_key_lines(dotenv_path):
++    original = (
++        b"\r\n# comment\r\n\r\n  export 'A'=\"secret\r\n"
++        b"B=inside\"\r\ninvalid line\r\n\r\nB=private\r\nSAME=unchanged\r\nA"
++    )
++    dotenv_path.write_bytes(original)
++    assert dotenv.plan_renames(dotenv_path, {"B": "A", "SAME": "SAME", "A": "B"}) == [
++        {"line": 4, "old": "A", "new": "B"},
++        {"line": 8, "old": "B", "new": "A"},
++        {"line": 10, "old": "A", "new": "B"},
++    ]
++    assert dotenv_path.read_bytes() == original
++
++
++@pytest.mark.skipif(not hasattr(os, "O_NOATIME"), reason="requires O_NOATIME")
++@pytest.mark.parametrize("mapping", [{"A": "C"}, {"MISSING": "C"}, {"A": "B"}])
++def test_plan_renames_preserves_metadata(dotenv_path, mapping):
++    original = b"A=1\r\nB=2"
++    dotenv_path.write_bytes(original)
++    os.utime(dotenv_path, ns=(1_000_000_000, 2_000_000_000))
++    before = dotenv_path.stat()
++
++    if mapping == {"A": "C"}:
++        assert dotenv.plan_renames(dotenv_path, mapping) == [{"line": 1, "old": "A", "new": "C"}]
++    else:
++        with pytest.raises(ValueError):
++            dotenv.plan_renames(dotenv_path, mapping)
++
++    after = dotenv_path.stat()
++    assert after == before
++    assert after.st_atime_ns == before.st_atime_ns
++    assert after.st_mtime_ns == before.st_mtime_ns
++    assert after.st_ctime_ns == before.st_ctime_ns
++    assert dotenv_path.read_bytes() == original
++
++
++def test_plan_renames_self_map(dotenv_path):
++    dotenv_path.write_bytes(b"A=1")
++    assert dotenv.plan_renames(dotenv_path, {"A": "A"}) == []
++
++
++def test_rename_keys_preserves_file(dotenv_path):
++    before = " # café\r\n  export 'A' = \"x\r\nA=inside ${A}\" # A\r\nA=2\r\nB # bare"
++    after = " # café\r\n  export 'B' = \"x\r\nA=inside ${A}\" # A\r\nB=2\r\nA # bare"
++    dotenv_path.write_bytes(before.encode("latin-1"))
++    dotenv_path.chmod(0o640)
++    mapping = {"A": "B", "B": "A"}
++
++    assert dotenv.rename_keys(dotenv_path, mapping, dry_run=True, encoding="latin-1") == 3
++    assert dotenv_path.read_bytes() == before.encode("latin-1")
++    assert dotenv.rename_keys(dotenv_path, mapping, encoding="latin-1") == 3
++    assert dotenv_path.read_bytes() == after.encode("latin-1")
++    if os.name != "nt":
++        assert stat.S_IMODE(dotenv_path.stat().st_mode) == 0o640
++
++
++def test_rename_keys_preserves_byte_order(dotenv_path):
++    dotenv_path.write_bytes(codecs.BOM_UTF16_BE + "A=é\r\nB=2".encode("utf-16-be"))
++
++    assert dotenv.rename_keys(dotenv_path, {"A": "B", "B": "LONG"}, encoding="utf-16") == 2
++    assert dotenv_path.read_bytes() == codecs.BOM_UTF16_BE + "B=é\r\nLONG=2".encode("utf-16-be")
++
++
++def test_rename_keys_preserves_noncanonical_value_bytes(dotenv_path):
++    dotenv_path.write_bytes(b"A=+AEE-\r\nB=2")
++
++    assert dotenv.rename_keys(dotenv_path, {"A": "NEW"}, encoding="utf-7") == 1
++    assert dotenv_path.read_bytes() == b"NEW=+AEE-\r\nB=2"
++
++
++@pytest.mark.parametrize("mapping", [
++    {"bad-name": "C"}, {"A": "2C"}, {"A": "É"}, {"A": None},
++    {"MISSING": "C"}, {"A": "C", "B": "C"}, {"A": "B"},
++])
++def test_rename_keys_invalid_mapping(dotenv_path, mapping):
++    original = b"A=1\r\nB=2"
++    dotenv_path.write_bytes(original)
++
++    with pytest.raises(ValueError):
++        dotenv.rename_keys(dotenv_path, mapping)
++
++    assert dotenv_path.read_bytes() == original
++
++
++def test_rename_keys_noop(dotenv_path):
++    dotenv_path.write_bytes(b"A=1")
++
++    with mock.patch("dotenv.main.os.replace") as replace:
++        assert dotenv.rename_keys(dotenv_path, {"A": "A"}) == 0
++
++    replace.assert_not_called()
++    assert dotenv_path.read_bytes() == b"A=1"
++
++
++def test_rename_keys_missing_file(tmp_path):
++    path = tmp_path / "missing"
++
++    with pytest.raises(FileNotFoundError):
++        dotenv.rename_keys(path, {"A": "B"})
++
++    assert not path.exists()
++
++
++def test_rename_keys_failed_replace(dotenv_path):
++    dotenv_path.write_bytes(b"A=1")
++
++    with mock.patch("dotenv.main.os.replace", side_effect=OSError("replace failed")):
++        with pytest.raises(OSError, match="replace failed"):
++            dotenv.rename_keys(dotenv_path, {"A": "B"})
++
++    assert dotenv_path.read_bytes() == b"A=1"
++    assert list(dotenv_path.parent.iterdir()) == [dotenv_path]
++
++
+ def test_set_key_no_file(tmp_path):
+     nx_path = tmp_path / "nx"
+     logger = logging.getLogger("dotenv.main")
