@@ -23,6 +23,7 @@ static const char *mail_setting(const char *key) {
 }
 #include <jansson.h>
 #include <unistd.h>
+#include "plugin.inc"
 #include "mail_loader.inc"
 
 int main(int argc, char **argv) {

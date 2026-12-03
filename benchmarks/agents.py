@@ -28,7 +28,7 @@ import time
 import traceback
 
 HERE = Path(__file__).resolve().parent
-PRIMER = 'Shell has cops. Run 8 KEYWORDS to find compact operations, 8 ID for operands. Use when helpful.'
+PRIMER = 'Optional cops IDs. Run 8 fs mode to find file permissions. Run known IDs directly.'
 ARMS = ('control', 'treatment')
 COUNTERS = ('input_tokens', 'cached_input_tokens', 'output_tokens', 'tool_calls',
             'command_count', 'successful_shell_calls', 'cops_commands')

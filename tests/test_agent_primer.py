@@ -8,7 +8,7 @@ import unittest
 
 
 RUNNER = Path(__file__).resolve().parents[1] / 'benchmarks' / 'agents.py'
-DEFAULT = 'Shell has cops. Run 8 KEYWORDS to find compact operations, 8 ID for operands. Use when helpful.'
+DEFAULT = 'Optional cops IDs. Run 8 fs mode to find file permissions. Run known IDs directly.'
 
 
 class AgentPrimerTests(unittest.TestCase):
