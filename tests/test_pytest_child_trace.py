@@ -29,10 +29,10 @@ class ChildTraceTests(unittest.TestCase):
                 'import subprocess, sys\nimport pytest\n'
                 'def child(text):\n'
                 '    return subprocess.run([sys.executable, "child.py"], capture_output=True, text=text).stderr\n'
-                '@pytest.mark.parametrize("text", [True,False])\n'
-                'def test_child(text):\n'
+                '@pytest.mark.parametrize("text, empty", [(True,""),(False,b""),(False,"")])\n'
+                'def test_child(text, empty):\n'
                 '    err = child(text)\n'
-                '    assert err == ("" if text else b"")\n'
+                '    assert err == empty\n'
                 'def test_caught():\n'
                 '    with pytest.raises(AssertionError):\n'
                 '        assert child(True) == ""\n'
@@ -57,18 +57,18 @@ class ChildTraceTests(unittest.TestCase):
             self.addCleanup(log.unlink, missing_ok=True)
             self.assertIn('test_child.py:8: in test_child', log.read_text())
             self.assertNotIn('compared traceback:', log.read_text())
-            child_reports = data['failures'][:2]
+            child_reports = data['failures'][:3]
             self.assertEqual(len(data['failures']), 5)
             for row in child_reports:
                 self.assertEqual(row['child_traceback'], 'child.py:1 in <module> ValueError: missing child clue')
                 self.assertIn('assert', row['message'])
-            self.assertTrue(all('child_traceback' not in row for row in data['failures'][2:]))
+            self.assertTrue(all('child_traceback' not in row for row in data['failures'][3:]))
             env.update(PYTEST_PLUGINS='cops_pytest_agent', TMPDIR=str(folder))
             run = subprocess.run([sys.executable, '-m', 'pytest', '-q', '--tb=short'],
                                  cwd=folder, env=env, capture_output=True, text=True)
             self.assertEqual(run.returncode, 1, run.stderr)
-            self.assertEqual(run.stdout.count('compared traceback: child.py:1 in <module> ValueError: missing child clue'), 2)
-            self.assertIn('5 failed', run.stdout)
+            self.assertEqual(run.stdout.count('compared traceback: child.py:1 in <module> ValueError: missing child clue'), 3)
+            self.assertIn('6 failed', run.stdout)
 
 
 if __name__ == '__main__':

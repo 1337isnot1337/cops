@@ -58,7 +58,7 @@ def child_trace_plugin(pytest):
 
         def pytest_assertrepr_compare(self, op, left, right):
             self.matched = None
-            if op not in ('==', '!=') or type(left) not in (bytes, str) or type(right) is not type(left):
+            if op not in ('==', '!=') or type(left) not in (bytes, str) or type(right) not in (bytes, str):
                 return
             a, b = child_traceback(left), child_traceback(right)
             if bool(a) == bool(b):
