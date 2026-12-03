@@ -93,6 +93,8 @@ The stock shell used **609,726.5 tokens per correct release**. COPS used **655,5
 
 Pair 1 cost **124,602 more tokens** with COPS. Pair 2 cost **32,905 fewer**. Across both pairs the increase of 91,697 comprises **92,288 additional cached input tokens**, **2,000 fewer uncached input tokens**, and **1,409 additional generated tokens**. Average wall time rose from 227.27 to 241.47 seconds. Billing rates and invoice amounts were outside the measurement.
 
+In Pair 1, COPS used 36 steps for 42 shell or edit actions; stock used 30 steps for 44 actions. COPS had 468 fewer tokens per step overall but a higher mean within each milestone, as more of its steps occurred early. Its actions were spread across more intervals, including two additional intervals with no new action. [Event-level reconciliation and per-step break-even across packaging and wheel](STEP_COSTS.md)
+
 ### Shell output, repeated checks and steps
 
 The following cells list stages 1, 2 and 3 in order. The autoload column counts test commands explicitly setting `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`. The duplicate column counts extra executions of a previously selected set of pytest node IDs within the same stage.
