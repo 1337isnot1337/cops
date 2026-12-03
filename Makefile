@@ -77,11 +77,11 @@ install-filters: build/cops-context
 	@set -eu; target="$$(realpath $<)"; \
 	valid() { test -L "$$1" && test "$$(readlink -e -- "$$1")" = "$$target"; }; \
 	taken() { echo "command name already in use: $$1" >&2; exit 1; }; \
-	for name in Paths Blocks Decode; do \
+	for name in Paths Blocks Decode List; do \
 		link="$(BINDIR)/$$name"; \
 		if test -e "$$link" || test -L "$$link"; then valid "$$link" || taken "$$link"; fi; \
 	done; \
-	for name in Paths Blocks Decode; do \
+	for name in Paths Blocks Decode List; do \
 		link="$(BINDIR)/$$name"; \
 		ln -sT -- "$$target" "$$link" 2>/dev/null || valid "$$link" || taken "$$link"; \
 	done

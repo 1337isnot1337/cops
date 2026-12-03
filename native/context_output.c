@@ -408,7 +408,8 @@ int main(int argc, char **argv) {
         fputs("usage: Decode < packed\n", stderr);
         return 2;
     }
-    const char *mode = argc > 1 ? argv[1] : "";
+    bool run_ls = !strcmp(base, "List");
+    const char *mode = run_ls ? "--ls" : (argc > 1 ? argv[1] : "");
     int first = 2;
     if (!strcmp(base, "Paths") || !strcmp(base, "Blocks")) {
         bool filenames = !strcmp(base, "Paths");
@@ -426,14 +427,17 @@ int main(int argc, char **argv) {
     bool line_mode = !strcmp(mode, "---") || !strcmp(mode, "--pack-paths");
     bool blocks = !strcmp(mode, "----") || !strcmp(mode, "--blocks");
     bool listing = !strcmp(mode, "--ls");
-    if (listing && argc == first)
+    if (listing && !run_ls && argc == first)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_ls(stdin);
     if (blocks && argc == first)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_blocks(stdin);
     if (line_mode && argc == first)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_paths(stdin, true);
     char **cmd;
-    if (paths) {
+    if (run_ls) {
+        cmd = argv;
+        cmd[0] = "ls";
+    } else if (paths) {
         if (!path_args(argc - 2, argv + 2)) {
             fputs("g --paths accepts filename filters, sort options and paths\n", stderr);
             return 2;

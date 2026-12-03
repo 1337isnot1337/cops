@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / 'build/cops-context'
-NAMES = ('Paths', 'Blocks', 'Decode')
+NAMES = ('Paths', 'Blocks', 'Decode', 'List')
 
 
 @unittest.skipUnless(BINARY.is_file() and shutil.which('make'), 'build the native formatter first')
@@ -20,7 +20,7 @@ class FilterNames(unittest.TestCase):
     def test_occupied_names_are_checked_before_installing_any(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            link = root / 'Decode'
+            link = root / 'List'
             for kind in ('file', 'foreign', 'dangling', 'directory'):
                 if kind == 'file':
                     link.write_bytes(b'keep')
@@ -71,7 +71,7 @@ class FilterNames(unittest.TestCase):
             self.assertEqual(run(['Decode'], b'@@=3\nprefix\n').returncode, 2)
             self.assertEqual(run(['Decode', '--unpack'], raw).returncode, 2)
 
-            for name in NAMES:
+            for name in ('Paths', 'Blocks', 'Decode'):
                 # Supplying malformed stdin verifies help returns without decoding it.
                 help_result = run([name, '--help'], b'@@=2\n')
                 self.assertEqual((help_result.returncode, help_result.stderr), (0, b''))
@@ -80,3 +80,66 @@ class FilterNames(unittest.TestCase):
             for name in NAMES[:2]:
                 forwarded = run([name, 'sh', '-c', 'printf %s "$1"', '_', '--help'])
                 self.assertEqual((forwarded.returncode, forwarded.stdout), (0, b'--help'))
+
+    def test_list_forwards_all_arguments_to_one_external_ls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(self.install(root).returncode, 0)
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'])
+            plain = shutil.which('ls', path=env['PATH'])
+            self.assertNotEqual(Path(plain).parent, root)
+            def run(argv, data=b''):
+                return subprocess.run(argv, cwd=root, env=env, input=data, capture_output=True)
+
+            for flags in ([], ['--help'], ['--bad-option'], ['-la', '--', '.']):
+                with self.subTest(flags=flags):
+                    baseline = run(['ls', *flags])
+                    packed = run(['List', *flags])
+                    self.assertEqual((packed.returncode, packed.stderr),
+                                     (baseline.returncode, baseline.stderr))
+                    restored = run(['Decode'], packed.stdout)
+                    self.assertEqual((restored.returncode, restored.stdout), (0, baseline.stdout))
+
+            # A PATH sentinel records calls and argv, including arguments that also name g modes.
+            fake = root / 'ls'
+            fake.write_text('#!/bin/sh\nprintf x >>count\nprintf "%s\\0" "$@"\n'
+                            'printf diagnostic >&2\nexit 13\n')
+            fake.chmod(0o755)
+            flags = ['--help', '--unpack', '--', '-a', 'two words', 'line\nbreak', '']
+            result = run(['List', *flags])
+            self.assertEqual((root / 'count').read_bytes(), b'x')
+            self.assertEqual((result.returncode, result.stderr, result.stdout),
+                             (13, b'diagnostic', b'\0'.join(os.fsencode(v) for v in flags) + b'\0'))
+            fake.write_text('#!/bin/sh\nkill -TERM $$\n')
+            self.assertEqual(run(['List']).returncode, 128 + signal.SIGTERM)
+            fake.unlink()
+            env['PATH'] = tmp
+            self.assertEqual(run(['List']).returncode, 127)
+
+    def test_list_is_an_external_command_in_bash_and_fish(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bindir = root / 'bin'
+            tree = root / 'tree'
+            tree.mkdir()
+            self.assertEqual(self.install(bindir).returncode, 0)
+            for name in ('.hidden', '--option', 'name with spaces', 'new\nline', 'tab\there', '@@'):
+                (tree / name).touch()
+            os.symlink('.hidden', tree / 'link')
+            env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp,
+                       PATH=str(bindir) + os.pathsep + os.environ['PATH'], LC_ALL='C')
+            for shell, opts, masked in (
+                ('bash', ['--noprofile', '--norc'], 'List() { echo collision; };'),
+                ('fish', ['--no-config'], 'function List; echo collision; end;'),
+            ):
+                if not shutil.which(shell):
+                    continue
+                with self.subTest(shell=shell):
+                    def run(line):
+                        return subprocess.run([shell, *opts, '-c', line], cwd=root,
+                                              env=env, capture_output=True, timeout=5)
+                    self.assertEqual(run(masked + ' List').stdout, b'collision\n')
+                    baseline = run('command ls -la tree')
+                    actual = run(masked + ' command List -la tree | Decode')
+                    self.assertEqual((actual.stdout, actual.stderr, actual.returncode),
+                                     (baseline.stdout, baseline.stderr, baseline.returncode))

@@ -67,9 +67,9 @@ Run these from the checkout. Paths in results containing control characters are 
 
 For newline-separated filenames use `| g ---`. For repeated diagnostic lines use `g ---- CMD`. Both accept stdin or run a child with its exit status. `g --unpack` restores the stream. [Filename costs](benchmarks/rg_file_lists/matching.md) · [Compiler costs](benchmarks/diagnostic_blocks/README.md).
 
-`make install-filters` installs the equivalent `Paths`, `Blocks`, and `Decode` commands in `BINDIR` (default `~/.local/bin`). [Install and invocation costs](benchmarks/context_commands/README.md).
+`make install-filters` installs `Paths`, `Blocks`, `Decode` and `List` in `BINDIR` (default `~/.local/bin`). [Install and invocation costs](benchmarks/context_commands/README.md).
 
-Use `g --ls ls -la DIR` to share repeated permission and ownership columns. For `ls -la DIR | head -20`, wrap the final consumer as `ls -la DIR | g --ls head -20`. `g --unpack` restores every output byte. [Measured costs](benchmarks/ls_prefix/README.md).
+Use `List -la DIR` for a final external `ls` display. Before a consumer, keep the original `ls`. For `ls -la DIR | head -20`, pack after selection with `ls -la DIR | g --ls head -20`. `Decode` restores every output byte. [Measured costs](benchmarks/ls_prefix/README.md).
 
 The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines across all paths. Add `-n N` to change that limit. Each search matches declarations starting in column one.
 

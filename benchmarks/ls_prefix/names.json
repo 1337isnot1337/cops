@@ -1,0 +1,293 @@
+{
+  "plan_sha256": "b3f04769d9092e57c6bddfcaae18d19e622a42bbaa87f97ea7d21b7eaf7ee97f",
+  "guide": {
+    "previous": "For long ls output, wrap ls or its final head with g --ls. @@L groups share the exact prefix. g --unpack restores.",
+    "mixed": "List replaces external ls for final long listings. Before other consumers keep ls. Wrap final head with g --ls. @@L shares the prefix. Decode restores.",
+    "additional": "List replaces external ls for final displays only."
+  },
+  "fixture": {
+    "runs_per_mode": 45,
+    "directory": {
+      "median_ms": {
+        "plain": 6.705,
+        "packed": 8.317,
+        "named": 8.246
+      },
+      "tokens": {
+        "o200k_base": {
+          "plain": {
+            "command": 4,
+            "stdout": 2493
+          },
+          "packed": {
+            "command": 7,
+            "stdout": 1563
+          },
+          "named": {
+            "command": 4,
+            "stdout": 1563
+          }
+        },
+        "cl100k_base": {
+          "plain": {
+            "command": 4,
+            "stdout": 2493
+          },
+          "packed": {
+            "command": 7,
+            "stdout": 1563
+          },
+          "named": {
+            "command": 4,
+            "stdout": 1563
+          }
+        }
+      }
+    },
+    "single_file": {
+      "median_ms": {
+        "plain": 5.935,
+        "packed": 7.348,
+        "named": 7.404
+      },
+      "tokens": {
+        "o200k_base": {
+          "plain": {
+            "command": 6,
+            "stdout": 23
+          },
+          "packed": {
+            "command": 9,
+            "stdout": 23
+          },
+          "named": {
+            "command": 6,
+            "stdout": 23
+          }
+        },
+        "cl100k_base": {
+          "plain": {
+            "command": 6,
+            "stdout": 23
+          },
+          "packed": {
+            "command": 9,
+            "stdout": 23
+          },
+          "named": {
+            "command": 6,
+            "stdout": 23
+          }
+        }
+      }
+    }
+  },
+  "cohorts": {
+    "dev": {
+      "calls": 94,
+      "sessions": 43,
+      "eligible_name": 59,
+      "name_sessions": 35,
+      "requires_final_head": 35,
+      "other_explicit_paths": 0,
+      "verified_envelopes": 93,
+      "logical_calls_in_envelopes": 93,
+      "visible_envelopes_by_client": {
+        "codex": 86,
+        "claude": 7
+      },
+      "tool_or_reported_shell": {
+        "bash": 87,
+        "Claude Bash tool": 7
+      },
+      "o200k_base": {
+        "instruction_tokens": {
+          "previous": 30,
+          "mixed": 32,
+          "additional": 9
+        },
+        "shell_candidates": {
+          "List": 6824,
+          "LS": 6824,
+          "Listing": 6824,
+          "Dir": 6824,
+          "Files": 6824
+        },
+        "shell_commands": {
+          "plain": 6719,
+          "generic": 7001,
+          "mixed": 6824
+        },
+        "returned_output": {
+          "original": 70537,
+          "packed": 63799
+        },
+        "whole_visible_argument_text": {
+          "plain": 19704,
+          "generic": 19983,
+          "mixed": 19809
+        },
+        "whole_visible_return_text": {
+          "plain": 226269,
+          "packed": 219760
+        },
+        "saved_vs_plain": 6633,
+        "saved_after_replacement_guide_using_sessions": 5257,
+        "saved_after_replacement_guide_all_files": 3049,
+        "saved_vs_generic_after_replacing_guide": 91,
+        "saved_vs_generic_after_extra_hint_eligible_sessions": -138,
+        "mixed_wins_ties_losses": [
+          67,
+          17,
+          10
+        ]
+      },
+      "cl100k_base": {
+        "instruction_tokens": {
+          "previous": 29,
+          "mixed": 32,
+          "additional": 9
+        },
+        "shell_candidates": {
+          "List": 6942,
+          "LS": 6942,
+          "Listing": 6942,
+          "Dir": 6942,
+          "Files": 6942
+        },
+        "shell_commands": {
+          "plain": 6837,
+          "generic": 7119,
+          "mixed": 6942
+        },
+        "returned_output": {
+          "original": 70446,
+          "packed": 63736
+        },
+        "whole_visible_argument_text": {
+          "plain": 19875,
+          "generic": 20154,
+          "mixed": 19980
+        },
+        "whole_visible_return_text": {
+          "plain": 226426,
+          "packed": 219840
+        },
+        "saved_vs_plain": 6605,
+        "saved_after_replacement_guide_using_sessions": 5229,
+        "saved_after_replacement_guide_all_files": 3021,
+        "saved_vs_generic_after_replacing_guide": 48,
+        "saved_vs_generic_after_extra_hint_eligible_sessions": -138,
+        "mixed_wins_ties_losses": [
+          67,
+          17,
+          10
+        ]
+      },
+      "native_recovered": 94
+    },
+    "holdout": {
+      "calls": 483,
+      "sessions": 229,
+      "eligible_name": 390,
+      "name_sessions": 197,
+      "requires_final_head": 93,
+      "other_explicit_paths": 0,
+      "verified_envelopes": 471,
+      "logical_calls_in_envelopes": 472,
+      "visible_envelopes_by_client": {
+        "codex": 324,
+        "claude": 147
+      },
+      "tool_or_reported_shell": {
+        "bash": 336,
+        "Claude Bash tool": 147
+      },
+      "o200k_base": {
+        "instruction_tokens": {
+          "previous": 30,
+          "mixed": 32,
+          "additional": 9
+        },
+        "shell_candidates": {
+          "List": 56428,
+          "LS": 56428,
+          "Listing": 56428,
+          "Dir": 56428,
+          "Files": 56428
+        },
+        "shell_commands": {
+          "plain": 56149,
+          "generic": 57598,
+          "mixed": 56428
+        },
+        "returned_output": {
+          "original": 401809,
+          "packed": 374363
+        },
+        "whole_visible_argument_text": {
+          "plain": 106895,
+          "generic": 108311,
+          "mixed": 107168
+        },
+        "whole_visible_return_text": {
+          "plain": 894934,
+          "packed": 868179
+        },
+        "saved_vs_plain": 27167,
+        "saved_after_replacement_guide_using_sessions": 19839,
+        "saved_after_replacement_guide_all_files": 959,
+        "saved_vs_generic_after_replacing_guide": 712,
+        "saved_vs_generic_after_extra_hint_eligible_sessions": -603,
+        "mixed_wins_ties_losses": [
+          372,
+          98,
+          13
+        ]
+      },
+      "cl100k_base": {
+        "instruction_tokens": {
+          "previous": 29,
+          "mixed": 32,
+          "additional": 9
+        },
+        "shell_candidates": {
+          "List": 56597,
+          "LS": 56597,
+          "Listing": 56597,
+          "Dir": 56597,
+          "Files": 56597
+        },
+        "shell_commands": {
+          "plain": 56318,
+          "generic": 57767,
+          "mixed": 56597
+        },
+        "returned_output": {
+          "original": 401724,
+          "packed": 374365
+        },
+        "whole_visible_argument_text": {
+          "plain": 107368,
+          "generic": 108784,
+          "mixed": 107641
+        },
+        "whole_visible_return_text": {
+          "plain": 894976,
+          "packed": 868185
+        },
+        "saved_vs_plain": 27080,
+        "saved_after_replacement_guide_using_sessions": 19752,
+        "saved_after_replacement_guide_all_files": 872,
+        "saved_vs_generic_after_replacing_guide": 483,
+        "saved_vs_generic_after_extra_hint_eligible_sessions": -603,
+        "mixed_wins_ties_losses": [
+          372,
+          98,
+          13
+        ]
+      },
+      "native_recovered": 483
+    }
+  }
+}

@@ -14,11 +14,13 @@ import tiktoken
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--list", type=Path, help="also benchmark the installed List link")
     parser.add_argument("--runs", type=int, default=31)
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
     binary = str(args.binary.resolve())
+    named = str(args.list.absolute()) if args.list else None
     env = {**os.environ, "LC_ALL": "C", "TZ": "UTC", "QUOTING_STYLE": "literal",
            "TIME_STYLE": "+%Y-%m-%d"}
     result = {}
@@ -35,10 +37,14 @@ def main():
         for label, operand in (("directory", "tree"), ("single_file", "tree/.hidden")):
             cmd = ["ls", "-la", operand]
             commands = {"plain": cmd, "packed": [binary, "--ls", *cmd]}
+            if named:
+                commands["named"] = [named, *cmd[1:]]
+            modes = list(commands)
             timings = {key: [] for key in commands}
             output = {}
             for i in range(args.runs + 1):
-                for mode in (("plain", "packed") if i % 2 == 0 else ("packed", "plain")):
+                offset = i % len(modes)
+                for mode in modes[offset:] + modes[:offset]:
                     start = perf_counter_ns()
                     proc = subprocess.run(commands[mode], cwd=tmp, env=env,
                                           capture_output=True, check=True)
@@ -47,6 +53,8 @@ def main():
                         timings[mode].append(elapsed)
                     if proc.stderr or output.setdefault(mode, proc.stdout) != proc.stdout:
                         raise ValueError("unstable fixture")
+            if named and output["named"] != output["packed"]:
+                raise ValueError("named and generic output differ")
             decoded = subprocess.run([binary, "--unpack"], input=output["packed"],
                                      capture_output=True, check=True)
             if decoded.stdout != output["plain"] or decoded.stderr:
@@ -56,7 +64,8 @@ def main():
                 enc = tiktoken.get_encoding(name)
                 metrics[name] = {}
                 for mode in commands:
-                    args_text = ("g --ls " if mode == "packed" else "") + " ".join(cmd)
+                    args_text = {"plain": "ls", "packed": "g --ls ls", "named": "List"}[mode]
+                    args_text += " " + " ".join(cmd[1:])
                     metrics[name][mode] = {
                         "command": len(enc.encode_ordinary(args_text)),
                         "stdout": len(enc.encode_ordinary(output[mode].decode())),

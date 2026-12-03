@@ -1,14 +1,15 @@
 # Standalone names for stream filters
 
-If the agent already runs numeric COPS commands from `~/.local/bin`, run `make install-filters` from the source checkout. For an existing custom directory, use `make install-filters BINDIR=/your/agent/bin`. These three case-sensitive links share the same native executable. The installer checks every name before creating links, accepts links to this build and refuses unrelated files, directories and dangling links. Upgrades from a different checkout require removing the old links explicitly. Plain `make install` and Python-only `cops link` install their usual numeric commands independently.
+If the agent already runs numeric COPS commands from `~/.local/bin`, run `make install-filters` from the source checkout. For an existing custom directory, use `make install-filters BINDIR=/your/agent/bin`. These case-sensitive links share the same native executable. The installer checks every name before creating links, accepts links to this build and refuses unrelated files, directories and dangling links. Upgrades from a different checkout require removing the old links explicitly. Plain `make install` and Python-only `cops link` install their usual numeric commands independently.
 
 | Command | Equivalent | Operation |
 | --- | --- | --- |
 | `Paths [CMD ARG...]` | `g --- [CMD ARG...]` | Pack a newline-separated filename list |
 | `Blocks [CMD ARG...]` | `g ---- [CMD ARG...]` | Fold repeated stdout blocks |
 | `Decode` | `g --unpack` | Restore a complete packed stream from stdin |
+| `List ARG...` | `g --ls ls ARG...` | Pack metadata in a final external ls display |
 
-For an existing filename pipeline, append `| Paths`. To retain the source command’s status as well as its stderr, use `Paths rg --files` or `Blocks lake env lean File.lean`. A sole `--help` prints one usage line. Child arguments, including the child’s own `--help`, pass through literally. `Decode < saved-output` reconstructs retained bytes. A truncated frame reports an error and omitted tool output can only be recovered if retained upstream.
+For an existing filename pipeline, append `| Paths`. To retain the source command’s status as well as its stderr, use `Paths rg --files` or `Blocks lake env lean File.lean`. On `Paths`, `Blocks` or `Decode`, a sole `--help` prints one usage line. `List --help` forwards the external ls manual. [Listing costs and shell lookup](../ls_prefix/names.md). Child arguments, including the child’s own `--help`, pass through literally. `Decode < saved-output` reconstructs retained bytes. A truncated frame reports an error and omitted tool output can only be recovered if retained upstream.
 
 ## Replay of 200 complete calls
 
