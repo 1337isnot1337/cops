@@ -1,0 +1,92 @@
+{
+  "measurement": "Original model-facing tool-result text versus removal of matched checkout progress rows",
+  "encoding": "o200k_base",
+  "sampling": {
+    "session_files": {
+      "codex": 633,
+      "claude": 186
+    },
+    "window_days": 90,
+    "cutoff_utc": "2026-12-03T07:37:20Z",
+    "minimum_file_bytes": 8192,
+    "minimum_idle_minutes": 30,
+    "disjoint_discovery_files": 112,
+    "eligible_shell_ids_or_exact_command_output_pairs_repeated_or_shared_with_discovery": 0,
+    "unreadable_candidate_json_records_skipped": 1
+  },
+  "direct_successful_ordinary_worktree_add": {
+    "under_10s": {
+      "matched_returns": 78,
+      "matched_rows": 3394,
+      "retained_rows": 6185,
+      "return_tokens_before": 156068,
+      "return_tokens_removed": 50858,
+      "shells": 82
+    },
+    "10_to_under_30s": {
+      "matched_returns": 3,
+      "matched_rows": 163,
+      "retained_rows": 757,
+      "return_tokens_before": 2895,
+      "return_tokens_removed": 2443,
+      "shells": 7
+    },
+    "at_least_30s": {
+      "retained_rows": 126,
+      "shells": 1
+    }
+  },
+  "stricter_line_terminator_sensitivity": {
+    "under_10s": {
+      "matched_rows": 3392,
+      "return_tokens_removed": 50832
+    },
+    "10_to_under_30s": {
+      "matched_rows": 163,
+      "return_tokens_removed": 2443
+    },
+    "at_least_30s": {}
+  },
+  "model_return_evidence": {
+    "distinct_returns_with_matched_rows": 81,
+    "with_one_unambiguous_candidate_shell": 81,
+    "with_wall_time": 81,
+    "with_final_git_head_line": 78,
+    "with_git_preparation_but_no_head_line": 2,
+    "with_neither_git_receipt": 1,
+    "returned_by_poll": 14,
+    "eligible_codex_shells_with_start_events": 0
+  },
+  "command_population": {
+    "recognized_git_shells": {
+      "codex": 20102,
+      "claude": 1032
+    },
+    "direct_worktree_add": {
+      "ordinary": 203,
+      "quiet_or_no_progress": 4,
+      "explicit_progress": 0
+    },
+    "direct_progress_emitting_failures_excluded": 3,
+    "compound_explicit_progress_commands": 1,
+    "progress_emitting_commands_with_explicit_progress": 0
+  },
+  "broader_checkout_progress": {
+    "codex": {
+      "shells": 219,
+      "retained_rows": 15444,
+      "positively_matched_rows": 6794
+    },
+    "claude": {
+      "compound_shells": 4,
+      "retained_rows": 201,
+      "positively_matched_rows": 201,
+      "tool_result_tokens_occupied": 3005
+    }
+  },
+  "return_first_sensitivity": {
+    "codex_returns_with_anchored_checkout_meter_without_requiring_command_attribution": 212,
+    "claude_returns_with_anchored_checkout_meter_without_requiring_command_attribution": 4
+  },
+  "estimate_scope": "Historical whole-command duration strata. Elapsed time includes checkout setup and completion. No per-row omission estimate for a command exceeding the selected delay. No provider-usage or whole-task time observation from changing the setting."
+}
