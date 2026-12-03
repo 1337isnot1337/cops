@@ -466,6 +466,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 
 #include "files.inc"
 #include "json.inc"
+#include "jobs.inc"
 #include "trace.inc"
 #include "capture.inc"
 #include "git.inc"
@@ -476,6 +477,10 @@ typedef int (*handler)(int, int, char **, bool, struct output *);
 static handler implementation(int id) {
     switch (id) {
 #ifdef COPS_JANSSON
+    case 1:
+    case 2:
+    case 154:
+        return job_read;
     case 3:
         return json_get;
 #endif
@@ -541,7 +546,10 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
         argc -= used;
         argv += used;
     }
-    if (argc && !strcmp(argv[argc - 1], "--json")) {
+    bool separator = false;
+    for (int i = 0; i < argc; ++i)
+        if (!strcmp(argv[i], "--")) separator = true;
+    if (!separator && argc && !strcmp(argv[argc - 1], "--json")) {
         json = true;
         --argc;
     }
