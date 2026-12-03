@@ -471,6 +471,9 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "capture.inc"
 #include "mail_config.inc"
 #include "fs_scan.inc"
+#ifdef COPS_MAIL
+#include "mail_loader.inc"
+#endif
 #include "git.inc"
 #include "text.inc"
 #include "git_reads.inc"
