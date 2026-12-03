@@ -1,0 +1,407 @@
+{
+  "native_revision": "3e6b307",
+  "lossless_plan_sha256": "e3dbccb02dfd541c64b3420a5ece4ba2564f7373af58a31b4138dd15ca5ae63f",
+  "sessions": {
+    "dev": {
+      "codex": 80,
+      "claude": 32
+    },
+    "holdout": {
+      "codex": 633,
+      "claude": 186
+    }
+  },
+  "retained_evidence": {
+    "dev": {
+      "completed_commands": {
+        "codex|shell": 13838,
+        "codex|find_maxdepth": 114,
+        "codex|rg_files": 263,
+        "codex|ls_long": 761,
+        "claude|shell": 995,
+        "claude|ls_long": 78,
+        "claude|find_maxdepth": 8
+      },
+      "native_roundtrips": 94,
+      "standalone": 8,
+      "final_head": 35,
+      "o200k_base": {
+        "participating_sessions": 43,
+        "guide_tokens_per_session": 30,
+        "per_client": {
+          "codex": {
+            "calls": 87,
+            "sessions": 39,
+            "old": 71261,
+            "new": 64922,
+            "wins_ties_losses": [
+              61,
+              0,
+              26
+            ],
+            "after_teaching": 5169
+          },
+          "claude": {
+            "calls": 7,
+            "sessions": 4,
+            "old": 5995,
+            "new": 5878,
+            "wins_ties_losses": [
+              6,
+              0,
+              1
+            ],
+            "after_teaching": -3
+          }
+        },
+        "next_action": {
+          "metadata_next": {
+            "calls": 1,
+            "sessions": 1,
+            "old": 1034,
+            "new": 983,
+            "wins_ties_losses": [
+              1,
+              0,
+              0
+            ],
+            "after_teaching": 21
+          },
+          "source_next": {
+            "calls": 7,
+            "sessions": 7,
+            "old": 7088,
+            "new": 6463,
+            "wins_ties_losses": [
+              5,
+              0,
+              2
+            ],
+            "after_teaching": 415
+          }
+        },
+        "original_command": 6719,
+        "original_result": 70537,
+        "packed_command": 7001,
+        "packed_result": 63799,
+        "saved": 6456,
+        "after_teaching": 5166,
+        "wins_ties_losses": [
+          67,
+          0,
+          27
+        ],
+        "all_recovery_stable_fs": 29959,
+        "break_even_recovery": 0.172,
+        "after_teaching_all_files": 3096,
+        "bash_recovery": {
+          "immediate_decode_instead_of_plain_extra": 1618,
+          "retain_every_packed_listing_addition_above_packed": 1242,
+          "then_fully_decode_every_saved_listing": 29253,
+          "then_fully_decode_every_saved_listing_using_optional_Decode": 28971
+        }
+      },
+      "cl100k_base": {
+        "participating_sessions": 43,
+        "guide_tokens_per_session": 29,
+        "per_client": {
+          "codex": {
+            "calls": 87,
+            "sessions": 39,
+            "old": 71242,
+            "new": 64931,
+            "wins_ties_losses": [
+              61,
+              0,
+              26
+            ],
+            "after_teaching": 5180
+          },
+          "claude": {
+            "calls": 7,
+            "sessions": 4,
+            "old": 6041,
+            "new": 5924,
+            "wins_ties_losses": [
+              6,
+              0,
+              1
+            ],
+            "after_teaching": 1
+          }
+        },
+        "next_action": {
+          "metadata_next": {
+            "calls": 1,
+            "sessions": 1,
+            "old": 1035,
+            "new": 986,
+            "wins_ties_losses": [
+              1,
+              0,
+              0
+            ],
+            "after_teaching": 20
+          },
+          "source_next": {
+            "calls": 7,
+            "sessions": 7,
+            "old": 7101,
+            "new": 6478,
+            "wins_ties_losses": [
+              5,
+              0,
+              2
+            ],
+            "after_teaching": 420
+          }
+        },
+        "original_command": 6837,
+        "original_result": 70446,
+        "packed_command": 7119,
+        "packed_result": 63736,
+        "saved": 6428,
+        "after_teaching": 5181,
+        "wins_ties_losses": [
+          67,
+          0,
+          27
+        ],
+        "all_recovery_stable_fs": 30040,
+        "break_even_recovery": 0.172,
+        "after_teaching_all_files": 3180,
+        "bash_recovery": {
+          "immediate_decode_instead_of_plain_extra": 1524,
+          "retain_every_packed_listing_addition_above_packed": 1242,
+          "then_fully_decode_every_saved_listing": 29179,
+          "then_fully_decode_every_saved_listing_using_optional_Decode": 28991
+        }
+      }
+    },
+    "holdout": {
+      "completed_commands": {
+        "codex|shell": 94597,
+        "codex|rg_files": 2137,
+        "codex|ls_long": 3613,
+        "codex|find_maxdepth": 1102,
+        "claude|shell": 10405,
+        "claude|ls_long": 655,
+        "claude|find_maxdepth": 39
+      },
+      "native_roundtrips": 483,
+      "standalone": 38,
+      "final_head": 93,
+      "o200k_base": {
+        "participating_sessions": 229,
+        "guide_tokens_per_session": 30,
+        "per_client": {
+          "codex": {
+            "calls": 336,
+            "sessions": 154,
+            "old": 322159,
+            "new": 301864,
+            "wins_ties_losses": [
+              276,
+              0,
+              60
+            ],
+            "after_teaching": 15675
+          },
+          "claude": {
+            "calls": 147,
+            "sessions": 75,
+            "old": 135799,
+            "new": 130097,
+            "wins_ties_losses": [
+              96,
+              0,
+              51
+            ],
+            "after_teaching": 3452
+          }
+        },
+        "next_action": {
+          "metadata_next": {
+            "calls": 12,
+            "sessions": 11,
+            "old": 10914,
+            "new": 10151,
+            "wins_ties_losses": [
+              6,
+              0,
+              6
+            ],
+            "after_teaching": 433
+          },
+          "source_next": {
+            "calls": 39,
+            "sessions": 36,
+            "old": 54777,
+            "new": 51454,
+            "wins_ties_losses": [
+              35,
+              0,
+              4
+            ],
+            "after_teaching": 2243
+          }
+        },
+        "original_command": 56149,
+        "original_result": 401809,
+        "packed_command": 57598,
+        "packed_result": 374363,
+        "saved": 25997,
+        "after_teaching": 19127,
+        "wins_ties_losses": [
+          372,
+          0,
+          111
+        ],
+        "all_recovery_stable_fs": 136498,
+        "break_even_recovery": 0.14,
+        "after_teaching_all_files": 1427,
+        "bash_recovery": {
+          "immediate_decode_instead_of_plain_extra": 8347,
+          "retain_every_packed_listing_addition_above_packed": 6415,
+          "then_fully_decode_every_saved_listing": 133502,
+          "then_fully_decode_every_saved_listing_using_optional_Decode": 132053
+        }
+      },
+      "cl100k_base": {
+        "participating_sessions": 229,
+        "guide_tokens_per_session": 29,
+        "per_client": {
+          "codex": {
+            "calls": 336,
+            "sessions": 154,
+            "old": 322069,
+            "new": 301836,
+            "wins_ties_losses": [
+              276,
+              0,
+              60
+            ],
+            "after_teaching": 15767
+          },
+          "claude": {
+            "calls": 147,
+            "sessions": 75,
+            "old": 135973,
+            "new": 130296,
+            "wins_ties_losses": [
+              96,
+              0,
+              51
+            ],
+            "after_teaching": 3502
+          }
+        },
+        "next_action": {
+          "metadata_next": {
+            "calls": 12,
+            "sessions": 11,
+            "old": 10952,
+            "new": 10193,
+            "wins_ties_losses": [
+              6,
+              0,
+              6
+            ],
+            "after_teaching": 440
+          },
+          "source_next": {
+            "calls": 39,
+            "sessions": 36,
+            "old": 54806,
+            "new": 51488,
+            "wins_ties_losses": [
+              35,
+              0,
+              4
+            ],
+            "after_teaching": 2274
+          }
+        },
+        "original_command": 56318,
+        "original_result": 401724,
+        "packed_command": 57767,
+        "packed_result": 374365,
+        "saved": 25910,
+        "after_teaching": 19269,
+        "wins_ties_losses": [
+          372,
+          0,
+          111
+        ],
+        "all_recovery_stable_fs": 136705,
+        "break_even_recovery": 0.141,
+        "after_teaching_all_files": 2159,
+        "bash_recovery": {
+          "immediate_decode_instead_of_plain_extra": 7864,
+          "retain_every_packed_listing_addition_above_packed": 6415,
+          "then_fully_decode_every_saved_listing": 133056,
+          "then_fully_decode_every_saved_listing_using_optional_Decode": 132090
+        }
+      }
+    }
+  },
+  "fixture": {
+    "runs_per_mode": 31,
+    "directory": {
+      "median_ms": {
+        "plain": 9.67,
+        "packed": 12.146
+      },
+      "tokens": {
+        "o200k_base": {
+          "plain": {
+            "command": 4,
+            "stdout": 2493
+          },
+          "packed": {
+            "command": 7,
+            "stdout": 1563
+          }
+        },
+        "cl100k_base": {
+          "plain": {
+            "command": 4,
+            "stdout": 2493
+          },
+          "packed": {
+            "command": 7,
+            "stdout": 1563
+          }
+        }
+      }
+    },
+    "single_file": {
+      "median_ms": {
+        "plain": 6.719,
+        "packed": 8.182
+      },
+      "tokens": {
+        "o200k_base": {
+          "plain": {
+            "command": 6,
+            "stdout": 23
+          },
+          "packed": {
+            "command": 9,
+            "stdout": 23
+          }
+        },
+        "cl100k_base": {
+          "plain": {
+            "command": 6,
+            "stdout": 23
+          },
+          "packed": {
+            "command": 9,
+            "stdout": 23
+          }
+        }
+      }
+    }
+  }
+}

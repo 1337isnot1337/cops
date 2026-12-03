@@ -260,6 +260,7 @@ static int unpack_paths(FILE *input, unsigned count, const char *dir, size_t n) 
 }
 
 #include "context_blocks.inc"
+#include "context_ls.inc"
 
 static int unpack(FILE *input) {
     char *data = NULL;
@@ -279,6 +280,10 @@ static int unpack(FILE *input) {
         if (third == '@') {
             write_bytes("@", 1);
             copy_line(input, third);
+            continue;
+        }
+        if (third == 'L') {
+            if ((result = unpack_ls(input))) break;
             continue;
         }
         if (third == '=') {
@@ -409,6 +414,9 @@ int main(int argc, char **argv) {
     bool paths = !strcmp(mode, "--paths");
     bool line_mode = !strcmp(mode, "---") || !strcmp(mode, "--pack-paths");
     bool blocks = !strcmp(mode, "----") || !strcmp(mode, "--blocks");
+    bool listing = !strcmp(mode, "--ls");
+    if (listing && argc == first)
+        return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_ls(stdin);
     if (blocks && argc == first)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_blocks(stdin);
     if (line_mode && argc == first)
@@ -426,7 +434,7 @@ int main(int argc, char **argv) {
         cmd[2] = "--null";
         cmd[3] = "--color=never";
         memcpy(cmd + 4, argv + 2, ((size_t)argc - 1) * sizeof(*cmd));
-    } else if (blocks || line_mode || !strcmp(mode, "--exec")) {
+    } else if (listing || blocks || line_mode || !strcmp(mode, "--exec")) {
         if (argc <= first) return 2;
         cmd = argv + first;
     } else {
@@ -443,8 +451,9 @@ int main(int argc, char **argv) {
     FILE *in = fdopen(ends[0], "r");
     int rc = 2;
     if (in) {
-        if ((!paths && !line_mode && !blocks) || signal(SIGPIPE, path_pipe_closed) != SIG_ERR) {
-            if (blocks) rc = pack_blocks(in);
+        if ((!paths && !line_mode && !blocks && !listing) || signal(SIGPIPE, path_pipe_closed) != SIG_ERR) {
+            if (listing) rc = pack_ls(in);
+            else if (blocks) rc = pack_blocks(in);
             else rc = paths || line_mode ? pack_paths(in, line_mode) : pack(in);
         }
         fclose(in);

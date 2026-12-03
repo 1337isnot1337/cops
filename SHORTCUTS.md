@@ -69,6 +69,8 @@ For newline-separated filenames use `| g ---`. For repeated diagnostic lines use
 
 `make install-filters` installs the equivalent `Paths`, `Blocks`, and `Decode` commands in `BINDIR` (default `~/.local/bin`). [Install and invocation costs](benchmarks/context_commands/README.md).
 
+Use `g --ls ls -la DIR` to share repeated permission and ownership columns. For `ls -la DIR | head -20`, wrap the final consumer as `ls -la DIR | g --ls head -20`. `g --unpack` restores every output byte. [Measured costs](benchmarks/ls_prefix/README.md).
+
 The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines across all paths. Add `-n N` to change that limit. Each search matches declarations starting in column one.
 
 | Command | Answer |
