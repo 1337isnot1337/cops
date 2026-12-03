@@ -1,0 +1,163 @@
+{
+  "pin": "d6c0b9638349a7dd605d60ee555ff60421c1a594",
+  "rg": "ripgrep 15.2.0",
+  "native_sha256": "74afdcce272b2305c4c2c8eb4ebc799b8601e9f85a2e536d1416e81200a4abe3",
+  "numbered_sha256": "49657c47f70814b3f478246bea198f05d96e1a6cfa61f4168af926a0c5048a01",
+  "cases": {
+    "unbounded": {
+      "records": 32,
+      "exit": 0,
+      "command_tokens": [
+        3,
+        7,
+        3
+      ],
+      "output_tokens": [
+        173,
+        173,
+        136
+      ],
+      "numbered_matches_bytes": true
+    },
+    "default_cap": {
+      "records": 32,
+      "exit": 0,
+      "command_tokens": [
+        3,
+        2,
+        3
+      ],
+      "output_tokens": [
+        173,
+        163,
+        136
+      ],
+      "numbered_matches_bytes": false
+    },
+    "glob": {
+      "records": 18,
+      "exit": 0,
+      "command_tokens": [
+        8,
+        6,
+        8
+      ],
+      "output_tokens": [
+        116,
+        116,
+        84
+      ],
+      "numbered_matches_bytes": true
+    },
+    "hidden_glob": {
+      "records": 3,
+      "exit": 0,
+      "command_tokens": [
+        17,
+        20,
+        17
+      ],
+      "output_tokens": [
+        10,
+        10,
+        10
+      ],
+      "numbered_matches_bytes": true
+    },
+    "two_directories": {
+      "records": 18,
+      "exit": 0,
+      "command_tokens": [
+        5,
+        9,
+        5
+      ],
+      "output_tokens": [
+        122,
+        122,
+        85
+      ],
+      "numbered_matches_bytes": true
+    },
+    "ordered_globs": {
+      "records": 9,
+      "exit": 0,
+      "command_tokens": [
+        14,
+        17,
+        14
+      ],
+      "output_tokens": [
+        66,
+        66,
+        39
+      ],
+      "numbered_matches_bytes": true
+    },
+    "glob_with_path": {
+      "records": 8,
+      "exit": 0,
+      "command_tokens": [
+        9,
+        13,
+        9
+      ],
+      "output_tokens": [
+        63,
+        63,
+        36
+      ],
+      "numbered_matches_bytes": true
+    },
+    "no_matches": {
+      "records": 0,
+      "exit": 1,
+      "command_tokens": [
+        11,
+        9,
+        11
+      ],
+      "output_tokens": [
+        0,
+        0,
+        0
+      ],
+      "numbered_matches_bytes": true
+    },
+    "index_source": {
+      "only_rg": 1,
+      "only_git": 8,
+      "both": 31
+    },
+    "bounded_regex": {
+      "rows": 3,
+      "command_tokens": [
+        14,
+        7
+      ]
+    },
+    "downstream_regex": {
+      "rows": [
+        9,
+        0,
+        9
+      ],
+      "exits": [
+        0,
+        1,
+        0
+      ]
+    },
+    "delimiters": {
+      "names": 9,
+      "stdout_lfs": 10,
+      "numbered_matches_bytes": false,
+      "restored_matches_bytes": true
+    }
+  },
+  "median_ms": {
+    "raw": 2.702,
+    "native": 3.013
+  },
+  "repeats": 31
+}
