@@ -1,0 +1,233 @@
+{
+  "pin": "4d8ad4f4e45316210498abcdb9a6a767ada5814d",
+  "client": "0.173.0",
+  "tokenizer": "o200k_base",
+  "arms": {
+    "count": {
+      "stock": {
+        "seconds": 10.097,
+        "prefixes": {
+          "1": {
+            "actual_wire": 26543,
+            "fixed_wire": 26159,
+            "changing_fields": 62,
+            "invariant_sha256": "4f3bc2ae5213c701e2e9986b56e87e4b6b7af55b5f302813a01a8a6c0af31d16"
+          },
+          "4": {
+            "actual_wire": 67607,
+            "fixed_wire": 66423,
+            "changing_fields": 537,
+            "invariant_sha256": "d760854f80c9f72f796becc4ce6f687b4aa77a8b190745938b08494d9c4722a3"
+          },
+          "8": {
+            "actual_wire": 124663,
+            "fixed_wire": 121987,
+            "changing_fields": 1845,
+            "invariant_sha256": "c5102cb8d07ae09b85d0722169ab8f079682c388b9d1f5b17dd30c319f5cc6c8"
+          },
+          "16": {
+            "actual_wire": 246637,
+            "fixed_wire": 239537,
+            "changing_fields": 6755,
+            "invariant_sha256": "ff72515105cf978c660dfd3c45be8724ff2b105d0729c4883e84917e3754a50a"
+          },
+          "32": {
+            "actual_wire": 522144,
+            "fixed_wire": 500309,
+            "changing_fields": 25735,
+            "invariant_sha256": "f9ca81919c8d8504deeb954500003aa2936dd6fe9fdc4dd3b21dee82fd40eca6"
+          }
+        },
+        "guide_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "setup_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "frame": {
+        "seconds": 10.806,
+        "prefixes": {
+          "1": {
+            "actual_wire": 26760,
+            "fixed_wire": 26434,
+            "changing_fields": 321,
+            "invariant_sha256": "4f3bc2ae5213c701e2e9986b56e87e4b6b7af55b5f302813a01a8a6c0af31d16"
+          },
+          "4": {
+            "actual_wire": 68141,
+            "fixed_wire": 67103,
+            "changing_fields": 1162,
+            "invariant_sha256": "d760854f80c9f72f796becc4ce6f687b4aa77a8b190745938b08494d9c4722a3"
+          },
+          "8": {
+            "actual_wire": 125585,
+            "fixed_wire": 123179,
+            "changing_fields": 2916,
+            "invariant_sha256": "c5102cb8d07ae09b85d0722169ab8f079682c388b9d1f5b17dd30c319f5cc6c8"
+          },
+          "16": {
+            "actual_wire": 248254,
+            "fixed_wire": 241657,
+            "changing_fields": 8574,
+            "invariant_sha256": "ff72515105cf978c660dfd3c45be8724ff2b105d0729c4883e84917e3754a50a"
+          },
+          "32": {
+            "actual_wire": 524690,
+            "fixed_wire": 503901,
+            "changing_fields": 28474,
+            "invariant_sha256": "f9ca81919c8d8504deeb954500003aa2936dd6fe9fdc4dd3b21dee82fd40eca6"
+          }
+        },
+        "guide_sha256": "f471b55f753fc7e544f07c61ce267aa5179144468357dbfc017e0920f386ad55",
+        "setup_sha256": "973c318f5801e7186d726900eb8eb1714de2a6edcc0b77128cbc71af6ba66b50"
+      },
+      "positional": {
+        "seconds": 10.253,
+        "prefixes": {
+          "1": {
+            "actual_wire": 27125,
+            "fixed_wire": 26807,
+            "changing_fields": 663,
+            "invariant_sha256": "4f3bc2ae5213c701e2e9986b56e87e4b6b7af55b5f302813a01a8a6c0af31d16"
+          },
+          "4": {
+            "actual_wire": 68957,
+            "fixed_wire": 67953,
+            "changing_fields": 1912,
+            "invariant_sha256": "d760854f80c9f72f796becc4ce6f687b4aa77a8b190745938b08494d9c4722a3"
+          },
+          "8": {
+            "actual_wire": 126806,
+            "fixed_wire": 124483,
+            "changing_fields": 4014,
+            "invariant_sha256": "c5102cb8d07ae09b85d0722169ab8f079682c388b9d1f5b17dd30c319f5cc6c8"
+          },
+          "16": {
+            "actual_wire": 249626,
+            "fixed_wire": 243245,
+            "changing_fields": 9696,
+            "invariant_sha256": "ff72515105cf978c660dfd3c45be8724ff2b105d0729c4883e84917e3754a50a"
+          },
+          "32": {
+            "actual_wire": 523577,
+            "fixed_wire": 503561,
+            "changing_fields": 26956,
+            "invariant_sha256": "f9ca81919c8d8504deeb954500003aa2936dd6fe9fdc4dd3b21dee82fd40eca6"
+          }
+        },
+        "guide_sha256": "0fb7e7241978408635edbbbca607375e2bd4df2edb7c5d934dae7677fafbf269",
+        "setup_sha256": "b78708079c869f784685782d574e8356e54708a130c4fa4f8160dfd5d3de3284"
+      }
+    },
+    "read": {
+      "stock": {
+        "seconds": 10.096,
+        "prefixes": {
+          "1": {
+            "actual_wire": 26816,
+            "fixed_wire": 26446,
+            "changing_fields": 318,
+            "invariant_sha256": "4f3bc2ae5213c701e2e9986b56e87e4b6b7af55b5f302813a01a8a6c0af31d16"
+          },
+          "4": {
+            "actual_wire": 70735,
+            "fixed_wire": 69590,
+            "changing_fields": 3457,
+            "invariant_sha256": "d760854f80c9f72f796becc4ce6f687b4aa77a8b190745938b08494d9c4722a3"
+          },
+          "8": {
+            "actual_wire": 136066,
+            "fixed_wire": 133478,
+            "changing_fields": 12425,
+            "invariant_sha256": "c5102cb8d07ae09b85d0722169ab8f079682c388b9d1f5b17dd30c319f5cc6c8"
+          },
+          "16": {
+            "actual_wire": 288547,
+            "fixed_wire": 281684,
+            "changing_fields": 45496,
+            "invariant_sha256": "ff72515105cf978c660dfd3c45be8724ff2b105d0729c4883e84917e3754a50a"
+          },
+          "32": {
+            "actual_wire": 691051,
+            "fixed_wire": 669800,
+            "changing_fields": 180944,
+            "invariant_sha256": "f9ca81919c8d8504deeb954500003aa2936dd6fe9fdc4dd3b21dee82fd40eca6"
+          }
+        },
+        "guide_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "setup_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "frame": {
+        "seconds": 10.904,
+        "prefixes": {
+          "1": {
+            "actual_wire": 27066,
+            "fixed_wire": 26690,
+            "changing_fields": 552,
+            "invariant_sha256": "4f3bc2ae5213c701e2e9986b56e87e4b6b7af55b5f302813a01a8a6c0af31d16"
+          },
+          "4": {
+            "actual_wire": 71174,
+            "fixed_wire": 70023,
+            "changing_fields": 3748,
+            "invariant_sha256": "d760854f80c9f72f796becc4ce6f687b4aa77a8b190745938b08494d9c4722a3"
+          },
+          "8": {
+            "actual_wire": 136355,
+            "fixed_wire": 133759,
+            "changing_fields": 12272,
+            "invariant_sha256": "c5102cb8d07ae09b85d0722169ab8f079682c388b9d1f5b17dd30c319f5cc6c8"
+          },
+          "16": {
+            "actual_wire": 287384,
+            "fixed_wire": 280398,
+            "changing_fields": 42640,
+            "invariant_sha256": "ff72515105cf978c660dfd3c45be8724ff2b105d0729c4883e84917e3754a50a"
+          },
+          "32": {
+            "actual_wire": 680590,
+            "fixed_wire": 659025,
+            "changing_fields": 164865,
+            "invariant_sha256": "f9ca81919c8d8504deeb954500003aa2936dd6fe9fdc4dd3b21dee82fd40eca6"
+          }
+        },
+        "guide_sha256": "f471b55f753fc7e544f07c61ce267aa5179144468357dbfc017e0920f386ad55",
+        "setup_sha256": "973c318f5801e7186d726900eb8eb1714de2a6edcc0b77128cbc71af6ba66b50"
+      },
+      "positional": {
+        "seconds": 10.246,
+        "prefixes": {
+          "1": {
+            "actual_wire": 27409,
+            "fixed_wire": 27063,
+            "changing_fields": 894,
+            "invariant_sha256": "4f3bc2ae5213c701e2e9986b56e87e4b6b7af55b5f302813a01a8a6c0af31d16"
+          },
+          "4": {
+            "actual_wire": 71942,
+            "fixed_wire": 70873,
+            "changing_fields": 4498,
+            "invariant_sha256": "d760854f80c9f72f796becc4ce6f687b4aa77a8b190745938b08494d9c4722a3"
+          },
+          "8": {
+            "actual_wire": 137522,
+            "fixed_wire": 135063,
+            "changing_fields": 13370,
+            "invariant_sha256": "c5102cb8d07ae09b85d0722169ab8f079682c388b9d1f5b17dd30c319f5cc6c8"
+          },
+          "16": {
+            "actual_wire": 288661,
+            "fixed_wire": 281986,
+            "changing_fields": 43762,
+            "invariant_sha256": "ff72515105cf978c660dfd3c45be8724ff2b105d0729c4883e84917e3754a50a"
+          },
+          "32": {
+            "actual_wire": 679412,
+            "fixed_wire": 658685,
+            "changing_fields": 163398,
+            "invariant_sha256": "f9ca81919c8d8504deeb954500003aa2936dd6fe9fdc4dd3b21dee82fd40eca6"
+          }
+        },
+        "guide_sha256": "0fb7e7241978408635edbbbca607375e2bd4df2edb7c5d934dae7677fafbf269",
+        "setup_sha256": "b78708079c869f784685782d574e8356e54708a130c4fa4f8160dfd5d3de3284"
+      }
+    }
+  }
+}

@@ -27,6 +27,8 @@ The holdout had 10,200 cheaper calls, 274 more expensive calls and 1,617 ties, i
 
 Real Linux Codex 0.172.0 and 0.173.0 clients sent synthetic shell results to a local scripted endpoint with empty profiles. The ordinary and framed representations reused the same shell result object. The receiver inspected the actual provider request. [Probe](frame_probe.py) · [15-case receipt](frame_wire.json)
 
+A separate 32-call control priced each prior call, result and guide every time the client sent it. Source reads saved tokens. One-line counts cost more in both framed arms. [Cumulative input cost](chain.md)
+
 | Shell output in the quoted-line fixture | Ordinary full result | Metadata plus raw output |
 | --- | --- | --- |
 | 33,600 bytes, default outer limit | Complete, 18,033 o200k tokens | Complete, 15,630 |
