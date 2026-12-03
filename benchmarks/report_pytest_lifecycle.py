@@ -1,7 +1,9 @@
 """Grade every cold pytest trial milestone and compute provider/call totals."""
 import argparse
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 import json
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -96,7 +98,7 @@ def grade(args, private, name, index, digest):
     snapshot = private/f'milestone-{index}'
     if fixture_hash(snapshot) != digest:
         raise ValueError(f'{name} milestone {index} differs from the saved submission')
-    target = args.out/'grades'/name/str(index)
+    target = args.grade_dir/name/str(index)
     command = [sys.executable, str(HERE/'dotenv_lifecycle/verify.py'), '--snapshot', str(snapshot),
                '--stage', str(index), '--deps', str(args.deps), '--upstream', str(args.upstream),
                '--python-prefix', str(args.python_prefix), '--out', str(target)]
@@ -155,7 +157,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('out', 'upstream', 'deps', 'python-prefix'):
         p.add_argument('--'+name, type=Path, required=True)
+    p.add_argument('--panel', choices=('primary','uniform'), default='primary',
+                   help='save a complete independent grading panel without replacing an existing one')
     args = p.parse_args()
+    args.grade_dir = args.out / ('grades' if args.panel == 'primary' else 'grades-uniform')
+    started = datetime.now(timezone.utc).isoformat()
     from tree_sitter import Language, Parser
     import tree_sitter_bash
     parser = Parser(Language(tree_sitter_bash.language()))
@@ -163,13 +169,16 @@ def main():
     try:
         # Each grading run has its own receipts, preventing stale grades from
         # being reused accidentally after snapshots or dependencies change.
-        (args.out/'grades').mkdir()
+        args.grade_dir.mkdir()
         summary = dict(plan_sha256=file_sha(args.out/'plan.json'), model=plan['model'], effort=plan['effort'],
                        order=plan['order'], fixture_sha256=plan['fixture_sha256'], module_sha256=plan['module_sha256'],
                        grader_sha256=file_sha(HERE/'dotenv_lifecycle/verify.py'),
                        arms={name:summarize(args, name, parser) for name in plan['order']})
         summary['groups'] = arm_totals(summary['arms'])
-        output = args.out/'summary.json'
+        summary['grading'] = dict(panel=args.panel, started_utc=started,
+                                  completed_utc=datetime.now(timezone.utc).isoformat(),
+                                  cpu_affinity=sorted(os.sched_getaffinity(0)), nice=os.getpriority(os.PRIO_PROCESS,0))
+        output = args.out/('summary.json' if args.panel == 'primary' else 'summary-uniform.json')
         save_json(output, summary)
         print(output)
     except (OSError, ValueError) as exc:

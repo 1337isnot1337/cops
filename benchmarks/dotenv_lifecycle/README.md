@@ -77,3 +77,5 @@ python3 benchmarks/report_pytest_lifecycle.py --out /path/to/private-results \
 ```
 
 The reporter uses `tree-sitter` and `tree-sitter-bash` for written Bash command counts and the independent grader described above. Its summary includes model requests, provider token components, test invocations observed by the plugin, sessions selecting the compact reporter, output signatures observed in completed shell items, and stage correctness. The selected-reporter flag is recorded at session start. A session can still replay its ordinary output later. Ambiguous shell item outputs are counted separately. Completed pytest sessions that disable all plugins cannot emit observation receipts. A preflight is excluded from model timing and pytest counts.
+
+An optional `--panel uniform` on the reporting command evaluates the entire four-arm set again in `grades-uniform/` and `summary-uniform.json`. Both reports record grading times, priority and CPU affinity. Keep the original panel in the primary results.
