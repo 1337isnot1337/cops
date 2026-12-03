@@ -1,0 +1,69 @@
+{
+  "method": [
+    "refs labels the arm offered stateful references, including any session with zero adoption.",
+    "All six completed arms passed 187, 201 and 221 held-out checks across the three milestones, 609/609 per arm. The original interrupted treatment produced no provider-usage or graded-stage receipt and is identified in the supplemental comparison.",
+    "A model request is one change in cumulative provider usage within the session. Provider total is input plus output, including cached input. Stage figures reconcile to the turn receipts.",
+    "Within a stage, count_effect equals the candidate minus control request count times the candidate mean tokens/request. size_effect equals the control count times the candidate minus control mean. Effects sum to the total delta before rounding.",
+    "Wall time covers each scored turn. Tool-active seconds are the union of timed tool-item intervals within the turn, including edits. Time outside tool items includes model, API and orchestration time.",
+    "Shell and file_change are distinct tool-item types. The agent can edit inside a shell item. Simple commands count command positions in parsed shell scripts. Multi-command shell items contain at least two parsed command positions.",
+    "A patch-only request window had one or more fileChange tool items and no other tool items since the preceding usage update. next_validates requires the very next window in the same milestone to contain only shell items, each starting with pytest, Python -m pytest/compileall/py_compile, or git diff --check. Later commands in the same shell item may inspect files. Counts describe observed adjacency.",
+    "r_commands count written reader commands. Requested marker operands count literal references passed as reader arguments. Expanding visible standalone markers against their saved contents estimates direct returned-token savings with o200k_base. Provider context reuse, model-request changes and truncation are outside this direct output estimate."
+  ],
+  "stage_columns": ["stage", "plain_requests", "refs_requests", "plain_total", "refs_total", "count_effect", "size_effect", "token_delta", "plain_seconds", "refs_seconds", "plain_shell_items", "refs_shell_items", "plain_file_change_items", "refs_file_change_items", "plain_r_commands", "refs_r_commands", "plain_r_shell_items", "refs_r_shell_items", "refs_visible_markers", "refs_requested_marker_operands", "refs_direct_output_tokens_saved", "plain_patch_only_windows", "refs_patch_only_windows", "plain_next_validates", "refs_next_validates", "plain_next_patch_only", "refs_next_patch_only"],
+  "summary_columns": ["arm", "requests", "total_tokens", "cached_input", "uncached_input", "output", "wall_seconds", "tool_active_seconds", "shell_items", "file_change_items", "tool_items", "simple_commands", "multi_command_shell_items", "r_commands", "r_shell_items", "requested_marker_operands", "recorded_shell_output_estimated_tokens"],
+  "comparisons": {
+    "original_2": {
+      "design": "Both arms received the same guide and reader. Only the stateful reader could emit references. Original counterbalanced pair 2.",
+      "stages": [
+        ["scored1", 11, 15, 236577, 353719, 94325.1, 22816.9, 117142.0, 138.612, 175.142, 13, 17, 0, 7, 13, 13, 8, 12, 0, 0, 0, 0, 5, 0, 1, 0, 3],
+        ["scored2", 9, 6, 309521, 210540, -105270.0, 6289.0, -98981.0, 89.609, 95.482, 8, 4, 0, 3, 11, 4, 4, 1, 1, 0, 52, 0, 2, 0, 0, 0, 1],
+        ["scored3", 7, 11, 302827, 470910, 171240.0, -3157.0, 168083.0, 97.124, 115.941, 5, 7, 0, 6, 6, 1, 2, 1, 0, 0, 0, 0, 5, 0, 2, 0, 2]
+      ],
+      "summaries": [
+        ["2-plain", 27, 848925, 764928, 70199, 13798, 325.345, 16.325, 26, 0, 26, 78, 20, 30, 14, 0, 17424],
+        ["2-auto", 32, 1035169, 937344, 81635, 16190, 386.565, 15.777, 28, 16, 44, 55, 11, 18, 14, 0, 15228]
+      ],
+      "total_effects": {"count": 160295.1, "size": 25948.9, "delta": 186244.0},
+      "observations": [
+        "Stage 2 returned one reference representing 230 bytes from ten previously displayed lines in the CLI unset implementation. It was part of a broad planner source inspection. The agent proceeded without requesting the reference.",
+        "Two nonzero treatment shell results containing a reader command ended in separate Python import checks that could not find the offline sh dependency. Both reads returned source before the failing import.",
+        "Stage 3 treatment pytest summaries showed 14 failures, then 13, then 207 passed. The recorded exceptions identified CLI list and set shadowing Python builtins. The control's two stage-3 pytest summaries reported passing tests."
+      ]
+    },
+    "supplement_1": {
+      "design": "The original candidate receiver stopped before a usage receipt. The replacement was registered before rerunning and is a supplemental comparison.",
+      "stages": [
+        ["scored1", 9, 14, 173588, 309969, 110703.2, 25677.8, 136381.0, 128.605, 173.265, 10, 10, 0, 7, 9, 11, 3, 6, 0, 0, 0, 0, 4, 0, 0, 0, 2],
+        ["scored2", 7, 8, 211212, 265981, 33247.6, 21521.4, 54769.0, 91.461, 100.524, 7, 8, 0, 3, 8, 8, 4, 4, 6, 0, 1103, 0, 2, 0, 0, 0, 0],
+        ["scored3", 9, 10, 353068, 421662, 42166.2, 26427.8, 68594.0, 105.13, 121.241, 7, 6, 0, 4, 6, 3, 3, 2, 2, 0, 676, 0, 4, 0, 2, 0, 1]
+      ],
+      "summaries": [
+        ["1-plain", 25, 737868, 695424, 28702, 13742, 325.195, 26.068, 24, 0, 24, 76, 24, 23, 10, 0, 14131],
+        ["1-auto-replacement", 32, 997612, 949248, 32216, 16148, 395.029, 21.669, 24, 14, 38, 72, 22, 22, 12, 0, 15198]
+      ],
+      "total_effects": {"count": 186117.0, "size": 73627.0, "delta": 259744.0},
+      "observations": [
+        "The treatment requested main.py lines 235-290 after receiving lines 230-365 earlier in the same milestone. The repeated range yielded a reference. No explicit recovery followed. All eight observed references in the completed lifecycle were left unexpanded by the model.",
+        "Both arms made 24 shell calls. The treatment additionally used 14 explicit file-change tool items. Both arms saw full pytest runs with 13 failures, then 12 failures, then a passing test run in stage 3. Five of the treatment's seven extra model requests occurred in stage 1."
+      ]
+    },
+    "release_1": {
+      "design": "One newly registered pair. The release reader and its optional guide were available to the treatment. The control used ordinary shell tools.",
+      "stages": [
+        ["scored1", 13, 12, 268025, 250893, -20907.8, 3775.8, -17132.0, 165.483, 184.168, 10, 7, 6, 10, 0, 0, 0, 0, 0, 0, 0, 5, 4, 1, 1, 4, 1],
+        ["scored2", 6, 6, 185287, 179464, 0.0, -5823.0, -5823.0, 96.292, 83.3, 5, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 1],
+        ["scored3", 10, 6, 390878, 212309, -141539.3, -37029.7, -178569.0, 123.246, 103.14, 7, 2, 4, 6, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 1, 0, 2]
+      ],
+      "summaries": [
+        ["1-plain", 29, 844190, 770944, 56422, 16824, 385.022, 10.874, 22, 13, 35, 53, 12, 0, 0, 0, 11459],
+        ["1-auto", 24, 642666, 584960, 41655, 16051, 370.608, 11.545, 12, 19, 31, 34, 10, 0, 0, 0, 7662]
+      ],
+      "total_effects": {"count": -162447.1, "size": -39076.9, "delta": -201524.0},
+      "observations": [
+        "The optional first-stage guide was 32 standalone o200k_base tokens. The treatment used ordinary shell reads and never invoked the reader. There were no reference markers or recoveries in either arm.",
+        "The ordinary-shell arm observed 13 failing tests in stage 3, followed by two passing pytest runs. The plain arm qualified a shadowed set() call as builtins.set() before the first passing rerun. The offered arm made two shell calls in that milestone and observed one passing pytest run. Four of the five fewer treatment requests occurred in stage 3. The reader contributed zero direct compression on this comparison.",
+        "Time inside recorded tools increased from 10.874 to 11.545 seconds while session time fell by 14.414 seconds. The package pair compares two fresh sampled trajectories."
+      ]
+    }
+  }
+}
