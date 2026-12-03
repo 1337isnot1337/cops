@@ -1,0 +1,285 @@
+"""Summarize logged shell items from a private paired-cohort directory.
+
+Run locally with tiktoken, tree-sitter and tree-sitter-bash installed. Only read
+durable runner rows and their Codex exec stdout.jsonl. Print aggregate counters
+for the public synthetic task names. Never execute commands found in the trace.
+
+An item is one shell call, even when it contains a pipeline. Routes count explicit
+command positions in parsed shell text. The independent exec marker also counts
+nested invocations. Discovery includes file listing, help and command lookup.
+A repeat uses identical unwrapped shell text within a run. An exact retry follows
+a completed failure of the same text. Logged bytes and o200k_base tokens measure
+the latest aggregated_output, once per item, including a partial output if it is
+the last one recorded. They exclude prompts and provider token accounting.
+"""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import shlex
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cops_codes import COMMANDS, JSON_OFFSET
+
+
+TASKS = frozenset({'retry_budget', 'batch_status', 'crash_trace', 'manifest_count',
+                   'release_diff', 'agent_mail_coordination'})
+ARMS = ('control', 'treatment')
+ROUTES = ('cops_only', 'mixed', 'no_visible_cops', 'unknown')
+NUMBERS = {str(n + offset) for n in COMMANDS for offset in (0, JSON_OFFSET)}
+METRICS = ('planned_runs', 'recorded_runs', 'runs_with_trace', 'runs_with_shell_calls',
+           'runs_with_visible_cops', 'runs_with_exec_marker', 'runs_with_zero_cops_execs',
+           'cops_execs', 'runs_with_runner_count', 'shell_count_disagreements', 'missing_traces', 'malformed_events', 'unkeyed_shell_events',
+           'shell_calls', 'failed_calls', 'successful_calls', 'unknown_status_calls',
+           'discovery_calls', 'discovery_output_tokens', 'repeat_discovery_calls', 'calls_after_failure', 'exact_retries',
+           'measured_outputs', 'unfinished_measured_outputs', 'unmeasured_outputs', 'logged_output_bytes', 'logged_output_tokens')
+
+
+def unwrapped(script):
+    """Codex commonly records an outer login shell. Only unwrap a literal -c invocation."""
+    if not script.startswith(('/bin/', '/usr/bin/', 'bash ', 'sh ', 'zsh ')):
+        return script
+    try:
+        words = shlex.split(script)
+    except ValueError:
+        return script
+    if (len(words) == 3 and Path(words[0]).name in ('bash', 'sh', 'zsh') and
+            words[1] in ('-c', '-lc', '-cl')):
+        return words[2]
+    return script
+
+
+def literal(node):
+    if node is None:
+        return None
+    if node.type == 'command_name':
+        return literal(node.named_children[0]) if node.named_children else None
+    if node.type not in ('word', 'number', 'raw_string', 'string') or (
+            node.type == 'string' and any(c.type != 'string_content' for c in node.named_children)):
+        return None
+    try:
+        words = shlex.split(node.text.decode())
+    except (ValueError, UnicodeError):
+        return None
+    return words[0] if len(words) == 1 else None
+
+
+def command_kind(name, args):
+    if name is None:
+        return 'unknown', False
+    name = Path(name).name
+    # Transparent shell wrappers whose operands are literal command words.
+    if name in ('command', 'exec', 'env'):
+        if name == 'command' and args[:1] in (['-v'], ['-V']):
+            return 'standard', True
+        while name == 'env' and args and args[0] and '=' in args[0]:
+            args = args[1:]
+        if args[:1] == ['--']:
+            args = args[1:]
+        if not args or not args[0] or args[0].startswith('-'):
+            return 'unknown', False
+        return command_kind(args[0], args[1:])
+    if name in ('cd', 'set', ':', 'true'):
+        return 'setup', False
+    if name in ('c', 'cops') or name in NUMBERS:
+        query = name in ('8', '508') or (name in ('c', 'cops') and
+                (not args or args[0] in ('8', '508', 'q', 'id')))
+        return 'cops', query or '--help' in args
+    discovery = (name in ('pwd', 'ls', 'find', 'which', 'type', 'tree') or
+                 (name == 'rg' and '--files' in args) or
+                 (name == 'git' and 'ls-files' in args) or '--help' in args)
+    return 'standard', discovery
+
+
+def classify(script, parser):
+    """Classify command positions in Bash syntax, without exposing operands or claiming branch execution."""
+    tree = parser.parse(script.encode())
+    if tree.root_node.has_error:
+        return 'unknown', False
+    kinds, discovery = set(), False
+    nodes = [tree.root_node]
+    while nodes:
+        node = nodes.pop()
+        # A declaration or a here-document can contain arbitrary unevaluated code.
+        if node.type in ('function_definition', 'heredoc_body', 'comment'):
+            continue
+        if node.type == 'command':
+            name = literal(node.child_by_field_name('name'))
+            args = [literal(arg) for arg in node.children_by_field_name('argument')]
+            kind, found = command_kind(name, args)
+            kinds.add(kind)
+            discovery |= found
+        nodes.extend(node.named_children)
+    kinds.discard('setup')
+    if 'unknown' in kinds:
+        return 'unknown', discovery
+    if 'cops' in kinds:
+        return ('mixed' if 'standard' in kinds else 'cops_only'), discovery
+    return 'no_visible_cops', discovery
+
+
+def shell_items(path):
+    """Merge lifecycle snapshots by item ID. Count one call, including an unfinished start."""
+    items, issues = {}, Counter()
+    with path.open('rb') as source:
+        for index, line in enumerate(source):
+            try:
+                event = json.loads(line)
+            except (UnicodeError, ValueError):
+                issues['malformed_events'] += 1
+                continue
+            if not isinstance(event, dict) or event.get('type') not in (
+                    'item.started', 'item.updated', 'item.completed'):
+                continue
+            item = event.get('item')
+            if not isinstance(item, dict) or item.get('type') != 'command_execution':
+                continue
+            ident = item.get('id')
+            if not isinstance(ident, str) or not ident:
+                issues['unkeyed_shell_events'] += 1
+                continue
+            state = items.setdefault(ident, {'start': index})
+            for key in ('command', 'exit_code', 'status', 'aggregated_output'):
+                if item.get(key) is not None:
+                    state[key] = item[key]
+            if event['type'] == 'item.completed':
+                state.setdefault('end', index)
+    return items.values(), issues
+
+
+def summarize_trace(path, parser, encoding):
+    items, counts = shell_items(path)
+    routes = {route: Counter() for route in ROUTES}
+    discovery_seen, prior_outcomes = set(), {}
+    previous = None
+    for item in items:
+        counts['shell_calls'] += 1
+        script = item.get('command')
+        if isinstance(script, str) and script:
+            script = unwrapped(script).strip()
+            try:
+                route, discovery = classify(script, parser)
+            except UnicodeError:
+                route, discovery = 'unknown', False
+        else:
+            script, route, discovery = None, 'unknown', False
+        counters = routes[route]
+        counters['calls'] += 1
+        if discovery:
+            counts['discovery_calls'] += 1
+            counters['discovery_calls'] += 1
+            if script in discovery_seen:
+                counts['repeat_discovery_calls'] += 1
+            discovery_seen.add(script)
+        if previous and previous[0] == 'failed' and previous[1] < item['start']:
+            counts['calls_after_failure'] += 1
+        prior = prior_outcomes.get(script)
+        if prior and prior[0] == 'failed' and prior[1] < item['start']:
+            counts['exact_retries'] += 1
+        exit_code = item.get('exit_code')
+        status = 'unknown'
+        if 'end' in item and type(exit_code) is int:
+            status = 'failed' if exit_code else 'successful'
+        elif 'end' in item and item.get('status') in ('failed', 'declined'):
+            status = 'failed'
+        counts['unknown_status_calls' if status == 'unknown' else status + '_calls'] += 1
+        previous = (status, item.get('end'))
+        if script:
+            prior_outcomes[script] = previous
+        output = item.get('aggregated_output')
+        if not isinstance(output, str):
+            counts['unmeasured_outputs'] += 1
+            continue
+        try:
+            size = len(output.encode('utf-8'))
+        except UnicodeError:
+            counts['unmeasured_outputs'] += 1
+            continue
+        tokens = len(encoding.encode_ordinary(output))
+        counts['measured_outputs'] += 1
+        if discovery:
+            counts['discovery_output_tokens'] += tokens
+            counters['discovery_output_tokens'] += tokens
+        if 'end' not in item:
+            counts['unfinished_measured_outputs'] += 1
+        for tally in (counts, counters):
+            tally['logged_output_bytes'] += size
+            tally['logged_output_tokens'] += tokens
+    if items:
+        counts['runs_with_shell_calls'] = 1
+    if routes['cops_only']['calls'] or routes['mixed']['calls']:
+        counts['runs_with_visible_cops'] = 1
+    return counts, routes
+
+
+def group():
+    return {'counts': Counter(dict.fromkeys(METRICS, 0)),
+            'routes': {key: Counter(calls=0, discovery_calls=0, discovery_output_tokens=0,
+                                    logged_output_bytes=0, logged_output_tokens=0)
+                       for key in ROUTES}}
+
+
+def cohort(root, parser, encoding):
+    plan = json.loads((root / 'plan.json').read_bytes())
+    arms, tasks = {arm: group() for arm in ARMS}, {}
+    seen = set()
+    for pair in plan['pairs']:
+        number, task, order = pair['pair'], pair['task'], pair['arms']
+        if (type(number) is not int or number < 1 or number in seen or task not in TASKS or
+                order not in (list(ARMS), list(reversed(ARMS)))):
+            raise ValueError('unexpected cohort plan')
+        seen.add(number)
+        task_groups = tasks.setdefault(task, {arm: group() for arm in ARMS})
+        for pos, arm in enumerate(order, 1):
+            directory = root / 'pairs' / f'{number:05d}' / str(pos)
+            groups = (arms[arm], task_groups[arm])
+            for target in groups:
+                target['counts']['planned_runs'] += 1
+            row_path = directory / 'row.json'
+            if not row_path.is_file():
+                continue
+            row = json.loads(row_path.read_bytes())
+            if (row.get('pair'), row.get('position'), row.get('task'), row.get('arm')) != (
+                    number, pos, task, arm):
+                raise ValueError('cohort row does not match plan')
+            for target in groups:
+                metrics = target['counts']
+                metrics['recorded_runs'] += 1
+                executions = row.get('cops_commands')
+                if type(executions) is int and executions >= 0:
+                    metrics['runs_with_exec_marker'] += 1
+                    metrics['runs_with_zero_cops_execs'] += int(executions == 0)
+                    metrics['cops_execs'] += executions
+            trace = directory / 'stdout.jsonl'
+            if not trace.is_file():
+                for target in groups:
+                    target['counts']['missing_traces'] += 1
+                continue
+            counts, routes = summarize_trace(trace, parser, encoding)
+            counts['runs_with_trace'] = 1
+            recorded = row.get('command_count')
+            if type(recorded) is int and recorded >= 0:
+                counts['runs_with_runner_count'] = 1
+                counts['shell_count_disagreements'] = int(recorded != counts['shell_calls'])
+            for target in groups:
+                target['counts'].update(counts)
+                for key in ROUTES:
+                    target['routes'][key].update(routes[key])
+    return {'format': 1, 'encoding': encoding.name, 'by_arm': arms, 'by_task': tasks}
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('cohort', type=Path)
+    args = cli.parse_args()
+    import tiktoken
+    import tree_sitter_bash
+    from tree_sitter import Language, Parser
+    parser = Parser(Language(tree_sitter_bash.language()))
+    print(json.dumps(cohort(args.cohort, parser, tiktoken.get_encoding('o200k_base')),
+                     indent=2, sort_keys=True))
+
+
+if __name__ == '__main__':
+    main()
