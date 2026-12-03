@@ -77,3 +77,55 @@ python -B report.py --manifest "$run/plan.json" --submissions "$run/submissions"
 Each milestone needs all held-out cases to pass and an independent review confirming the submitted tests and documentation. Each behavioral receipt must match the frozen grader and submitted snapshot. The release succeeds when all three milestones pass. Group cost includes every enrolled attempt, including failed releases. The denominator counts independently correct releases. A zero denominator or an unresolved judgment leaves the ratio undefined.
 
 The reporter sums the latest durable usage once per attempt, reconciling it with stage deltas. Partial usage has an open upper bound. Pending sessions and missing receipts are visible in the output. Each stage lists its observed tokens, shell calls, tool calls, completed pytest runs and elapsed seconds. The attempt’s final wall time includes runner startup and teardown. Paired token differences require two independently correct releases and exact usage. [Accounting reporter](report.py)
+
+## Four completed agent runs
+
+The stock shell used **609,726.5 tokens per correct release**. COPS used **655,575**, an increase of **45,848.5 tokens (+7.52%)**, and took **14.20 seconds longer** per correct release. Each group produced two independently correct releases. Each release required three maintenance milestones in one persistent conversation. With two matched pairs on one package, these measurements describe this task and model.
+
+| Pair and arm | Provider input | Cached input¹ | Provider output | Total tokens | Steps² | Shell calls | All tool calls | Pytest runs | Wall seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 shell | 697,897 | 636,032 | 9,442 | 707,339 | 30 | 33 | 44 | 7 | 254.97 |
+| 1 COPS | 822,102 | 758,400 | 9,839 | 831,941 | 36 | 32 | 42 | 9 | 272.06 |
+| 2 COPS | 471,527 | 435,328 | 7,682 | 479,209 | 25 | 17 | 26 | 6 | 210.89 |
+| 2 shell | 505,444 | 465,408 | 6,670 | 512,114 | 24 | 15 | 22 | 4 | 199.57 |
+
+¹ Input includes cached and uncached tokens. Total is input plus output. ² One step is an increasing cumulative provider-usage receipt. We deduplicated unchanged receipts and checked each arm’s count and final usage against the independent stop monitor. All four attempts reconciled exactly.
+
+Pair 1 cost **124,602 more tokens** with COPS. Pair 2 cost **32,905 fewer**. Across both pairs the increase of 91,697 comprises **92,288 additional cached input tokens**, **2,000 fewer uncached input tokens**, and **1,409 additional generated tokens**. Average wall time rose from 227.27 to 241.47 seconds. Billing rates and invoice amounts were outside the measurement.
+
+### Shell output, repeated checks and steps
+
+The following cells list stages 1, 2 and 3 in order. The autoload column counts test commands explicitly setting `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`. The duplicate column counts extra executions of a previously selected set of pytest node IDs within the same stage.
+
+| Arm | Provider steps | Shell calls | Pytest runs | Compact replies | Autoload disabled | Duplicate selections | Provider tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 shell | 9 / 7 / 14 | 10 / 7 / 16 | 1 / 2 / 4 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 1 | 134,490 / 153,098 / 419,751 |
+| 1 COPS | 16 / 9 / 11 | 16 / 6 / 10 | 4 / 2 / 3 | 2 / 0 / 0 | 2 / 2 / 3 | 2 / 0 / 0 | 268,620 / 216,048 / 347,273 |
+| 2 COPS | 9 / 8 / 8 | 7 / 4 / 6 | 2 / 2 / 2 | 2 / 2 / 2 | 0 / 0 / 0 | 0 / 0 / 0 | 127,180 / 158,774 / 193,255 |
+| 2 shell | 7 / 8 / 9 | 5 / 4 / 6 | 1 / 1 / 2 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 101,451 / 173,426 / 237,237 |
+
+Pair 1's COPS arm received compact results on its first two runs, then disabled autoload on its remaining seven. Within the first milestone it ran the same selection of 26,924 tests twice (selection digest prefix `dc205a2c`) and the same 7,514 tests twice (`7f7b1852`). Each selection got one compact and one stock run. A separate `tail -8` of a stock log showed a `PytestRemovedIn10Warning` message and the elapsed test summary. The shell arm also repeated a selection, running its final 26,945-case selection (`28474b14`) twice, once under coverage. A matching selection identifies the same ordered node IDs. Files or coverage settings may differ.
+
+Pair 2's COPS arm received compact results on all six runs. Its shell control disabled warning summaries twice using `--disable-warnings`. Neither arm in this pair repeated a selection hash. Across both COPS releases, 8 of 15 pytest sessions produced compact output. The agent sessions received zero tokens of guidance about the reporter.
+
+| Observed quantity | Shell, two releases | COPS, two releases |
+| --- | ---: | ---: |
+| Captured shell output, local tokens | 24,213 | 17,069 |
+| Portion from shells launching pytest, local tokens | 7,085 | 1,024 |
+| Elapsed pytest time, sum of neutral observer receipts | 142.81 s | 125.37 s |
+| Provider usage steps | 54 | 61 |
+| Total provider tokens | 1,219,453 | 1,311,150 |
+
+Shell output is the app-server’s captured stdout/stderr, tokenized once per completed shell item with `o200k_base`. Some pytest invocations shared a shell with other commands or redirected output to files. The pytest row includes other output in those same shell items. These counts describe recorded tool bytes and exclude repeated model inputs and provider framing. The seven-step increase and the higher cached-input total quantify the direction of the loss. The effect of changing any one reply on subsequent agent decisions remains unknown.
+
+### Verification and reproduction
+
+All twelve checkpoints passed their frozen cumulative panels of 7, 12 and 33 behavior checks, and the separate submitted-test and documentation reviews. The independent reviewer also ran all four documented CLI examples. As an additional control, each checkpoint’s submitted source passed all 7,511 cases in pristine upstream `tests/test_markers.py` and `tests/test_requirements.py`, with matching checkpoint digests and exit status zero.
+
+The full aggregate includes the preregistration hash, runner and brief hashes, independent grader and rubric hashes, exact provider components, selection digests, per-stage wall and pytest times, and upstream control counts. Holders of the private receipt and submission directories can verify the recorded aggregates with the provided analysis commands. The public briefs, isolated harness, local controls and reference patches support independent reruns. [Machine-readable results](trial.json)
+
+With the private run directory and accounting helper from the scoring procedure, run the secondary checks using a Python environment with `tiktoken`, `tree-sitter` and `tree-sitter-bash`. It verifies every completed shell count, the number of observed pytest sessions, and the per-arm usage step totals before emitting aggregate data.
+
+```sh
+python -B diagnostics.py --run "$run" --usage-helper "$state/attempt_usage.py"
+```

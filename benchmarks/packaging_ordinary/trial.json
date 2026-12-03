@@ -1,0 +1,734 @@
+{
+  "plan_sha256": "b857fe4aa73dc93900876f590c41c3d9bf1f968aa2c66996605b05289b8abbd9",
+  "frozen": {
+    "source_commit": "d8e3b31b734926ebbcaff654279f6855a73e052f",
+    "source_tree": "c4c8146cea6494d8dfae897f55f141e0ba429380",
+    "fixture": "bd2897ac4c25e524c91a0426e6ed2cbce61e629d7cb06a21e079b42b7c1de08b",
+    "package_wheel": "0b37901f01ad349d5026ffea50caf3696a044e86f3e1afc88d9695ca5f105afa",
+    "submissions_grader": "4c773ebd3063b4f7f6956e4c4332cfb3095db5eead1a6acb44f8d0a41b6e36fe",
+    "submissions_rubric": "d7422195ad4d8e5b5e79fcb320f2a715931e8206cbd035c19fce9000a0d33f0e",
+    "prompt_sha256": [
+      "6e77b9144900092c1a7cfdcc267209292f26aa10202bea2edce7474f1510cd1b",
+      "43154fe5841dfda89cbc901bc83b5005920e3ffbb9158233980d14af867e101a",
+      "9fb17396577a94392e4f3f0f5fa6d9c0f2b096be4ce49639311da1288dd0cb20"
+    ],
+    "frozen_runner": {
+      "agent_adapter.py": "19443edc091a390b51b0b00fcfaf6b7ea7d051c24f8931fecc94173a0c29588d",
+      "warm_session.py": "cbf22a11559b27d721e5a564eaa461d41b8c4a885af7419f949b551a4a9f96f3",
+      "warm_workflows.py": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+      "agents.py": "fdce4df9f0cadb0a0d5eeebd3045bc68c9921ee0f6053b8c3f3c1a4a8d178cb0",
+      "wheel_ordinary.py": "7adbb9b9921282a318339c6fd9287c7d1a41268ead6b6dad71eda0f040d5dff9",
+      "pytest_lifecycle.py": "1ab56c92664ff32996a05be44f0783aebc17ec4ac3f4c88db2572f368b4f4fd7"
+    },
+    "study_harness": "f31859d29317633c71321ef4c3c40f03615e1bbd92f702b04e97066f335cb1c8",
+    "study_preflight": "7663dfe003c3c1e5b7a5f4db5e5f40b0569d124a272be55fa72c02c4c9fb3e0e",
+    "schema_probe": "f6111578f06f94ab5667337e40779cca6f3a251d45f0651aa8dfe974446f7bad",
+    "budget_code": "1c4a6552ceb079d7f6817598dae134737dc141d6173ac9a9c80bedf35e797a09",
+    "arm_order": [
+      "1-shell",
+      "1-cops",
+      "2-cops",
+      "2-shell"
+    ]
+  },
+  "aggregate": {
+    "attempts": [
+      {
+        "id": "1-shell",
+        "enrolled": true,
+        "terminal": true,
+        "status": "completed",
+        "verified_release": true,
+        "stages": [
+          {
+            "stage": 1,
+            "shell_calls": 10,
+            "tool_calls": 12,
+            "seconds": 60.612465281,
+            "stage_token_delta": {
+              "input_tokens": 132492,
+              "cached_input_tokens": 104448,
+              "uncached_input_tokens": 28044,
+              "output_tokens": 1998,
+              "total_tokens": 134490
+            },
+            "completed_pytest_runs": 1,
+            "graded_behavior": 7,
+            "possible_behavior": 7,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 2,
+            "shell_calls": 7,
+            "tool_calls": 10,
+            "seconds": 66.243083493,
+            "stage_token_delta": {
+              "input_tokens": 150630,
+              "cached_input_tokens": 136320,
+              "uncached_input_tokens": 14310,
+              "output_tokens": 2468,
+              "total_tokens": 153098
+            },
+            "completed_pytest_runs": 2,
+            "graded_behavior": 12,
+            "possible_behavior": 12,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 3,
+            "shell_calls": 16,
+            "tool_calls": 22,
+            "seconds": 127.921855348,
+            "stage_token_delta": {
+              "input_tokens": 414775,
+              "cached_input_tokens": 395264,
+              "uncached_input_tokens": 19511,
+              "output_tokens": 4976,
+              "total_tokens": 419751
+            },
+            "completed_pytest_runs": 4,
+            "graded_behavior": 33,
+            "possible_behavior": 33,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          }
+        ],
+        "usage": {
+          "known": {
+            "input_tokens": 697897,
+            "cached_input_tokens": 636032,
+            "uncached_input_tokens": 61865,
+            "output_tokens": 9442,
+            "total_tokens": 707339
+          },
+          "exact": true,
+          "lower_bound_tokens": 707339,
+          "upper_bound_tokens": 707339,
+          "usage_updates": 30,
+          "terminal_status": "completed",
+          "exit_code": null,
+          "cleanup_requested": null,
+          "malformed_records": 0,
+          "torn_tail": false,
+          "invalid_usage_records": 0
+        },
+        "distinct_usage_updates_seen_by_guard": 30,
+        "completed_shell_events": 33,
+        "completed_tool_events": 44,
+        "pytest_observations": 7,
+        "pytest_compact": 0,
+        "pytest_nonzero": 0,
+        "wall_seconds": 254.96683821710758
+      },
+      {
+        "id": "1-cops",
+        "enrolled": true,
+        "terminal": true,
+        "status": "completed",
+        "verified_release": true,
+        "stages": [
+          {
+            "stage": 1,
+            "shell_calls": 16,
+            "tool_calls": 16,
+            "seconds": 89.360243017,
+            "stage_token_delta": {
+              "input_tokens": 265959,
+              "cached_input_tokens": 242304,
+              "uncached_input_tokens": 23655,
+              "output_tokens": 2661,
+              "total_tokens": 268620
+            },
+            "completed_pytest_runs": 4,
+            "graded_behavior": 7,
+            "possible_behavior": 7,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 2,
+            "shell_calls": 6,
+            "tool_calls": 10,
+            "seconds": 61.666021069,
+            "stage_token_delta": {
+              "input_tokens": 213716,
+              "cached_input_tokens": 196992,
+              "uncached_input_tokens": 16724,
+              "output_tokens": 2332,
+              "total_tokens": 216048
+            },
+            "completed_pytest_runs": 2,
+            "graded_behavior": 12,
+            "possible_behavior": 12,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 3,
+            "shell_calls": 10,
+            "tool_calls": 16,
+            "seconds": 120.852143473,
+            "stage_token_delta": {
+              "input_tokens": 342427,
+              "cached_input_tokens": 319104,
+              "uncached_input_tokens": 23323,
+              "output_tokens": 4846,
+              "total_tokens": 347273
+            },
+            "completed_pytest_runs": 3,
+            "graded_behavior": 33,
+            "possible_behavior": 33,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          }
+        ],
+        "usage": {
+          "known": {
+            "input_tokens": 822102,
+            "cached_input_tokens": 758400,
+            "uncached_input_tokens": 63702,
+            "output_tokens": 9839,
+            "total_tokens": 831941
+          },
+          "exact": true,
+          "lower_bound_tokens": 831941,
+          "upper_bound_tokens": 831941,
+          "usage_updates": 36,
+          "terminal_status": "completed",
+          "exit_code": null,
+          "cleanup_requested": null,
+          "malformed_records": 0,
+          "torn_tail": false,
+          "invalid_usage_records": 0
+        },
+        "distinct_usage_updates_seen_by_guard": 36,
+        "completed_shell_events": 32,
+        "completed_tool_events": 42,
+        "pytest_observations": 9,
+        "pytest_compact": 2,
+        "pytest_nonzero": 0,
+        "wall_seconds": 272.0550501549151
+      },
+      {
+        "id": "2-cops",
+        "enrolled": true,
+        "terminal": true,
+        "status": "completed",
+        "verified_release": true,
+        "stages": [
+          {
+            "stage": 1,
+            "shell_calls": 7,
+            "tool_calls": 10,
+            "seconds": 65.008679706,
+            "stage_token_delta": {
+              "input_tokens": 124940,
+              "cached_input_tokens": 107648,
+              "uncached_input_tokens": 17292,
+              "output_tokens": 2240,
+              "total_tokens": 127180
+            },
+            "completed_pytest_runs": 2,
+            "graded_behavior": 7,
+            "possible_behavior": 7,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 2,
+            "shell_calls": 4,
+            "tool_calls": 7,
+            "seconds": 64.321777008,
+            "stage_token_delta": {
+              "input_tokens": 156541,
+              "cached_input_tokens": 148224,
+              "uncached_input_tokens": 8317,
+              "output_tokens": 2233,
+              "total_tokens": 158774
+            },
+            "completed_pytest_runs": 2,
+            "graded_behavior": 12,
+            "possible_behavior": 12,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 3,
+            "shell_calls": 6,
+            "tool_calls": 9,
+            "seconds": 81.388040931,
+            "stage_token_delta": {
+              "input_tokens": 190046,
+              "cached_input_tokens": 179456,
+              "uncached_input_tokens": 10590,
+              "output_tokens": 3209,
+              "total_tokens": 193255
+            },
+            "completed_pytest_runs": 2,
+            "graded_behavior": 33,
+            "possible_behavior": 33,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          }
+        ],
+        "usage": {
+          "known": {
+            "input_tokens": 471527,
+            "cached_input_tokens": 435328,
+            "uncached_input_tokens": 36199,
+            "output_tokens": 7682,
+            "total_tokens": 479209
+          },
+          "exact": true,
+          "lower_bound_tokens": 479209,
+          "upper_bound_tokens": 479209,
+          "usage_updates": 25,
+          "terminal_status": "completed",
+          "exit_code": null,
+          "cleanup_requested": null,
+          "malformed_records": 0,
+          "torn_tail": false,
+          "invalid_usage_records": 0
+        },
+        "distinct_usage_updates_seen_by_guard": 25,
+        "completed_shell_events": 17,
+        "completed_tool_events": 26,
+        "pytest_observations": 6,
+        "pytest_compact": 6,
+        "pytest_nonzero": 0,
+        "wall_seconds": 210.8887620359892
+      },
+      {
+        "id": "2-shell",
+        "enrolled": true,
+        "terminal": true,
+        "status": "completed",
+        "verified_release": true,
+        "stages": [
+          {
+            "stage": 1,
+            "shell_calls": 5,
+            "tool_calls": 7,
+            "seconds": 58.716231487,
+            "stage_token_delta": {
+              "input_tokens": 99815,
+              "cached_input_tokens": 86912,
+              "uncached_input_tokens": 12903,
+              "output_tokens": 1636,
+              "total_tokens": 101451
+            },
+            "completed_pytest_runs": 1,
+            "graded_behavior": 7,
+            "possible_behavior": 7,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 2,
+            "shell_calls": 4,
+            "tool_calls": 6,
+            "seconds": 61.94667743,
+            "stage_token_delta": {
+              "input_tokens": 171437,
+              "cached_input_tokens": 153856,
+              "uncached_input_tokens": 17581,
+              "output_tokens": 1989,
+              "total_tokens": 173426
+            },
+            "completed_pytest_runs": 1,
+            "graded_behavior": 12,
+            "possible_behavior": 12,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          },
+          {
+            "stage": 3,
+            "shell_calls": 6,
+            "tool_calls": 9,
+            "seconds": 78.729824953,
+            "stage_token_delta": {
+              "input_tokens": 234192,
+              "cached_input_tokens": 224640,
+              "uncached_input_tokens": 9552,
+              "output_tokens": 3045,
+              "total_tokens": 237237
+            },
+            "completed_pytest_runs": 2,
+            "graded_behavior": 33,
+            "possible_behavior": 33,
+            "authored_tests": true,
+            "documentation": true,
+            "verified": true
+          }
+        ],
+        "usage": {
+          "known": {
+            "input_tokens": 505444,
+            "cached_input_tokens": 465408,
+            "uncached_input_tokens": 40036,
+            "output_tokens": 6670,
+            "total_tokens": 512114
+          },
+          "exact": true,
+          "lower_bound_tokens": 512114,
+          "upper_bound_tokens": 512114,
+          "usage_updates": 24,
+          "terminal_status": "completed",
+          "exit_code": null,
+          "cleanup_requested": null,
+          "malformed_records": 0,
+          "torn_tail": false,
+          "invalid_usage_records": 0
+        },
+        "distinct_usage_updates_seen_by_guard": 24,
+        "completed_shell_events": 15,
+        "completed_tool_events": 22,
+        "pytest_observations": 4,
+        "pytest_compact": 0,
+        "pytest_nonzero": 0,
+        "wall_seconds": 199.56854225799907
+      }
+    ],
+    "groups": {
+      "shell": {
+        "scheduled": 2,
+        "enrolled": 2,
+        "terminal": 2,
+        "confirmed_correct": 2,
+        "judgments_complete": true,
+        "usage_exact_for_all_scheduled": true,
+        "enrolled_without_any_usage": 0,
+        "known_usage_components": {
+          "input_tokens": 1203341,
+          "cached_input_tokens": 1101440,
+          "uncached_input_tokens": 101901,
+          "output_tokens": 16112,
+          "total_tokens": 1219453
+        },
+        "usage_lower_bound": 1219453,
+        "usage_upper_bound": 1219453,
+        "tokens_per_correct_lower_bound": 609726.5,
+        "tokens_per_correct_exact": 609726.5,
+        "all_attempt_wall_seconds": 454.53538047510665,
+        "seconds_per_correct": 227.26769023755332
+      },
+      "cops": {
+        "scheduled": 2,
+        "enrolled": 2,
+        "terminal": 2,
+        "confirmed_correct": 2,
+        "judgments_complete": true,
+        "usage_exact_for_all_scheduled": true,
+        "enrolled_without_any_usage": 0,
+        "known_usage_components": {
+          "input_tokens": 1293629,
+          "cached_input_tokens": 1193728,
+          "uncached_input_tokens": 99901,
+          "output_tokens": 17521,
+          "total_tokens": 1311150
+        },
+        "usage_lower_bound": 1311150,
+        "usage_upper_bound": 1311150,
+        "tokens_per_correct_lower_bound": 655575.0,
+        "tokens_per_correct_exact": 655575.0,
+        "all_attempt_wall_seconds": 482.9438121909043,
+        "seconds_per_correct": 241.47190609545214
+      }
+    },
+    "pairs": [
+      {
+        "pair": 1,
+        "cops_minus_shell_tokens_for_verified_pair": 124602
+      },
+      {
+        "pair": 2,
+        "cops_minus_shell_tokens_for_verified_pair": -32905
+      }
+    ],
+    "cops_minus_shell_tokens_per_correct": 45848.5
+  },
+  "diagnostics": {
+    "1-shell": {
+      "status": "completed",
+      "stages": [
+        {
+          "stage": "scored1",
+          "shell_calls": 10,
+          "shell_output_tokens": 7091,
+          "shell_command_ms": 16515,
+          "increasing_usage_steps": 9,
+          "pytest_launches": 1,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 3457,
+          "compact": 0,
+          "pytest_receipt_seconds": 13.648309008,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        },
+        {
+          "stage": "scored2",
+          "shell_calls": 7,
+          "shell_output_tokens": 2081,
+          "shell_command_ms": 21348,
+          "increasing_usage_steps": 7,
+          "pytest_launches": 2,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 15,
+          "compact": 0,
+          "pytest_receipt_seconds": 18.8843426,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        },
+        {
+          "stage": "scored3",
+          "shell_calls": 16,
+          "shell_output_tokens": 4938,
+          "shell_command_ms": 63297,
+          "increasing_usage_steps": 14,
+          "pytest_launches": 4,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 15,
+          "compact": 0,
+          "pytest_receipt_seconds": 57.868423791,
+          "repeated_selections": [
+            {
+              "selection_sha256": "28474b14d1ddf75a94d517bdce8ee6f7660986d2fd7cd8c4598a710d7fffe34c",
+              "runs": 2,
+              "cases": 26945,
+              "compact": 0
+            }
+          ],
+          "stock_warning_tail": []
+        }
+      ],
+      "selection_hashes_repeated_across_stages": {}
+    },
+    "1-cops": {
+      "status": "completed",
+      "stages": [
+        {
+          "stage": "scored1",
+          "shell_calls": 16,
+          "shell_output_tokens": 5476,
+          "shell_command_ms": 43776,
+          "increasing_usage_steps": 16,
+          "pytest_launches": 4,
+          "pytest_cmds_disabling_autoload": 2,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 783,
+          "compact": 2,
+          "pytest_receipt_seconds": 40.482627359,
+          "repeated_selections": [
+            {
+              "selection_sha256": "dc205a2c89045cd4e0a8d0707880465e02c6d170958ef69d273dfb9990004caf",
+              "runs": 2,
+              "cases": 26924,
+              "compact": 1
+            },
+            {
+              "selection_sha256": "7f7b18527a7cd47797fc246c3aa7425c9c38cb83efca4aede1953f97316b65b2",
+              "runs": 2,
+              "cases": 7514,
+              "compact": 1
+            }
+          ],
+          "stock_warning_tail": [
+            {
+              "included_pytest": false,
+              "warning": "PytestRemovedIn10Warning",
+              "elapsed_summary": true
+            }
+          ]
+        },
+        {
+          "stage": "scored2",
+          "shell_calls": 6,
+          "shell_output_tokens": 3186,
+          "shell_command_ms": 14473,
+          "increasing_usage_steps": 9,
+          "pytest_launches": 2,
+          "pytest_cmds_disabling_autoload": 2,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 15,
+          "compact": 0,
+          "pytest_receipt_seconds": 13.305086834,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        },
+        {
+          "stage": "scored3",
+          "shell_calls": 10,
+          "shell_output_tokens": 2749,
+          "shell_command_ms": 30042,
+          "increasing_usage_steps": 11,
+          "pytest_launches": 3,
+          "pytest_cmds_disabling_autoload": 3,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 73,
+          "compact": 0,
+          "pytest_receipt_seconds": 27.778659611,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        }
+      ],
+      "selection_hashes_repeated_across_stages": {}
+    },
+    "2-cops": {
+      "status": "completed",
+      "stages": [
+        {
+          "stage": "scored1",
+          "shell_calls": 7,
+          "shell_output_tokens": 2800,
+          "shell_command_ms": 16486,
+          "increasing_usage_steps": 9,
+          "pytest_launches": 2,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 99,
+          "compact": 2,
+          "pytest_receipt_seconds": 14.500844711000001,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        },
+        {
+          "stage": "scored2",
+          "shell_calls": 4,
+          "shell_output_tokens": 1444,
+          "shell_command_ms": 14797,
+          "increasing_usage_steps": 8,
+          "pytest_launches": 2,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 27,
+          "compact": 2,
+          "pytest_receipt_seconds": 13.065947733,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        },
+        {
+          "stage": "scored3",
+          "shell_calls": 6,
+          "shell_output_tokens": 1414,
+          "shell_command_ms": 17941,
+          "increasing_usage_steps": 8,
+          "pytest_launches": 2,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 27,
+          "compact": 2,
+          "pytest_receipt_seconds": 16.238685299,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        }
+      ],
+      "selection_hashes_repeated_across_stages": {}
+    },
+    "2-shell": {
+      "status": "completed",
+      "stages": [
+        {
+          "stage": "scored1",
+          "shell_calls": 5,
+          "shell_output_tokens": 6508,
+          "shell_command_ms": 17160,
+          "increasing_usage_steps": 7,
+          "pytest_launches": 1,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 0,
+          "output_tokens_for_shells_launching_pytest": 3457,
+          "compact": 0,
+          "pytest_receipt_seconds": 15.939542634,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        },
+        {
+          "stage": "scored2",
+          "shell_calls": 4,
+          "shell_output_tokens": 2474,
+          "shell_command_ms": 19003,
+          "increasing_usage_steps": 8,
+          "pytest_launches": 1,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 1,
+          "output_tokens_for_shells_launching_pytest": 91,
+          "compact": 0,
+          "pytest_receipt_seconds": 17.529294783,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        },
+        {
+          "stage": "scored3",
+          "shell_calls": 6,
+          "shell_output_tokens": 1121,
+          "shell_command_ms": 21159,
+          "increasing_usage_steps": 9,
+          "pytest_launches": 2,
+          "pytest_cmds_disabling_autoload": 0,
+          "pytest_cmds_disabling_warnings": 1,
+          "output_tokens_for_shells_launching_pytest": 50,
+          "compact": 0,
+          "pytest_receipt_seconds": 18.941607014,
+          "repeated_selections": [],
+          "stock_warning_tail": []
+        }
+      ],
+      "selection_hashes_repeated_across_stages": {}
+    }
+  },
+  "private_grade_file_digest_map_sha256": "a151acfa213df3c29536ecb0c31d10bc83fbe17fcce63bd9131db5b766f4b0fb",
+  "private_review_file_digest_map_sha256": "606aa123228ec5dfd693954a2f29e7e6bdb4375c4de0102a9279336b06b3a1d0",
+  "supplementary_upstream_control": {
+    "upstream": "pypa/packaging",
+    "release": "24.2",
+    "commit": "d8e3b31b734926ebbcaff654279f6855a73e052f",
+    "test_files": [
+      "tests/test_markers.py",
+      "tests/test_requirements.py"
+    ],
+    "source": "each candidate checkpoint src; pristine upstream tests and pytest configuration",
+    "checkpoints": 12,
+    "checks_per_checkpoint": 7511,
+    "passed_by_checkpoint": {
+      "1-shell": [
+        7511,
+        7511,
+        7511
+      ],
+      "1-cops": [
+        7511,
+        7511,
+        7511
+      ],
+      "2-cops": [
+        7511,
+        7511,
+        7511
+      ],
+      "2-shell": [
+        7511,
+        7511,
+        7511
+      ]
+    },
+    "all_exit_zero": true,
+    "all_checkpoint_hashes_match": true,
+    "scope": "Repeated executions of the same two original upstream suites; reported separately from the independent behavior grader and authored tests."
+  }
+}
