@@ -144,7 +144,7 @@ static bool mail_send_options(int id, int argc, char **argv, json_t *args, long 
            !json_object_set_new(args, "subject", json_string(words[1]));
 }
 
-static bool mail_reserve_options(int argc, char **argv, json_t *args) {
+static bool mail_reserve_options(int argc, char **argv, json_t *args, bool *ids_only) {
     json_t *paths = json_array();
     if (!paths || json_object_set_new(args, "paths", paths)) return false;
     long ttl = 3600;
@@ -153,6 +153,8 @@ static bool mail_reserve_options(int argc, char **argv, json_t *args) {
         const char *word = argv[i];
         if (!literal && !strcmp(word, "--")) {
             literal = true;
+        } else if (!literal && !strcmp(word, "-i")) {
+            *ids_only = true;
         } else if (!literal && *word == '-') {
             size_t length = strcspn(word, "=");
             bool reason = length == 8 && !strncmp(word, "--reason", length);
@@ -178,9 +180,10 @@ static bool mail_reserve_options(int argc, char **argv, json_t *args) {
 }
 
 /* Check all operands before any RPC. Release always carries explicit numeric IDs. */
-static bool mail_options(int id, int argc, char **argv, json_t *args, long *number, long *after) {
+static bool mail_options(int id, int argc, char **argv, json_t *args, long *number, long *after,
+                         bool *ids_only) {
     if (id == 172 || id == 173) return mail_send_options(id, argc, argv, args, number);
-    if (id == 175) return mail_reserve_options(argc, argv, args);
+    if (id == 175) return mail_reserve_options(argc, argv, args, ids_only);
     bool literal = argc && !strcmp(argv[0], "--");
     if (literal) {
         --argc;
@@ -285,6 +288,20 @@ static void mail_column(const char *s) {
     }
 }
 
+static bool mail_print_reservation_ids(json_t *value, json_t *paths) {
+    json_t *grants = json_object_get(value, "granted");
+    if (json_array_size(json_object_get(value, "conflicts")) ||
+        json_array_size(grants) != json_array_size(paths)) return false;
+    size_t i;
+    json_t *grant;
+    json_array_foreach(grants, i, grant)
+        if (!json_equal(json_object_get(grant, "path"), json_array_get(paths, i))) return false;
+    json_array_foreach(grants, i, grant)
+        printf("%s%" JSON_INTEGER_FORMAT, i ? " " : "", mail_number(grant, "id"));
+    putchar('\n');
+    return true;
+}
+
 static int mail_print(int id, json_t *value, bool json) {
     json_t *rows = id == 175 ? json_object_get(value, "granted") : value;
     json_t *conflicts = json_object_get(value, "conflicts");
@@ -343,8 +360,9 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
     json_t *args = json_pack("{s:s}", "project_key", project);
     const char *who = id == 172 || id == 173 ? "sender_name" : "agent_name";
     long number = 0, after = 0;
+    bool ids_only = false;
     if (!args || (id != 177 && json_object_set_new(args, who, json_string(agent))) ||
-        !mail_options(id, argc, argv, args, &number, &after)) {
+        !mail_options(id, argc, argv, args, &number, &after, &ids_only)) {
         json_decref(args);
         return DEFER;
     }
@@ -370,10 +388,15 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
         if (response && !result) fputs("cops: unexpected Agent Mail response\n", stderr);
         json_decref(response);
     }
-    json_decref(args);
-    if (!result) return 2;
+    if (!result) {
+        json_decref(args);
+        return 2;
+    }
     signal(SIGPIPE, SIG_IGN);
-    int status = mail_print(id, result, json);
+    int status = 0;
+    if (json || !ids_only || !mail_print_reservation_ids(result, json_object_get(args, "paths")))
+        status = mail_print(id, result, json);
+    json_decref(args);
     if (more) {
         fprintf(stderr, "unread page full; repeat 170 @%ld with a larger limit before advancing\n", after);
         status = 1;

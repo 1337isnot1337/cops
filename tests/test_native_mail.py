@@ -52,12 +52,13 @@ class NativeMailTests(unittest.TestCase):
         cls.addClassCleanup(cls.server.server_close)
         cls.addClassCleanup(cls.server.shutdown)
 
-    def invoke(self, *args, replies=(), status=0):
+    def invoke(self, *args, replies=(), status=0, python=False):
         self.server.calls = []
         self.server.replies = list(replies)
         env = dict(os.environ, COPS_MAIL_URL=f'http://127.0.0.1:{self.server.server_port}/mcp',
                    COPS_MAIL_PROJECT=PROJECT, COPS_MAIL_AGENT=AGENT, COPS_MAIL_TOKEN='')
-        result = subprocess.run([BINARY, *map(str, args)], env=env, capture_output=True, timeout=8)
+        result = subprocess.run([ROOT / 'cops.py' if python else BINARY, *map(str, args)],
+                                env=env, capture_output=True, timeout=8)
         self.assertEqual(result.returncode, status, result.stderr)
         self.assertEqual(len(self.server.calls), len(replies), self.server.calls)
         self.assertEqual(self.server.replies, [])
@@ -174,6 +175,36 @@ class NativeMailTests(unittest.TestCase):
         args = self.tool()[1]
         self.assertEqual((args['thread_id'], args['topic'], args['idempotency_key'], args['body_md']),
                          ('-thread', '-topic', '-key', '--json'))
+
+    def test_reserve_ids_only_for_complete_ordered_grants(self):
+        paths = ['src/a', '-i']
+        grants = [{'id': 19, 'path_pattern': paths[0]}, {'id': 7, 'path_pattern': paths[1]}]
+        receipt = {'granted': grants, 'conflicts': []}
+        options = ['--reason', 'QA', '--', *paths]
+        ordinary = self.invoke(175, *options, replies=[receipt])
+        request = self.tool()
+        self.assertEqual(ordinary.stdout, b'19\tsrc/a\n7\t-i\n')
+        for argv in [(175, '-i'), ('mail', 'reserve', '-i')]:
+            self.assertEqual(self.invoke(*argv, *options, replies=[receipt]).stdout, b'19 7\n')
+            self.assertEqual(self.tool(), request)
+        self.assertEqual(self.invoke('mail', 'reserve', '-i', *options, replies=[receipt], python=True).stdout,
+                         b'19 7\n')
+        self.assertEqual(self.tool(), request)
+        plain_json = self.invoke(675, *options, replies=[receipt])
+        self.assertEqual(self.invoke(675, '-i', *options, replies=[receipt]).stdout, plain_json.stdout)
+        self.assertEqual(self.tool(), request)
+        for changes, status in [
+            ({'granted': grants[:1]}, 0),
+            ({'granted': grants[::-1]}, 0),
+            ({'granted': [grants[0], {'id': 7, 'path_pattern': './-i'}]}, 0),
+            ({'granted': grants + [grants[0]]}, 0),
+            ({'conflicts': [{'path': 'src/a', 'holder': 'peer'}]}, 1),
+            ({'granted': [{'id': 0, 'path_pattern': paths[0]}]}, 2),
+        ]:
+            response = {**receipt, **changes}
+            plain = self.invoke(175, *options, replies=[response], status=status)
+            compact = self.invoke(175, '-i', *options, replies=[response], status=status)
+            self.assertEqual((compact.stdout, compact.stderr), (plain.stdout, plain.stderr))
 
     def test_reservations_keep_grant_ids_conflicts_and_explicit_releases(self):
         conflict = {'path': 'shared', 'holders': [{'agent': 'Peer'}]}

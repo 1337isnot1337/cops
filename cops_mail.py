@@ -47,6 +47,8 @@ def add_mail_parsers(commands):
                 options['type'] = positive_int
             leaf.add_argument(label.lower(), **options)
         if name == 'reserve':
+            leaf.add_argument('-i', action='store_true', dest='ids_only',
+                              help='print IDs alone when every path is granted in order')
             leaf.add_argument('--reason')
             leaf.add_argument('--ttl', type=lease_seconds, metavar='SECONDS')
         if name == 'send':
@@ -64,7 +66,7 @@ def mail_call(args):
     binary = Path(__file__).resolve().parent / 'build' / 'cops'
     if not os.access(binary, os.X_OK):
         raise CopsError('build mail with make, libcurl and Jansson')
-    words = []
+    words = ['-i'] if getattr(args, 'ids_only', False) else []
     for key in ('thread', 'topic', 'key', 'reason', 'ttl'):
         value = getattr(args, key, None)
         if value is not None:
