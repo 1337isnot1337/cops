@@ -36,3 +36,16 @@ The default order is baseline, candidate, plain. To counterbalance a repetition,
 The plan records the briefs, order, fixture, harness and SHA-256 hashes of both runtimes, including Python modules, native source and built plugins. Each arm starts a fresh conversation. The driver refuses to overwrite a started run. Per-turn usage, timing and the three gradeable snapshots are under `submissions/ARM/{control,treatment}/`, with `control` for the plain shell. Apply the milestone grading protocol above to every snapshot. A completed agent turn still requires independent correctness grading.
 
 To explore the effect of practicing the new commands, include the optional fourth arm in `--order baseline candidate plain practiced`. It uses the candidate runtime and the same first-brief cue as the candidate arm, with a dedicated symbol and pytest exercise. Report this training intervention separately and include its practice tokens and time.
+
+## Replaying the grader
+
+The model run used runner revision `044bfb9`. The standalone verifier replays the original checks against a saved snapshot. Supply an untouched v1.0.1 repository for the upstream tests and a Python prefix containing `bin/python3`. The independent grading host used CPython 3.11.17, pytest 8.4.2, Click 8.1.8 and sh 2.4.0. Install these plus their dependencies into a separate local directory for the read-only dependency mount. The model's coding fixture used sh 2.2.2.
+
+```bash
+python3 benchmarks/dotenv_lifecycle/verify.py \
+    --snapshot /path/to/sealed/control/milestone-3 --stage 3 \
+    --upstream /path/to/python-dotenv-v1.0.1 --deps /path/to/test-dependencies \
+    --python-prefix /path/to/cpython-3.11 --out /path/to/new/grade-receipts
+```
+
+The verifier saves individual JUnit receipts and full failure details. Inspect the added repository tests and documentation separately. Resolve new candidate test modules against the submission, then against pristine upstream in the same isolated environment to check which cases distinguish the change.
