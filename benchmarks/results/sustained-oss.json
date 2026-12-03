@@ -1,0 +1,252 @@
+[
+  {
+    "task": "dotenv",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "practice_seed": 5101,
+    "fixture_sha256": "8b2d8a9d845ac854ad49bc2b19fa44e45a3e959973f4b69214b6ef145d4577a3",
+    "runtime_sha256": "c3815c6a0e1773ba2475f3dc7424a82df1e11414fd90c48f38e422fd5c6f842a",
+    "source_sha256": {
+      "sustained_workflows.py": "574d835241f639e85b06143dddd0d5c384bda852af3d9c3a57c6c090caa0854f",
+      "warm_session.py": "27646964d2690ba49865f5ff2340fa62aa4f97eea4033d64351f9adf667b2a39",
+      "warm_tasks.py": "b532931347a76d8990e51d0eb6452d31620d1f9b006b4f5130e01bafa9a13558",
+      "agents.py": "5868480a2b5f4c40000c8cfe6324db3e31a68dc1330e629858e04003a0ae915d",
+      "agent_adapter.py": "8185e558324b5c30eddb179d85fd111c24051e72c06681900905ac59d7bdf161"
+    },
+    "arms": [
+      {
+        "arm": "treatment",
+        "practice_passed": true,
+        "startup_seconds": 0.31256593100260943,
+        "process_seconds": 142.6894537579501,
+        "practice": {
+          "input": 21405,
+          "cached_input": 15104,
+          "uncached_input": 6301,
+          "output": 77,
+          "total": 21482,
+          "seconds": 5.897154465,
+          "provider_requests": 2,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "bash_command_positions": 3,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 3,
+          "usage_windows_with_completed_tools": 1
+        },
+        "scored": {
+          "input": 186875,
+          "cached_input": 154240,
+          "uncached_input": 32635,
+          "output": 5795,
+          "total": 192670,
+          "seconds": 136.4028646,
+          "provider_requests": 10,
+          "tool_calls": 11,
+          "shell_calls": 7,
+          "bash_command_positions": 31,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 10,
+          "usage_windows_with_completed_tools": 9
+        },
+        "grading": {
+          "feature": {
+            "total": 38,
+            "passed": 38
+          },
+          "upstream": {
+            "total": 149,
+            "passed": 149
+          },
+          "contributed": {
+            "total": 27,
+            "passed": 27
+          },
+          "contributed-on-pristine": {
+            "total": 27,
+            "passed": 1
+          },
+          "docs_passed": true
+        }
+      },
+      {
+        "arm": "control",
+        "practice_passed": true,
+        "startup_seconds": 0.31649434997234493,
+        "process_seconds": 166.3024739699904,
+        "practice": {
+          "input": 21305,
+          "cached_input": 20992,
+          "uncached_input": 313,
+          "output": 90,
+          "total": 21395,
+          "seconds": 6.753581458,
+          "provider_requests": 2,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "bash_command_positions": 3,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0,
+          "usage_windows_with_completed_tools": 1
+        },
+        "scored": {
+          "input": 266590,
+          "cached_input": 226816,
+          "uncached_input": 39774,
+          "output": 6637,
+          "total": 273227,
+          "seconds": 159.064131734,
+          "provider_requests": 13,
+          "tool_calls": 15,
+          "shell_calls": 8,
+          "bash_command_positions": 30,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0,
+          "usage_windows_with_completed_tools": 12
+        },
+        "grading": {
+          "feature": {
+            "total": 38,
+            "passed": 38
+          },
+          "upstream": {
+            "total": 149,
+            "passed": 149
+          },
+          "contributed": {
+            "total": 20,
+            "passed": 20
+          },
+          "contributed-on-pristine": {
+            "total": 20,
+            "passed": 8
+          },
+          "docs_passed": true
+        }
+      }
+    ]
+  },
+  {
+    "task": "click",
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "practice_seed": 5102,
+    "fixture_sha256": "dacadb58f1e8248a9c8bb7c465498b136a7b079041425f9666656c063620438d",
+    "runtime_sha256": "c3815c6a0e1773ba2475f3dc7424a82df1e11414fd90c48f38e422fd5c6f842a",
+    "source_sha256": {
+      "sustained_workflows.py": "574d835241f639e85b06143dddd0d5c384bda852af3d9c3a57c6c090caa0854f",
+      "warm_session.py": "27646964d2690ba49865f5ff2340fa62aa4f97eea4033d64351f9adf667b2a39",
+      "warm_tasks.py": "b532931347a76d8990e51d0eb6452d31620d1f9b006b4f5130e01bafa9a13558",
+      "agents.py": "5868480a2b5f4c40000c8cfe6324db3e31a68dc1330e629858e04003a0ae915d",
+      "agent_adapter.py": "8185e558324b5c30eddb179d85fd111c24051e72c06681900905ac59d7bdf161"
+    },
+    "arms": [
+      {
+        "arm": "control",
+        "practice_passed": true,
+        "startup_seconds": 0.2571964379167184,
+        "process_seconds": 254.95233809400816,
+        "practice": {
+          "input": 21304,
+          "cached_input": 10624,
+          "uncached_input": 10680,
+          "output": 90,
+          "total": 21394,
+          "seconds": 6.03109073,
+          "provider_requests": 2,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "bash_command_positions": 3,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0,
+          "usage_windows_with_completed_tools": 1
+        },
+        "scored": {
+          "input": 531782,
+          "cached_input": 506624,
+          "uncached_input": 25158,
+          "output": 9697,
+          "total": 541479,
+          "seconds": 248.532609269,
+          "provider_requests": 18,
+          "tool_calls": 27,
+          "shell_calls": 15,
+          "bash_command_positions": 50,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0,
+          "usage_windows_with_completed_tools": 17
+        },
+        "grading": {
+          "hidden": {
+            "passed": 11,
+            "total": 11
+          },
+          "upstream": {
+            "passed": 739,
+            "skipped": 21,
+            "expected_failures": 1
+          },
+          "contributed_on_candidate": {
+            "passed": 28,
+            "total": 28
+          },
+          "contributed_failing_on_pristine": 19,
+          "docs_passed": true
+        }
+      },
+      {
+        "arm": "treatment",
+        "practice_passed": true,
+        "startup_seconds": 0.3752562029985711,
+        "process_seconds": 225.54440065997187,
+        "practice": {
+          "input": 21403,
+          "cached_input": 10624,
+          "uncached_input": 10779,
+          "output": 77,
+          "total": 21480,
+          "seconds": 7.243162219,
+          "provider_requests": 2,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "bash_command_positions": 3,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 3,
+          "usage_windows_with_completed_tools": 1
+        },
+        "scored": {
+          "input": 340486,
+          "cached_input": 295424,
+          "uncached_input": 45062,
+          "output": 8841,
+          "total": 349327,
+          "seconds": 217.853186555,
+          "provider_requests": 13,
+          "tool_calls": 12,
+          "shell_calls": 12,
+          "bash_command_positions": 55,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 19,
+          "usage_windows_with_completed_tools": 8
+        },
+        "grading": {
+          "hidden": {
+            "passed": 11,
+            "total": 11
+          },
+          "upstream": {
+            "passed": 739,
+            "skipped": 21,
+            "expected_failures": 1
+          },
+          "contributed_on_candidate": {
+            "passed": 27,
+            "total": 27
+          },
+          "contributed_failing_on_pristine": 15,
+          "docs_passed": true
+        }
+      }
+    ]
+  }
+]
