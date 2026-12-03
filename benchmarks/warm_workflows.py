@@ -93,6 +93,20 @@ def conduct(agent, row, pairdir, private, work, args):
             prompt = tasks.INCIDENT_PROMPTS[stage - 1]
         else:
             prompt = tasks.INVENTORY_PROMPTS[stage - 1]
+        if args.practiced_route:
+            read_work = (
+                'read the active state fields and extract the failed-run log evidence'
+                if scene == 'incident'
+                else 'locate the relevant Python definitions and inspect the source you will change'
+            )
+            prompt += (
+                ' For this milestone use the shell operations you demonstrated in practice to '
+                + read_work
+                + '. Use them on substantive task inputs. Batch or loop over files freely, '
+                'and use ordinary commands or scripts for other parts of the work.'
+            )
+            if scene == 'incident':
+                prompt += ' Write each requested JSON report at the workspace root.'
         metrics, final = record_turn(agent, prompt, f'scored{stage}', arm, row, private, args.timeout)
         try:
             metrics['correct'] = bool(
@@ -112,6 +126,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--seeds', nargs='+', type=int, default=[4011, 4012])
+    ap.add_argument(
+        '--practiced-route', action='store_true', help='request the practiced reads during scoring'
+    )
     ap.add_argument('--model', default='gpt-6.2-sol')
     ap.add_argument('--effort', default='low')
     ap.add_argument('--timeout', type=int, default=240, help='seconds per turn')
@@ -124,6 +141,7 @@ def main():
     src = Path(__file__).resolve().parent
     runtime = Path(os.environ.get('COPS_BENCH_SOURCE', src.parent)).resolve()
     plan = dict(
+        practiced_route=args.practiced_route,
         model=args.model,
         effort=args.effort,
         timeout=args.timeout,

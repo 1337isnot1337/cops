@@ -1,0 +1,386 @@
+{
+  "plan_sha256": "f5125f36c7d2dfa1485c756dad708b186989ed5afbce6aed7c655ae1bbbec6f6",
+  "runtime_sha256": "6a3998402e3fe7a43cf07314c4e675aa4b8b7bdb1040c5b7c431129406b98c96",
+  "source_sha256": {
+    "warm_workflows.py": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+    "warm_session.py": "27646964d2690ba49865f5ff2340fa62aa4f97eea4033d64351f9adf667b2a39",
+    "warm_tasks.py": "b532931347a76d8990e51d0eb6452d31620d1f9b006b4f5130e01bafa9a13558",
+    "agents.py": "5868480a2b5f4c40000c8cfe6324db3e31a68dc1330e629858e04003a0ae915d",
+    "agent_adapter.py": "8185e558324b5c30eddb179d85fd111c24051e72c06681900905ac59d7bdf161",
+    "agent_coding_task.py": "b294b1d08e75024e62070e9bff759ba1f976b8aac5ec7c37e9f976129b0337b0"
+  },
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "sessions": [
+    {
+      "pair": 1,
+      "seed": 4013,
+      "workload": "incident",
+      "arm": "control",
+      "position": 1,
+      "qualified": true,
+      "strict_workflow_pass": true,
+      "status": "finished",
+      "startup_seconds": 0.9763842319371179,
+      "phases": [
+        {
+          "stage": "practice1",
+          "correct": true,
+          "input": 21319,
+          "cached": 20224,
+          "uncached": 1095,
+          "output": 83,
+          "total": 21402,
+          "seconds": 5.72231759,
+          "calls": 1,
+          "shells": 1,
+          "dispatches": 0,
+          "operations": {}
+        },
+        {
+          "stage": "scored1",
+          "correct": true,
+          "input": 60555,
+          "cached": 45568,
+          "uncached": 14987,
+          "output": 686,
+          "total": 61241,
+          "seconds": 20.73968698,
+          "calls": 4,
+          "shells": 4,
+          "dispatches": 0,
+          "operations": {}
+        },
+        {
+          "stage": "scored2",
+          "correct": true,
+          "input": 43240,
+          "cached": 39808,
+          "uncached": 3432,
+          "output": 608,
+          "total": 43848,
+          "seconds": 16.491778631,
+          "calls": 2,
+          "shells": 2,
+          "dispatches": 0,
+          "operations": {}
+        },
+        {
+          "stage": "scored3",
+          "correct": true,
+          "input": 48821,
+          "cached": 44928,
+          "uncached": 3893,
+          "output": 722,
+          "total": 49543,
+          "seconds": 19.76913593,
+          "calls": 2,
+          "shells": 2,
+          "dispatches": 0,
+          "operations": {}
+        }
+      ],
+      "final_content": [
+        {
+          "stage": 1,
+          "correct": true,
+          "path": "triage.json"
+        },
+        {
+          "stage": 2,
+          "correct": true,
+          "path": "changes.json"
+        },
+        {
+          "stage": 3,
+          "correct": true,
+          "path": "handoff.json"
+        }
+      ]
+    },
+    {
+      "pair": 1,
+      "seed": 4013,
+      "workload": "incident",
+      "arm": "treatment",
+      "position": 2,
+      "qualified": true,
+      "strict_workflow_pass": true,
+      "status": "finished",
+      "startup_seconds": 1.1263605620479211,
+      "phases": [
+        {
+          "stage": "practice1",
+          "correct": true,
+          "input": 21421,
+          "cached": 20224,
+          "uncached": 1197,
+          "output": 75,
+          "total": 21496,
+          "seconds": 5.223388614,
+          "calls": 1,
+          "shells": 1,
+          "dispatches": 3,
+          "operations": {
+            "3": 1,
+            "24": 1,
+            "25": 1
+          }
+        },
+        {
+          "stage": "scored1",
+          "correct": true,
+          "input": 49017,
+          "cached": 44544,
+          "uncached": 4473,
+          "output": 767,
+          "total": 49784,
+          "seconds": 20.308951062,
+          "calls": 3,
+          "shells": 3,
+          "dispatches": 20,
+          "operations": {
+            "3": 12,
+            "24": 4,
+            "25": 4
+          }
+        },
+        {
+          "stage": "scored2",
+          "correct": true,
+          "input": 27949,
+          "cached": 25856,
+          "uncached": 2093,
+          "output": 586,
+          "total": 28535,
+          "seconds": 14.628356764,
+          "calls": 1,
+          "shells": 1,
+          "dispatches": 20,
+          "operations": {
+            "3": 12,
+            "24": 4,
+            "25": 4
+          }
+        },
+        {
+          "stage": "scored3",
+          "correct": true,
+          "input": 30508,
+          "cached": 28416,
+          "uncached": 2092,
+          "output": 779,
+          "total": 31287,
+          "seconds": 19.564973882,
+          "calls": 1,
+          "shells": 1,
+          "dispatches": 20,
+          "operations": {
+            "3": 12,
+            "24": 4,
+            "25": 4
+          }
+        }
+      ],
+      "final_content": [
+        {
+          "stage": 1,
+          "correct": true,
+          "path": "triage.json"
+        },
+        {
+          "stage": 2,
+          "correct": true,
+          "path": "changes.json"
+        },
+        {
+          "stage": 3,
+          "correct": true,
+          "path": "handoff.json"
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "seed": 4013,
+      "workload": "inventory",
+      "arm": "treatment",
+      "position": 1,
+      "qualified": true,
+      "strict_workflow_pass": true,
+      "status": "finished",
+      "startup_seconds": 0.9637177858967334,
+      "phases": [
+        {
+          "stage": "practice1",
+          "correct": true,
+          "input": 21399,
+          "cached": 20992,
+          "uncached": 407,
+          "output": 78,
+          "total": 21477,
+          "seconds": 6.074874262,
+          "calls": 1,
+          "shells": 1,
+          "dispatches": 3,
+          "operations": {
+            "11": 1,
+            "111": 1,
+            "19": 1
+          }
+        },
+        {
+          "stage": "scored1",
+          "correct": true,
+          "input": 72210,
+          "cached": 68864,
+          "uncached": 3346,
+          "output": 496,
+          "total": 72706,
+          "seconds": 17.694436793,
+          "calls": 6,
+          "shells": 5,
+          "dispatches": 10,
+          "operations": {
+            "111": 4,
+            "11": 4,
+            "19": 2
+          }
+        },
+        {
+          "stage": "scored2",
+          "correct": true,
+          "input": 57082,
+          "cached": 52224,
+          "uncached": 4858,
+          "output": 819,
+          "total": 57901,
+          "seconds": 24.077760526,
+          "calls": 4,
+          "shells": 3,
+          "dispatches": 7,
+          "operations": {
+            "111": 3,
+            "11": 3,
+            "19": 1
+          }
+        },
+        {
+          "stage": "scored3",
+          "correct": true,
+          "input": 86750,
+          "cached": 65792,
+          "uncached": 20958,
+          "output": 1405,
+          "total": 88155,
+          "seconds": 37.996137493,
+          "calls": 5,
+          "shells": 3,
+          "dispatches": 9,
+          "operations": {
+            "111": 4,
+            "11": 4,
+            "19": 1
+          }
+        }
+      ],
+      "final_content": [
+        {
+          "stage": 1,
+          "correct": true
+        },
+        {
+          "stage": 2,
+          "correct": true
+        },
+        {
+          "stage": 3,
+          "correct": true
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "seed": 4013,
+      "workload": "inventory",
+      "arm": "control",
+      "position": 2,
+      "qualified": true,
+      "strict_workflow_pass": true,
+      "status": "finished",
+      "startup_seconds": 2.0813617979874834,
+      "phases": [
+        {
+          "stage": "practice1",
+          "correct": true,
+          "input": 21303,
+          "cached": 20480,
+          "uncached": 823,
+          "output": 90,
+          "total": 21393,
+          "seconds": 5.463927729,
+          "calls": 1,
+          "shells": 1,
+          "dispatches": 0,
+          "operations": {}
+        },
+        {
+          "stage": "scored1",
+          "correct": true,
+          "input": 73853,
+          "cached": 67072,
+          "uncached": 6781,
+          "output": 693,
+          "total": 74546,
+          "seconds": 22.643226103,
+          "calls": 5,
+          "shells": 4,
+          "dispatches": 0,
+          "operations": {}
+        },
+        {
+          "stage": "scored2",
+          "correct": true,
+          "input": 61157,
+          "cached": 53248,
+          "uncached": 7909,
+          "output": 760,
+          "total": 61917,
+          "seconds": 22.632898251,
+          "calls": 3,
+          "shells": 2,
+          "dispatches": 0,
+          "operations": {}
+        },
+        {
+          "stage": "scored3",
+          "correct": true,
+          "input": 74381,
+          "cached": 70400,
+          "uncached": 3981,
+          "output": 1189,
+          "total": 75570,
+          "seconds": 31.200692775,
+          "calls": 3,
+          "shells": 2,
+          "dispatches": 0,
+          "operations": {}
+        }
+      ],
+      "final_content": [
+        {
+          "stage": 1,
+          "correct": true
+        },
+        {
+          "stage": 2,
+          "correct": true
+        },
+        {
+          "stage": 3,
+          "correct": true
+        }
+      ]
+    }
+  ]
+}

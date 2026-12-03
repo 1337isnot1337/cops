@@ -21,3 +21,13 @@ python3 benchmarks/warm_workflows.py --seeds 4011 4012 --out /path/to/new/privat
 ```
 
 The driver freezes its plan and source digests before launching the first model. The new output directory contains numeric phase results and private transcripts. Never publish its raw contents.
+
+## Exploratory comparison with a specified route
+
+The first optional-use incident agent executed all three required cops commands correctly in practice, then selected other tools for the scored work. Before running seed 4013, we specified a second comparison with fresh controls. One matched pair runs on each of the same two workloads. Both arms get the same instruction to use the operations demonstrated in practice on substantive inputs during each scored milestone. Incident agents use the practiced route for active state and log reads. Inventory agents use it to locate definitions and inspect source. Both can batch the reads, script and use other tools for the rest of the work. The incident prompt explicitly requests output at the workspace root in both arms. Keep these two pairs separate from the four optional-use pairs.
+
+```bash
+python3 benchmarks/warm_workflows.py --practiced-route --seeds 4013 --out /path/to/new/private-routed-directory
+```
+
+The pilot revealed an ambiguity in the original incident prompt. Preserve the frozen root-path grading for all four optional arms. As a separate final-content check, accept an exact JSON match at either its original root path or its corresponding wave directory, provided only one of the two paths exists.
