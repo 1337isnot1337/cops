@@ -22,6 +22,16 @@ Provider tokens sum input and output over every request. Cached input is include
 
 The unpracticed candidate incurred 179,857 more scored provider tokens than ordinary shell. Cached input grew by 196,096, while uncached input fell by 14,301 and output fell by 1,938. It made 28 model requests versus 22.
 
+The candidate used fewer tokens per request in every stage. Using stage-specific candidate averages, the six extra requests account for 230,272 tokens, offset by 50,415 saved on request size. This decomposition is arithmetic on observed trajectories. First-scored input was 11,201 tokens for shell and 11,160 for the candidate. The four filesystem permissions added by the old treatment and the short initial hint provide little explanation for a deficit this large. [Recompute the decomposition](request_costs.py)
+
+| Stage | Requests, shell → candidate | Mean tokens per request, shell → candidate | Token difference |
+| --- | ---: | ---: | ---: |
+| API and CLI | 11 → 11 | 22,717 → 20,217 | −27,506 |
+| Source-line preview | 5 → 7 | 34,179 → 30,621 | +43,448 |
+| Multi-file CI | 6 → 10 | 43,110 → 42,258 | +163,915 |
+
+The final stage accounted for 91% of the net token difference. All three agents with cops available implemented manifest parsing in `dotenv.cli`, which already defines Click commands called `list` and `set`. The unpracticed candidate invoked those commands while trying to use Python's built-ins. Its first suite reported 13 failures. After the first fix the suite reported 12, and the next fix passed. The practiced agent also took two fixes. The ordinary-shell agent put parsing in `dotenv.main` and passed its first CI suite. These runs varied in implementation and debugging work even though all ultimately passed. The experiment does not establish that installing cops caused the difference in code choices.
+
 The initial pair ran v0.4.0 then candidate 537a776. Both agents practiced the same three older source operations on a throwaway file. Their first scored prompt supplied an optional, version-appropriate hint. Neither agent used cops after practice. The ordinary-shell extension ran third, with equivalent shell practice, the identical release briefs, and an ordinary-shell hint. The different model trajectories make attribution to the CLI impossible in these three sessions.
 
 The exploratory fourth session was registered after observing zero scored usage in the first pair. It received the same candidate hint and practiced a definition lookup and a passing pytest run instead of the older inventory exercise. It successfully ran both operations during practice. It also chose ordinary tools throughout scored work. The runs used gpt-6.2-sol at low effort, seed 5301 and a 900-second budget per scored stage. They ran serially on a shared Linux host. The final release also includes a later symbol-startup optimization. [Per-stage measurements, independent tests and added regressions](results/runtime-lifecycle.json)
