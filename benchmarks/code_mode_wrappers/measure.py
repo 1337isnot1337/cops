@@ -35,7 +35,7 @@ def digest(string):
     return hashlib.sha256(string.encode()).digest()
 
 
-def collect(manifest, encodings):
+def collect(manifest, encodings, on_result=None):
     counts = Counter()
     sessions, calls, receipts = set(), set(), set()
     usage_previous = {}
@@ -127,6 +127,8 @@ def collect(manifest, encodings):
                         parts = [x.get('text', '') for x in data if isinstance(x, dict)] if isinstance(data, list) else [data]
                         if not parts or not isinstance(parts[0], str) or not parts[0].startswith('Script completed'):
                             continue
+                        if on_result is not None:
+                            on_result(sid, stamp, shape, source, args, parts)
                         forms = [source, *alternatives(shape, args)]
                         prices = [[len(enc.encode_ordinary(code)) for code in forms] for enc in encodings]
                         rows[sid].append((stamp, tid, shape, prices))

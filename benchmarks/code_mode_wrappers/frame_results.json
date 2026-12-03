@@ -1,0 +1,228 @@
+{
+  "dev": {
+    "coverage": {
+      "full_inputs": 3215,
+      "matched": 3215
+    },
+    "files": 80,
+    "sessions": 80,
+    "receipts": 13602,
+    "result": {
+      "o200k_base": {
+        "totals": {
+          "calls": 3215,
+          "base": 2431501,
+          "submitted": 2432459,
+          "alt": 2386525,
+          "output_orig": 1062941,
+          "output_packed": 1012331,
+          "key_conflict": 168,
+          "saved": 44976,
+          "wins": 2991,
+          "losses": 56,
+          "ties": 168
+        },
+        "by_type": {
+          "success": {
+            "calls": 2363,
+            "gain": 40833
+          },
+          "multiline": {
+            "calls": 2042,
+            "gain": 42955
+          },
+          "single": {
+            "calls": 546,
+            "gain": 793
+          },
+          "running": {
+            "calls": 690,
+            "gain": 1818
+          },
+          "empty": {
+            "calls": 627,
+            "gain": 1228
+          },
+          "error": {
+            "calls": 162,
+            "gain": 2325
+          }
+        },
+        "threads": 68,
+        "winning_threads": 52,
+        "hint": 13,
+        "guide_tokens": 87,
+        "net_after_using": 44092,
+        "net_after_all": 43936,
+        "net_after_every_receipt": -131850,
+        "net_after_guide_using": 39060,
+        "net_after_guide_all": 38016,
+        "net_after_guide_every_receipt": -1138398
+      },
+      "cl100k_base": {
+        "totals": {
+          "calls": 3215,
+          "base": 2424578,
+          "submitted": 2425536,
+          "alt": 2380775,
+          "output_orig": 1060757,
+          "output_packed": 1011320,
+          "key_conflict": 168,
+          "saved": 43803,
+          "wins": 2991,
+          "losses": 56,
+          "ties": 168
+        },
+        "by_type": {
+          "success": {
+            "calls": 2363,
+            "gain": 40185
+          },
+          "multiline": {
+            "calls": 2042,
+            "gain": 42357
+          },
+          "single": {
+            "calls": 546,
+            "gain": 785
+          },
+          "running": {
+            "calls": 690,
+            "gain": 1404
+          },
+          "empty": {
+            "calls": 627,
+            "gain": 661
+          },
+          "error": {
+            "calls": 162,
+            "gain": 2214
+          }
+        },
+        "threads": 68,
+        "winning_threads": 52,
+        "hint": 13,
+        "guide_tokens": 87,
+        "net_after_using": 42919,
+        "net_after_all": 42763,
+        "net_after_every_receipt": -133023,
+        "net_after_guide_using": 37887,
+        "net_after_guide_all": 36843,
+        "net_after_guide_every_receipt": -1139571
+      }
+    }
+  },
+  "holdout": {
+    "coverage": {
+      "full_inputs": 13300,
+      "matched": 13289
+    },
+    "files": 633,
+    "sessions": 639,
+    "receipts": 88046,
+    "result": {
+      "o200k_base": {
+        "totals": {
+          "calls": 13289,
+          "base": 12637069,
+          "submitted": 12655804,
+          "alt": 12299799,
+          "output_orig": 7539848,
+          "output_packed": 7186229,
+          "key_conflict": 1848,
+          "saved": 337270,
+          "wins": 11177,
+          "losses": 263,
+          "ties": 1849
+        },
+        "by_type": {
+          "running": {
+            "calls": 4747,
+            "gain": 17789
+          },
+          "empty": {
+            "calls": 3906,
+            "gain": 10273
+          },
+          "error": {
+            "calls": 705,
+            "gain": 16742
+          },
+          "multiline": {
+            "calls": 7900,
+            "gain": 323078
+          },
+          "success": {
+            "calls": 7837,
+            "gain": 302739
+          },
+          "single": {
+            "calls": 1483,
+            "gain": 3919
+          }
+        },
+        "threads": 386,
+        "winning_threads": 249,
+        "hint": 13,
+        "guide_tokens": 87,
+        "net_after_using": 332252,
+        "net_after_all": 328963,
+        "net_after_every_receipt": -807328,
+        "net_after_guide_using": 303688,
+        "net_after_guide_all": 281677,
+        "net_after_guide_every_receipt": -7322732
+      },
+      "cl100k_base": {
+        "totals": {
+          "calls": 13289,
+          "base": 12556370,
+          "submitted": 12575105,
+          "alt": 12228679,
+          "output_orig": 7496832,
+          "output_packed": 7152792,
+          "key_conflict": 1848,
+          "saved": 327691,
+          "wins": 11176,
+          "losses": 265,
+          "ties": 1848
+        },
+        "by_type": {
+          "running": {
+            "calls": 4747,
+            "gain": 14797
+          },
+          "empty": {
+            "calls": 3906,
+            "gain": 6839
+          },
+          "error": {
+            "calls": 705,
+            "gain": 16472
+          },
+          "multiline": {
+            "calls": 7900,
+            "gain": 316838
+          },
+          "success": {
+            "calls": 7837,
+            "gain": 296422
+          },
+          "single": {
+            "calls": 1483,
+            "gain": 4014
+          }
+        },
+        "threads": 386,
+        "winning_threads": 247,
+        "hint": 13,
+        "guide_tokens": 87,
+        "net_after_using": 322673,
+        "net_after_all": 319384,
+        "net_after_every_receipt": -816907,
+        "net_after_guide_using": 294109,
+        "net_after_guide_all": 272098,
+        "net_after_guide_every_receipt": -7332311
+      }
+    }
+  }
+}
