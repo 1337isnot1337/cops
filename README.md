@@ -37,6 +37,12 @@ Search by topic. For example, `8 fs mode` returns `123 file # fs mode`. Run `123
 
 The [three-stage coding benchmark](benchmarks/RUNTIME_COMPARISON.md) reports ordinary shell, v0.4.0, and the new commands on the same python-dotenv release task. It includes onboarding, cache usage, tool adoption, correctness and elapsed time.
 
+## Compact feedback for ordinary pytest commands
+
+Install the optional Python module in the environment your agent already uses for pytest. From the cops checkout, run `/path/to/venv/bin/python -m pip install .`. To activate it, set `PYTEST_PLUGINS=cops_pytest_agent` in the agent's **shell environment**. If that variable already names plugins, append `,cops_pytest_agent`. Activation costs no instructions or extra commands inside the model's task.
+
+The agent can keep running `pytest -q` or `PYTHONPATH=src python -m pytest -q`. When pytest writes an ordinary quiet report to a pipe, a passing run returns the pytest counts. A failure includes selected diagnoses and a private log path for the full report. To read a full report directly in that session, run `python -m pytest -p no:cops_pytest_agent -q`. Explicit reporting modes, interactive terminals and redirected log files use pytest's regular reporter. The native CLI and numeric commands are installed with `make install`.
+
 ## Agent Mail
 
 `178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. An empty inbox produces zero bytes on stdout. `174` acknowledges a message explicitly.
