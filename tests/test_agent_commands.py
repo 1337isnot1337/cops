@@ -58,7 +58,7 @@ class TestAgentCommands(unittest.TestCase):
                 ('rg --files | head', ('no_visible_cops', True)),
                 ('printf "%s" "cops --help"', ('no_visible_cops', False))]:
             with self.subTest(script=script):
-                self.assertEqual(metrics.classify(metrics.unwrapped(script), parser), expected)
+                self.assertEqual(metrics.classify(metrics.unwrapped(script), parser)[:2], expected)
 
     def test_totals_retry_order_missing_rows_and_private_field_filtering(self):
         parser = self.parser()
@@ -74,6 +74,8 @@ class TestAgentCommands(unittest.TestCase):
                    private='fixture-private-content')
         (run / 'row.json').write_text(json.dumps(row))
         self.trace = run / 'stdout.jsonl'
+        self.assertTrue(metrics.classify('ls; 8 KEYWORDS', parser)[2])
+        self.assertFalse(metrics.classify("echo '8 KEYWORDS'", parser)[2])
         self.write_events(event('started', 'secret-a', command='rg --files'),
                           event('started', 'secret-b', command='rg --files'),
                           event('completed', 'secret-a', exit_code=1, aggregated_output='x'),
