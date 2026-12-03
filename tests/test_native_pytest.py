@@ -84,6 +84,15 @@ class CompactPytest(unittest.TestCase):
             self.assertIn(message, result.stdout)
             self.assertIn(message, self.log(payload))
 
+    def test_quiet_summary_keeps_pytest_outcomes(self):
+        (self.workspace / 'test_xfail.py').write_text(
+            "import pytest\n@pytest.mark.xfail\ndef test_bug(): assert False\n"
+            "@pytest.mark.xfail\ndef test_fixed(): pass\n")
+        result = self.invoke('26', '-qq')
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('1 xfailed', result.stdout)
+        self.assertIn('1 xpassed', result.stdout)
+
     def test_requested_reports_are_recoverable(self):
         (self.workspace / 'test_report.py').write_text('def test_example(): pass\n')
         for cli in (BINARY, ROOT / 'cops.py'):

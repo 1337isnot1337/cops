@@ -64,8 +64,14 @@ class Reports:
     def pytest_runtest_logreport(self, report):
         if report.failed:
             self._record(report)
-        if report.when == 'call' or not report.passed:
-            self.counts[report.outcome] = self.counts.get(report.outcome, 0) + 1
+
+    def pytest_sessionfinish(self, session):
+        # With -qq pytest omits the summary line. Use its own categories so
+        # xfails, xpasses and errors retain their reporter-defined meanings.
+        terminal = session.config.pluginmanager.get_plugin('terminalreporter')
+        if terminal is not None:
+            self.counts = {name: len(reports) for name, reports in terminal.stats.items()
+                           if name and reports}
 
 
 def tail(log):
