@@ -27,13 +27,9 @@ static int text_match_record(json_t *event, bool json, bool single, bool first,
         append(out, "}");
     } else {
         if (!single && strcmp(previous, path)) {
-            /* Python's str.isprintable uses its Unicode database for non-ASCII paths. */
-            if (!ascii(path) || strlen(path) > TEXT_LIMIT) return DEFER;
+            if (strlen(path) > TEXT_LIMIT) return DEFER;
             strcpy(previous, path);
-            bool printable = true;
-            for (const char *s = path; *s; ++s)
-                if (!isprint((unsigned char)*s)) printable = false;
-            if (printable)
+            if (py_printable(path))
                 append(out, "%s", path);
             else
                 write_json_string(out, path);
@@ -43,6 +39,9 @@ static int text_match_record(json_t *event, bool json, bool single, bool first,
     }
     return 1;
 }
+
+static int text_search_stream(const char *const cmd[], bool single, long limit, bool json,
+                              struct output *out);
 
 static int text_search(int id, int argc, char **argv, bool json, struct output *out) {
     static const char *const patterns[] = {"^#{1,6} ", "^(async def |def |class )",
@@ -66,7 +65,11 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
         }
     }
     if (args == first_path) cmd[args] = ".";
+    return text_search_stream(cmd, single, limit, json, out);
+}
 
+static int text_search_stream(const char *const cmd[], bool single, long limit, bool json,
+                              struct output *out) {
     int errors = memfd_create("cops-rg-errors", MFD_CLOEXEC), ends[2];
     if (errors < 0) return DEFER;
     if (pipe2(ends, O_CLOEXEC)) {
