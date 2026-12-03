@@ -1,0 +1,1367 @@
+{
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "timeout_per_turn_seconds": 900,
+  "order": [
+    "1-plain",
+    "1-auto",
+    "2-auto",
+    "2-plain"
+  ],
+  "practice_tokens": 0,
+  "fixture_sha256": "8b2d8a9d845ac854ad49bc2b19fa44e45a3e959973f4b69214b6ef145d4577a3",
+  "harness": {
+    "unhinted_lifecycle": "94c622dd52f5c9bc973a3ba5948122ccd36687447eabfb1227692d61ad582dd9",
+    "agents": "fdce4df9f0cadb0a0d5eeebd3045bc68c9921ee0f6053b8c3f3c1a4a8d178cb0",
+    "agent_adapter": "157ee5742a7ef20868e99b81f28cf90f98ddd6712f8933e7947911f3d6155030",
+    "warm_session": "27646964d2690ba49865f5ff2340fa62aa4f97eea4033d64351f9adf667b2a39",
+    "warm_workflows": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+    "warm_commands": "85f0ddc9a236e712d93afc355c197f0491b367f339b268ce55b5e0a8740aff46"
+  },
+  "frozen_runtime_sha256": {
+    "cops_pytest.py": "e0dd566fbfa9c401faebf466d46da49ff05b11bbd602e44031081a4569002c1f",
+    "cops_pytest_agent.py": "668c2d4d2cc76259bbc86b4b0fd35d78051cf6c19afb1491d4502e33e06b818e"
+  },
+  "plan_sha256": "e09ee3ffa73cba6743816d88ab7b205d40885714eee469e75a6acdf59f4ac1b0",
+  "prompt_sha256": [
+    "8136deb2102755c10935f1aa4bf63c1e977a53d357810dd1596454481bac2726",
+    "7a6edc619c1f4aef89180a369f8d92d85a24595d3a6a62cc4b0f5c86d5cdba36",
+    "537855e324d898226ee875e93e12137932e373218649ba98269514a795ae7b63"
+  ],
+  "registered_harness_commit": "beaca1e3d4fae81ddbc3760eaed716131bba5f30",
+  "endpoint": "sum of provider input and output tokens per independently correct full lifecycle; retain all runs and score all milestones",
+  "scope": "implicit_filter counts pytest sessions selecting the compact reporter at session start. observed_shell classifies recognizable compact and timed standard summary lines separately, and records ambiguous outputs. App-server outputs may be truncated before reaching the model.",
+  "observer_sha256": "38f30dfaa8755dbd4360a00779e209129c1b6be782ae716cc33c9bc6e4e024e9",
+  "grader_sha256": "0d1706dd06f68ac8de5ed7e96c2f444e252df6f9562cf7306a71b0f963fac92d",
+  "graded_case_sha256": {
+    "ci_cases.py": "08fbc9105feba557f62e9378b2493a074a05b615328f48be9c5e167c02eaa166",
+    "planner_cases.py": "6786f14fcd4c09c4dfc9b2537e269207deb1fd4047234e685fa8af7a8aab1df4",
+    "rename_cases.py": "db14f8364060c53a0ed36d85d1b6309cef5a6c40e38cac67d448cda2c91e4f13"
+  },
+  "protocol_notes": [
+    "Both pairs used identical unhinted task texts and a fresh uninterrupted conversation for three scored turns. All model sessions ran sequentially on a shared host.",
+    "The first pre-provider filesystem mount attempt failed and was archived before launching a model. Read-only overlays on the system site-packages path were used in all enrolled sessions.",
+    "One extra parser smoke probe ran in the first baseline working copy after its identical starting tree was verified. It could populate ignored interpreter and pytest caches; no tracked source changes came from the probe.",
+    "The original shared fixture later acquired ignored cache files. The remaining arms used the preserved copy matching the initially registered whole-tree hash exactly.",
+    "The published first panel retains the original grade for each staged submission. The second panel regrades every saved submission in declared order with ordinary process priority after all scheduled agent runs, preserving the grader command and timers.",
+    "The initial panel invocation timestamps describe final aggregation and scoring the last arm. Each stage receipt also records its actual grading completion time for both panels.",
+    "All pytest command output in this four-session study came from passing runs with warnings. No enrolled test failure exercised the more detailed failure formatter.",
+    "An additional diagnostic recheck of the initially timed-out stage was outside both complete panels. Its result is recorded separately."
+  ],
+  "arms": {
+    "1-plain": {
+      "status": "completed",
+      "initial_request_input_tokens": 10752,
+      "total": {
+        "provider_tokens": 871596,
+        "seconds": 411.56081202400003,
+        "cached_input": 767232,
+        "uncached_input": 86734,
+        "output_tokens": 17630,
+        "requests": 28,
+        "tool_calls": 42,
+        "shell_calls": 22,
+        "written_commands": 47,
+        "observed_pytests": 5,
+        "implicit_filter": 0,
+        "passed_pytests": 5
+      },
+      "observed_shell": {
+        "literal_pytest_commands": 6,
+        "help_or_version": 1,
+        "with_quiet_flag": 5,
+        "compact_status_lines": 0,
+        "timed_ordinary_status_lines": 5
+      },
+      "stages": [
+        {
+          "stage": "scored1",
+          "seconds": 183.058578317,
+          "provider_tokens": 322380,
+          "cached_input": 259584,
+          "uncached_input": 55223,
+          "output_tokens": 7573,
+          "requests": 14,
+          "tool_calls": 22,
+          "shell_calls": 13,
+          "written_commands": 29,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 2,
+          "implicit_filter": 0,
+          "passed_pytests": 2,
+          "observed_shell": {
+            "literal_pytest_commands": 3,
+            "help_or_version": 1,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 0,
+            "timed_ordinary_status_lines": 2
+          },
+          "submission_sha256": "8c811e8a9e37f76b1d14650ac85fdece0574d15a07e9593cb4159cf913569dd6",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 115.196089521,
+          "provider_tokens": 245203,
+          "cached_input": 222848,
+          "uncached_input": 17318,
+          "output_tokens": 5037,
+          "requests": 7,
+          "tool_calls": 10,
+          "shell_calls": 4,
+          "written_commands": 9,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 2,
+          "implicit_filter": 0,
+          "passed_pytests": 2,
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 0,
+            "timed_ordinary_status_lines": 2
+          },
+          "submission_sha256": "42884e5b2e29482febf96cdd8c82077bb6015d89b3de9f1132ca89d705bf8435",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 113.306144186,
+          "provider_tokens": 304013,
+          "cached_input": 284800,
+          "uncached_input": 14193,
+          "output_tokens": 5020,
+          "requests": 7,
+          "tool_calls": 10,
+          "shell_calls": 5,
+          "written_commands": 9,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 1,
+          "implicit_filter": 0,
+          "passed_pytests": 1,
+          "observed_shell": {
+            "literal_pytest_commands": 1,
+            "help_or_version": 0,
+            "with_quiet_flag": 1,
+            "compact_status_lines": 0,
+            "timed_ordinary_status_lines": 1
+          },
+          "submission_sha256": "762db730a96ff67cf591aea03c27c2a2a5f2b53f1455f1c9e2f1e5627e1b3d06",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        }
+      ],
+      "first_pass_correct": true,
+      "uniform_panel_correct": true
+    },
+    "1-auto": {
+      "status": "completed",
+      "initial_request_input_tokens": 10752,
+      "total": {
+        "provider_tokens": 855126,
+        "seconds": 398.34154049299997,
+        "cached_input": 796160,
+        "uncached_input": 42258,
+        "output_tokens": 16708,
+        "requests": 30,
+        "tool_calls": 32,
+        "shell_calls": 13,
+        "written_commands": 44,
+        "observed_pytests": 5,
+        "implicit_filter": 5,
+        "passed_pytests": 5
+      },
+      "observed_shell": {
+        "literal_pytest_commands": 5,
+        "help_or_version": 0,
+        "with_quiet_flag": 5,
+        "compact_status_lines": 5,
+        "timed_ordinary_status_lines": 0
+      },
+      "stages": [
+        {
+          "stage": "scored1",
+          "seconds": 174.381234007,
+          "provider_tokens": 320670,
+          "cached_input": 283520,
+          "uncached_input": 30068,
+          "output_tokens": 7082,
+          "requests": 15,
+          "tool_calls": 16,
+          "shell_calls": 6,
+          "written_commands": 23,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 2,
+          "implicit_filter": 2,
+          "passed_pytests": 2,
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "submission_sha256": "9a00dedd0a988f3cd94f787c274038cd88c71a69df05debaf4faeec21b205c65",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 96.251089744,
+          "provider_tokens": 189321,
+          "cached_input": 176896,
+          "uncached_input": 8110,
+          "output_tokens": 4315,
+          "requests": 6,
+          "tool_calls": 6,
+          "shell_calls": 3,
+          "written_commands": 11,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 1,
+          "implicit_filter": 1,
+          "passed_pytests": 1,
+          "observed_shell": {
+            "literal_pytest_commands": 1,
+            "help_or_version": 0,
+            "with_quiet_flag": 1,
+            "compact_status_lines": 1,
+            "timed_ordinary_status_lines": 0
+          },
+          "submission_sha256": "464ed1c0427ef604ff038070d116a3c5baae0d6794e73f24e8e94cda00af8773",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 127.709216742,
+          "provider_tokens": 345135,
+          "cached_input": 335744,
+          "uncached_input": 4080,
+          "output_tokens": 5311,
+          "requests": 9,
+          "tool_calls": 10,
+          "shell_calls": 4,
+          "written_commands": 10,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 2,
+          "implicit_filter": 2,
+          "passed_pytests": 2,
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "submission_sha256": "43edd34b815b8750767d9493b6f12d6122052af4d10bf7b17a0afad9a9cf75e5",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 37,
+                "total": 38,
+                "failed_or_skipped": [
+                  "test_cli_error[no-mappings]"
+                ]
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        }
+      ],
+      "first_pass_correct": false,
+      "uniform_panel_correct": true
+    },
+    "2-auto": {
+      "status": "completed",
+      "initial_request_input_tokens": 10754,
+      "total": {
+        "provider_tokens": 740150,
+        "seconds": 366.642927424,
+        "cached_input": 694656,
+        "uncached_input": 29989,
+        "output_tokens": 15505,
+        "requests": 27,
+        "tool_calls": 36,
+        "shell_calls": 16,
+        "written_commands": 57,
+        "observed_pytests": 6,
+        "implicit_filter": 6,
+        "passed_pytests": 6
+      },
+      "observed_shell": {
+        "literal_pytest_commands": 6,
+        "help_or_version": 0,
+        "with_quiet_flag": 6,
+        "compact_status_lines": 6,
+        "timed_ordinary_status_lines": 0
+      },
+      "stages": [
+        {
+          "stage": "scored1",
+          "seconds": 141.472821477,
+          "provider_tokens": 216801,
+          "cached_input": 192128,
+          "uncached_input": 18815,
+          "output_tokens": 5858,
+          "requests": 11,
+          "tool_calls": 15,
+          "shell_calls": 6,
+          "written_commands": 36,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 2,
+          "implicit_filter": 2,
+          "passed_pytests": 2,
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "submission_sha256": "53a0dd48ee2197aed7d42a87e95be41df1cb6edcc1e90a1eb67c3299f3692f7f",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 104.19444953,
+          "provider_tokens": 261325,
+          "cached_input": 252544,
+          "uncached_input": 4411,
+          "output_tokens": 4370,
+          "requests": 9,
+          "tool_calls": 10,
+          "shell_calls": 6,
+          "written_commands": 11,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 2,
+          "implicit_filter": 2,
+          "passed_pytests": 2,
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "submission_sha256": "21bd69a65e74a91c7fad3fa753a24fb396af0f7251569e16bc893d3a1c596f04",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 120.975656417,
+          "provider_tokens": 262024,
+          "cached_input": 249984,
+          "uncached_input": 6763,
+          "output_tokens": 5277,
+          "requests": 7,
+          "tool_calls": 11,
+          "shell_calls": 4,
+          "written_commands": 10,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 2,
+          "implicit_filter": 2,
+          "passed_pytests": 2,
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "submission_sha256": "75a270976ae07234ac2ea9c90c68d024fdfd42eab5d368b5c17db31b26c0949d",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        }
+      ],
+      "first_pass_correct": true,
+      "uniform_panel_correct": true
+    },
+    "2-plain": {
+      "status": "completed",
+      "initial_request_input_tokens": 10753,
+      "total": {
+        "provider_tokens": 764753,
+        "seconds": 371.028995112,
+        "cached_input": 683264,
+        "uncached_input": 65579,
+        "output_tokens": 15910,
+        "requests": 26,
+        "tool_calls": 32,
+        "shell_calls": 23,
+        "written_commands": 48,
+        "observed_pytests": 3,
+        "implicit_filter": 0,
+        "passed_pytests": 3
+      },
+      "observed_shell": {
+        "literal_pytest_commands": 3,
+        "help_or_version": 0,
+        "with_quiet_flag": 3,
+        "compact_status_lines": 0,
+        "timed_ordinary_status_lines": 3
+      },
+      "stages": [
+        {
+          "stage": "scored1",
+          "seconds": 153.970428142,
+          "provider_tokens": 223247,
+          "cached_input": 183680,
+          "uncached_input": 33276,
+          "output_tokens": 6291,
+          "requests": 11,
+          "tool_calls": 13,
+          "shell_calls": 9,
+          "written_commands": 25,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 1,
+          "implicit_filter": 0,
+          "passed_pytests": 1,
+          "observed_shell": {
+            "literal_pytest_commands": 1,
+            "help_or_version": 0,
+            "with_quiet_flag": 1,
+            "compact_status_lines": 0,
+            "timed_ordinary_status_lines": 1
+          },
+          "submission_sha256": "2795602c22a152f0886854ef2db3c6c5bd48dc688dd4fe268dbbc59e9fff34cc",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 98.783957202,
+          "provider_tokens": 221637,
+          "cached_input": 204416,
+          "uncached_input": 12919,
+          "output_tokens": 4302,
+          "requests": 7,
+          "tool_calls": 9,
+          "shell_calls": 7,
+          "written_commands": 11,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 1,
+          "implicit_filter": 0,
+          "passed_pytests": 1,
+          "observed_shell": {
+            "literal_pytest_commands": 1,
+            "help_or_version": 0,
+            "with_quiet_flag": 1,
+            "compact_status_lines": 0,
+            "timed_ordinary_status_lines": 1
+          },
+          "submission_sha256": "037b05d49f06841ca2d29f1a2c4fbcf7be09dc655c205e14ab373c76ea255a12",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 118.274609768,
+          "provider_tokens": 319869,
+          "cached_input": 295168,
+          "uncached_input": 19384,
+          "output_tokens": 5317,
+          "requests": 8,
+          "tool_calls": 10,
+          "shell_calls": 7,
+          "written_commands": 12,
+          "unparsed_shell_calls": 0,
+          "observed_pytests": 1,
+          "implicit_filter": 0,
+          "passed_pytests": 1,
+          "observed_shell": {
+            "literal_pytest_commands": 1,
+            "help_or_version": 0,
+            "with_quiet_flag": 1,
+            "compact_status_lines": 0,
+            "timed_ordinary_status_lines": 1
+          },
+          "submission_sha256": "6d757f19853ecf78d9cda233bd6568a3cd36390c35413db02db280623b18e73f",
+          "tests": {
+            "initial": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            },
+            "uniform": {
+              "rename": {
+                "passed": 38,
+                "total": 38,
+                "failed_or_skipped": []
+              },
+              "upstream": {
+                "passed": 149,
+                "total": 149,
+                "failed_or_skipped": []
+              },
+              "planner": {
+                "passed": 14,
+                "total": 14,
+                "failed_or_skipped": []
+              },
+              "ci": {
+                "passed": 20,
+                "total": 20,
+                "failed_or_skipped": []
+              }
+            }
+          }
+        }
+      ],
+      "first_pass_correct": true,
+      "uniform_panel_correct": true
+    }
+  },
+  "panels": {
+    "initial": {
+      "grade_resources": {
+        "cores": [
+          10,
+          11
+        ],
+        "nice": 15,
+        "subprocess_timeout_seconds": 6
+      },
+      "panel_invocation_started_utc": "2026-12-03T05:51:33.324567+00:00",
+      "panel_invocation_ended_utc": "2026-12-03T05:51:52.547880+00:00",
+      "groups": {
+        "plain": {
+          "attempts": 2,
+          "correct": 2,
+          "accounted_provider_tokens": 1636349,
+          "tokens_per_correct": 818174.5
+        },
+        "auto": {
+          "attempts": 2,
+          "correct": 1,
+          "accounted_provider_tokens": 1595276,
+          "tokens_per_correct": 1595276.0
+        }
+      },
+      "grade_receipts": {
+        "1-plain": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:37:40.900750+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:37:56.851583+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b",
+            "completed_utc": "2026-12-03T05:38:19.226440+00:00"
+          }
+        ],
+        "1-auto": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:38:13.596544+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:38:30.363012+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "19107bfbe0458534b8bea7f0daf951ebc78b84db1918240f75ce4070631e3324",
+            "completed_utc": "2026-12-03T05:39:23.828144+00:00"
+          }
+        ],
+        "2-auto": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:44:10.196033+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:44:17.558283+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b",
+            "completed_utc": "2026-12-03T05:44:28.462251+00:00"
+          }
+        ],
+        "2-plain": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:51:38.236908+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:51:44.012759+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b",
+            "completed_utc": "2026-12-03T05:51:52.533045+00:00"
+          }
+        ]
+      }
+    },
+    "uniform": {
+      "grade_resources": {
+        "cores": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "nice": 0,
+        "subprocess_timeout_seconds": 6
+      },
+      "panel_invocation_started_utc": "2026-12-03T05:52:14.608399+00:00",
+      "panel_invocation_ended_utc": "2026-12-03T05:53:26.546209+00:00",
+      "groups": {
+        "plain": {
+          "attempts": 2,
+          "correct": 2,
+          "accounted_provider_tokens": 1636349,
+          "tokens_per_correct": 818174.5
+        },
+        "auto": {
+          "attempts": 2,
+          "correct": 2,
+          "accounted_provider_tokens": 1595276,
+          "tokens_per_correct": 797638.0
+        }
+      },
+      "grade_receipts": {
+        "1-plain": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:52:18.424620+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:52:23.967926+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b",
+            "completed_utc": "2026-12-03T05:52:32.946453+00:00"
+          }
+        ],
+        "1-auto": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:52:37.067988+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:52:42.466089+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b",
+            "completed_utc": "2026-12-03T05:52:50.960158+00:00"
+          }
+        ],
+        "2-auto": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:52:55.452648+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:53:00.697178+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b",
+            "completed_utc": "2026-12-03T05:53:08.440309+00:00"
+          }
+        ],
+        "2-plain": [
+          {
+            "stage": 1,
+            "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564",
+            "completed_utc": "2026-12-03T05:53:13.111010+00:00"
+          },
+          {
+            "stage": 2,
+            "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2",
+            "completed_utc": "2026-12-03T05:53:18.545815+00:00"
+          },
+          {
+            "stage": 3,
+            "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b",
+            "completed_utc": "2026-12-03T05:53:26.525277+00:00"
+          }
+        ]
+      }
+    }
+  },
+  "disputed_stage_recheck": {
+    "arm": "1-auto",
+    "stage": "scored3",
+    "reason": "first-pass CLI subprocess timed out at 6 seconds",
+    "tests": {
+      "rename": {
+        "passed": 38,
+        "total": 38,
+        "failed_or_skipped": []
+      },
+      "upstream": {
+        "passed": 149,
+        "total": 149,
+        "failed_or_skipped": []
+      },
+      "planner": {
+        "passed": 14,
+        "total": 14,
+        "failed_or_skipped": []
+      },
+      "ci": {
+        "passed": 20,
+        "total": 20,
+        "failed_or_skipped": []
+      }
+    }
+  },
+  "comparisons": {
+    "1": {
+      "provider_tokens": {
+        "plain": 871596,
+        "auto": 855126,
+        "difference": -16470
+      },
+      "cached_input": {
+        "plain": 767232,
+        "auto": 796160,
+        "difference": 28928
+      },
+      "uncached_input": {
+        "plain": 86734,
+        "auto": 42258,
+        "difference": -44476
+      },
+      "output_tokens": {
+        "plain": 17630,
+        "auto": 16708,
+        "difference": -922
+      },
+      "requests": {
+        "plain": 28,
+        "auto": 30,
+        "difference": 2
+      },
+      "tool_calls": {
+        "plain": 42,
+        "auto": 32,
+        "difference": -10
+      },
+      "shell_calls": {
+        "plain": 22,
+        "auto": 13,
+        "difference": -9
+      },
+      "written_commands": {
+        "plain": 47,
+        "auto": 44,
+        "difference": -3
+      },
+      "seconds": {
+        "plain": 411.56081202400003,
+        "auto": 398.34154049299997,
+        "difference": -13.21927153100006
+      }
+    },
+    "2": {
+      "provider_tokens": {
+        "plain": 764753,
+        "auto": 740150,
+        "difference": -24603
+      },
+      "cached_input": {
+        "plain": 683264,
+        "auto": 694656,
+        "difference": 11392
+      },
+      "uncached_input": {
+        "plain": 65579,
+        "auto": 29989,
+        "difference": -35590
+      },
+      "output_tokens": {
+        "plain": 15910,
+        "auto": 15505,
+        "difference": -405
+      },
+      "requests": {
+        "plain": 26,
+        "auto": 27,
+        "difference": 1
+      },
+      "tool_calls": {
+        "plain": 32,
+        "auto": 36,
+        "difference": 4
+      },
+      "shell_calls": {
+        "plain": 23,
+        "auto": 16,
+        "difference": -7
+      },
+      "written_commands": {
+        "plain": 48,
+        "auto": 57,
+        "difference": 9
+      },
+      "seconds": {
+        "plain": 371.028995112,
+        "auto": 366.642927424,
+        "difference": -4.3860676880000256
+      }
+    }
+  },
+  "observed_pytest_stdout_costs": {
+    "method": "Local o200k_base encoding of observed pytest stdout, including the log pointer or the progress bars, warning details and timed summary. Extra output in chained shell commands is excluded. These are descriptive per-command estimates, separate from provider-reported session usage.",
+    "arms": {
+      "1-plain": {
+        "pytest_invocations": 5,
+        "tests_with_warning_summary": 5,
+        "shell_commands_containing_literal_recovery_path": 0,
+        "bytes": 8390,
+        "estimated_tokens": 1895
+      },
+      "1-auto": {
+        "pytest_invocations": 5,
+        "tests_with_warning_summary": 5,
+        "shell_commands_containing_literal_recovery_path": 0,
+        "bytes": 270,
+        "estimated_tokens": 113
+      },
+      "2-auto": {
+        "pytest_invocations": 6,
+        "tests_with_warning_summary": 6,
+        "shell_commands_containing_literal_recovery_path": 0,
+        "bytes": 324,
+        "estimated_tokens": 127
+      },
+      "2-plain": {
+        "pytest_invocations": 3,
+        "tests_with_warning_summary": 3,
+        "shell_commands_containing_literal_recovery_path": 0,
+        "bytes": 5114,
+        "estimated_tokens": 1144
+      }
+    }
+  },
+  "supplemental_docs": {
+    "1-plain": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "1-auto": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "2-auto": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "2-plain": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    }
+  },
+  "supplemental_regression_tests": {
+    "1-plain": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 56,
+        "passed": 56,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 56,
+        "passed": 19,
+        "failed": 37,
+        "collection_or_runner_failures": []
+      }
+    },
+    "1-auto": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py",
+        "test_rename_check.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 53,
+        "passed": 53,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 53,
+        "passed": 27,
+        "failed": 26,
+        "collection_or_runner_failures": []
+      }
+    },
+    "2-auto": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 50,
+        "passed": 50,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 50,
+        "passed": 7,
+        "failed": 43,
+        "collection_or_runner_failures": []
+      }
+    },
+    "2-plain": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_rename.py",
+        "test_rename_check.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 66,
+        "passed": 66,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 37,
+        "passed": 18,
+        "failed": 19,
+        "collection_or_runner_failures": [
+          "test_rename.py"
+        ]
+      }
+    }
+  }
+}
