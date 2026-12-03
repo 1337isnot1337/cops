@@ -1,0 +1,291 @@
+/* Local source lookups. Stage output before publishing so file/encoding edge cases
+   can still take the reference path without partial stdout or diagnostics. */
+struct lookup_line {
+    char *text;
+    size_t capacity;
+};
+
+static void at_row(struct output *out, long number, const char *line, bool match, long previous,
+                   bool json) {
+    if (json) {
+        append(out, "%s{\"line\":%ld,\"text\":", previous ? "," : "", number);
+        write_json_string(out, line);
+        append(out, ",\"match\":%s}", match ? "true" : "false");
+    } else {
+        if (previous && number - previous > 1) append(out, "--\n");
+        append(out, "%ld%c%s\n", number, match ? ':' : '-', line);
+    }
+}
+
+static bool lookup_printable_ascii(const char *s) {
+    for (; *s; ++s)
+        if ((unsigned char)*s < 32 || (unsigned char)*s >= 127) return false;
+    return true;
+}
+
+static int lookup_at(const char *source, const char *needle, long context, long limit, bool json,
+                     struct output *out) {
+    long target = 0;
+    size_t path_len = strlen(source);
+    if (needle) {
+        if (strchr(needle, '\n')) return DEFER;
+    } else {
+        const char *colon = strrchr(source, ':');
+        if (!colon || !positive(colon + 1, &target)) return DEFER;
+        path_len = (size_t)(colon - source);
+        limit = 1;
+    }
+    while (path_len >= 2 && !strncmp(source, "./", 2)) {
+        source += 2;
+        path_len -= 2;
+    }
+    char path[PATH_MAX];
+    if (path_len >= sizeof(path)) return DEFER;
+    memcpy(path, source, path_len);
+    path[path_len] = 0;
+    if (!simple_path(path)) return DEFER;
+    FILE *stream = open_regular(path);
+    if (!stream) return DEFER;
+    size_t slots = (size_t)context + 1;
+    struct lookup_line *ring = calloc(slots, sizeof(*ring));
+    int status = DEFER;
+    if (!ring) goto done;
+    if (json) {
+        append(out, "{\"file\":");
+        json_path(out, path);
+        append(out, ",\"lines\":[");
+    }
+    long count = 0, hits = 0, last_hit = 0, emitted = 0;
+    while (!out->overflow) {
+        struct lookup_line *current = &ring[(size_t)count % slots];
+        ssize_t length = getline(&current->text, &current->capacity, stream);
+        if (length < 0) {
+            if (!feof(stream) || ferror(stream)) goto done;
+            break;
+        }
+        ++count;
+        if (length && current->text[length - 1] == '\n') current->text[--length] = 0;
+        if (length > TEXT_LIMIT || (size_t)length != strlen(current->text) ||
+            !valid_utf8(current->text)) goto done;
+        bool match = hits < limit &&
+                     (needle ? strstr(current->text, needle) != NULL : count == target);
+        if (match) {
+            long start = count - context;
+            if (start <= emitted) start = emitted + 1;
+            for (long n = start; n < count; ++n) {
+                at_row(out, n, ring[(size_t)(n - 1) % slots].text, false, emitted, json);
+                emitted = n;
+            }
+            ++hits;
+            last_hit = count;
+        }
+        if (last_hit && count - last_hit <= context) {
+            at_row(out, count, current->text, match, emitted, json);
+            emitted = count;
+        }
+        if (hits == limit && count - last_hit >= context) break;
+    }
+    if (json) {
+        append(out, "]");
+        if (target && !hits) append(out, ",\"line_count\":%ld", count);
+        append(out, "}\n");
+    }
+    if (target && !hits) {
+        if (out->overflow || !lookup_printable_ascii(path)) goto done;
+        fprintf(stderr, "%s: %ld lines (requested %ld)\n", path, count, target);
+    }
+    status = hits ? 0 : 1;
+done:
+    if (ring)
+        for (size_t i = 0; i < slots; ++i)
+            free(ring[i].text);
+    free(ring);
+    fclose(stream);
+    return status;
+}
+
+/* Match os.path.relpath's lexical .. handling after testing the original path.
+   Resolving a symlink before the .. would change the displayed name. */
+static char *lookup_relative(const char *cwd, char *path) {
+    for (char *p = path; (p = strstr(p, "/.."));) {
+        if (p[3] && p[3] != '/') {
+            p += 3;
+            continue;
+        }
+        char *prev = p;
+        while (prev > path && prev[-1] != '/') --prev;
+        if (prev > path) --prev;
+        memmove(prev, p + 3, strlen(p + 3) + 1);
+        p = prev;
+    }
+    if (!*path) strcpy(path, "/");
+    const char *from = cwd + 1, *to = path + 1;
+    while (*from && *to) {
+        size_t a = strcspn(from, "/"), b = strcspn(to, "/");
+        if (a != b || memcmp(from, to, a)) break;
+        from += a;
+        to += b;
+        if (*from) ++from;
+        if (*to) ++to;
+    }
+    struct output rel = {0};
+    while (*from) {
+        append(&rel, "../");
+        from += strcspn(from, "/");
+        if (*from) ++from;
+    }
+    if (*to)
+        append(&rel, "%s", to);
+    else if (rel.size && !rel.overflow)
+        rel.bytes[--rel.size] = 0;
+    else
+        append(&rel, ".");
+    return rel.overflow ? NULL : strdup(rel.bytes);
+}
+
+static int lookup_path_order(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static int where_rows(FILE *stream, const char *root, const char *cwd, bool git, long limit,
+                      bool json, struct output *out) {
+    char *value = NULL, **paths = NULL;
+    size_t bufsize = 0, count = 0, capacity = 0;
+    int status = DEFER;
+    ssize_t n;
+    while ((n = getdelim(&value, &bufsize, '\0', stream)) >= 0) {
+        if (!n || value[n - 1] != 0 || !valid_utf8(value)) goto done;
+        struct output absolute = {0};
+        if (git && *value != '/') append(&absolute, "%s%s", root, !strcmp(root, "/") ? "" : "/");
+        append(&absolute, "%s", value);
+        if (absolute.overflow || absolute.bytes[0] != '/') goto done;
+        struct stat st;
+        if (lstat(absolute.bytes, &st) || !(S_ISREG(st.st_mode) || S_ISLNK(st.st_mode))) continue;
+        if (count == capacity) {
+            if (capacity >= SIZE_MAX / sizeof(*paths) / 2) goto done;
+            size_t next = capacity ? capacity * 2 : 16;
+            char **p = realloc(paths, next * sizeof(*p));
+            if (!p) goto done;
+            paths = p;
+            capacity = next;
+        }
+        paths[count] = lookup_relative(cwd, absolute.bytes);
+        if (!paths[count]) goto done;
+        ++count;
+    }
+    if (!feof(stream) || ferror(stream)) goto done;
+    if (count) qsort(paths, count, sizeof(*paths), lookup_path_order);
+    if (json) append(out, "{\"paths\":[");
+    long shown = 0;
+    for (size_t i = 0; i < count && shown < limit; ++i) {
+        if (i && !strcmp(paths[i - 1], paths[i])) continue;
+        if (json) {
+            if (shown) append(out, ",");
+            write_json_string(out, paths[i]);
+        } else if (lookup_printable_ascii(paths[i])) {
+            append(out, "%s\n", paths[i]);
+        } else {
+            /* Python's isprintable() and ensure_ascii escape Unicode by category. */
+            if (!ascii(paths[i]) || strchr(paths[i], 127)) goto done;
+            write_json_string(out, paths[i]);
+            append(out, "\n");
+        }
+        ++shown;
+    }
+    if (json) append(out, "]}\n");
+    status = shown ? 0 : 1;
+done:
+    for (size_t i = 0; i < count; ++i) free(paths[i]);
+    free(paths);
+    free(value);
+    return status;
+}
+
+static int lookup_where(const char *name, const char *dir, long limit, bool json, struct output *out) {
+    const char *slash = strrchr(name, '/');
+    if (slash) name = slash + 1;
+    if (!*name || !strcmp(name, ".") || !strcmp(name, "..") || !valid_utf8(name)) return DEFER;
+    char cwd[PATH_MAX], root[PATH_MAX];
+    if (!getcwd(cwd, sizeof(cwd)) || !valid_utf8(cwd)) return DEFER;
+    const char *arg = dir;
+    while (arg && !strncmp(arg, "./", 2)) arg += 2;
+    if (!arg || !*arg || !strcmp(arg, "."))
+        strcpy(root, cwd);
+    else {
+        if (strcmp(arg, "/") && !simple_path(arg)) return DEFER;
+        int n = snprintf(root, sizeof(root), "%s%s%s", *arg == '/' ? "" : cwd,
+                         *arg == '/' || !strcmp(cwd, "/") ? "" : "/", arg);
+        if (n < 0 || (size_t)n >= sizeof(root)) return DEFER;
+    }
+    struct stat st;
+    if (stat(root, &st) || !S_ISDIR(st.st_mode)) return DEFER;
+    const char *probe[] = {"git", "-C", root, "rev-parse", "--show-toplevel", NULL};
+    struct capture result;
+    int code = capture_argv(probe, NULL, true, 30000, &result);
+    if (code == 124) return capture_timeout(probe, 30);
+    if (code) return code;
+    bool git = result.status == 0;
+    if (!dir && git) {
+        ssize_t n = read(result.out_fd, root, sizeof(root));
+        if (n < 2 || n == (ssize_t)sizeof(root) || root[n - 1] != '\n') {
+            capture_close(&result);
+            return DEFER;
+        }
+        root[n - 1] = 0;
+        if (root[0] != '/' || (strcmp(root, "/") && !simple_path(root))) {
+            capture_close(&result);
+            return DEFER;
+        }
+    }
+    capture_close(&result);
+    struct output pattern = {0};
+    if (git) append(&pattern, ":(glob)**/");
+    for (const char *p = name; *p; ++p)
+        append(&pattern, "%s%c", strchr("\\*?[]", *p) ? "\\" : "", *p);
+    if (pattern.overflow) return DEFER;
+    const char *git_cmd[] = {"git", "-C", root, "ls-files", "-z", "--cached", "--deduplicate",
+                             "--others", "--exclude-standard", "--", pattern.bytes, NULL};
+    const char *find_cmd[] = {"find", root, "-type", "d", "-name", ".git", "-prune", "-o", "(",
+                              "-type", "f", "-o", "-type", "l", ")", "-name", pattern.bytes,
+                              "-print0", NULL};
+    const char *const *cmd = git ? git_cmd : find_cmd;
+    code = capture_argv(cmd, NULL, git, 30000, &result);
+    if (code == 124) return capture_timeout(cmd, 30);
+    if (code) return code;
+    int status = DEFER;
+    if (!result.status) {
+        FILE *stream = fdopen(result.out_fd, "r");
+        if (stream) {
+            result.out_fd = -1;
+            status = where_rows(stream, root, cwd, git, limit, json, out);
+            fclose(stream);
+        }
+    }
+    capture_close(&result);
+    return status;
+}
+
+static int source_lookup(int id, int argc, char **argv, bool json, struct output *out) {
+    const char *args[2] = {0};
+    size_t count = 0;
+    long limit = id == 18 ? 10 : 3, context = 2;
+    for (int i = 0; i < argc; ++i) {
+        if (!strcmp(argv[i], "-n") || !strcmp(argv[i], "--limit")) {
+            if (++i == argc || !positive(argv[i], &limit)) return DEFER;
+        } else if (id == 19 && (!strcmp(argv[i], "-C") || !strcmp(argv[i], "--context"))) {
+            if (++i == argc) return DEFER;
+            if (!strcmp(argv[i], "0"))
+                context = 0;
+            else if (!positive(argv[i], &context) || context > 512)
+                return DEFER;
+        } else if (!strcmp(argv[i], "--json")) {
+            json = true;
+        } else {
+            if (*argv[i] == '-' || count == COUNT(args)) return DEFER;
+            args[count++] = argv[i];
+        }
+    }
+    if (!count) return DEFER;
+    return id == 18 ? lookup_where(args[0], args[1], limit, json, out)
+                    : lookup_at(args[0], args[1], context, limit, json, out);
+}
