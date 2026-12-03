@@ -1,16 +1,4 @@
 /* Ask Git itself so worktrees, packed refs and SHA-256 repositories retain Git semantics. */
-#include <poll.h>
-#include <sys/mman.h>
-#include <sys/syscall.h>
-#include <sys/wait.h>
-#include <time.h>
-
-static int64_t clock_ms(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
-
 static int git_scalar(int id, int argc, char **argv, bool json, struct output *out) {
     if (argc > (id >= 37 ? 1 : 0)) return DEFER;
     const char *ref = argc ? argv[0] : "HEAD";
@@ -56,52 +44,20 @@ static int git_scalar(int id, int argc, char **argv, bool json, struct output *o
     default:
         return DEFER;
     }
-    int fd = memfd_create("cops-out", MFD_CLOEXEC), err = memfd_create("cops-err", MFD_CLOEXEC);
-    int result = DEFER;
-    if (fd < 0 || err < 0) goto done;
-    pid_t child = fork();
-    if (child < 0) goto done;
-    if (!child) {
-        if (dup2(fd, STDOUT_FILENO) < 0 || dup2(err, STDERR_FILENO) < 0 ||
-            setenv("GIT_OPTIONAL_LOCKS", "0", 1))
-            _exit(127);
-        execvp(cmd[0], (char *const *)cmd);
-        _exit(127);
+    struct capture cap;
+    int result = capture_argv(cmd, NULL, true, 30000, &cap);
+    if (result == 124) {
+        fputs("cops: Command '[", stderr);
+        for (size_t i = 0; cmd[i]; ++i)
+            fprintf(stderr, "%s'%s'", i ? ", " : "", cmd[i]);
+        fputs("]' timed out after 30 seconds\n", stderr);
     }
-    int status = 0;
-    int pidfd = -1;
-#ifdef SYS_pidfd_open
-    pidfd = (int)syscall(SYS_pidfd_open, child, 0);
-#endif
-    int64_t deadline = clock_ms() + 30000;
-    for (;;) {
-        pid_t ended = waitpid(child, &status, WNOHANG);
-        if (ended == child) break;
-        if (ended < 0 && errno != EINTR) {
-            if (pidfd >= 0) close(pidfd);
-            goto done;
-        }
-        int64_t left = deadline - clock_ms();
-        if (left <= 0) {
-            kill(child, SIGKILL);
-            while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
-            }
-            if (pidfd >= 0) close(pidfd);
-            fputs("cops: Command '[", stderr);
-            for (size_t i = 0; cmd[i]; ++i)
-                fprintf(stderr, "%s'%s'", i ? ", " : "", cmd[i]);
-            fputs("]' timed out after 30 seconds\n", stderr);
-            result = 124;
-            goto done;
-        }
-        struct pollfd pfd = {pidfd, POLLIN, 0};
-        poll(&pfd, 1, pidfd >= 0 ? (int)left : 1);
-    }
-    if (pidfd >= 0) close(pidfd);
-    if (!WIFEXITED(status) || WEXITSTATUS(status) == 127) goto done;
-    bool success = WEXITSTATUS(status) == 0;
+    if (result) return result;
+    result = DEFER;
+    if (cap.status < 0) goto done;
+    bool success = cap.status == 0;
     char value[TEXT_LIMIT + 2];
-    ssize_t size = pread(success ? fd : err, value, sizeof(value) - 1, 0);
+    ssize_t size = pread(success ? cap.out_fd : cap.err_fd, value, sizeof(value) - 1, 0);
     if (size < 0 || size == (ssize_t)sizeof(value) - 1) goto done;
     value[size] = 0;
     if (!valid_utf8(value) || (size_t)size != strlen(value)) goto done;
@@ -131,7 +87,6 @@ static int git_scalar(int id, int argc, char **argv, bool json, struct output *o
         append(out, "%s\n", s);
     result = 0;
 done:
-    if (fd >= 0) close(fd);
-    if (err >= 0) close(err);
+    capture_close(&cap);
     return result;
 }

@@ -467,6 +467,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "files.inc"
 #include "json.inc"
 #include "trace.inc"
+#include "capture.inc"
 #include "git.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
