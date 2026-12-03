@@ -477,7 +477,9 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #endif
 #include "git.inc"
 #include "text.inc"
+static int64_t repo_deadline_ms;
 #include "git_reads.inc"
+#include "repo_check.inc"
 #include "lookup.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
@@ -541,6 +543,13 @@ static handler implementation(int id) {
         return git_tracked_count;
     case 48:
         return git_contains;
+#ifdef COPS_JANSSON
+    case 49:
+        return repo_inspect;
+#endif
+    case 50:
+    case 153:
+        return repo_check;
     case 33:
     case 34:
     case 35:
@@ -615,6 +624,14 @@ static int backend(char **argv, const char *job_resume) {
     }
     *slash = '\0';
     char *script = NULL;
+    char deadline[32];
+    snprintf(deadline, sizeof(deadline), "%" PRId64, repo_deadline_ms);
+    if (repo_deadline_ms ? setenv("_COPS_NATIVE_REPO_DEADLINE_MS", deadline, 1)
+                         : unsetenv("_COPS_NATIVE_REPO_DEADLINE_MS")) {
+        perror("cops");
+        free(path);
+        return 2;
+    }
     if (asprintf(&script, "%s/../cops.py", path) < 0 || setenv("_COPS_NATIVE_ARGV0", argv[0], 1) ||
         (job_resume ? setenv("_COPS_NATIVE_JOB_RESUME", job_resume, 1) : unsetenv("_COPS_NATIVE_JOB_RESUME"))) {
         perror("cops");

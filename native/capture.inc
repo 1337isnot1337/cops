@@ -52,7 +52,7 @@ static inline bool py_printable(const char *text) {
     return true;
 }
 
-static int capture_timeout(const char *const argv[], int seconds) {
+static int capture_timeout(const char *const argv[], double seconds) {
     fputs("cops: Command '[", stderr);
     for (size_t i = 0; argv[i]; ++i) {
         const unsigned char *s = (const unsigned char *)argv[i];
@@ -77,7 +77,7 @@ static int capture_timeout(const char *const argv[], int seconds) {
         }
         fputc(quote, stderr);
     }
-    fprintf(stderr, "]' timed out after %d seconds\n", seconds);
+    fprintf(stderr, "]' timed out after %.12g seconds\n", seconds);
     return 124;
 }
 
