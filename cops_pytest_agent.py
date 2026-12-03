@@ -9,7 +9,7 @@ import tempfile
 import pytest
 from _pytest.terminal import TerminalReporter
 
-from cops_pytest import Reports, child_trace_plugin, failure_lines, full_report_requested
+from cops_pytest import Reports, child_trace_plugin, failure_lines, full_report_requested, short
 
 
 def _custom_reporter(config):
@@ -124,6 +124,21 @@ def _ordinary_pass(log, session, terminal, summary):
     return True
 
 
+def warning_example(report):
+    message = getattr(report, 'message', '')
+    location = getattr(report, 'fslocation', None)
+    if not isinstance(message, str):
+        return ''
+    # Pytest prefixes its warning text with the path and line reported separately.
+    start = 0
+    if location:
+        prefix = f'{location[0]}:{location[1]}: '
+        if message.startswith(prefix):
+            start = len(prefix)
+    first_line = message[start:start + 512].partition('\n')[0]
+    return short(first_line, 160)
+
+
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_sessionfinish(session):
     outcome = yield
@@ -147,7 +162,7 @@ def pytest_sessionfinish(session):
     summary = ', '.join(text for text, _ in parts)
     if not summary:
         return
-    warnings = bool(terminal.stats.get('warnings'))
+    warnings = terminal.stats.get('warnings', [])
     if 's' in (session.config.option.reportchars or '') and terminal.stats.get('skipped'):
         return
     if not status and not warnings and not _ordinary_pass(log, session, terminal, summary):
@@ -161,6 +176,11 @@ def pytest_sessionfinish(session):
     if omitted:
         print(f'+{omitted} more failed reports', file=stream)
     print(summary, file=stream)
+    if (warnings and not status and os.environ.get('COPS_PYTEST') == 'warnings'
+            and not session.config.option.disable_warnings):
+        example = warning_example(warnings[0])
+        if example:
+            print(f'eg {example}', file=stream)
     if status or warnings:
         print(f'log {log.name}', file=stream)
     else:
