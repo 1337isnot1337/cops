@@ -74,7 +74,7 @@ static json_t *select_value(json_t *doc, const char *field) {
     }
 }
 
-static json_t *read_document(const char *path) {
+static json_t *read_document(const char *path, struct timespec *modified) {
     FILE *f = open_regular(path);
     if (!f) return NULL;
     struct stat st;
@@ -82,8 +82,11 @@ static json_t *read_document(const char *path) {
     if (!fstat(fileno(f), &st) && st.st_size > 0 && st.st_size <= 32 * 1024 * 1024) {
         size_t size = (size_t)st.st_size;
         char *bytes = malloc(size);
-        if (bytes && fread(bytes, 1, size, f) == size && fgetc(f) == EOF && !ferror(f))
+        if (bytes && fread(bytes, 1, size, f) == size && fgetc(f) == EOF && !ferror(f) &&
+            (!modified || !fstat(fileno(f), &st))) {
             doc = json_loadb(bytes, size, JSON_DECODE_ANY | JSON_ALLOW_NUL, NULL);
+            if (modified) *modified = st.st_mtim;
+        }
         free(bytes);
     }
     fclose(f);
@@ -108,7 +111,7 @@ static int json_get(int id, int argc, char **argv, bool json, struct output *out
             fields[count++] = argv[i];
     }
     if (!path || !simple_path(path) || !count) return DEFER;
-    json_t *doc = read_document(path);
+    json_t *doc = read_document(path, NULL);
     if (!doc) return DEFER;
     struct output missing = {0};
     size_t selected = 0, absent = 0;
