@@ -6,7 +6,9 @@ The CI stage accounted for 163,915 of the 179,857 excess tokens. Three equipped 
 
 ## Changing what the agent sees in ordinary pytest
 
-An optional reporter now handles the quiet pytest command the agents already used. A passing run returns counts. On failure it can expose the underlying child process exception when pytest abbreviates an assertion against stderr. It includes the source location, a bounded selection of failing tests and a path to the complete report. Enabling it in the agent’s pytest environment adds no instructions to the model. [Installation and bypass](../README.md#compact-feedback-for-ordinary-pytest-commands)
+The optional reporter handles ordinary and quiet piped pytest commands. A passing run returns counts. On failure it can expose the underlying child process exception when pytest abbreviates an assertion against stderr. It includes the source location, a bounded selection of failing tests and a path to the complete report. Enabling it in the agent’s pytest environment adds no instructions to the model. [Installation and bypass](../README.md#compact-feedback-for-ordinary-pytest-commands)
+
+Four fresh agents performed a three-stage wheel release using the original upstream pytest configuration. All passed all milestones. With the installed reporter, ten test outputs used 205 tokens against stock pytest’s 3,312. Across two pairs, total provider tokens per completed release fell 2.21% and mean wall time rose 1.56%. The token difference reversed direction in the second pair. [Paired times, usage and grading receipts](wheel_ordinary/README.md)
 
 Two experiments used fresh `gpt-6.2-sol` sessions at low reasoning effort. Their measurement is total provider input plus output across every request, including cached input, regardless of the final grade. Elapsed time covers the agent and its tools. The independent graders ran afterward. The live samples are small, the host was shared and the runs cover one upstream repository.
 

@@ -4,6 +4,8 @@
 
 **Fresh-agent benchmarks** compare the same task with and without cops. They measure provider tokens, wall time, correctness and whether the agent used the CLI. In five ordinary coding pairs, instructing agents to use matching commands increased tool calls from 13 to 23. In two Agent Mail pairs, routing the workflow through cops reduced calls from five to four per task, used 32.8% fewer tokens and took 22.4% less time. [Results and per-attempt data](benchmarks/LIVE_RESULTS.md)
 
+Four fresh agents each completed a three-stage release of wheel, writing 42–65 shell commands apiece. Installing the optional pytest reporter cut test output from 3,312 to 205 tokens across the two treatment runs. Provider tokens fell 10.35% in one pair and rose 7.28% in the other. The pooled cost per correct release fell 2.21%, and mean wall time rose from 227.95 to 231.51 seconds. [Paired times, tokens and independent grades](benchmarks/wheel_ordinary/README.md)
+
 ## Install in the agent shell
 
 Build on Linux with a C17 compiler, Make and Python 3.11+. Choose a directory on the agent’s `PATH`.

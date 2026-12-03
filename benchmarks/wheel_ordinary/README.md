@@ -31,6 +31,8 @@ COPS. All four agents passed all three milestones. The final grade for each
 included 15 independent behavior cases, three immutable CLI regressions and
 33 original library tests. All four attempts have complete usage receipts.
 
+![Provider tokens and wall time for the two pairs. COPS used fewer tokens and finished sooner in pair one. Both measures rose in pair two.](pairs.svg)
+
 | Enrolled session | Provider tokens | Cached input | Uncached input | Output | Requests | Written commands | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 stock | 546,989 | 484,224 | 53,822 | 8,943 | 24 | 65 | 229.15 |
