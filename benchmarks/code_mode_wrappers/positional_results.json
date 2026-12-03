@@ -1,0 +1,746 @@
+{
+  "checks": {
+    "propagated_errors": 1,
+    "round_trips": 136,
+    "timing_microseconds": {
+      "empty": [
+        2.643,
+        2.306,
+        2.458,
+        2.122
+      ],
+      "multiline": [
+        6.464,
+        5.968,
+        2.773,
+        2.288
+      ],
+      "running": [
+        2.765,
+        2.491,
+        2.537,
+        2.359
+      ],
+      "short": [
+        2.581,
+        2.28,
+        2.39,
+        2.201
+      ],
+      "unknown": [
+        3.802,
+        3.887,
+        3.267,
+        3.518
+      ]
+    },
+    "timing_order": [
+      "named_encode",
+      "positional_encode",
+      "named_decode",
+      "positional_decode"
+    ]
+  },
+  "subsets": {
+    "all_parseable": {
+      "dev": {
+        "coverage": {
+          "canonical": 3215,
+          "full": 3215,
+          "marker": 366,
+          "matched": 3215,
+          "parseable": 3215
+        },
+        "encodings": {
+          "cl100k_base": {
+            "by_status": {
+              "error": {
+                "calls": 156,
+                "gross_output": 2184,
+                "incremental": 2113
+              },
+              "running": {
+                "calls": 643,
+                "gross_output": 8359,
+                "incremental": 7507
+              },
+              "success": {
+                "calls": 2248,
+                "gross_output": 31472,
+                "incremental": 27993
+              }
+            },
+            "call_votes": {
+              "loss": 62,
+              "win": 2985
+            },
+            "first_positive_after_legend": {
+              "8": 48,
+              "9": 5,
+              "never": 9
+            },
+            "net": {
+              "full_guide_fetched_on_both": 30979,
+              "full_guide_fetched_positional_only": 24159,
+              "legend_per_activated": 35381,
+              "legend_per_active_call": -72079,
+              "legend_per_matching": 35165,
+              "legend_per_scanned": 34733,
+              "legend_per_usage": -452059,
+              "recovery_all_on_both": -93879,
+              "recovery_first_on_both": 32753,
+              "recovery_first_on_positional_only": -54814
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 30,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 85,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -576,
+                "sessions": 9,
+                "wins": 0
+              },
+              "8": {
+                "net": 12,
+                "sessions": 4,
+                "wins": 4
+              },
+              "9+": {
+                "net": 35945,
+                "sessions": 49,
+                "wins": 49
+              }
+            },
+            "totals": {
+              "activated_sessions": 62,
+              "active_calls": 3047,
+              "added_setup": 4402,
+              "all_recovery_named": 2122375,
+              "all_recovery_positional": 2251635,
+              "conflict_calls": 168,
+              "first_recovery_named": 87567,
+              "first_recovery_positional": 90195,
+              "gross_output": 42015,
+              "incremental": 37613,
+              "named_savings_vs_concise": 43803
+            }
+          },
+          "o200k_base": {
+            "by_status": {
+              "error": {
+                "calls": 156,
+                "gross_output": 2177,
+                "incremental": 2106
+              },
+              "running": {
+                "calls": 643,
+                "gross_output": 8355,
+                "incremental": 7503
+              },
+              "success": {
+                "calls": 2248,
+                "gross_output": 31418,
+                "incremental": 27939
+              }
+            },
+            "call_votes": {
+              "loss": 62,
+              "win": 2985
+            },
+            "first_positive_after_legend": {
+              "8": 47,
+              "9": 6,
+              "never": 9
+            },
+            "net": {
+              "full_guide_fetched_on_both": 30914,
+              "full_guide_fetched_positional_only": 24094,
+              "legend_per_activated": 35316,
+              "legend_per_active_call": -72144,
+              "legend_per_matching": 35100,
+              "legend_per_scanned": 34668,
+              "legend_per_usage": -452124,
+              "recovery_all_on_both": -93944,
+              "recovery_first_on_both": 32688,
+              "recovery_first_on_positional_only": -55050
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 32,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 88,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -581,
+                "sessions": 9,
+                "wins": 0
+              },
+              "8": {
+                "net": 9,
+                "sessions": 4,
+                "wins": 4
+              },
+              "9+": {
+                "net": 35888,
+                "sessions": 49,
+                "wins": 49
+              }
+            },
+            "totals": {
+              "activated_sessions": 62,
+              "active_calls": 3047,
+              "added_setup": 4402,
+              "all_recovery_named": 2135105,
+              "all_recovery_positional": 2264365,
+              "conflict_calls": 168,
+              "first_recovery_named": 87738,
+              "first_recovery_positional": 90366,
+              "gross_output": 41950,
+              "incremental": 37548,
+              "named_savings_vs_concise": 44976
+            }
+          }
+        },
+        "matched_sessions": 68,
+        "scanned_sessions": 80,
+        "usage_receipts": 13602
+      },
+      "holdout": {
+        "coverage": {
+          "canonical": 13289,
+          "full": 13300,
+          "marker": 1198,
+          "matched": 13289,
+          "parseable": 13289
+        },
+        "encodings": {
+          "cl100k_base": {
+            "by_status": {
+              "error": {
+                "calls": 622,
+                "gross_output": 8708,
+                "incremental": 6933
+              },
+              "running": {
+                "calls": 4206,
+                "gross_output": 54676,
+                "incremental": 46866
+              },
+              "success": {
+                "calls": 6613,
+                "gross_output": 92582,
+                "incremental": 78098
+              }
+            },
+            "call_votes": {
+              "loss": 339,
+              "win": 11102
+            },
+            "first_positive_after_legend": {
+              "8": 165,
+              "9": 29,
+              "never": 145
+            },
+            "net": {
+              "full_guide_fetched_on_both": 95624,
+              "full_guide_fetched_positional_only": 58334,
+              "legend_per_activated": 119693,
+              "legend_per_active_call": -279979,
+              "legend_per_matching": 118001,
+              "legend_per_scanned": 108893,
+              "legend_per_usage": -3037759,
+              "recovery_all_on_both": -369241,
+              "recovery_first_on_both": 105235,
+              "recovery_first_on_positional_only": -618921
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 30,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 85,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -8901,
+                "sessions": 137,
+                "wins": 0
+              },
+              "8": {
+                "net": 21,
+                "sessions": 16,
+                "wins": 8
+              },
+              "9+": {
+                "net": 128573,
+                "sessions": 186,
+                "wins": 186
+              }
+            },
+            "totals": {
+              "activated_sessions": 339,
+              "active_calls": 11441,
+              "added_setup": 24069,
+              "all_recovery_named": 13848374,
+              "all_recovery_positional": 14337308,
+              "conflict_calls": 1848,
+              "first_recovery_named": 724156,
+              "first_recovery_positional": 738614,
+              "gross_output": 155966,
+              "incremental": 131897,
+              "named_savings_vs_concise": 327691
+            }
+          },
+          "o200k_base": {
+            "by_status": {
+              "error": {
+                "calls": 622,
+                "gross_output": 8682,
+                "incremental": 6907
+              },
+              "running": {
+                "calls": 4206,
+                "gross_output": 54648,
+                "incremental": 46838
+              },
+              "success": {
+                "calls": 6613,
+                "gross_output": 92412,
+                "incremental": 77928
+              }
+            },
+            "call_votes": {
+              "loss": 339,
+              "win": 11102
+            },
+            "first_positive_after_legend": {
+              "8": 158,
+              "9": 34,
+              "never": 147
+            },
+            "net": {
+              "full_guide_fetched_on_both": 95400,
+              "full_guide_fetched_positional_only": 58110,
+              "legend_per_activated": 119469,
+              "legend_per_active_call": -280203,
+              "legend_per_matching": 117777,
+              "legend_per_scanned": 108669,
+              "legend_per_usage": -3037983,
+              "recovery_all_on_both": -369465,
+              "recovery_first_on_both": 105011,
+              "recovery_first_on_positional_only": -621762
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 32,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 88,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -8921,
+                "sessions": 137,
+                "wins": 0
+              },
+              "8": {
+                "net": 14,
+                "sessions": 16,
+                "wins": 6
+              },
+              "9+": {
+                "net": 128376,
+                "sessions": 186,
+                "wins": 186
+              }
+            },
+            "totals": {
+              "activated_sessions": 339,
+              "active_calls": 11441,
+              "added_setup": 24069,
+              "all_recovery_named": 13959282,
+              "all_recovery_positional": 14448216,
+              "conflict_calls": 1848,
+              "first_recovery_named": 726773,
+              "first_recovery_positional": 741231,
+              "gross_output": 155742,
+              "incremental": 131673,
+              "named_savings_vs_concise": 337270
+            }
+          }
+        },
+        "matched_sessions": 386,
+        "scanned_sessions": 639,
+        "usage_receipts": 88046
+      }
+    },
+    "marker_excluded": {
+      "dev": {
+        "coverage": {
+          "canonical": 2849,
+          "full": 3215,
+          "marker": 366,
+          "matched": 2849,
+          "parseable": 3215
+        },
+        "encodings": {
+          "cl100k_base": {
+            "by_status": {
+              "error": {
+                "calls": 135,
+                "gross_output": 1890,
+                "incremental": 1748
+              },
+              "running": {
+                "calls": 638,
+                "gross_output": 8294,
+                "incremental": 7442
+              },
+              "success": {
+                "calls": 1922,
+                "gross_output": 26908,
+                "incremental": 23500
+              }
+            },
+            "call_votes": {
+              "loss": 62,
+              "win": 2633
+            },
+            "first_positive_after_legend": {
+              "8": 47,
+              "9": 6,
+              "never": 9
+            },
+            "net": {
+              "full_guide_fetched_on_both": 26056,
+              "full_guide_fetched_positional_only": 19236,
+              "legend_per_activated": 30458,
+              "legend_per_active_call": -64330,
+              "legend_per_matching": 30242,
+              "legend_per_scanned": 29810,
+              "legend_per_usage": -456982,
+              "recovery_all_on_both": -84008,
+              "recovery_first_on_both": 27830,
+              "recovery_first_on_positional_only": -31115
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 30,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 85,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -590,
+                "sessions": 9,
+                "wins": 0
+              },
+              "8": {
+                "net": 12,
+                "sessions": 4,
+                "wins": 4
+              },
+              "9+": {
+                "net": 31036,
+                "sessions": 49,
+                "wins": 49
+              }
+            },
+            "totals": {
+              "activated_sessions": 62,
+              "active_calls": 2695,
+              "added_setup": 4402,
+              "all_recovery_named": 1315741,
+              "all_recovery_positional": 1430207,
+              "conflict_calls": 154,
+              "first_recovery_named": 58945,
+              "first_recovery_positional": 61573,
+              "gross_output": 37092,
+              "incremental": 32690,
+              "named_savings_vs_concise": 23545
+            }
+          },
+          "o200k_base": {
+            "by_status": {
+              "error": {
+                "calls": 135,
+                "gross_output": 1883,
+                "incremental": 1741
+              },
+              "running": {
+                "calls": 638,
+                "gross_output": 8290,
+                "incremental": 7438
+              },
+              "success": {
+                "calls": 1922,
+                "gross_output": 26854,
+                "incremental": 23446
+              }
+            },
+            "call_votes": {
+              "loss": 62,
+              "win": 2633
+            },
+            "first_positive_after_legend": {
+              "8": 45,
+              "9": 8,
+              "never": 9
+            },
+            "net": {
+              "full_guide_fetched_on_both": 25991,
+              "full_guide_fetched_positional_only": 19171,
+              "legend_per_activated": 30393,
+              "legend_per_active_call": -64395,
+              "legend_per_matching": 30177,
+              "legend_per_scanned": 29745,
+              "legend_per_usage": -457047,
+              "recovery_all_on_both": -84073,
+              "recovery_first_on_both": 27765,
+              "recovery_first_on_positional_only": -31283
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 32,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 88,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -595,
+                "sessions": 9,
+                "wins": 0
+              },
+              "8": {
+                "net": 9,
+                "sessions": 4,
+                "wins": 4
+              },
+              "9+": {
+                "net": 30979,
+                "sessions": 49,
+                "wins": 49
+              }
+            },
+            "totals": {
+              "activated_sessions": 62,
+              "active_calls": 2695,
+              "added_setup": 4402,
+              "all_recovery_named": 1326162,
+              "all_recovery_positional": 1440628,
+              "conflict_calls": 154,
+              "first_recovery_named": 59048,
+              "first_recovery_positional": 61676,
+              "gross_output": 37027,
+              "incremental": 32625,
+              "named_savings_vs_concise": 24467
+            }
+          }
+        },
+        "matched_sessions": 68,
+        "scanned_sessions": 80,
+        "usage_receipts": 13602
+      },
+      "holdout": {
+        "coverage": {
+          "canonical": 12091,
+          "full": 13300,
+          "marker": 1198,
+          "matched": 12091,
+          "parseable": 13289
+        },
+        "encodings": {
+          "cl100k_base": {
+            "by_status": {
+              "error": {
+                "calls": 579,
+                "gross_output": 8106,
+                "incremental": 6189
+              },
+              "running": {
+                "calls": 4151,
+                "gross_output": 53961,
+                "incremental": 46009
+              },
+              "success": {
+                "calls": 5745,
+                "gross_output": 80430,
+                "incremental": 66372
+              }
+            },
+            "call_votes": {
+              "loss": 337,
+              "win": 10138
+            },
+            "first_positive_after_legend": {
+              "8": 151,
+              "9": 36,
+              "never": 150
+            },
+            "net": {
+              "full_guide_fetched_on_both": 82511,
+              "full_guide_fetched_positional_only": 45441,
+              "legend_per_activated": 106438,
+              "legend_per_active_call": -258530,
+              "legend_per_matching": 104746,
+              "legend_per_scanned": 95566,
+              "legend_per_usage": -3051086,
+              "recovery_all_on_both": -341814,
+              "recovery_first_on_both": 92060,
+              "recovery_first_on_positional_only": -476006
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 30,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 85,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -9174,
+                "sessions": 145,
+                "wins": 0
+              },
+              "8": {
+                "net": 33,
+                "sessions": 15,
+                "wins": 10
+              },
+              "9+": {
+                "net": 115579,
+                "sessions": 177,
+                "wins": 177
+              }
+            },
+            "totals": {
+              "activated_sessions": 337,
+              "active_calls": 10475,
+              "added_setup": 23927,
+              "all_recovery_named": 9935772,
+              "all_recovery_positional": 10384024,
+              "conflict_calls": 1616,
+              "first_recovery_named": 568066,
+              "first_recovery_positional": 582444,
+              "gross_output": 142497,
+              "incremental": 118570,
+              "named_savings_vs_concise": 240941
+            }
+          },
+          "o200k_base": {
+            "by_status": {
+              "error": {
+                "calls": 579,
+                "gross_output": 8080,
+                "incremental": 6163
+              },
+              "running": {
+                "calls": 4151,
+                "gross_output": 53933,
+                "incremental": 45981
+              },
+              "success": {
+                "calls": 5745,
+                "gross_output": 80261,
+                "incremental": 66203
+              }
+            },
+            "call_votes": {
+              "loss": 337,
+              "win": 10138
+            },
+            "first_positive_after_legend": {
+              "8": 143,
+              "9": 42,
+              "never": 152
+            },
+            "net": {
+              "full_guide_fetched_on_both": 82288,
+              "full_guide_fetched_positional_only": 45218,
+              "legend_per_activated": 106215,
+              "legend_per_active_call": -258753,
+              "legend_per_matching": 104523,
+              "legend_per_scanned": 95343,
+              "legend_per_usage": -3051309,
+              "recovery_all_on_both": -342037,
+              "recovery_first_on_both": 91837,
+              "recovery_first_on_positional_only": -479113
+            },
+            "prices": {
+              "extra_guide": 107,
+              "extra_legend": 36,
+              "named_decoder": 32,
+              "named_fetch": 110,
+              "named_guide": 87,
+              "positional_decoder": 88,
+              "positional_fetch": 217,
+              "positional_guide": 194
+            },
+            "sessions_after_legend": {
+              "1-7": {
+                "net": -9195,
+                "sessions": 145,
+                "wins": 0
+              },
+              "8": {
+                "net": 26,
+                "sessions": 15,
+                "wins": 8
+              },
+              "9+": {
+                "net": 115384,
+                "sessions": 177,
+                "wins": 177
+              }
+            },
+            "totals": {
+              "activated_sessions": 337,
+              "active_calls": 10475,
+              "added_setup": 23927,
+              "all_recovery_named": 10025011,
+              "all_recovery_positional": 10473263,
+              "conflict_calls": 1616,
+              "first_recovery_named": 570950,
+              "first_recovery_positional": 585328,
+              "gross_output": 142274,
+              "incremental": 118347,
+              "named_savings_vs_concise": 248929
+            }
+          }
+        },
+        "matched_sessions": 384,
+        "scanned_sessions": 639,
+        "usage_receipts": 88046
+      }
+    }
+  }
+}
