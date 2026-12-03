@@ -35,6 +35,8 @@ Search by topic. For example, `8 fs mode` returns `123 file # fs mode`. Run `123
 
 `502 /path/to/job` takes 5 command-text tokens in both `o200k_base` and `cl100k_base`. The equivalent `cops job watch /path/to/job --json` takes 10, or 17 with the explicit defaults `--until terminal --timeout 300`. Both forms request the same watch and exit status. With only the `c` link installed, use `c 502 /path/to/job`. For the tokenizer and output comparisons, run [the benchmark](benchmarks/tokens.py) with Python and `tiktoken`.
 
+The [three-stage coding benchmark](benchmarks/RUNTIME_COMPARISON.md) reports ordinary shell, v0.4.0, and the new commands on the same python-dotenv release task. It includes onboarding, cache usage, tool adoption, correctness and elapsed time.
+
 ## Agent Mail
 
 `178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. An empty inbox produces zero bytes on stdout. `174` acknowledges a message explicitly.

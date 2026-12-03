@@ -1,0 +1,274 @@
+{
+  "fixture": "python-dotenv 1.0.1 release lifecycle",
+  "tokenizer": "o200k_base",
+  "candidate": "537a776",
+  "native_baseline": "db01ca7",
+  "startup": {
+    "samples": 120,
+    "warmups": 6,
+    "unit": "ms",
+    "cases": {
+      "defs": {
+        "old": {
+          "p50_ms": 5.9103,
+          "p95_ms": 6.6765
+        },
+        "new": {
+          "p50_ms": 4.5033,
+          "p95_ms": 4.9774
+        }
+      },
+      "hash-16MiB": {
+        "old": {
+          "p50_ms": 20.5074,
+          "p95_ms": 22.153
+        },
+        "new": {
+          "p50_ms": 20.6548,
+          "p95_ms": 22.503
+        }
+      },
+      "hash-49B": {
+        "old": {
+          "p50_ms": 4.0436,
+          "p95_ms": 4.562
+        },
+        "new": {
+          "p50_ms": 4.1564,
+          "p95_ms": 4.712
+        }
+      },
+      "lines": {
+        "old": {
+          "p50_ms": 2.4658,
+          "p95_ms": 2.863
+        },
+        "new": {
+          "p50_ms": 1.1665,
+          "p95_ms": 1.4228
+        }
+      },
+      "mode": {
+        "old": {
+          "p50_ms": 2.5036,
+          "p95_ms": 2.8818
+        },
+        "new": {
+          "p50_ms": 1.1765,
+          "p95_ms": 1.3968
+        }
+      },
+      "query": {
+        "old": {
+          "p50_ms": 2.5082,
+          "p95_ms": 2.8764
+        },
+        "new": {
+          "p50_ms": 1.1825,
+          "p95_ms": 1.3725
+        }
+      }
+    }
+  },
+  "source_and_ci_replay": [
+    {
+      "task": "src/dotenv/main.py/known_bounds",
+      "command": "sed -n '340,348p;356,381p' src/dotenv/main.py",
+      "command_tokens": 20,
+      "output_tokens": 272,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/main.py/discover_and_read",
+      "command": "111 src/dotenv/main.py\n11 src/dotenv/main.py 340 348\n11 src/dotenv/main.py 356 381",
+      "command_tokens": 31,
+      "output_tokens": 443,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/main.py/symbol",
+      "command": "27 plan_renames,rename_keys src/dotenv/main.py",
+      "command_tokens": 14,
+      "output_tokens": 280,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/parser.py/known_bounds",
+      "command": "sed -n '184,186p' src/dotenv/parser.py",
+      "command_tokens": 15,
+      "output_tokens": 24,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/parser.py/discover_and_read",
+      "command": "111 src/dotenv/parser.py\n11 src/dotenv/parser.py 184 186",
+      "command_tokens": 19,
+      "output_tokens": 192,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/parser.py/symbol",
+      "command": "27 parse_binding src/dotenv/parser.py",
+      "command_tokens": 9,
+      "output_tokens": 28,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/cli.py/known_bounds",
+      "command": "sed -n '185,211p' src/dotenv/cli.py",
+      "command_tokens": 16,
+      "output_tokens": 329,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/cli.py/discover_and_read",
+      "command": "111 src/dotenv/cli.py\n11 src/dotenv/cli.py 185 211",
+      "command_tokens": 21,
+      "output_tokens": 581,
+      "status": 0
+    },
+    {
+      "task": "src/dotenv/cli.py/symbol",
+      "command": "27 _load_rename_manifest src/dotenv/cli.py",
+      "command_tokens": 13,
+      "output_tokens": 333,
+      "status": 0
+    },
+    {
+      "task": "passing",
+      "command": "python -m pytest -q tests/test_cli.py -k rename_check",
+      "command_tokens": 14,
+      "output_tokens": 21,
+      "status": 0
+    },
+    {
+      "task": "passing",
+      "command": "pytest -q --tb=line --disable-warnings tests/test_cli.py -k rename_check",
+      "command_tokens": 18,
+      "output_tokens": 21,
+      "status": 0
+    },
+    {
+      "task": "passing",
+      "command": "pytest -q --tb=line --no-summary tests/test_cli.py -k rename_check",
+      "command_tokens": 17,
+      "output_tokens": 21,
+      "status": 0
+    },
+    {
+      "task": "passing",
+      "command": "pytest -q --tb=no tests/test_cli.py -k rename_check",
+      "command_tokens": 14,
+      "output_tokens": 21,
+      "status": 0
+    },
+    {
+      "task": "passing",
+      "command": "26 tests/test_cli.py -k rename_check",
+      "command_tokens": 9,
+      "output_tokens": 14,
+      "status": 0
+    },
+    {
+      "task": "failing",
+      "command": "python -m pytest -q tests/test_cli.py -k rename_check",
+      "command_tokens": 14,
+      "output_tokens": 6582,
+      "status": 1
+    },
+    {
+      "task": "failing",
+      "command": "pytest -q --tb=line --disable-warnings tests/test_cli.py -k rename_check",
+      "command_tokens": 18,
+      "output_tokens": 836,
+      "status": 1
+    },
+    {
+      "task": "failing",
+      "command": "pytest -q --tb=line --no-summary tests/test_cli.py -k rename_check",
+      "command_tokens": 17,
+      "output_tokens": 28,
+      "status": 1
+    },
+    {
+      "task": "failing",
+      "command": "pytest -q --tb=no tests/test_cli.py -k rename_check",
+      "command_tokens": 14,
+      "output_tokens": 457,
+      "status": 1
+    },
+    {
+      "task": "failing",
+      "command": "26 tests/test_cli.py -k rename_check",
+      "command_tokens": 9,
+      "output_tokens": 417,
+      "status": 1
+    }
+  ],
+  "pytest_selected_medians": [
+    {
+      "milestone": 2,
+      "route": "cops",
+      "command": "26 tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 348,
+      "seconds": 1.8961
+    },
+    {
+      "milestone": 2,
+      "route": "line",
+      "command": "python -m pytest -q --tb=line tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 1141,
+      "seconds": 1.5263
+    },
+    {
+      "milestone": 2,
+      "route": "raw",
+      "command": "python -m pytest -q tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 14013,
+      "seconds": 1.6046
+    },
+    {
+      "milestone": 2,
+      "route": "short",
+      "command": "python -m pytest -q --tb=short tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 3837,
+      "seconds": 1.8464
+    },
+    {
+      "milestone": 3,
+      "route": "cops",
+      "command": "26 tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 23,
+      "seconds": 0.955
+    },
+    {
+      "milestone": 3,
+      "route": "line",
+      "command": "python -m pytest -q --tb=line tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 38,
+      "seconds": 1.3005
+    },
+    {
+      "milestone": 3,
+      "route": "raw",
+      "command": "python -m pytest -q tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 35,
+      "seconds": 1.1312
+    },
+    {
+      "milestone": 3,
+      "route": "short",
+      "command": "python -m pytest -q --tb=short tests/test_cli.py -k rename_check",
+      "n": 3,
+      "command_and_output_tokens": 39,
+      "seconds": 1.3744
+    }
+  ]
+}

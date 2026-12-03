@@ -1,5 +1,7 @@
 # Fresh coding-agent benchmarks
 
+The [sustained runtime comparison](RUNTIME_COMPARISON.md) follows fresh agents across a three-stage repository change with dozens of commands.
+
 The same model attempted each task twice in fresh Codex sessions. The control had ordinary tools. The treatment also had the public cops v0.3.0 commands on its shell path. On the primary workload, giving the agent access to cops increased total provider tokens by 4.1% and elapsed time by 10.4% across nine fully measured pairs. Both agents solved all nine. Neither of the two observed cops invocations found an operation. In a separate two-pair Agent Mail experiment, explicitly using four numeric operations saved 32.8% of provider tokens and 22.4% of wall time. Every agent completed that workflow correctly.
 
 ## Results

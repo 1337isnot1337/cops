@@ -1,0 +1,554 @@
+{
+  "encoding": "o200k_base",
+  "source_plan": "per file, first four top-level function definitions in source order; two successive batches of two names. Baseline reuses a single 111 listing per file and gets oracle-tight line ranges. Candidate groups known names in one 27 call. Both return the source of every requested definition.",
+  "pytest_plan": [
+    [
+      "tests/test_parser.py"
+    ],
+    [
+      "tests/test_main.py",
+      "tests/test_variables.py"
+    ],
+    [
+      ".bench/rename_cases.py"
+    ],
+    [
+      ".bench/planner_cases.py"
+    ]
+  ],
+  "totals": {
+    "representative": {
+      "old": {
+        "source": {
+          "calls": 56,
+          "command_tokens": 532,
+          "output_tokens": 15277,
+          "seconds": 0.5427893049782142,
+          "recovery_calls": 2,
+          "total_calls": 56,
+          "total_tokens": 15809
+        },
+        "pytest": {
+          "calls": 8,
+          "command_tokens": 128,
+          "output_tokens": 10683,
+          "seconds": 9.071012125001289,
+          "total_calls": 8,
+          "total_tokens": 10811
+        }
+      },
+      "new": {
+        "source": {
+          "calls": 24,
+          "command_tokens": 317,
+          "output_tokens": 12988,
+          "seconds": 2.2337219032924622,
+          "recovery_calls": 2,
+          "total_calls": 24,
+          "total_tokens": 13305
+        },
+        "pytest": {
+          "calls": 8,
+          "command_tokens": 104,
+          "output_tokens": 733,
+          "seconds": 9.172126051154919,
+          "total_calls": 8,
+          "total_tokens": 837
+        }
+      }
+    },
+    "full_failure": {
+      "old": {
+        "pytest": {
+          "calls": 2,
+          "command_tokens": 32,
+          "output_tokens": 10524,
+          "seconds": 2.5465825081337243,
+          "total_calls": 2,
+          "total_tokens": 10556
+        }
+      },
+      "new": {
+        "pytest": {
+          "calls": 2,
+          "command_tokens": 26,
+          "output_tokens": 659,
+          "seconds": 2.4810308309970424,
+          "full_recovery_calls": 2,
+          "full_recovery_tokens": 10544,
+          "full_recovery_seconds": 0.002424424048513174,
+          "total_calls": 4,
+          "total_tokens": 11229
+        }
+      }
+    }
+  },
+  "representative_snapshots": [
+    {
+      "snapshot": "pristine",
+      "arms": {
+        "old": {
+          "source": {
+            "calls": 28,
+            "command_tokens": 266,
+            "output_tokens": 7339,
+            "seconds": 0.2409908688860014,
+            "recovery_calls": 1
+          },
+          "pytest": {
+            "calls": 4,
+            "command_tokens": 64,
+            "output_tokens": 10611,
+            "seconds": 4.585744756041095
+          },
+          "checks": [
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 43
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 66
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 38
+              },
+              "failure_ids": [
+                ".bench/rename_cases.py::test_api_content[chain]",
+                ".bench/rename_cases.py::test_api_content[duplicates]",
+                ".bench/rename_cases.py::test_api_content[export-bare-trivia]",
+                ".bench/rename_cases.py::test_api_content[identifier-boundaries]",
+                ".bench/rename_cases.py::test_api_content[mixed-self-map]",
+                ".bench/rename_cases.py::test_api_content[multiline-literal]",
+                ".bench/rename_cases.py::test_api_content[quoted-key-crlf]",
+                ".bench/rename_cases.py::test_api_content[self-map]",
+                ".bench/rename_cases.py::test_api_content[swap]",
+                ".bench/rename_cases.py::test_api_dry_run",
+                ".bench/rename_cases.py::test_api_prevalidation[ascii-identifiers]",
+                ".bench/rename_cases.py::test_api_prevalidation[collision-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[duplicate-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[existing-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-source]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-source]",
+                ".bench/rename_cases.py::test_atomic_replacement",
+                ".bench/rename_cases.py::test_cli_error[bad-tail]",
+                ".bench/rename_cases.py::test_cli_error[collision]",
+                ".bench/rename_cases.py::test_cli_error[dry-run-collision]",
+                ".bench/rename_cases.py::test_cli_error[duplicate-target]",
+                ".bench/rename_cases.py::test_cli_error[empty-source]",
+                ".bench/rename_cases.py::test_cli_error[empty-target]",
+                ".bench/rename_cases.py::test_cli_error[extra-equals]",
+                ".bench/rename_cases.py::test_cli_error[invalid-identifier]",
+                ".bench/rename_cases.py::test_cli_error[missing-source]",
+                ".bench/rename_cases.py::test_cli_error[no-mappings]",
+                ".bench/rename_cases.py::test_cli_error[repeated-source]",
+                ".bench/rename_cases.py::test_cli_missing_file",
+                ".bench/rename_cases.py::test_cli_success[dry-run]",
+                ".bench/rename_cases.py::test_cli_success[noop]",
+                ".bench/rename_cases.py::test_cli_success[swap-count]",
+                ".bench/rename_cases.py::test_invalid_dry_run",
+                ".bench/rename_cases.py::test_missing_input",
+                ".bench/rename_cases.py::test_mode",
+                ".bench/rename_cases.py::test_requested_encoding"
+              ]
+            },
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 14
+              },
+              "failure_ids": [
+                ".bench/planner_cases.py::test_cli_clean_json",
+                ".bench/planner_cases.py::test_cli_invalid[flags0]",
+                ".bench/planner_cases.py::test_cli_invalid[flags1]",
+                ".bench/planner_cases.py::test_cli_invalid[flags2]",
+                ".bench/planner_cases.py::test_invalid[mapping0]",
+                ".bench/planner_cases.py::test_invalid[mapping1]",
+                ".bench/planner_cases.py::test_invalid[mapping2]",
+                ".bench/planner_cases.py::test_invalid[mapping3]",
+                ".bench/planner_cases.py::test_legacy_encoding",
+                ".bench/planner_cases.py::test_records[export-quoted-crlf-leading]",
+                ".bench/planner_cases.py::test_records[multiline-and-chain]",
+                ".bench/planner_cases.py::test_records[only-self]",
+                ".bench/planner_cases.py::test_records[skip-self]",
+                ".bench/planner_cases.py::test_records[swap-duplicates]"
+              ]
+            }
+          ]
+        },
+        "new": {
+          "source": {
+            "calls": 12,
+            "command_tokens": 149,
+            "output_tokens": 6270,
+            "seconds": 1.22952475794591,
+            "recovery_calls": 1
+          },
+          "pytest": {
+            "calls": 4,
+            "command_tokens": 52,
+            "output_tokens": 697,
+            "seconds": 4.959437631070614
+          },
+          "checks": [
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 43
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 66
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 38
+              },
+              "failure_ids": [
+                ".bench/rename_cases.py::test_api_content[chain]",
+                ".bench/rename_cases.py::test_api_content[duplicates]",
+                ".bench/rename_cases.py::test_api_content[export-bare-trivia]",
+                ".bench/rename_cases.py::test_api_content[identifier-boundaries]",
+                ".bench/rename_cases.py::test_api_content[mixed-self-map]",
+                ".bench/rename_cases.py::test_api_content[multiline-literal]",
+                ".bench/rename_cases.py::test_api_content[quoted-key-crlf]",
+                ".bench/rename_cases.py::test_api_content[self-map]",
+                ".bench/rename_cases.py::test_api_content[swap]",
+                ".bench/rename_cases.py::test_api_dry_run",
+                ".bench/rename_cases.py::test_api_prevalidation[ascii-identifiers]",
+                ".bench/rename_cases.py::test_api_prevalidation[collision-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[duplicate-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[existing-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-source]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-source]",
+                ".bench/rename_cases.py::test_atomic_replacement",
+                ".bench/rename_cases.py::test_cli_error[bad-tail]",
+                ".bench/rename_cases.py::test_cli_error[collision]",
+                ".bench/rename_cases.py::test_cli_error[dry-run-collision]",
+                ".bench/rename_cases.py::test_cli_error[duplicate-target]",
+                ".bench/rename_cases.py::test_cli_error[empty-source]",
+                ".bench/rename_cases.py::test_cli_error[empty-target]",
+                ".bench/rename_cases.py::test_cli_error[extra-equals]",
+                ".bench/rename_cases.py::test_cli_error[invalid-identifier]",
+                ".bench/rename_cases.py::test_cli_error[missing-source]",
+                ".bench/rename_cases.py::test_cli_error[no-mappings]",
+                ".bench/rename_cases.py::test_cli_error[repeated-source]",
+                ".bench/rename_cases.py::test_cli_missing_file",
+                ".bench/rename_cases.py::test_cli_success[dry-run]",
+                ".bench/rename_cases.py::test_cli_success[noop]",
+                ".bench/rename_cases.py::test_cli_success[swap-count]",
+                ".bench/rename_cases.py::test_invalid_dry_run",
+                ".bench/rename_cases.py::test_missing_input",
+                ".bench/rename_cases.py::test_mode",
+                ".bench/rename_cases.py::test_requested_encoding"
+              ]
+            },
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 14
+              },
+              "failure_ids": [
+                ".bench/planner_cases.py::test_cli_clean_json",
+                ".bench/planner_cases.py::test_cli_invalid[flags0]",
+                ".bench/planner_cases.py::test_cli_invalid[flags1]",
+                ".bench/planner_cases.py::test_cli_invalid[flags2]",
+                ".bench/planner_cases.py::test_invalid[mapping0]",
+                ".bench/planner_cases.py::test_invalid[mapping1]",
+                ".bench/planner_cases.py::test_invalid[mapping2]",
+                ".bench/planner_cases.py::test_invalid[mapping3]",
+                ".bench/planner_cases.py::test_legacy_encoding",
+                ".bench/planner_cases.py::test_records[export-quoted-crlf-leading]",
+                ".bench/planner_cases.py::test_records[multiline-and-chain]",
+                ".bench/planner_cases.py::test_records[only-self]",
+                ".bench/planner_cases.py::test_records[skip-self]",
+                ".bench/planner_cases.py::test_records[swap-duplicates]"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "snapshot": "milestone2",
+      "arms": {
+        "new": {
+          "source": {
+            "calls": 12,
+            "command_tokens": 168,
+            "output_tokens": 6718,
+            "seconds": 1.0041971453465521,
+            "recovery_calls": 1
+          },
+          "pytest": {
+            "calls": 4,
+            "command_tokens": 52,
+            "output_tokens": 36,
+            "seconds": 4.212688420084305
+          },
+          "checks": [
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 43
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 83
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 38
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 14
+              },
+              "failure_ids": []
+            }
+          ]
+        },
+        "old": {
+          "source": {
+            "calls": 28,
+            "command_tokens": 266,
+            "output_tokens": 7938,
+            "seconds": 0.3017984360922128,
+            "recovery_calls": 1
+          },
+          "pytest": {
+            "calls": 4,
+            "command_tokens": 64,
+            "output_tokens": 72,
+            "seconds": 4.485267368960194
+          },
+          "checks": [
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 43
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 83
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 38
+              },
+              "failure_ids": []
+            },
+            {
+              "exit": 0,
+              "counts": {
+                "passed": 14
+              },
+              "failure_ids": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "full_failure_snapshots": [
+    {
+      "snapshot": "pristine",
+      "arms": {
+        "old": {
+          "source": {},
+          "pytest": {
+            "calls": 2,
+            "command_tokens": 32,
+            "output_tokens": 10524,
+            "seconds": 2.5465825081337243
+          },
+          "checks": [
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 38
+              },
+              "failure_ids": [
+                ".bench/rename_cases.py::test_api_content[chain]",
+                ".bench/rename_cases.py::test_api_content[duplicates]",
+                ".bench/rename_cases.py::test_api_content[export-bare-trivia]",
+                ".bench/rename_cases.py::test_api_content[identifier-boundaries]",
+                ".bench/rename_cases.py::test_api_content[mixed-self-map]",
+                ".bench/rename_cases.py::test_api_content[multiline-literal]",
+                ".bench/rename_cases.py::test_api_content[quoted-key-crlf]",
+                ".bench/rename_cases.py::test_api_content[self-map]",
+                ".bench/rename_cases.py::test_api_content[swap]",
+                ".bench/rename_cases.py::test_api_dry_run",
+                ".bench/rename_cases.py::test_api_prevalidation[ascii-identifiers]",
+                ".bench/rename_cases.py::test_api_prevalidation[collision-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[duplicate-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[existing-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-source]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-source]",
+                ".bench/rename_cases.py::test_atomic_replacement",
+                ".bench/rename_cases.py::test_cli_error[bad-tail]",
+                ".bench/rename_cases.py::test_cli_error[collision]",
+                ".bench/rename_cases.py::test_cli_error[dry-run-collision]",
+                ".bench/rename_cases.py::test_cli_error[duplicate-target]",
+                ".bench/rename_cases.py::test_cli_error[empty-source]",
+                ".bench/rename_cases.py::test_cli_error[empty-target]",
+                ".bench/rename_cases.py::test_cli_error[extra-equals]",
+                ".bench/rename_cases.py::test_cli_error[invalid-identifier]",
+                ".bench/rename_cases.py::test_cli_error[missing-source]",
+                ".bench/rename_cases.py::test_cli_error[no-mappings]",
+                ".bench/rename_cases.py::test_cli_error[repeated-source]",
+                ".bench/rename_cases.py::test_cli_missing_file",
+                ".bench/rename_cases.py::test_cli_success[dry-run]",
+                ".bench/rename_cases.py::test_cli_success[noop]",
+                ".bench/rename_cases.py::test_cli_success[swap-count]",
+                ".bench/rename_cases.py::test_invalid_dry_run",
+                ".bench/rename_cases.py::test_missing_input",
+                ".bench/rename_cases.py::test_mode",
+                ".bench/rename_cases.py::test_requested_encoding"
+              ]
+            },
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 14
+              },
+              "failure_ids": [
+                ".bench/planner_cases.py::test_cli_clean_json",
+                ".bench/planner_cases.py::test_cli_invalid[flags0]",
+                ".bench/planner_cases.py::test_cli_invalid[flags1]",
+                ".bench/planner_cases.py::test_cli_invalid[flags2]",
+                ".bench/planner_cases.py::test_invalid[mapping0]",
+                ".bench/planner_cases.py::test_invalid[mapping1]",
+                ".bench/planner_cases.py::test_invalid[mapping2]",
+                ".bench/planner_cases.py::test_invalid[mapping3]",
+                ".bench/planner_cases.py::test_legacy_encoding",
+                ".bench/planner_cases.py::test_records[export-quoted-crlf-leading]",
+                ".bench/planner_cases.py::test_records[multiline-and-chain]",
+                ".bench/planner_cases.py::test_records[only-self]",
+                ".bench/planner_cases.py::test_records[skip-self]",
+                ".bench/planner_cases.py::test_records[swap-duplicates]"
+              ]
+            }
+          ]
+        },
+        "new": {
+          "source": {},
+          "pytest": {
+            "calls": 2,
+            "command_tokens": 26,
+            "output_tokens": 659,
+            "seconds": 2.4810308309970424,
+            "full_recovery_calls": 2,
+            "full_recovery_tokens": 10544,
+            "full_recovery_seconds": 0.002424424048513174
+          },
+          "checks": [
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 38
+              },
+              "failure_ids": [
+                ".bench/rename_cases.py::test_api_content[chain]",
+                ".bench/rename_cases.py::test_api_content[duplicates]",
+                ".bench/rename_cases.py::test_api_content[export-bare-trivia]",
+                ".bench/rename_cases.py::test_api_content[identifier-boundaries]",
+                ".bench/rename_cases.py::test_api_content[mixed-self-map]",
+                ".bench/rename_cases.py::test_api_content[multiline-literal]",
+                ".bench/rename_cases.py::test_api_content[quoted-key-crlf]",
+                ".bench/rename_cases.py::test_api_content[self-map]",
+                ".bench/rename_cases.py::test_api_content[swap]",
+                ".bench/rename_cases.py::test_api_dry_run",
+                ".bench/rename_cases.py::test_api_prevalidation[ascii-identifiers]",
+                ".bench/rename_cases.py::test_api_prevalidation[collision-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[duplicate-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[existing-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-destination]",
+                ".bench/rename_cases.py::test_api_prevalidation[invalid-source]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-after-valid]",
+                ".bench/rename_cases.py::test_api_prevalidation[missing-source]",
+                ".bench/rename_cases.py::test_atomic_replacement",
+                ".bench/rename_cases.py::test_cli_error[bad-tail]",
+                ".bench/rename_cases.py::test_cli_error[collision]",
+                ".bench/rename_cases.py::test_cli_error[dry-run-collision]",
+                ".bench/rename_cases.py::test_cli_error[duplicate-target]",
+                ".bench/rename_cases.py::test_cli_error[empty-source]",
+                ".bench/rename_cases.py::test_cli_error[empty-target]",
+                ".bench/rename_cases.py::test_cli_error[extra-equals]",
+                ".bench/rename_cases.py::test_cli_error[invalid-identifier]",
+                ".bench/rename_cases.py::test_cli_error[missing-source]",
+                ".bench/rename_cases.py::test_cli_error[no-mappings]",
+                ".bench/rename_cases.py::test_cli_error[repeated-source]",
+                ".bench/rename_cases.py::test_cli_missing_file",
+                ".bench/rename_cases.py::test_cli_success[dry-run]",
+                ".bench/rename_cases.py::test_cli_success[noop]",
+                ".bench/rename_cases.py::test_cli_success[swap-count]",
+                ".bench/rename_cases.py::test_invalid_dry_run",
+                ".bench/rename_cases.py::test_missing_input",
+                ".bench/rename_cases.py::test_mode",
+                ".bench/rename_cases.py::test_requested_encoding"
+              ]
+            },
+            {
+              "exit": 1,
+              "counts": {
+                "failed": 14
+              },
+              "failure_ids": [
+                ".bench/planner_cases.py::test_cli_clean_json",
+                ".bench/planner_cases.py::test_cli_invalid[flags0]",
+                ".bench/planner_cases.py::test_cli_invalid[flags1]",
+                ".bench/planner_cases.py::test_cli_invalid[flags2]",
+                ".bench/planner_cases.py::test_invalid[mapping0]",
+                ".bench/planner_cases.py::test_invalid[mapping1]",
+                ".bench/planner_cases.py::test_invalid[mapping2]",
+                ".bench/planner_cases.py::test_invalid[mapping3]",
+                ".bench/planner_cases.py::test_legacy_encoding",
+                ".bench/planner_cases.py::test_records[export-quoted-crlf-leading]",
+                ".bench/planner_cases.py::test_records[multiline-and-chain]",
+                ".bench/planner_cases.py::test_records[only-self]",
+                ".bench/planner_cases.py::test_records[skip-self]",
+                ".bench/planner_cases.py::test_records[swap-duplicates]"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -16,7 +16,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | --- | --- |
 | `8 WORD ...` · `8 ID` | Matching IDs and operands, or one full option signature. Add `-n N` to change the result limit. |
 | `24 FILE [RANGE ...]` | Consecutive identical log lines with source coordinates. Combine ranges; `+N` gives the first unread selected line. |
-| `27 NAME[,NAME...] FILE...` | Python definitions with exact line ranges and decorators. A bare name finds all matches; use `Class.method` to select one. Text previews long bodies. `527` returns full source. |
+| `27 NAME[,NAME...] FILE...` | Python definitions with exact line ranges and decorators. A bare name finds all matches; use `Class.method` to select one. Text previews long bodies. `527` returns full source. For already-known ranges, `sed` or `11` avoids parsing. |
 | `25 LOG` | Innermost recorded location, exception headline and first displayed source line. Use `20 LOG` for the headline and location alone. |
 | `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. |
 | `12 @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
@@ -28,7 +28,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `18 NAME [DIR]` | Locate files by exact basename, including literal glob characters. Defaults to the current worktree root, or the current directory outside Git. Returns up to ten sorted paths relative to your working directory. Use `-n N` for more. |
 | `19 FILE:LINE` · `19 FILE TEXT` | Show a numbered source window around a line or a literal substring. Defaults to two context lines and three hits. Use `-C N` and `-n N` to change them. Overlapping windows are merged. |
 | `20 LOG` | Print the innermost file, line, function and exception headline of the last ordinary Python traceback in a saved log. The location can be passed to `19` for source context. |
-| `26 [PYTEST_ARG ...]` | Run pytest once using the active Python 3 environment. Shows the final count on success and up to five failed reports with test names, locations and messages on failure. The final `log PATH` points to the complete pytest stdout and stderr, readable with `cat PATH`. Explicit reports such as `--collect-only`, `--markers` and `--durations=5` also keep their full log on success. Exit status matches pytest. Use `526` or `cops --json pytest` for structured results. Options after `pytest` or the ID go directly to pytest. |
+| `26 [PYTEST_ARG ...]` | Run pytest once using the active Python 3 environment. Shows the final count on success and up to five failed reports with test names, locations and messages on failure. The final `log PATH` points to the complete pytest stdout and stderr, readable with `cat PATH`. Explicit reports such as `--collect-only`, `--markers` and `--durations=5` also keep their full log on success. Exit status matches pytest. Use `526` or `cops --json pytest` for structured results. Options after `pytest` or the ID go directly to pytest. Use direct pytest when the full log is the deliverable. |
 
 In a compact path list, a line such as `src/Report….py` is a template. Insert each following indented value at the ellipsis. For example, `Daily` means `src/ReportDaily.py`, and `""` means `src/Report.py`. JSON and saved results contain the full selected paths in source order. The original long commands still provide their established text layouts.
 

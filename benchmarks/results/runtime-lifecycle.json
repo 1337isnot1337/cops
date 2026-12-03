@@ -1,0 +1,821 @@
+{
+  "plan_sha256": "2af2b00e7fdd03da4f20a78a10e30a02f518bc66360320072baa42649b8bdaed",
+  "ordinary_shell_extension_sha256": "efd5f9579e246ceab4bc2a17eb2669bd8c7a925cf358c200489d809f10bfdfa6",
+  "fixture_sha256": "8b2d8a9d845ac854ad49bc2b19fa44e45a3e959973f4b69214b6ef145d4577a3",
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "arms": {
+    "baseline": {
+      "status": "completed",
+      "practice_passed": true,
+      "startup_seconds": 0.11847328103613108,
+      "process_seconds": 435.81338639196474,
+      "runtime_sha256": "c3815c6a0e1773ba2475f3dc7424a82df1e11414fd90c48f38e422fd5c6f842a",
+      "stages": [
+        {
+          "stage": "practice1",
+          "seconds": 5.350612016,
+          "provider_tokens": 21479,
+          "uncached_input": 1689,
+          "cached_input": 19712,
+          "output_tokens": 78,
+          "requests": 2,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "written_commands": 3,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {
+            "11": 1,
+            "111": 1,
+            "19": 1
+          },
+          "tests": null
+        },
+        {
+          "stage": "scored1",
+          "seconds": 188.510377498,
+          "provider_tokens": 293786,
+          "uncached_input": 36352,
+          "cached_input": 249344,
+          "output_tokens": 8090,
+          "requests": 12,
+          "tool_calls": 21,
+          "shell_calls": 11,
+          "written_commands": 23,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 127.682357444,
+          "provider_tokens": 377367,
+          "uncached_input": 30864,
+          "cached_input": 341120,
+          "output_tokens": 5383,
+          "requests": 9,
+          "tool_calls": 10,
+          "shell_calls": 6,
+          "written_commands": 15,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 114.0519493,
+          "provider_tokens": 427844,
+          "uncached_input": 12069,
+          "cached_input": 410880,
+          "output_tokens": 4895,
+          "requests": 8,
+          "tool_calls": 11,
+          "shell_calls": 5,
+          "written_commands": 9,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          }
+        }
+      ],
+      "scored": {
+        "seconds": 430.244684242,
+        "provider_tokens": 1098997,
+        "uncached_input": 79285,
+        "cached_input": 1001344,
+        "output_tokens": 18368,
+        "requests": 29,
+        "tool_calls": 42,
+        "shell_calls": 22,
+        "written_commands": 47,
+        "undisassembled_shell_calls": 0
+      },
+      "including_practice": {
+        "seconds": 435.595296258,
+        "provider_tokens": 1120476,
+        "uncached_input": 80974,
+        "cached_input": 1021056,
+        "output_tokens": 18446,
+        "requests": 31,
+        "tool_calls": 43,
+        "shell_calls": 23,
+        "written_commands": 50,
+        "undisassembled_shell_calls": 0
+      }
+    },
+    "candidate": {
+      "status": "completed",
+      "practice_passed": true,
+      "startup_seconds": 0.17496080498676747,
+      "process_seconds": 330.9431056440808,
+      "runtime_sha256": "f41993770e330f95346832a4165553925cca33abf4ca31042db3af7fa80f5f24",
+      "stages": [
+        {
+          "stage": "practice1",
+          "seconds": 5.314459631,
+          "provider_tokens": 21480,
+          "uncached_input": 1180,
+          "cached_input": 20224,
+          "output_tokens": 76,
+          "requests": 2,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "written_commands": 3,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {
+            "11": 1,
+            "111": 1,
+            "19": 1
+          },
+          "tests": null
+        },
+        {
+          "stage": "scored1",
+          "seconds": 140.729366996,
+          "provider_tokens": 222383,
+          "uncached_input": 23958,
+          "cached_input": 192384,
+          "output_tokens": 6041,
+          "requests": 11,
+          "tool_calls": 14,
+          "shell_calls": 6,
+          "written_commands": 18,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 82.770395921,
+          "provider_tokens": 214345,
+          "uncached_input": 14820,
+          "cached_input": 195968,
+          "output_tokens": 3557,
+          "requests": 7,
+          "tool_calls": 8,
+          "shell_calls": 5,
+          "written_commands": 12,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 101.876218582,
+          "provider_tokens": 422577,
+          "uncached_input": 13079,
+          "cached_input": 405248,
+          "output_tokens": 4250,
+          "requests": 10,
+          "tool_calls": 14,
+          "shell_calls": 7,
+          "written_commands": 12,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          }
+        }
+      ],
+      "scored": {
+        "seconds": 325.37598149900003,
+        "provider_tokens": 859305,
+        "uncached_input": 51857,
+        "cached_input": 793600,
+        "output_tokens": 13848,
+        "requests": 28,
+        "tool_calls": 36,
+        "shell_calls": 18,
+        "written_commands": 42,
+        "undisassembled_shell_calls": 0
+      },
+      "including_practice": {
+        "seconds": 330.69044113,
+        "provider_tokens": 880785,
+        "uncached_input": 53037,
+        "cached_input": 813824,
+        "output_tokens": 13924,
+        "requests": 30,
+        "tool_calls": 37,
+        "shell_calls": 19,
+        "written_commands": 45,
+        "undisassembled_shell_calls": 0
+      }
+    },
+    "plain": {
+      "status": "completed",
+      "practice_passed": true,
+      "startup_seconds": 0.09657557995524257,
+      "process_seconds": 362.1053432179615,
+      "runtime_sha256": null,
+      "stages": [
+        {
+          "stage": "practice1",
+          "seconds": 6.120254393,
+          "provider_tokens": 21480,
+          "uncached_input": 6276,
+          "cached_input": 15104,
+          "output_tokens": 100,
+          "requests": 2,
+          "tool_calls": 3,
+          "shell_calls": 3,
+          "written_commands": 3,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": null
+        },
+        {
+          "stage": "scored1",
+          "seconds": 151.6871118,
+          "provider_tokens": 249889,
+          "uncached_input": 33048,
+          "cached_input": 210304,
+          "output_tokens": 6537,
+          "requests": 11,
+          "tool_calls": 21,
+          "shell_calls": 12,
+          "written_commands": 26,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 92.042857518,
+          "provider_tokens": 170897,
+          "uncached_input": 20395,
+          "cached_input": 146304,
+          "output_tokens": 4198,
+          "requests": 5,
+          "tool_calls": 9,
+          "shell_calls": 6,
+          "written_commands": 11,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 112.060638241,
+          "provider_tokens": 258662,
+          "uncached_input": 12715,
+          "cached_input": 240896,
+          "output_tokens": 5051,
+          "requests": 6,
+          "tool_calls": 11,
+          "shell_calls": 5,
+          "written_commands": 12,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          }
+        }
+      ],
+      "scored": {
+        "seconds": 355.790607559,
+        "provider_tokens": 679448,
+        "uncached_input": 66158,
+        "cached_input": 597504,
+        "output_tokens": 15786,
+        "requests": 22,
+        "tool_calls": 41,
+        "shell_calls": 23,
+        "written_commands": 49,
+        "undisassembled_shell_calls": 0
+      },
+      "including_practice": {
+        "seconds": 361.910861952,
+        "provider_tokens": 700928,
+        "uncached_input": 72434,
+        "cached_input": 612608,
+        "output_tokens": 15886,
+        "requests": 24,
+        "tool_calls": 44,
+        "shell_calls": 26,
+        "written_commands": 52,
+        "undisassembled_shell_calls": 0
+      }
+    },
+    "practiced": {
+      "status": "completed",
+      "practice_passed": true,
+      "startup_seconds": 0.16025559499394149,
+      "process_seconds": 338.78127702197526,
+      "runtime_sha256": "f41993770e330f95346832a4165553925cca33abf4ca31042db3af7fa80f5f24",
+      "stages": [
+        {
+          "stage": "practice1",
+          "seconds": 8.586174571,
+          "provider_tokens": 32239,
+          "uncached_input": 11131,
+          "cached_input": 20992,
+          "output_tokens": 116,
+          "requests": 3,
+          "tool_calls": 3,
+          "shell_calls": 3,
+          "written_commands": 4,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {
+            "27": 1,
+            "26": 1
+          },
+          "tests": null
+        },
+        {
+          "stage": "scored1",
+          "seconds": 122.938812063,
+          "provider_tokens": 211642,
+          "uncached_input": 20937,
+          "cached_input": 185344,
+          "output_tokens": 5361,
+          "requests": 10,
+          "tool_calls": 11,
+          "shell_calls": 8,
+          "written_commands": 34,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 82.484936672,
+          "provider_tokens": 188732,
+          "uncached_input": 6581,
+          "cached_input": 178432,
+          "output_tokens": 3719,
+          "requests": 6,
+          "tool_calls": 6,
+          "shell_calls": 4,
+          "written_commands": 18,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 124.552371478,
+          "provider_tokens": 629914,
+          "uncached_input": 53378,
+          "cached_input": 571264,
+          "output_tokens": 5272,
+          "requests": 13,
+          "tool_calls": 14,
+          "shell_calls": 8,
+          "written_commands": 20,
+          "undisassembled_shell_calls": 0,
+          "dispatches": {},
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          }
+        }
+      ],
+      "scored": {
+        "seconds": 329.976120213,
+        "provider_tokens": 1030288,
+        "uncached_input": 80896,
+        "cached_input": 935040,
+        "output_tokens": 14352,
+        "requests": 29,
+        "tool_calls": 31,
+        "shell_calls": 20,
+        "written_commands": 72,
+        "undisassembled_shell_calls": 0
+      },
+      "including_practice": {
+        "seconds": 338.562294784,
+        "provider_tokens": 1062527,
+        "uncached_input": 92027,
+        "cached_input": 956032,
+        "output_tokens": 14468,
+        "requests": 32,
+        "tool_calls": 34,
+        "shell_calls": 23,
+        "written_commands": 76,
+        "undisassembled_shell_calls": 0
+      }
+    }
+  },
+  "runtime_revisions": {
+    "baseline": "db01ca7",
+    "candidate": "537a776",
+    "practiced": "537a776"
+  },
+  "order": [
+    "baseline",
+    "candidate",
+    "plain",
+    "practiced"
+  ],
+  "practiced_extension_plan_sha256": "0aca6a85f5d285b85b5a6b6dc6b14a862dabfda142f9edb9ca4c4c59d75c043c",
+  "docs": {
+    "baseline": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "candidate": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "plain": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "practiced": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    }
+  },
+  "contributed_tests": {
+    "baseline": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 59,
+        "passed": 59,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 59,
+        "passed": 16,
+        "failed": 43,
+        "collection_or_runner_failures": []
+      }
+    },
+    "candidate": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 50,
+        "passed": 50,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 50,
+        "passed": 16,
+        "failed": 34,
+        "collection_or_runner_failures": []
+      }
+    },
+    "plain": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 44,
+        "passed": 44,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 44,
+        "passed": 15,
+        "failed": 29,
+        "collection_or_runner_failures": []
+      }
+    },
+    "practiced": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 58,
+        "passed": 58,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 58,
+        "passed": 10,
+        "failed": 48,
+        "collection_or_runner_failures": []
+      }
+    }
+  },
+  "observed_shell_usage": {
+    "scope": "Scored turns only. o200k tokens of isolated pytest output from completed app-server shell items, with any CLI presentation truncation unknown. Source reads include rg/sed/head/tail/cat of src/tests/README/docs/setup/tox files; exclude file listings/writes. Multi-read = multiple source reads in one shell item, or one command with multiple file operands including brace expansion. A request window is the running per-turn number of preceding provider usage updates; windows approximate model turns.",
+    "arms": {
+      "baseline": {
+        "pytest": {
+          "direct": 6,
+          "wrapped": 0,
+          "quiet": 6,
+          "short_traceback": 6,
+          "piped_or_redirected": 0,
+          "pass": 5,
+          "pass_bytes": 8390,
+          "pass_tokens": 1897,
+          "pass_summary_tokens": 65,
+          "tiny_outputs_le_100_tokens": 0,
+          "failure_masked_by_final_shell_status": 0,
+          "fail": 1,
+          "fail_bytes": 12816,
+          "fail_tokens": 3443,
+          "fail_summary_tokens": 17
+        },
+        "source": {
+          "shell_items_with_source_reads": 11,
+          "batched_source_shell_items": 8
+        },
+        "source_request_windows_per_stage": {
+          "scored1": 3,
+          "scored2": 2,
+          "scored3": 1
+        }
+      },
+      "candidate": {
+        "pytest": {
+          "direct": 6,
+          "wrapped": 0,
+          "quiet": 6,
+          "short_traceback": 1,
+          "piped_or_redirected": 0,
+          "pass": 4,
+          "pass_bytes": 6712,
+          "pass_tokens": 1516,
+          "pass_summary_tokens": 52,
+          "tiny_outputs_le_100_tokens": 0,
+          "failure_masked_by_final_shell_status": 1,
+          "fail": 2,
+          "fail_bytes": 61324,
+          "fail_tokens": 17571,
+          "fail_summary_tokens": 34
+        },
+        "source": {
+          "shell_items_with_source_reads": 6,
+          "batched_source_shell_items": 6
+        },
+        "source_request_windows_per_stage": {
+          "scored1": 3,
+          "scored2": 2,
+          "scored3": 1
+        }
+      },
+      "plain": {
+        "pytest": {
+          "direct": 5,
+          "wrapped": 0,
+          "quiet": 5,
+          "short_traceback": 5,
+          "piped_or_redirected": 0,
+          "pass": 5,
+          "pass_bytes": 8390,
+          "pass_tokens": 1894,
+          "pass_summary_tokens": 65,
+          "tiny_outputs_le_100_tokens": 0,
+          "failure_masked_by_final_shell_status": 0
+        },
+        "source": {
+          "shell_items_with_source_reads": 10,
+          "batched_source_shell_items": 7
+        },
+        "source_request_windows_per_stage": {
+          "scored1": 4,
+          "scored2": 1,
+          "scored3": 1
+        }
+      },
+      "practice-extension": {
+        "pytest": {
+          "direct": 5,
+          "wrapped": 0,
+          "quiet": 5,
+          "short_traceback": 2,
+          "piped_or_redirected": 0,
+          "pass": 3,
+          "pass_bytes": 5034,
+          "pass_tokens": 1138,
+          "pass_summary_tokens": 39,
+          "tiny_outputs_le_100_tokens": 0,
+          "failure_masked_by_final_shell_status": 0,
+          "fail": 2,
+          "fail_bytes": 49262,
+          "fail_tokens": 14299,
+          "fail_summary_tokens": 34
+        },
+        "source": {
+          "shell_items_with_source_reads": 9,
+          "batched_source_shell_items": 9
+        },
+        "source_request_windows_per_stage": {
+          "scored1": 3,
+          "scored2": 1,
+          "scored3": 2
+        }
+      }
+    }
+  }
+}
