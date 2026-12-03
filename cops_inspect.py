@@ -12,11 +12,25 @@ import tempfile
 from cops import CopsError, bounded, emit, process_status, run
 
 
+def search_scope_options(parser):
+    parser.add_argument('-g', '--glob', action='append', default=[], help='include or exclude matching paths, repeatable')
+    parser.add_argument('--hidden', action='store_true', help='search hidden files and directories')
+
+
+def search_scope_args(args):
+    result = ['--hidden'] if getattr(args, 'hidden', False) else []
+    for glob in getattr(args, 'glob', ()):
+        result.extend(['--glob', glob])
+    return result
+
+
 def file_search(args):
     from cops import emit_search
-    listing = ['rg', '--files', '--null', '--', *args.paths]
+    if args.pattern is None and not (args.glob or args.hidden):
+        raise CopsError('expected a path regex, -g GLOB or --hidden')
+    listing = ['rg', '--files', '--null', *search_scope_args(args), '--', *args.paths]
     matcher = ['rg', '--no-config', '--null-data', '--no-heading', '--no-filename', '--no-line-number',
-               '--color', 'never', '--max-count', str(args.limit), '-e', args.pattern]
+               '--color', 'never', '--max-count', str(args.limit), '-e', args.pattern or '']
     if args.ignore_case:
         matcher.append('-i')
     with tempfile.TemporaryFile() as errors:

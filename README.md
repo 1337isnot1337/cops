@@ -153,7 +153,7 @@ Use these commands when the requested answer fits a scalar or a few rows. GitHub
 | `83 123456` | Job name, status and conclusion for each job. |
 | `47 main` | Full SHA of that exact branch on `origin`. Use `--remote NAME` for another remote. |
 | `48 ANCESTOR [TIP]` | Exit 0 for yes, 1 for no. The default tip is `HEAD`. Ordinary text output is empty. |
-| `21 -i REGEX DIR` | First 30 matching paths from `rg --files`. Use `-n` for a different count. |
+| `21 -i REGEX DIR` · `21 -g GLOB` | First 30 matching paths from `rg --files`. Use repeated `-g GLOB` and `--hidden` to scope traversal or `-n N` for another limit. |
 | `146 'backup*'` | Matching user timers with next, remaining, last, elapsed, unit and service. Supports `--all`, `--system` and `--host`. |
 
 Issue and PR listings accept `--state` and `--show-state`. GitHub lists emit tab-separated columns, escaping tabs, newlines and backslashes in values. Empty lists succeed. A missing comment, merge SHA, remote branch, or file match returns 1. An issue with zero comments returns the count 0 successfully. Git errors such as an unknown revision return 2. Timer JSON contains systemd's native values.
@@ -164,7 +164,7 @@ Compare both the command text and the returned output on equivalent inputs when 
 
 | Command | Returned information |
 | --- | --- |
-| `10 REGEX [PATH ...]` | First 20 matching source lines with their original line numbers. A file path appears once per group. Use `-i` for case-insensitive matching and `-n N` for a different global limit. |
+| `10 REGEX [PATH ...]` | First 20 matching source lines, grouped by path. Use `-g '*.py'` to include matching paths, `-g '!tests/**'` to exclude them, and `--hidden` to search hidden files. Globs apply in the supplied order. Use `-i` for case-insensitive matching and `-n N` for a different global limit. |
 | `11 FILE FIRST LAST` | Inclusive physical line range, including blank lines. Use `-n` to include the original line numbers. |
 | `31 [REF]` | Abbreviated commit hash and subject. Defaults to HEAD. Use `--full` for the full object ID. |
 | `32 [REV [REV]]` | Changed paths from Git. Text groups three or more consecutive entries in the same directory. JSON has the exact full paths in Git order. Accepts `--staged` or a Git `--filter` such as `U`. |

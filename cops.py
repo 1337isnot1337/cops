@@ -627,7 +627,7 @@ def parser():
     from cops_remote import ssh_run
     from cops_inspect import process_inspect, service_inspect, disk_inspect, pr_inspect
     from cops_github import add_github_parsers, add_pr_reads
-    from cops_inspect import file_search, remote_tip, repo_contains, service_timers
+    from cops_inspect import file_search, remote_tip, repo_contains, search_scope_options, service_timers
     from cops_inspect import process_usage, service_state, service_log
     from cops_local_reads import add_file_shortcuts, add_repo_shortcuts, add_system_shortcuts
     from cops_brief import add_brief_reads
@@ -647,7 +647,8 @@ cops ssh HOST -- COMMAND ARG...''')
     add_mail_parsers(commands)
     add_file_shortcuts(commands)
     q = commands.add_parser('files', help='first matching paths from rg --files')
-    q.add_argument('pattern', help='ripgrep regex matched against file paths')
+    search_scope_options(q)
+    q.add_argument('pattern', nargs='?', help='path regex, optional for glob or hidden traversal')
     q.add_argument('paths', nargs='*', metavar='DIR')
     q.add_argument('-i', '--ignore-case', action='store_true')
     q.add_argument('-n', '--limit', type=positive_int, default=30)

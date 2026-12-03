@@ -11,12 +11,14 @@ import subprocess
 import tempfile
 
 from cops import CopsError, emit, emit_search, output_flags, positive_float, positive_int, run
+from cops_inspect import search_scope_args, search_scope_options
 
 
 def add_reads(commands):
     p = commands.add_parser('match', help='first matching lines, grouped by path')
     p.add_argument('pattern', help='ripgrep search pattern')
     p.add_argument('-F', '--fixed-strings', action='store_true', help='search for literal text')
+    search_scope_options(p)
     p.add_argument('paths', nargs='*', metavar='PATH')
     p.add_argument('-i', '--ignore-case', action='store_true')
     p.add_argument('-n', '--limit', type=positive_int, default=20, help='total matching lines (default: 20)')
@@ -170,6 +172,7 @@ def text_match(args):
         cmd.append('--fixed-strings')
     if args.ignore_case:
         cmd.append('--ignore-case')
+    cmd.extend(search_scope_args(args))
     hits, searched, rendered = [], set(args.paths), []
     single_file = len(args.paths) == 1 and Path(args.paths[0]).is_file()
     previous = None
