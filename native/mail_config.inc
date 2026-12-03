@@ -7,7 +7,19 @@ static json_t *mail_binding(void) {
     if (loaded) return binding;
     loaded = true;
     const char *session = getenv("COPS_MAIL_SESSION");
-    if (!session || !*session) session = getenv("CODEX_THREAD_ID");
+    char pair[181];
+    if (!session || !*session) {
+        session = getenv("CODEX_THREAD_ID");
+        const char *parent = getenv("CODEX_SESSION_ID");
+        if (session && *session && parent && *parent && strcmp(parent, session)) {
+            /* SubagentStart registers the parent session and executing agent ID.
+             * Resolve only this pair, even if the parent has an active mailbox. */
+            if (strchr(parent, '.') || strchr(session, '.')) return NULL;
+            int length = snprintf(pair, sizeof(pair), "%s.%s", parent, session);
+            if (length < 0 || (size_t)length >= sizeof(pair)) return NULL;
+            session = pair;
+        }
+    }
     if (!session || !*session) session = getenv("CLAUDE_CODE_SESSION_ID");
     if (!session || !*session || strlen(session) > 180 ||
         strspn(session, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_.") != strlen(session) ||
