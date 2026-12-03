@@ -1,0 +1,565 @@
+{
+  "attempts": [
+    {
+      "arm": "1-plain",
+      "status": "budget_stopped",
+      "stage_passed": [
+        true,
+        null,
+        null
+      ],
+      "all_checkpoints_correct": false,
+      "usage": {
+        "totalTokens": 1051579,
+        "inputTokens": 1038594,
+        "cachedInputTokens": 989952,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 12985,
+        "reasoningOutputTokens": 5336
+      },
+      "input_plus_output": 1051579,
+      "elapsed_seconds": 364.077,
+      "counts": {
+        "outer_calls": 30,
+        "literal_setup_calls": 0,
+        "literal_reuse_sites": 0,
+        "raw_responses": 31,
+        "shell_started": 26,
+        "shell_completed": 26,
+        "usage_updates": 31
+      },
+      "stages": [
+        {
+          "outer_calls": 8,
+          "literal_setup_calls": 0,
+          "literal_reuse_sites": 0,
+          "raw_responses": 9,
+          "shell_started": 7,
+          "shell_completed": 7,
+          "usage_updates": 9,
+          "inputTokens": 140548,
+          "cachedInputTokens": 120832,
+          "outputTokens": 1976,
+          "exact_guide_user_messages": 0,
+          "visible_tool_replies": 8,
+          "visible_tool_text_o200k": 7396
+        },
+        {
+          "outer_calls": 22,
+          "literal_setup_calls": 0,
+          "literal_reuse_sites": 0,
+          "raw_responses": 22,
+          "shell_started": 19,
+          "shell_completed": 19,
+          "usage_updates": 22,
+          "inputTokens": 898046,
+          "cachedInputTokens": 869120,
+          "outputTokens": 11009,
+          "exact_guide_user_messages": 0,
+          "visible_tool_replies": 22,
+          "visible_tool_text_o200k": 22046
+        }
+      ],
+      "stage_seconds": [
+        58.222
+      ],
+      "reached_stage": 2,
+      "reached_36_shell_starts": false,
+      "token_limit_overshoot": 51579,
+      "output_projection": {
+        "stock_parts": 8,
+        "stock_stock_cost": 1928,
+        "stock_frame_cost": 1757,
+        "stock_separate_exact_shell_results": 6
+      },
+      "checkpoints": [
+        {
+          "stage": 1,
+          "mechanical": true,
+          "upstream": {
+            "expected": 1422,
+            "passed": 1422,
+            "exit": 0,
+            "complete": true
+          },
+          "official": [
+            {
+              "expected": 12,
+              "passed": 12,
+              "exit": 0,
+              "complete": true
+            }
+          ],
+          "independent": {
+            "passed": 2,
+            "expected": 2
+          },
+          "authored_score": 2,
+          "authored_max": 2,
+          "authored_coverage": {
+            "atomicity": true,
+            "integer": true,
+            "operations": true,
+            "representations": true
+          }
+        }
+      ]
+    },
+    {
+      "arm": "1-frame",
+      "status": "budget_stopped",
+      "stage_passed": [
+        true,
+        null,
+        null
+      ],
+      "all_checkpoints_correct": false,
+      "usage": {
+        "totalTokens": 1040162,
+        "inputTokens": 1028610,
+        "cachedInputTokens": 946688,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 11552,
+        "reasoningOutputTokens": 4592
+      },
+      "input_plus_output": 1040162,
+      "elapsed_seconds": 326.302,
+      "counts": {
+        "outer_calls": 30,
+        "literal_setup_calls": 1,
+        "literal_reuse_sites": 31,
+        "raw_responses": 31,
+        "shell_started": 31,
+        "shell_completed": 31,
+        "reuse_replies": 25,
+        "framed_replies_observed": 25,
+        "usage_updates": 31
+      },
+      "stages": [
+        {
+          "outer_calls": 11,
+          "literal_setup_calls": 1,
+          "literal_reuse_sites": 12,
+          "raw_responses": 12,
+          "shell_started": 12,
+          "shell_completed": 12,
+          "reuse_replies": 9,
+          "framed_replies_observed": 9,
+          "usage_updates": 12,
+          "inputTokens": 199672,
+          "cachedInputTokens": 165248,
+          "outputTokens": 2828,
+          "exact_guide_user_messages": 1,
+          "visible_tool_replies": 11,
+          "visible_tool_text_o200k": 7063
+        },
+        {
+          "outer_calls": 19,
+          "literal_setup_calls": 0,
+          "literal_reuse_sites": 19,
+          "raw_responses": 19,
+          "shell_started": 19,
+          "shell_completed": 19,
+          "reuse_replies": 16,
+          "framed_replies_observed": 16,
+          "usage_updates": 19,
+          "inputTokens": 828938,
+          "cachedInputTokens": 781440,
+          "outputTokens": 8724,
+          "exact_guide_user_messages": 0,
+          "visible_tool_replies": 19,
+          "visible_tool_text_o200k": 29459
+        }
+      ],
+      "stage_seconds": [
+        89.508
+      ],
+      "reached_stage": 2,
+      "reached_36_shell_starts": false,
+      "token_limit_overshoot": 40162,
+      "output_projection": {
+        "framed_parts": 31,
+        "framed_stock_cost": 40944,
+        "framed_frame_cost": 36092,
+        "framed_separate_exact_shell_results": 30
+      },
+      "checkpoints": [
+        {
+          "stage": 1,
+          "mechanical": true,
+          "upstream": {
+            "expected": 1422,
+            "passed": 1422,
+            "exit": 0,
+            "complete": true
+          },
+          "official": [
+            {
+              "expected": 12,
+              "passed": 12,
+              "exit": 0,
+              "complete": true
+            }
+          ],
+          "independent": {
+            "passed": 2,
+            "expected": 2
+          },
+          "authored_score": 2,
+          "authored_max": 2,
+          "authored_coverage": {
+            "atomicity": true,
+            "integer": true,
+            "operations": true,
+            "representations": true
+          }
+        }
+      ]
+    },
+    {
+      "arm": "2-frame",
+      "status": "budget_stopped",
+      "stage_passed": [
+        true,
+        false,
+        null
+      ],
+      "all_checkpoints_correct": false,
+      "usage": {
+        "totalTokens": 1015049,
+        "inputTokens": 1004285,
+        "cachedInputTokens": 957440,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 10764,
+        "reasoningOutputTokens": 3608
+      },
+      "input_plus_output": 1015049,
+      "elapsed_seconds": 342.955,
+      "counts": {
+        "outer_calls": 28,
+        "literal_setup_calls": 1,
+        "literal_reuse_sites": 38,
+        "raw_responses": 30,
+        "shell_started": 38,
+        "shell_completed": 37,
+        "reuse_replies": 25,
+        "framed_replies_observed": 25,
+        "usage_updates": 30
+      },
+      "stages": [
+        {
+          "outer_calls": 8,
+          "literal_setup_calls": 1,
+          "literal_reuse_sites": 10,
+          "raw_responses": 9,
+          "shell_started": 10,
+          "shell_completed": 10,
+          "reuse_replies": 6,
+          "framed_replies_observed": 6,
+          "usage_updates": 9,
+          "inputTokens": 139463,
+          "cachedInputTokens": 129920,
+          "outputTokens": 2030,
+          "exact_guide_user_messages": 1,
+          "visible_tool_replies": 8,
+          "visible_tool_text_o200k": 6168
+        },
+        {
+          "outer_calls": 13,
+          "literal_setup_calls": 0,
+          "literal_reuse_sites": 17,
+          "raw_responses": 14,
+          "shell_started": 17,
+          "shell_completed": 17,
+          "reuse_replies": 12,
+          "framed_replies_observed": 12,
+          "usage_updates": 14,
+          "inputTokens": 490316,
+          "cachedInputTokens": 468480,
+          "outputTokens": 6581,
+          "exact_guide_user_messages": 0,
+          "visible_tool_replies": 13,
+          "visible_tool_text_o200k": 18047
+        },
+        {
+          "outer_calls": 7,
+          "literal_setup_calls": 0,
+          "literal_reuse_sites": 11,
+          "raw_responses": 7,
+          "shell_started": 11,
+          "shell_completed": 10,
+          "reuse_replies": 7,
+          "framed_replies_observed": 7,
+          "usage_updates": 7,
+          "inputTokens": 374506,
+          "cachedInputTokens": 359040,
+          "outputTokens": 2153,
+          "exact_guide_user_messages": 0,
+          "visible_tool_replies": 7,
+          "visible_tool_text_o200k": 13919
+        }
+      ],
+      "stage_seconds": [
+        67.956,
+        206.794
+      ],
+      "reached_stage": 3,
+      "reached_36_shell_starts": true,
+      "token_limit_overshoot": 15049,
+      "output_projection": {
+        "framed_parts": 38,
+        "framed_stock_cost": 41004,
+        "framed_frame_cost": 36814,
+        "stock_parts": 4,
+        "stock_stock_cost": 945,
+        "stock_frame_cost": 857,
+        "framed_separate_exact_shell_results": 33,
+        "stock_separate_exact_shell_results": 4
+      },
+      "checkpoints": [
+        {
+          "stage": 1,
+          "mechanical": true,
+          "upstream": {
+            "expected": 1422,
+            "passed": 1422,
+            "exit": 0,
+            "complete": true
+          },
+          "official": [
+            {
+              "expected": 12,
+              "passed": 12,
+              "exit": 0,
+              "complete": true
+            }
+          ],
+          "independent": {
+            "passed": 2,
+            "expected": 2
+          },
+          "authored_score": 2,
+          "authored_max": 2,
+          "authored_coverage": {
+            "atomicity": true,
+            "integer": true,
+            "operations": true,
+            "representations": true
+          }
+        },
+        {
+          "stage": 2,
+          "mechanical": false,
+          "upstream": {
+            "expected": 1422,
+            "passed": 1422,
+            "exit": 0,
+            "complete": true
+          },
+          "official": [
+            {
+              "expected": 12,
+              "passed": 12,
+              "exit": 0,
+              "complete": true
+            },
+            {
+              "expected": 2,
+              "passed": 1,
+              "exit": 1,
+              "complete": false
+            }
+          ],
+          "independent": {
+            "passed": 4,
+            "expected": 4
+          },
+          "authored_score": 2,
+          "authored_max": 2,
+          "authored_coverage": {
+            "containers": true,
+            "original_source": true,
+            "sequence_and_formatting": true
+          }
+        }
+      ]
+    },
+    {
+      "arm": "2-plain",
+      "status": "budget_stopped",
+      "stage_passed": [
+        true,
+        null,
+        null
+      ],
+      "all_checkpoints_correct": false,
+      "usage": {
+        "totalTokens": 1021962,
+        "inputTokens": 1008305,
+        "cachedInputTokens": 965504,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 13657,
+        "reasoningOutputTokens": 5340
+      },
+      "input_plus_output": 1021962,
+      "elapsed_seconds": 392.071,
+      "counts": {
+        "outer_calls": 30,
+        "literal_setup_calls": 0,
+        "literal_reuse_sites": 0,
+        "raw_responses": 31,
+        "shell_started": 27,
+        "shell_completed": 26,
+        "usage_updates": 31
+      },
+      "stages": [
+        {
+          "outer_calls": 10,
+          "literal_setup_calls": 0,
+          "literal_reuse_sites": 0,
+          "raw_responses": 11,
+          "shell_started": 8,
+          "shell_completed": 8,
+          "usage_updates": 11,
+          "inputTokens": 180607,
+          "cachedInputTokens": 169600,
+          "outputTokens": 2586,
+          "exact_guide_user_messages": 0,
+          "visible_tool_replies": 10,
+          "visible_tool_text_o200k": 6962
+        },
+        {
+          "outer_calls": 20,
+          "literal_setup_calls": 0,
+          "literal_reuse_sites": 0,
+          "raw_responses": 20,
+          "shell_started": 19,
+          "shell_completed": 18,
+          "usage_updates": 20,
+          "inputTokens": 827698,
+          "cachedInputTokens": 795904,
+          "outputTokens": 11071,
+          "exact_guide_user_messages": 0,
+          "visible_tool_replies": 20,
+          "visible_tool_text_o200k": 24839
+        }
+      ],
+      "stage_seconds": [
+        78.668
+      ],
+      "reached_stage": 2,
+      "reached_36_shell_starts": false,
+      "token_limit_overshoot": 21962,
+      "output_projection": {
+        "stock_parts": 20,
+        "stock_stock_cost": 10885,
+        "stock_frame_cost": 9635,
+        "stock_separate_exact_shell_results": 14
+      },
+      "checkpoints": [
+        {
+          "stage": 1,
+          "mechanical": true,
+          "upstream": {
+            "expected": 1422,
+            "passed": 1422,
+            "exit": 0,
+            "complete": true
+          },
+          "official": [
+            {
+              "expected": 12,
+              "passed": 12,
+              "exit": 0,
+              "complete": true
+            }
+          ],
+          "independent": {
+            "passed": 2,
+            "expected": 2
+          },
+          "authored_score": 2,
+          "authored_max": 2,
+          "authored_coverage": {
+            "atomicity": true,
+            "integer": true,
+            "operations": true,
+            "representations": true
+          }
+        }
+      ]
+    }
+  ],
+  "by_arm": {
+    "plain": {
+      "enrolled": 2,
+      "correct": 0,
+      "known_tokens": 2073541,
+      "missing_costs": 0,
+      "pooled_tokens_per_correct": null,
+      "provider_responses": 62,
+      "shell_starts": 53,
+      "elapsed_seconds": 756.148,
+      "uncached_input_plus_output": 118085,
+      "graded_first_milestone": {
+        "complete": 2,
+        "passed": 2,
+        "provider_tokens": 325717,
+        "provider_responses": 20,
+        "visible_tool_text_o200k": 14358,
+        "elapsed_seconds": 136.89
+      }
+    },
+    "frame": {
+      "enrolled": 2,
+      "correct": 0,
+      "known_tokens": 2055211,
+      "missing_costs": 0,
+      "pooled_tokens_per_correct": null,
+      "provider_responses": 61,
+      "shell_starts": 69,
+      "elapsed_seconds": 669.257,
+      "uncached_input_plus_output": 151083,
+      "graded_first_milestone": {
+        "complete": 2,
+        "passed": 2,
+        "provider_tokens": 343993,
+        "provider_responses": 21,
+        "visible_tool_text_o200k": 13231,
+        "elapsed_seconds": 157.464
+      }
+    }
+  },
+  "enrollment_commit": "9d38e8b4fd4df8bc25e3e547e72630bc9e424d41",
+  "registration_sha256": "136798f69b0e60f9a105d4c3aecd8fbde198391e0f38d00b178ca25e055a0fb6",
+  "blind_review_sha256": [
+    "3b67c27b9254ffc5d45b472625ad92e55ef03e4655957360d0c610c96efd2c93",
+    "ccb3f41c966728c13e12637beb57505868c5a2807fec819fc180f2233bfc95f2"
+  ],
+  "recipe": {
+    "guide": "f471b55f753fc7e544f07c61ce267aa5179144468357dbfc017e0920f386ad55",
+    "setup": "973c318f5801e7186d726900eb8eb1714de2a6edcc0b77128cbc71af6ba66b50",
+    "helper": "a08d59d39ed1fcec35bf0d13bd4e681fd12ba7497b85b1e443043fa78a85aa69",
+    "o200k_guide": 87,
+    "o200k_setup": 44,
+    "delivery": "One guide in each first treatment user turn, zero in both stock histories. Provider totals already include subsequent context; offline loopback showed guide retention on every request."
+  },
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "order": [
+    "1-plain",
+    "1-frame",
+    "2-frame",
+    "2-plain"
+  ],
+  "interpretation": {
+    "provider_tokens": "Cumulative input plus output, including cached input. Partial stages and cap overshoot are retained.",
+    "pooled_tokens_per_correct": "All enrolled costs divided by tasks passing all three checkpoints. Undefined if none passes.",
+    "adoption": "Exact setup occurrences, lexical helper call sites, outer returns with recognized frame. One invocation can execute more than one command.",
+    "visible_tool_text_o200k": "Separate o200k counts of the actual returned text blocks, including outer headers and patch replies. This is a one-exposure estimate.",
+    "output_projection": "Exploratory comparison only for individual parseable full-shell JSON or exact frame parts without clip markers. Reconstruct the other representation from the same metadata and output. Counts of separately joined shell return bytes and exit status consume each corresponding shell return at most once. Submitted stdout-only projections are outside this comparison.",
+    "correctness": "All upstream, cumulative pinned regression, and independent cases. Authored-test quality scored independently and anonymously 0\u20132 per available checkpoint.",
+    "second_frame_stage_2": "The one failed upstream case pins rendered top-level order. The submitted code emitted the alphabetical table before the array of tables, whereas the upstream expected the array first. Extra isolated checks found matching decoded values and section-internal nonblank lines, plus preserved original rendering on this input. Registered grade remains failed.",
+    "limits": "Two counterbalanced pairs on a single task. Receipt budget at one million input plus output per attempt, observed after a response. An incomplete attempt has no full-task success."
+  }
+}
