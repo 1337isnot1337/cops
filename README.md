@@ -66,9 +66,11 @@ For numbered ripgrep context, `make install-context BINDIR=/path/to/agent/bin` i
 
 For complete filename lists, `g --paths` groups adjacent files in the same directory. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token. Use it for a final display and run `g --unpack` to recover the uncolored newline-separated output. [Paired commands and pipeline controls](benchmarks/rg_file_lists/README.md)
 
+For a filename list already produced by a pipeline, append `| g ---`. For repeated compiler diagnostics, `g ---- COMMAND ARG...` folds identical blocks of stdout and preserves the child’s exit status. `g --unpack` restores either stream. [Compiler replay and recovery costs](benchmarks/diagnostic_blocks/README.md)
+
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.10.0/cops_pytest_agent-0.10.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**. With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.11.0/cops_pytest_agent-0.11.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**. With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 
 Set `COPS_PYTEST=warnings` to include one bounded warning example on a successful run. The full warning report remains available through the printed log path. An explicit `--disable-warnings` suppresses the example. [Measured cost on a release task](benchmarks/pytest_warnings.md)
 
