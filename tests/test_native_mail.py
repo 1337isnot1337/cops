@@ -132,6 +132,11 @@ class NativeMailTests(unittest.TestCase):
                          'message_id': 17, 'body_md': 'reply', 'idempotency_key': 'k'}))
         self.assertEqual(self.invoke(172, '--key', 'k', '--', 17, '--help', replies=[{'id': 46}]).stdout,
                          b'46\n')
+        self.invoke(173, '--thread=-thread', '--topic=-topic', '--key=-key', '--', 'Peer', 'Title', '--json',
+                    replies=[response])
+        args = self.tool()[1]
+        self.assertEqual((args['thread_id'], args['topic'], args['idempotency_key'], args['body_md']),
+                         ('-thread', '-topic', '-key', '--json'))
 
     def test_reservations_keep_grant_ids_conflicts_and_explicit_releases(self):
         conflict = {'path': 'shared', 'holders': [{'agent': 'Peer'}]}

@@ -121,13 +121,16 @@ static bool mail_send_options(int id, int argc, char **argv, json_t *args, long 
         if (!literal && !strcmp(argv[i], "--")) {
             literal = true;
         } else if (!literal && argv[i][0] == '-' && argv[i][1]) {
+            const char *option = argv[i], *equals = strchr(option, '=');
+            size_t len = equals ? (size_t)(equals - option) : strlen(option);
             const char *key = NULL;
-            if (!strcmp(argv[i], "--key")) key = "idempotency_key";
-            if (id == 173 && !strcmp(argv[i], "--thread")) key = "thread_id";
-            if (id == 173 && !strcmp(argv[i], "--topic")) key = "topic";
-            if (!key || ++i == argc || !*argv[i] || *argv[i] == '-' || json_object_get(args, key) ||
-                json_object_set_new(args, key, json_string(argv[i])))
-                return false;
+            if (len == 5 && !strncmp(option, "--key", len)) key = "idempotency_key";
+            if (id == 173 && len == 8 && !strncmp(option, "--thread", len)) key = "thread_id";
+            if (id == 173 && len == 7 && !strncmp(option, "--topic", len)) key = "topic";
+            if (!key || json_object_get(args, key)) return false;
+            if (!equals && (++i == argc || *argv[i] == '-')) return false;
+            const char *value = equals ? equals + 1 : argv[i];
+            if (json_object_set_new(args, key, json_string(value))) return false;
         } else {
             if (count == needed) return false;
             words[count++] = argv[i];
