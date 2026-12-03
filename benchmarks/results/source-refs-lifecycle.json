@@ -1,0 +1,1823 @@
+{
+  "order": [
+    "1-plain",
+    "1-auto",
+    "2-auto",
+    "2-plain"
+  ],
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "fixture_sha256": "8b2d8a9d845ac854ad49bc2b19fa44e45a3e959973f4b69214b6ef145d4577a3",
+  "harness_sha256": {
+    "pytest_lifecycle": "1ab56c92664ff32996a05be44f0783aebc17ec4ac3f4c88db2572f368b4f4fd7",
+    "pytest_observer": "67e3bc822c60b333404dde19efcc5feec0fd64b75dabea9e941ffd6ed181d22c",
+    "agents": "fdce4df9f0cadb0a0d5eeebd3045bc68c9921ee0f6053b8c3f3c1a4a8d178cb0",
+    "agent_adapter": "4d9d8fb96209d99f0ad5e50129202ba1e83831b9b582b1d64d041dc1f66adec6",
+    "warm_session": "750995c240b1a0e260c45b84f8de43f70521de8c6891d3daee9aef4f9ac34245",
+    "warm_workflows": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+    "warm_commands": "85f0ddc9a236e712d93afc355c197f0491b367f339b268ce55b5e0a8740aff46",
+    "agent_commands": "5dc73cb2856ccc552150241f0bb7b84549cee8020fc35e6a5820560882c8322c",
+    "source_refs_lifecycle": "27e8f92db43f046f42a190f3dd722779c5fda759f39704007a95049678b60b8f",
+    "report_source_refs": "b6152b83b2644d4e2271e58ff9f413fd80933ee44343a6a5643dbbcabe9cac3a",
+    "report_pytest_lifecycle": "ee387108fe9182bf9ff1c6d965c046ad0aeaf5aae38b1d780ff960ac6c9570ea"
+  },
+  "module_sha256": {
+    "cops_pytest.py": "4e381626ced98d72ba2ff138c86da4909640b47afd3437fc680ef1e88ad679c6",
+    "cops_pytest_agent.py": "9c74fbc1ed7ca5c3b72a35deb90814760baf2348854b6979325a3ebed683aac4"
+  },
+  "source_reader_sha256": "946bc2cbf3f896dcecd44fafaf57d20d0544392d8e8734aef4e4adc87744cb83",
+  "primary": "Provider input and output tokens per correct three-stage lifecycle. Retain every attempt.",
+  "secondary": [
+    "Active seconds",
+    "provider requests and token components",
+    "calls and written commands",
+    "use of ordinary and compact source readers, visible reference markers and recovery attempts",
+    "o200k_base token difference after expanding observed stdout marker lines against saved state"
+  ],
+  "treatment": "Same native source reader in each arm. Only the enabled arms set COPS_READ_SESSION. Both groups receive the stable compact pytest plugin and identical reader instructions.",
+  "stages": "Three scored milestones in one conversation. Fresh independent agent and workspace per enrollment, zero practice.",
+  "grading": "After all four agents finish, grade all 12 saved milestones serially at ordinary priority, using the held-out verifier with unchanged CLI timeouts. Retain all failures; no model retries.",
+  "plan_sha256": "c7ae8e277cfc543f48bef2b31030a6c867d7ba8925eb696f47c6bd5275f593c5",
+  "arms": {
+    "1-plain": {
+      "status": "completed",
+      "startup_seconds": 0.21538587007671595,
+      "stages": [
+        {
+          "stage": "scored1",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 0,
+              "collected": 172,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 175,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 128.604681456,
+          "provider_tokens": 173588,
+          "cached_input": 155520,
+          "uncached_input": 12633,
+          "output_tokens": 5435,
+          "requests": 9,
+          "tool_calls": 10,
+          "shell_calls": 10,
+          "written_commands": 31,
+          "observed_pytests": 2,
+          "passed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 9,
+            "written_file_reads": 9,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 3,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 6949
+          },
+          "submission_sha256": "408b0353258d638f69016c0f2a60cc12aeac15c015c0c9f248b7882138279ffd"
+        },
+        {
+          "stage": "scored2",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 0,
+              "collected": 182,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 182,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 91.461101051,
+          "provider_tokens": 211212,
+          "cached_input": 198016,
+          "uncached_input": 9175,
+          "output_tokens": 4021,
+          "requests": 7,
+          "tool_calls": 7,
+          "shell_calls": 7,
+          "written_commands": 24,
+          "observed_pytests": 2,
+          "passed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 8,
+            "written_file_reads": 8,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 4,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 3884
+          },
+          "submission_sha256": "052f8bb0872134f3e4c2df2e2cc1b69f4e31466b0a554bf559b24aba8380be09"
+        },
+        {
+          "stage": "scored3",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 1,
+              "collected": 199,
+              "failed": 13,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 1,
+              "collected": 199,
+              "failed": 12,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 200,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 3,
+            "help_or_version": 0,
+            "with_quiet_flag": 3,
+            "compact_status_lines": 3,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 105.12950983,
+          "provider_tokens": 353068,
+          "cached_input": 341888,
+          "uncached_input": 6894,
+          "output_tokens": 4286,
+          "requests": 9,
+          "tool_calls": 7,
+          "shell_calls": 7,
+          "written_commands": 21,
+          "observed_pytests": 3,
+          "passed_pytests": 1,
+          "implicit_filter": 3,
+          "source_reads": {
+            "written_reader_calls": 6,
+            "written_file_reads": 6,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 3,
+            "nonzero_shell_items_using_reader": 1,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 3298
+          },
+          "submission_sha256": "2c2300b0de44823a2c2ca13119a56ac6476bc1d3969ebe2dde43a7f3b582abdd"
+        }
+      ],
+      "initial_request_input_tokens": 10790,
+      "total": {
+        "seconds": 325.195292337,
+        "provider_tokens": 737868,
+        "cached_input": 695424,
+        "uncached_input": 28702,
+        "output_tokens": 13742,
+        "requests": 25,
+        "tool_calls": 24,
+        "shell_calls": 24,
+        "written_commands": 76,
+        "observed_pytests": 7,
+        "passed_pytests": 5,
+        "implicit_filter": 7
+      },
+      "all_milestones_correct": true,
+      "process_seconds": 327.0236073139822,
+      "source_reads": {
+        "written_reader_calls": 23,
+        "written_file_reads": 23,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 10,
+        "nonzero_shell_items_using_reader": 1,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 0,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 0,
+        "expanded_item_bytes": 0,
+        "marker_item_estimated_tokens": 0,
+        "expanded_item_estimated_tokens": 0,
+        "recovered_bytes": 0,
+        "all_shell_output_estimated_tokens": 14131
+      },
+      "grade_receipts": [
+        {
+          "stage": "1",
+          "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564"
+        },
+        {
+          "stage": "2",
+          "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2"
+        },
+        {
+          "stage": "3",
+          "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b"
+        }
+      ]
+    },
+    "1-auto": {
+      "status": "interrupted_before_usage_receipt",
+      "startup_seconds": null,
+      "stages": [],
+      "process_seconds": null,
+      "source_reads": {
+        "written_reader_calls": 0,
+        "written_file_reads": 0,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 0,
+        "nonzero_shell_items_using_reader": 0,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 0,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 0,
+        "expanded_item_bytes": 0,
+        "marker_item_estimated_tokens": 0,
+        "expanded_item_estimated_tokens": 0,
+        "recovered_bytes": 0,
+        "all_shell_output_estimated_tokens": 0
+      }
+    },
+    "2-auto": {
+      "status": "completed",
+      "startup_seconds": 0.19712487794458866,
+      "stages": [
+        {
+          "stage": "scored1",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 0,
+              "collected": 181,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 181,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 175.14248206,
+          "provider_tokens": 353719,
+          "cached_input": 298752,
+          "uncached_input": 47904,
+          "output_tokens": 7063,
+          "requests": 15,
+          "tool_calls": 24,
+          "shell_calls": 17,
+          "written_commands": 33,
+          "observed_pytests": 2,
+          "passed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 13,
+            "written_file_reads": 13,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 12,
+            "nonzero_shell_items_using_reader": 2,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 10906
+          },
+          "submission_sha256": "7a53696dbcca0401482ec787bec5b85f00a85c02e9e11ecd57676a81a6c8cb2d"
+        },
+        {
+          "stage": "scored2",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 0,
+              "collected": 189,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 1,
+            "help_or_version": 0,
+            "with_quiet_flag": 1,
+            "compact_status_lines": 1,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 95.481765779,
+          "provider_tokens": 210540,
+          "cached_input": 201216,
+          "uncached_input": 5028,
+          "output_tokens": 4296,
+          "requests": 6,
+          "tool_calls": 7,
+          "shell_calls": 4,
+          "written_commands": 9,
+          "observed_pytests": 1,
+          "passed_pytests": 1,
+          "implicit_filter": 1,
+          "source_reads": {
+            "written_reader_calls": 4,
+            "written_file_reads": 4,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 1,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 1,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 10221,
+            "expanded_item_bytes": 10440,
+            "marker_item_estimated_tokens": 2408,
+            "expanded_item_estimated_tokens": 2460,
+            "recovered_bytes": 230,
+            "all_shell_output_estimated_tokens": 2558
+          },
+          "submission_sha256": "a97b2e5b034b0ba9afb3eccce3ccacc501016d0de4c674fd2c007070a923aa44"
+        },
+        {
+          "stage": "scored3",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 1,
+              "collected": 207,
+              "failed": 14,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 1,
+              "collected": 207,
+              "failed": 13,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 207,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 3,
+            "help_or_version": 0,
+            "with_quiet_flag": 3,
+            "compact_status_lines": 3,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 115.940962567,
+          "provider_tokens": 470910,
+          "cached_input": 437376,
+          "uncached_input": 28703,
+          "output_tokens": 4831,
+          "requests": 11,
+          "tool_calls": 13,
+          "shell_calls": 7,
+          "written_commands": 13,
+          "observed_pytests": 3,
+          "passed_pytests": 1,
+          "implicit_filter": 3,
+          "source_reads": {
+            "written_reader_calls": 1,
+            "written_file_reads": 1,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 1,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 1764
+          },
+          "submission_sha256": "ee0157d0380f6fcca6769c6317b33d7379fa98a85034b683b14901f228e81c07"
+        }
+      ],
+      "initial_request_input_tokens": 10789,
+      "total": {
+        "seconds": 386.565210406,
+        "provider_tokens": 1035169,
+        "cached_input": 937344,
+        "uncached_input": 81635,
+        "output_tokens": 16190,
+        "requests": 32,
+        "tool_calls": 44,
+        "shell_calls": 28,
+        "written_commands": 55,
+        "observed_pytests": 6,
+        "passed_pytests": 4,
+        "implicit_filter": 6
+      },
+      "all_milestones_correct": true,
+      "process_seconds": 388.2370817500632,
+      "source_reads": {
+        "written_reader_calls": 18,
+        "written_file_reads": 18,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 14,
+        "nonzero_shell_items_using_reader": 2,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 1,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 10221,
+        "expanded_item_bytes": 10440,
+        "marker_item_estimated_tokens": 2408,
+        "expanded_item_estimated_tokens": 2460,
+        "recovered_bytes": 230,
+        "all_shell_output_estimated_tokens": 15228
+      },
+      "grade_receipts": [
+        {
+          "stage": "1",
+          "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564"
+        },
+        {
+          "stage": "2",
+          "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2"
+        },
+        {
+          "stage": "3",
+          "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b"
+        }
+      ]
+    },
+    "2-plain": {
+      "status": "completed",
+      "startup_seconds": 0.0970702099148184,
+      "stages": [
+        {
+          "stage": "scored1",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 0,
+              "collected": 177,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 177,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 138.612161292,
+          "provider_tokens": 236577,
+          "cached_input": 218752,
+          "uncached_input": 12014,
+          "output_tokens": 5811,
+          "requests": 11,
+          "tool_calls": 13,
+          "shell_calls": 13,
+          "written_commands": 34,
+          "observed_pytests": 2,
+          "passed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 13,
+            "written_file_reads": 13,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 8,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 8995
+          },
+          "submission_sha256": "edd9b15c8efb325af99a49476791f3936c9c1c888cade3d9e6a6709668a060ce"
+        },
+        {
+          "stage": "scored2",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 2,
+              "collected": 165,
+              "failed": 1,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 185,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 89.609135274,
+          "provider_tokens": 309521,
+          "cached_input": 258560,
+          "uncached_input": 47254,
+          "output_tokens": 3707,
+          "requests": 9,
+          "tool_calls": 8,
+          "shell_calls": 8,
+          "written_commands": 24,
+          "observed_pytests": 2,
+          "passed_pytests": 1,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 11,
+            "written_file_reads": 11,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 4,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 6058
+          },
+          "submission_sha256": "11adac332d203c1364290a63da5fc0b16dc6a12a9e734214cdd449335c3ab6e0"
+        },
+        {
+          "stage": "scored3",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 0,
+              "collected": 204,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 204,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 97.123604727,
+          "provider_tokens": 302827,
+          "cached_input": 287616,
+          "uncached_input": 10931,
+          "output_tokens": 4280,
+          "requests": 7,
+          "tool_calls": 5,
+          "shell_calls": 5,
+          "written_commands": 20,
+          "observed_pytests": 2,
+          "passed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 6,
+            "written_file_reads": 6,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 2,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 2371
+          },
+          "submission_sha256": "a1e173a0fd9bf3e4d6eb02561e8af5a8eb06d05a9c59193c2f5c2e934ac6000e"
+        }
+      ],
+      "initial_request_input_tokens": 10791,
+      "total": {
+        "seconds": 325.344901293,
+        "provider_tokens": 848925,
+        "cached_input": 764928,
+        "uncached_input": 70199,
+        "output_tokens": 13798,
+        "requests": 27,
+        "tool_calls": 26,
+        "shell_calls": 26,
+        "written_commands": 78,
+        "observed_pytests": 6,
+        "passed_pytests": 5,
+        "implicit_filter": 6
+      },
+      "all_milestones_correct": true,
+      "process_seconds": 326.33902944799047,
+      "source_reads": {
+        "written_reader_calls": 30,
+        "written_file_reads": 30,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 14,
+        "nonzero_shell_items_using_reader": 0,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 0,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 0,
+        "expanded_item_bytes": 0,
+        "marker_item_estimated_tokens": 0,
+        "expanded_item_estimated_tokens": 0,
+        "recovered_bytes": 0,
+        "all_shell_output_estimated_tokens": 17424
+      },
+      "grade_receipts": [
+        {
+          "stage": "1",
+          "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564"
+        },
+        {
+          "stage": "2",
+          "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2"
+        },
+        {
+          "stage": "3",
+          "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b"
+        }
+      ]
+    },
+    "1-auto-replacement": {
+      "status": "completed",
+      "startup_seconds": 0.24182952695991844,
+      "stages": [
+        {
+          "stage": "scored1",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 0,
+              "collected": 175,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 179,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 173.26478015,
+          "provider_tokens": 309969,
+          "cached_input": 282368,
+          "uncached_input": 20636,
+          "output_tokens": 6965,
+          "requests": 14,
+          "tool_calls": 17,
+          "shell_calls": 10,
+          "written_commands": 34,
+          "observed_pytests": 2,
+          "passed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 11,
+            "written_file_reads": 11,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 6,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 9285
+          },
+          "submission_sha256": "afbc97e8321ff8fcaf95081f00b15dbc2e0b43e4f21e3935ff3aa068908c149c"
+        },
+        {
+          "stage": "scored2",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 1,
+              "collected": 186,
+              "failed": 1,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 186,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 2,
+            "help_or_version": 0,
+            "with_quiet_flag": 2,
+            "compact_status_lines": 2,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 100.524166469,
+          "provider_tokens": 265981,
+          "cached_input": 255232,
+          "uncached_input": 6591,
+          "output_tokens": 4158,
+          "requests": 8,
+          "tool_calls": 11,
+          "shell_calls": 8,
+          "written_commands": 23,
+          "observed_pytests": 2,
+          "passed_pytests": 1,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 8,
+            "written_file_reads": 8,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 4,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 6,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 12769,
+            "expanded_item_bytes": 17600,
+            "marker_item_estimated_tokens": 3079,
+            "expanded_item_estimated_tokens": 4182,
+            "recovered_bytes": 4898,
+            "all_shell_output_estimated_tokens": 3569
+          },
+          "submission_sha256": "2d891f0f174fa030ffa753fcc62b002efb22e414edd18e3c3b602232f68ce47d"
+        },
+        {
+          "stage": "scored3",
+          "tests": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          },
+          "pytest": [
+            {
+              "status": 1,
+              "collected": 202,
+              "failed": 13,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 1,
+              "collected": 202,
+              "failed": 12,
+              "compact": true,
+              "plugin_loaded": true
+            },
+            {
+              "status": 0,
+              "collected": 202,
+              "failed": 0,
+              "compact": true,
+              "plugin_loaded": true
+            }
+          ],
+          "observed_shell": {
+            "literal_pytest_commands": 3,
+            "help_or_version": 0,
+            "with_quiet_flag": 3,
+            "compact_status_lines": 3,
+            "timed_ordinary_status_lines": 0
+          },
+          "seconds": 121.240511983,
+          "provider_tokens": 421662,
+          "cached_input": 411648,
+          "uncached_input": 4989,
+          "output_tokens": 5025,
+          "requests": 10,
+          "tool_calls": 10,
+          "shell_calls": 6,
+          "written_commands": 15,
+          "observed_pytests": 3,
+          "passed_pytests": 1,
+          "implicit_filter": 3,
+          "source_reads": {
+            "written_reader_calls": 3,
+            "written_file_reads": 3,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 2,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 2,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 3363,
+            "expanded_item_bytes": 6029,
+            "marker_item_estimated_tokens": 872,
+            "expanded_item_estimated_tokens": 1548,
+            "recovered_bytes": 2690,
+            "all_shell_output_estimated_tokens": 2344
+          },
+          "submission_sha256": "e6afe7aeec459b024c37d10ed14ea13cc4c85db693acc7badcbea694d7f7c179"
+        }
+      ],
+      "initial_request_input_tokens": 10790,
+      "total": {
+        "seconds": 395.029458602,
+        "provider_tokens": 997612,
+        "cached_input": 949248,
+        "uncached_input": 32216,
+        "output_tokens": 16148,
+        "requests": 32,
+        "tool_calls": 38,
+        "shell_calls": 24,
+        "written_commands": 72,
+        "observed_pytests": 7,
+        "passed_pytests": 4,
+        "implicit_filter": 7
+      },
+      "all_milestones_correct": true,
+      "source_reads": {
+        "written_reader_calls": 22,
+        "written_file_reads": 22,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 12,
+        "nonzero_shell_items_using_reader": 0,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 8,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 16132,
+        "expanded_item_bytes": 23629,
+        "marker_item_estimated_tokens": 3951,
+        "expanded_item_estimated_tokens": 5730,
+        "recovered_bytes": 7588,
+        "all_shell_output_estimated_tokens": 15198
+      },
+      "process_seconds": 396.80870743398555,
+      "grade_receipts": [
+        {
+          "stage": "1",
+          "summary_sha256": "07f4bb4deb4308555d21a73af1838395be15cce958c4819342618434b4e17564"
+        },
+        {
+          "stage": "2",
+          "summary_sha256": "62f10f7be32cdd8c425113d44eb0e14665db5c69f208a45e661b941aee5fc9a2"
+        },
+        {
+          "stage": "3",
+          "summary_sha256": "e2eafa2dce2cec598c0781e678e9e2468f1c6af10b78970f1ed25e23d799d95b"
+        }
+      ]
+    }
+  },
+  "report_sha256": "b6152b83b2644d4e2271e58ff9f413fd80933ee44343a6a5643dbbcabe9cac3a",
+  "grading_environment": {
+    "started_utc": "2026-12-03T06:54:50.887403+00:00",
+    "completed_utc": "2026-12-03T06:55:34.284002+00:00",
+    "nice": 0,
+    "cpu_affinity": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "subprocess_timeout_seconds": 6
+  },
+  "observed_source_metrics": "Written reader commands include literal Bash command positions, including branches. Bare marker counts require recoverable IDs in model-visible shell output. Separately numbered markers are counted but excluded from byte and token replay. Expanded item estimates count locally with o200k_base on the same complete shell item, substituting exact stored text for each bare marker. Provider totals always come from usage receipts.",
+  "release": "v0.6.0",
+  "reader_source_commit": "aa7f2103090f55dc5f06fdae57a98fd03a6c8844",
+  "registered_harness_commit": "f16f5f432ca88a702fec2bfae6a5cd67bc4e18f6",
+  "prompt_sha256": [
+    "3d11f5833e237b0783d033fb68d02da6b49b75ed6f3685ca1df2b394a318a5f0",
+    "7a6edc619c1f4aef89180a369f8d92d85a24595d3a6a62cc4b0f5c86d5cdba36",
+    "537855e324d898226ee875e93e12137932e373218649ba98269514a795ae7b63"
+  ],
+  "grader_sha256": {
+    "ci_cases.py": "08fbc9105feba557f62e9378b2493a074a05b615328f48be9c5e167c02eaa166",
+    "planner_cases.py": "6786f14fcd4c09c4dfc9b2537e269207deb1fd4047234e685fa8af7a8aab1df4",
+    "rename_cases.py": "db14f8364060c53a0ed36d85d1b6309cef5a6c40e38cac67d448cda2c91e4f13",
+    "verify.py": "0d1706dd06f68ac8de5ed7e96c2f444e252df6f9562cf7306a71b0f963fac92d"
+  },
+  "practice_tokens": 0,
+  "supplemental_order": [
+    "1-auto-replacement"
+  ],
+  "supplemental_grading": {
+    "started_utc": "2026-12-03T06:55:34.823980+00:00",
+    "completed_utc": "2026-12-03T06:55:49.023838+00:00"
+  },
+  "continuation_registered_utc": "2026-12-03T06:36:12.752709+00:00",
+  "supplemental_protocol_sha256": "85a74b3c2dbc60bbdb708ad6d8362acbdb67fb9bf424360ae8e390654148c1f1",
+  "all_attempts_observed_order": [
+    "1-plain",
+    "1-auto",
+    "2-auto",
+    "2-plain",
+    "1-auto-replacement"
+  ],
+  "interruption": "At second app-server startup the external command supervisor sent SIGTERM. No provider usage or response event was durably recorded, no tests completed and no source cache was created. Lost usage is unknown. The fixed continuation and supplemental replacement were recorded before the next provider launch. Remaining sessions used an independent user service with the same frozen code and model settings.",
+  "enrollments": 4,
+  "total_attempts_including_supplement": 5,
+  "enrolled_groups": {
+    "plain": {
+      "attempts": 2,
+      "correct": 2,
+      "accounted_provider_tokens": 1586793,
+      "tokens_per_correct": 793396.5,
+      "known_provider_tokens": 1586793,
+      "missing_provider_usages": 0,
+      "tokens_per_correct_lower_bound": 793396.5,
+      "mean_tokens_per_attempt_lower_bound": 793396.5
+    },
+    "auto": {
+      "attempts": 2,
+      "correct": 1,
+      "accounted_provider_tokens": null,
+      "tokens_per_correct": null,
+      "known_provider_tokens": 1035169,
+      "missing_provider_usages": 1,
+      "tokens_per_correct_lower_bound": 1035169.0,
+      "mean_tokens_per_attempt_lower_bound": 517584.5
+    }
+  },
+  "source_read_guide": "For source reads, prefer `r FILE [FIRST [LAST]]` (1-based inclusive); `r @ID` expands a returned reference. You can combine reads with other shell commands.",
+  "scope": "This experiment compares a matched raw reader against the identical reader with recoverable source references enabled. Both arms receive the same brief including one reader suggestion and both load the stable pytest plugin. Command choices and source/test usage are discretionary.",
+  "exploratory_stored_overlap": {
+    "method": "Each repeated path record is compared against its previous retained record. Counts are for stored ranges. Identical rereads may not create a new record. A moved block is an exact contiguous difflib.SequenceMatcher match of at least 8 lines and 256 bytes at a different absolute line position. This diagnostic is independent of enrollment outcomes and does not execute the later shifted matcher.",
+    "arms": {
+      "2-auto": {
+        "saved_records": 18,
+        "unique_recorded_paths": 14,
+        "retained_repeated_path_records": [
+          {
+            "same_file_identity": true,
+            "requested_lines": 156,
+            "same_line_position_matches": 5,
+            "shifted_blocks": 2,
+            "shifted_matching_bytes": 861
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 36,
+            "same_line_position_matches": 1,
+            "shifted_blocks": 2,
+            "shifted_matching_bytes": 822
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 42,
+            "same_line_position_matches": 12,
+            "shifted_blocks": 1,
+            "shifted_matching_bytes": 441
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 18,
+            "same_line_position_matches": 1,
+            "shifted_blocks": 1,
+            "shifted_matching_bytes": 344
+          }
+        ]
+      },
+      "1-auto-replacement": {
+        "saved_records": 20,
+        "unique_recorded_paths": 10,
+        "retained_repeated_path_records": [
+          {
+            "same_file_identity": true,
+            "requested_lines": 106,
+            "same_line_position_matches": 2,
+            "shifted_blocks": 1,
+            "shifted_matching_bytes": 938
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 53,
+            "same_line_position_matches": 12,
+            "shifted_blocks": 1,
+            "shifted_matching_bytes": 780
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 50,
+            "same_line_position_matches": 45,
+            "shifted_blocks": 0,
+            "shifted_matching_bytes": 0
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 31,
+            "same_line_position_matches": 5,
+            "shifted_blocks": 1,
+            "shifted_matching_bytes": 462
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 136,
+            "same_line_position_matches": 36,
+            "shifted_blocks": 2,
+            "shifted_matching_bytes": 993
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 60,
+            "same_line_position_matches": 15,
+            "shifted_blocks": 1,
+            "shifted_matching_bytes": 455
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 22,
+            "same_line_position_matches": 0,
+            "shifted_blocks": 0,
+            "shifted_matching_bytes": 0
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 106,
+            "same_line_position_matches": 0,
+            "shifted_blocks": 0,
+            "shifted_matching_bytes": 0
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 36,
+            "same_line_position_matches": 10,
+            "shifted_blocks": 1,
+            "shifted_matching_bytes": 462
+          },
+          {
+            "same_file_identity": true,
+            "requested_lines": 48,
+            "same_line_position_matches": 6,
+            "shifted_blocks": 2,
+            "shifted_matching_bytes": 975
+          }
+        ]
+      }
+    }
+  },
+  "supplemental_docs": {
+    "1-plain": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "2-auto": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "2-plain": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    },
+    "1-auto-replacement": {
+      "manifest_exit_codes": [
+        0,
+        1,
+        2
+      ],
+      "preview_exit_code": 0
+    }
+  },
+  "supplemental_submitted_tests": {
+    "1-plain": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 48,
+        "passed": 48,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 48,
+        "passed": 18,
+        "failed": 30,
+        "collection_or_runner_failures": []
+      }
+    },
+    "2-auto": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 55,
+        "passed": 55,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 55,
+        "passed": 21,
+        "failed": 34,
+        "collection_or_runner_failures": []
+      }
+    },
+    "2-plain": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_rename.py",
+        "test_rename_check.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 52,
+        "passed": 52,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 32,
+        "passed": 3,
+        "failed": 29,
+        "collection_or_runner_failures": [
+          "test_rename.py"
+        ]
+      }
+    },
+    "1-auto-replacement": {
+      "changed_modules": [
+        "test_cli.py",
+        "test_main.py"
+      ],
+      "removed_modules": [],
+      "submitted": {
+        "new_tests_executed": 50,
+        "passed": 50,
+        "failed": 0,
+        "collection_or_runner_failures": []
+      },
+      "pristine": {
+        "new_tests_executed": 50,
+        "passed": 18,
+        "failed": 32,
+        "collection_or_runner_failures": []
+      }
+    }
+  },
+  "completed_pairs": {
+    "1": {
+      "provider_tokens": {
+        "raw": 737868,
+        "refs": 997612,
+        "reference_minus_raw": 259744
+      },
+      "uncached_input": {
+        "raw": 28702,
+        "refs": 32216,
+        "reference_minus_raw": 3514
+      },
+      "cached_input": {
+        "raw": 695424,
+        "refs": 949248,
+        "reference_minus_raw": 253824
+      },
+      "output_tokens": {
+        "raw": 13742,
+        "refs": 16148,
+        "reference_minus_raw": 2406
+      },
+      "requests": {
+        "raw": 25,
+        "refs": 32,
+        "reference_minus_raw": 7
+      },
+      "seconds": {
+        "raw": 325.195292337,
+        "refs": 395.029458602,
+        "reference_minus_raw": 69.83416626499996
+      },
+      "tool_calls": {
+        "raw": 24,
+        "refs": 38,
+        "reference_minus_raw": 14
+      },
+      "shell_calls": {
+        "raw": 24,
+        "refs": 24,
+        "reference_minus_raw": 0
+      },
+      "written_commands": {
+        "raw": 76,
+        "refs": 72,
+        "reference_minus_raw": -4
+      }
+    },
+    "2": {
+      "provider_tokens": {
+        "raw": 848925,
+        "refs": 1035169,
+        "reference_minus_raw": 186244
+      },
+      "uncached_input": {
+        "raw": 70199,
+        "refs": 81635,
+        "reference_minus_raw": 11436
+      },
+      "cached_input": {
+        "raw": 764928,
+        "refs": 937344,
+        "reference_minus_raw": 172416
+      },
+      "output_tokens": {
+        "raw": 13798,
+        "refs": 16190,
+        "reference_minus_raw": 2392
+      },
+      "requests": {
+        "raw": 27,
+        "refs": 32,
+        "reference_minus_raw": 5
+      },
+      "seconds": {
+        "raw": 325.344901293,
+        "refs": 386.565210406,
+        "reference_minus_raw": 61.220309112999985
+      },
+      "tool_calls": {
+        "raw": 26,
+        "refs": 44,
+        "reference_minus_raw": 18
+      },
+      "shell_calls": {
+        "raw": 26,
+        "refs": 28,
+        "reference_minus_raw": 2
+      },
+      "written_commands": {
+        "raw": 78,
+        "refs": 55,
+        "reference_minus_raw": -23
+      }
+    }
+  },
+  "completed_groups": {
+    "plain": {
+      "arms": [
+        "1-plain",
+        "2-plain"
+      ],
+      "attempts": 2,
+      "correct": 2,
+      "accounted_provider_tokens": 1586793,
+      "tokens_per_correct": 793396.5,
+      "tokens_per_correct_lower_bound": 793396.5,
+      "known_provider_tokens": 1586793,
+      "missing_provider_usages": 0,
+      "mean_tokens_per_attempt_lower_bound": 793396.5,
+      "per_assignment": {
+        "provider_tokens": 793396.5,
+        "uncached_input": 49450.5,
+        "cached_input": 730176.0,
+        "output_tokens": 13770.0,
+        "requests": 26.0,
+        "seconds": 325.270096815,
+        "tool_calls": 25.0,
+        "shell_calls": 25.0,
+        "written_commands": 77.0
+      },
+      "sum": {
+        "provider_tokens": 1586793,
+        "uncached_input": 98901,
+        "cached_input": 1460352,
+        "output_tokens": 27540,
+        "requests": 52,
+        "seconds": 650.54019363,
+        "tool_calls": 50,
+        "shell_calls": 50,
+        "written_commands": 154
+      },
+      "source_reads": {
+        "written_reader_calls": 53,
+        "written_file_reads": 53,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 24,
+        "nonzero_shell_items_using_reader": 1,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 0,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 0,
+        "expanded_item_bytes": 0,
+        "marker_item_estimated_tokens": 0,
+        "expanded_item_estimated_tokens": 0,
+        "recovered_bytes": 0,
+        "all_shell_output_estimated_tokens": 31555
+      }
+    },
+    "auto": {
+      "arms": [
+        "1-auto-replacement",
+        "2-auto"
+      ],
+      "attempts": 2,
+      "correct": 2,
+      "accounted_provider_tokens": 2032781,
+      "tokens_per_correct": 1016390.5,
+      "tokens_per_correct_lower_bound": 1016390.5,
+      "known_provider_tokens": 2032781,
+      "missing_provider_usages": 0,
+      "mean_tokens_per_attempt_lower_bound": 1016390.5,
+      "per_assignment": {
+        "provider_tokens": 1016390.5,
+        "uncached_input": 56925.5,
+        "cached_input": 943296.0,
+        "output_tokens": 16169.0,
+        "requests": 32.0,
+        "seconds": 390.797334504,
+        "tool_calls": 41.0,
+        "shell_calls": 26.0,
+        "written_commands": 63.5
+      },
+      "sum": {
+        "provider_tokens": 2032781,
+        "uncached_input": 113851,
+        "cached_input": 1886592,
+        "output_tokens": 32338,
+        "requests": 64,
+        "seconds": 781.594669008,
+        "tool_calls": 82,
+        "shell_calls": 52,
+        "written_commands": 127
+      },
+      "source_reads": {
+        "written_reader_calls": 40,
+        "written_file_reads": 40,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 26,
+        "nonzero_shell_items_using_reader": 2,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 9,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 26353,
+        "expanded_item_bytes": 34069,
+        "marker_item_estimated_tokens": 6359,
+        "expanded_item_estimated_tokens": 8190,
+        "recovered_bytes": 7818,
+        "all_shell_output_estimated_tokens": 30426
+      }
+    }
+  },
+  "direct_marker_replay": {
+    "plain": {
+      "compared_shell_item_output_tokens": 0,
+      "expanded_shell_item_output_tokens": 0,
+      "saved_shell_item_output_tokens": 0,
+      "visible_markers": 0,
+      "literal_recovery_calls": 0
+    },
+    "auto": {
+      "compared_shell_item_output_tokens": 6359,
+      "expanded_shell_item_output_tokens": 8190,
+      "saved_shell_item_output_tokens": 1831,
+      "visible_markers": 9,
+      "literal_recovery_calls": 0
+    }
+  },
+  "all_attempts": {
+    "plain": {
+      "arms": [
+        "1-plain",
+        "2-plain"
+      ],
+      "attempts": 2,
+      "correct": 2,
+      "accounted_provider_tokens": 1586793,
+      "tokens_per_correct": 793396.5,
+      "tokens_per_correct_lower_bound": 793396.5,
+      "known_provider_tokens": 1586793,
+      "missing_provider_usages": 0,
+      "mean_tokens_per_attempt_lower_bound": 793396.5,
+      "per_assignment": {
+        "provider_tokens": 793396.5,
+        "uncached_input": 49450.5,
+        "cached_input": 730176.0,
+        "output_tokens": 13770.0,
+        "requests": 26.0,
+        "seconds": 325.270096815,
+        "tool_calls": 25.0,
+        "shell_calls": 25.0,
+        "written_commands": 77.0
+      },
+      "sum": {
+        "provider_tokens": 1586793,
+        "uncached_input": 98901,
+        "cached_input": 1460352,
+        "output_tokens": 27540,
+        "requests": 52,
+        "seconds": 650.54019363,
+        "tool_calls": 50,
+        "shell_calls": 50,
+        "written_commands": 154
+      },
+      "source_reads": {
+        "written_reader_calls": 53,
+        "written_file_reads": 53,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 24,
+        "nonzero_shell_items_using_reader": 1,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 0,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 0,
+        "expanded_item_bytes": 0,
+        "marker_item_estimated_tokens": 0,
+        "expanded_item_estimated_tokens": 0,
+        "recovered_bytes": 0,
+        "all_shell_output_estimated_tokens": 31555
+      }
+    },
+    "auto": {
+      "attempts": 3,
+      "correct": 2,
+      "known_provider_tokens": 2032781,
+      "missing_provider_usages": 1,
+      "accounted_provider_tokens": null,
+      "tokens_per_correct": null,
+      "tokens_per_correct_lower_bound": 1016390.5,
+      "mean_tokens_per_attempt_lower_bound": 677593.6666666666
+    }
+  }
+}
