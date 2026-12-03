@@ -48,8 +48,10 @@ def context_for(private, modules, enabled):
 
 def preflight(work, private, context):
     command, env = agent_adapter.shell_probe('control', work, private, PROBE, context=context)
-    with (private/'preflight.log').open('wb') as log:
-        proc = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=40)
+    # Pty-less agent shell tools deliver stdout through a pipe. A regular-file
+    # redirection explicitly requests full output and bypasses compact rendering.
+    proc = subprocess.run(command, env=env, capture_output=True, timeout=40)
+    (private/'preflight.log').write_bytes(proc.stdout + proc.stderr)
     proc.check_returncode()
     files = list(context['receipts'].iterdir())
     checks = [json.loads(p.read_text()) for p in files]
