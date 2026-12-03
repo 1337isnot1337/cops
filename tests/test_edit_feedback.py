@@ -60,6 +60,10 @@ class EditFeedback(unittest.TestCase):
         self.assertEqual(self.invoke(self.patch(result, cwd=str(self.src))), 'test ok 9')
         self.assertEqual((self.root / 'run.log').read_text().splitlines(), [str(self.root)])
         self.assertEqual(self.invoke(self.patch(PATCH_OK + 'D src/deleted.py\n')), 'test ok 9')
+        moved = self.patch(PATCH_OK + 'M docs.txt\n', tool_input={
+            'command': '*** Begin Patch\n*** Update File: src/a.py\n*** Move to: docs.txt\n@@\n-old\n+new\n*** End Patch'
+        })
+        self.assertEqual(self.invoke(moved), 'test ok 9')
 
     def test_skips_unsuccessful_tools_escapes_and_other_projects(self):
         self.program('touch ran')

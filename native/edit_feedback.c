@@ -89,6 +89,22 @@ static bool relevant(json_t *event, const char *root, const char *glob) {
         if (!end) break;
         line = end + 1;
     }
+    /* The Codex success list names only the destination when a file moves. */
+    const char *patch = field(json_object_get(event, "tool_input"), "command");
+    const char *update = "\n*** Update File: ";
+    while (patch && (patch = strstr(patch, update))) {
+        patch += strlen(update);
+        const char *end = strchr(patch, '\n');
+        if (!end) break;
+        size_t len = (size_t)(end - patch);
+        if (len && len < PATH_MAX && !strncmp(end, "\n*** Move to: ", 14)) {
+            char old[PATH_MAX];
+            memcpy(old, patch, len);
+            old[len] = 0;
+            if (matches(root, cwd, glob, old)) return true;
+        }
+        patch = end;
+    }
     return false;
 }
 
