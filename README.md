@@ -1,28 +1,20 @@
 # cops (Compact OPerationS)
 
-`cops` gives shell users and coding agents short commands for inspecting Git repositories, GitHub issues and runs, source files, JSON, and Linux services, processes, and jobs. The default output is compact text. Use `--json` for scripts and `--save FILE` for the full result.
+`cops` is a shell interface for **coding agents**. It encodes operations as one-token commands and returns compact answers for Git, GitHub, SSH, files, JSON, jobs, and Linux services and processes.
 
-## Install
+## Install in the agent shell
 
-Clone the repository on Linux and run the executable directly. Use Python 3.11 or newer. Individual commands use the corresponding local tools, including Git, ripgrep, OpenSSH, and systemd. GitHub commands use an authenticated GitHub CLI (`gh`).
+On Linux with Python 3.11+, run this once. Use a directory on the agent’s `PATH` for the links.
 
 ```sh
 git clone https://github.com/1337isnot1337/cops.git
 cd cops
-./cops.py --help
-./cops.py check
+./cops.py link "$HOME/.local/bin"
 ```
 
-To install the full command name as `cops`, run the following from the checkout with `~/.local/bin` on your `PATH`.
-
-```sh
-mkdir -p "$HOME/.local/bin"
-ln -s "$PWD/cops.py" "$HOME/.local/bin/cops"
-```
+The installer creates `c` and the numeric commands. Run `23` to verify the installation. Individual operations use the corresponding local tools, including Git, ripgrep, OpenSSH and systemd. GitHub operations use an authenticated `gh`.
 
 ## One-token commands for agents
-
-Run `./cops.py link "$HOME/.local/bin"` with that directory on `PATH`. This installs the one-token executable `c` and numeric commands. For an agent-only installation, pass a directory on the agent’s own `PATH`. Re-running the installer reuses matching links and reports conflicting filenames.
 
 Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
 
@@ -37,39 +29,29 @@ Use `c id job watch` to look up one operation, `c id job` to list a group, or `c
 
 ## Examples
 
-The [command reference](SHORTCUTS.md) lists compact reads and their output. In the SSH examples, replace `HOST` with your SSH destination.
+The [command reference](SHORTCUTS.md) gives invocations and output fields. Replace `HOST` with the configured SSH destination.
 
-```sh
-cops --help
-cops check
-cops ssh HOST --cwd '~/project' -- git status -sb
-cops --json ssh HOST --script check.sh
-cops job status /path/to/job --pid 1234
-cops job watch /path/to/job --json
-cops job status /remote/job --host HOST --json
-cops json get '~/project/result.json' status progress --host HOST --json
-cops process inspect 1234 --host HOST --json
-cops service inspect worker.service --host HOST --lines 10
-cops disk inspect '~/project' --host HOST --limit 10
-cops pr inspect OWNER/REPO 39 --json
-cops discussion read OWNER/REPO 39 --last 5
-cops discussion read OWNER/REPO 39 --since CURSOR --limit 20
-cops repo inspect . --json
-cops context search "deployment checklist" --dir ./notes
-cops json get result.json status progress coverage.search_complete
-```
+| Operation | Agent command |
+| --- | --- |
+| Show Git changes and check whitespace | `50` |
+| Read lines 8–22 of a file | `11 README.md 8 22` |
+| Locate the innermost frame and exception in a Python traceback | `20 build.log` |
+| Read a JSON field | `3 result.json status` |
+| Inspect a remote job as JSON | `501 /remote/job --host HOST` |
+| Execute a remote command with its arguments | `22 HOST -- git status -sb` |
+| Inspect a pull request as JSON | `600 OWNER/REPO 39` |
 
-Run `cops COMMAND SUBCOMMAND --help` for options (`cops ssh --help` for SSH). Add `--json` for machine-readable output. Inspectors accept `--save FILE` for full data. These flags work before the command or after the subcommand; SSH options must precede the remote command's `--` separator. Saved files use an atomic replacement and mode 0600; saving over a local input file is rejected. For job directories, all three reserved input filenames are protected even when absent, so a saved snapshot cannot become a watch input. Large selected values, comment bodies, file lists, and context passages are bounded on stdout. `--save` retains complete selected values/comments/passages and fetched file lists.
+Run `ID --help` for the arguments of one operation. Named forms in the reference also work after `c`, for example `c repo check`. Add `--json` for machine-readable output. Inspectors accept `--save FILE` for full data. These flags work before the command or after the subcommand; SSH options must precede the remote command's `--` separator. Saved files use an atomic replacement and mode 0600; saving over a local input file is rejected. For job directories, all three reserved input filenames are protected even when absent, so a saved snapshot cannot become a watch input. Large selected values, comment bodies, file lists, and context passages are bounded on stdout. `--save` retains complete selected values/comments/passages and fetched file lists.
 
 Default text is capped at 6,000 characters. When the rendered text exceeds that budget, cops saves the complete rendered text in a private mode-0600 artifact under `$XDG_STATE_HOME/cops/output` and prints its path with the preview. Per-field truncation still applies; `--save` is the route to full fetched data. JSON schemas and existing list/field limits are unchanged. Prefer default text for reading and `--json` when a caller needs to process fields.
 
 ## Concise local QA
 
-`cops check` runs the local regression suite from the source directory, regardless of your working directory, and prints a short PASS/FAIL result plus a full log path. Failure names are bounded; tracebacks remain in the log. `--json` returns counts, status, timing, and the log path. `--timeout` defaults to 120 seconds; timeout reports retain captured partial output. The tests use local fixtures rather than making live SSH/GitHub calls. This command does not recursively invoke itself.
+`23` runs the local regression suite from the source directory, regardless of your working directory, and prints a short PASS/FAIL result plus a full log path. Failure names are bounded; tracebacks remain in the log. `--json` returns counts, status, timing, and the log path. `--timeout` defaults to 120 seconds; timeout reports retain captured partial output. The tests use local fixtures rather than making live SSH/GitHub calls. This command does not recursively invoke itself.
 
 ## SSH and remote inspection
 
-`cops ssh HOST -- COMMAND ARG...` transports argv without requiring callers to build nested shell quotes. `--cwd` selects a remote working directory; quoted `~`/`~/…` expands on that host. `--script FILE` reads a local Bash script; `--script -` reads the script from stdin. Command mode does not forward additional stdin data. Bash is invoked explicitly through a fixed `bash -s` SSH command, so a Fish login shell does not interpret user script syntax.
+`22 HOST -- COMMAND ARG...` transports argv without requiring callers to build nested shell quotes. `--cwd` selects a remote working directory; quoted `~`/`~/…` expands on that host. `--script FILE` reads a local Bash script; `--script -` reads the script from stdin. Command mode does not forward additional stdin data. Bash is invoked explicitly through a fixed `bash -s` SSH command, so a Fish login shell does not interpret user script syntax.
 
 The cops-owned profile uses batch authentication, an 8-second connection timeout, keepalives, and `ControlMaster=auto` with a 60-second idle persistence period. It inherits existing SSH aliases/keys and does not edit SSH configuration. Sockets live in a private, ownership-checked `cops-ssh-UID` directory under `$XDG_RUNTIME_DIR` or `/tmp`. `--no-reuse` disables this profile's connection sharing. `--timeout` bounds the client operation and pipe draining (60 seconds by default for explicit SSH commands), including when its parent exits before local child processes release their pipes. Cleanup signals only the local process group created for that call. No arbitrary remote command is retried. A disconnected/timed-out client does not prove remote work stopped: `remote_completion_unknown` records that limit, and cops does not cancel remote jobs.
 
@@ -101,16 +83,16 @@ Use these commands when the requested answer fits a scalar or a few rows. GitHub
 
 | Command | Default answer |
 | --- | --- |
-| `cops issue comments 123 --url` | Newest comment URL. Omit `--url` for its body, or use `--count` for the total. |
-| `cops issue list 'search text' -n 5` | Issue number and title across all states. |
-| `cops pr list -n 5` | Open PR numbers and titles. Accepts a search query. |
-| `cops pr merge-sha 123` | Full merge commit SHA. |
-| `cops run list -w ci.yml -n 5` | Run ID, status and conclusion. Optional `-b BRANCH` and `-c SHA` filter the runs. |
-| `cops run jobs 123456` | Job name, status and conclusion for each job. |
-| `cops repo tip main` | Full SHA of that exact branch on `origin`. Use `--remote NAME` for another remote. |
-| `cops repo contains ANCESTOR [TIP]` | Exit 0 for yes, 1 for no. The default tip is `HEAD`. Ordinary text output is empty. |
-| `cops files -i REGEX DIR` | First 30 matching paths from `rg --files`. Use `-n` for a different count. |
-| `cops service timers 'backup*'` | Matching user timers with next, remaining, last, elapsed, unit and service. Supports `--all`, `--system` and `--host`. |
+| `150 123` | Newest comment URL. Use `78 123` for its body or `151 123` for the count. |
+| `77 'search text' -n 5` | Issue number and title across all states. |
+| `97 -n 5` | Open PR numbers and titles. Accepts a search query. |
+| `99 123` | Full merge commit SHA. |
+| `84 -w ci.yml -n 5` | Run ID, status and conclusion. Optional `-b BRANCH` and `-c SHA` filter the runs. |
+| `83 123456` | Job name, status and conclusion for each job. |
+| `47 main` | Full SHA of that exact branch on `origin`. Use `--remote NAME` for another remote. |
+| `48 ANCESTOR [TIP]` | Exit 0 for yes, 1 for no. The default tip is `HEAD`. Ordinary text output is empty. |
+| `21 -i REGEX DIR` | First 30 matching paths from `rg --files`. Use `-n` for a different count. |
+| `146 'backup*'` | Matching user timers with next, remaining, last, elapsed, unit and service. Supports `--all`, `--system` and `--host`. |
 
 Issue and PR listings accept `--state` and `--show-state`. GitHub lists emit tab-separated columns, escaping tabs, newlines and backslashes in values. Empty lists succeed. A missing comment, merge SHA, remote branch, or file match returns 1. An issue with zero comments returns the count 0 successfully. Git errors such as an unknown revision return 2. Timer JSON contains systemd's native values.
 
@@ -120,25 +102,25 @@ Compare both the command text and the returned output on equivalent inputs when 
 
 | Command | Returned information |
 | --- | --- |
-| `cops match REGEX [PATH ...]` | First 20 matching source lines with their original line numbers. A file path appears once per group. Use `-i` for case-insensitive matching and `-n N` for a different global limit. |
-| `cops lines FILE FIRST LAST` | Inclusive physical line range, including blank lines. Use `-n` to include the original line numbers. |
-| `cops repo last [REF]` | Abbreviated commit hash and subject. Defaults to HEAD. Use `--full` for the full object ID. |
-| `cops repo changed [REV [REV]]` | Changed paths from Git. Text groups three or more consecutive entries in the same directory. JSON has the exact full paths in Git order. Accepts `--staged` or a Git `--filter` such as `U`. |
-| `cops pr state NUMBER` | State, full head SHA, merge SHA and PR URL. An empty third column means there is no merge commit. |
-| `cops gh rate [RESOURCE ...]` | Remaining requests, limit, used requests and reset epoch. Defaults to core, search and graphql. Use `core --remaining` for a single count. |
-| `cops service state UNIT ...` | Unit ID, active state, substate and main exit status. Missing units are identified and return exit 1. |
-| `cops service log UNIT -n N` | The last N journal messages in order, default 20. Supports `--since`. |
-| `cops process usage PID` | Elapsed process time, lifetime CPU percentage and resident KiB, in that order. An absent PID returns exit 1. |
-| `cops http status URL` | Final HTTP status after a GET and redirects. Use `--effective` for the final URL. A received 404 is a successful status read. Transport failures return an error. |
+| `10 REGEX [PATH ...]` | First 20 matching source lines with their original line numbers. A file path appears once per group. Use `-i` for case-insensitive matching and `-n N` for a different global limit. |
+| `11 FILE FIRST LAST` | Inclusive physical line range, including blank lines. Use `-n` to include the original line numbers. |
+| `31 [REF]` | Abbreviated commit hash and subject. Defaults to HEAD. Use `--full` for the full object ID. |
+| `32 [REV [REV]]` | Changed paths from Git. Text groups three or more consecutive entries in the same directory. JSON has the exact full paths in Git order. Accepts `--staged` or a Git `--filter` such as `U`. |
+| `98 NUMBER` | State, full head SHA, merge SHA and PR URL. An empty third column means there is no merge commit. |
+| `67 [RESOURCE ...]` | Remaining requests, limit, used requests and reset epoch. Defaults to core, search and graphql. Use `core --remaining` for a single count. |
+| `144 UNIT ...` | Unit ID, active state, substate and main exit status. Missing units are identified and return exit 1. |
+| `145 UNIT -n N` | The last N journal messages in order, default 20. Supports `--since`. |
+| `132 PID` | Elapsed process time, lifetime CPU percentage and resident KiB, in that order. An absent PID returns exit 1. |
+| `6 URL` | Final HTTP status after a GET and redirects. Use `152 URL` to include the final URL. A received 404 is a successful status read. Transport failures return an error. |
 
 Both service reads default to the user manager and accept `--system`. They and `process usage` also support `--host HOST`. The selected source range or matching lines are available through `--save FILE` when a text preview reaches the output limit.
 
 ## GitHub issues and Actions runs
 
 ```sh
-cops issue inspect OWNER/REPO 123 --last 2
-cops run inspect OWNER/REPO 12345678
-cops run watch OWNER/REPO --workflow ci.yml --branch main --timeout 600
+79 OWNER/REPO 123 --last 2
+85 OWNER/REPO 12345678
+86 OWNER/REPO --workflow ci.yml --branch main --timeout 600
 ```
 
 `issue inspect` reads the issue body and the newest comments in one GitHub query. The default is three comments, oldest first within the selected tail. `--last 0` returns the issue and total comment count. `--chars` controls each body's preview length. `--save FILE` includes the full bodies of the issue and the selected comments.
@@ -150,9 +132,9 @@ Inspecting a run returns 0 after a successful read, including for a failed run. 
 ## Git diff checks
 
 ```sh
-cops repo check .
-cops repo check . --staged
-cops repo check . --range origin/main...HEAD
+50 .
+153 .
+50 . --range origin/main...HEAD
 ```
 
 `repo check` reports changed tracked paths, insertion and deletion totals, and Git's own whitespace and conflict-marker diagnostics. By default it checks staged and unstaged changes separately, including staged additions before the first commit. Use `repo inspect` to list untracked files. A revision range resolves both commits once. Two dots compare the endpoints and three dots compare the merge base with the head. `--limit` bounds displayed files and diagnostic lines per diff. `--save FILE` preserves the complete results. The command returns 0 when Git's checks pass, 1 for reported defects, and 2 for read or revision errors. The same check works through `--host HOST`.

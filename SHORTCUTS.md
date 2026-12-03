@@ -2,24 +2,24 @@
 
 For one-token invocations, run `c id GROUP` for a short lookup or `c id GROUP VERB` for one ID. Run the number as the command. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
 
-Start with the answer you need. The first table uses full commands. Later tables show the operands after `cops`. Run a command with `--help` for its options.
+The first column gives the complete agent invocation. Run a command with `--help` for its options.
 
 ## Start with the smallest answer
 
-Run `cops` for the command names or `cops repo` for the names in a group. Use `--help` when you need the arguments and descriptions. These shorter reads accept `--json` and `--save FILE`. GitHub reads also accept `-R OWNER/REPO`.
+Use `c id repo` for Git operations and their IDs. Use `--help` when you need the arguments and descriptions. These shorter reads accept `--json` and `--save FILE`. GitHub reads also accept `-R OWNER/REPO`.
 
 | Command | Answer |
 | --- | --- |
-| `cops paths 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. |
-| `cops paths @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
-| `cops tree [REV] [TEXT]` | File paths in a local Git tree. For example, `cops tree HEAD .lean`. |
-| `cops checks 1192 [BUCKET]` | Check names and states. Select `fail`, `pending`, `cancel`, `pass` or `skipping`. A numeric prefix gives the number of consecutive identical checks. The command preserves the native check exit status. |
-| `cops steps RUN [STATE]` | Step numbers, names, statuses and conclusions. For example, `cops steps RUN failure`. A bracketed status and conclusion apply to the following two-column steps in that job. |
-| `cops workflows [TEXT] [-n N]` | Workflow IDs, names and states. A case-insensitive name search includes every page, then returns the first N matches (default 50). Disabled workflows are included. |
-| `cops body NUMBER [TEXT]` | The issue or PR body. With a literal substring, prints matching physical lines and their original line numbers. Returns 1 for no matching lines. |
-| `cops where NAME [DIR]` | Locate files by exact basename, including literal glob characters. Defaults to the current worktree root, or the current directory outside Git. Returns up to ten sorted paths relative to your working directory. Use `-n N` for more. |
-| `cops at FILE:LINE` · `cops at FILE TEXT` | Show a numbered source window around a line or a literal substring. Defaults to two context lines and three hits. Use `-C N` and `-n N` to change them. Overlapping windows are merged. |
-| `cops tb LOG` | Print the innermost file, line, function and exception headline of the last ordinary Python traceback in a saved log. The location can be passed to `cops at` for source context. |
+| `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. |
+| `12 @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
+| `13 [REV] [TEXT]` | File paths in a local Git tree. For example, `13 HEAD .lean`. |
+| `14 1192 [BUCKET]` | Check names and states. Select `fail`, `pending`, `cancel`, `pass` or `skipping`. A numeric prefix gives the number of consecutive identical checks. The command preserves the native check exit status. |
+| `15 RUN [STATE]` | Step numbers, names, statuses and conclusions. For example, `15 RUN failure`. A bracketed status and conclusion apply to the following two-column steps in that job. |
+| `16 [TEXT] [-n N]` | Workflow IDs, names and states. A case-insensitive name search includes every page, then returns the first N matches (default 50). Disabled workflows are included. |
+| `17 NUMBER [TEXT]` | The issue or PR body. With a literal substring, prints matching physical lines and their original line numbers. Returns 1 for no matching lines. |
+| `18 NAME [DIR]` | Locate files by exact basename, including literal glob characters. Defaults to the current worktree root, or the current directory outside Git. Returns up to ten sorted paths relative to your working directory. Use `-n N` for more. |
+| `19 FILE:LINE` · `19 FILE TEXT` | Show a numbered source window around a line or a literal substring. Defaults to two context lines and three hits. Use `-C N` and `-n N` to change them. Overlapping windows are merged. |
+| `20 LOG` | Print the innermost file, line, function and exception headline of the last ordinary Python traceback in a saved log. The location can be passed to `19` for source context. |
 
 In a compact path list, a line such as `src/Report….py` is a template. Insert each following indented value at the ellipsis. For example, `Daily` means `src/ReportDaily.py`, and `""` means `src/Report.py`. JSON and saved results contain the full selected paths in source order. The original long commands still provide their established text layouts.
 
@@ -36,21 +36,21 @@ Run these from the checkout. Paths in results containing control characters are 
 
 | Command | Answer |
 | --- | --- |
-| `repo root` | Absolute worktree root. |
-| `repo branch` | Current local branch. A detached HEAD produces empty stdout and succeeds. |
-| `repo sha [REV]` | Full object ID. Defaults to HEAD. |
-| `repo upstream` | Upstream of the current branch, such as `origin/main`. A missing upstream returns 2. |
-| `repo origin` | Fetch URL configured for origin. |
-| `repo divergence LEFT RIGHT` | Two tab-separated commit counts, unique to LEFT and unique to RIGHT. |
-| `repo history [N] [--ref REV]` | Abbreviated commit IDs and subjects. Defaults to the latest five on HEAD. |
-| `repo untracked` | Untracked, non-ignored paths below the current directory. |
-| `repo tree-files [REV]` | Tracked paths in the specified tree below the current directory. Defaults to HEAD. |
-| `repo commit-files [REV]` | Paths changed by one commit, using Git's `show --name-only` merge behavior. Defaults to HEAD. |
-| `repo refs` | Local branch names and full object IDs. |
-| `repo tracked-count` | Count of index entries below the current directory. Unmerged paths can have multiple stages. |
-| `repo count [REV or RANGE]` | Number of reachable commits. For example, `repo count main..topic` counts commits unique to topic relative to main. |
-| `repo lines REV:PATH FIRST LAST [-n]` | Inclusive physical lines from a committed text file. Use `-n` to add line numbers. |
-| `repo trees` | All registered worktree paths, including linked worktrees. |
+| `33` | Absolute worktree root. |
+| `34` | Current local branch. A detached HEAD produces empty stdout and succeeds. |
+| `37 [REV]` | Full object ID. Defaults to HEAD. |
+| `35` | Upstream of the current branch, such as `origin/main`. A missing upstream returns 2. |
+| `36` | Fetch URL configured for origin. |
+| `41 LEFT RIGHT` | Two tab-separated commit counts, unique to LEFT and unique to RIGHT. |
+| `42 [N] [--ref REV]` | Abbreviated commit IDs and subjects. Defaults to the latest five on HEAD. |
+| `43` | Untracked, non-ignored paths below the current directory. |
+| `39 [REV]` | Tracked paths in the specified tree below the current directory. Defaults to HEAD. |
+| `40 [REV]` | Paths changed by one commit, using Git's `show --name-only` merge behavior. Defaults to HEAD. |
+| `44` | Local branch names and full object IDs. |
+| `45` | Count of index entries below the current directory. Unmerged paths can have multiple stages. |
+| `38 [REV or RANGE]` | Number of reachable commits. For example, `38 main..topic` counts commits unique to topic relative to main. |
+| `30 REV:PATH FIRST LAST [-n]` | Inclusive physical lines from a committed text file. Use `-n` to add line numbers. |
+| `46` | All registered worktree paths, including linked worktrees. |
 
 ## Source and filesystem
 
@@ -58,14 +58,14 @@ The three source searches use ripgrep’s file and ignore rules and return the f
 
 | Command | Answer |
 | --- | --- |
-| `text headings [PATH ...]` | Markdown headings starting with one to six hashes and a space. |
-| `text defs [PATH ...]` | Python `def`, `async def` and `class` declarations. |
-| `text lean [PATH ...]` | Lean `theorem`, `lemma`, `def`, `abbrev`, `structure` and `inductive` declarations. |
-| `fs count [DIR]` | Number of files that `rg --files` would list, including correct counts for names containing newlines. |
-| `fs latest [DIR] [N]` | Names of the newest non-hidden entries, in GNU `ls -t` order. Defaults to five. |
-| `fs hash FILE` | SHA-256 digest of the contents. Follows symlinks. |
-| `fs mode FILE` | Permission bits in octal, including setuid, setgid and sticky bits. Reads the link itself for a symlink. |
-| `fs size FILE` | Size in bytes from stat. For a symlink this is the length of the link target string. |
+| `110 [PATH ...]` | Markdown headings starting with one to six hashes and a space. |
+| `111 [PATH ...]` | Python `def`, `async def` and `class` declarations. |
+| `112 [PATH ...]` | Lean `theorem`, `lemma`, `def`, `abbrev`, `structure` and `inductive` declarations. |
+| `120 [DIR]` | Number of files that `rg --files` would list, including correct counts for names containing newlines. |
+| `121 [DIR] [N]` | Names of the newest non-hidden entries, in GNU `ls -t` order. Defaults to five. |
+| `122 FILE` | SHA-256 digest of the contents. Follows symlinks. |
+| `123 FILE` | Permission bits in octal, including setuid, setgid and sticky bits. Reads the link itself for a symlink. |
+| `124 FILE` | Size in bytes from stat. For a symlink this is the length of the link target string. |
 
 ## Services and processes
 
@@ -73,12 +73,12 @@ Service reads default to the systemd user manager. Add `--system` for the system
 
 | Command | Answer |
 | --- | --- |
-| `service pid UNIT` | MainPID as an integer, including 0 when systemd reports it. |
-| `service active UNIT` | Active state, with the exit status returned by `systemctl is-active` for a reported state. |
-| `service enabled UNIT` | Enablement state and the corresponding `systemctl is-enabled` exit status. |
-| `service props UNIT PROPERTY ...` | Requested systemd properties as native `Name=value` rows. |
-| `process cwd PID` | Current working directory from Linux procfs. |
-| `process exe PID` | Executable path from Linux procfs. |
+| `140 UNIT` | MainPID as an integer, including 0 when systemd reports it. |
+| `141 UNIT` | Active state, with the exit status returned by `systemctl is-active` for a reported state. |
+| `142 UNIT` | Enablement state and the corresponding `systemctl is-enabled` exit status. |
+| `143 UNIT PROPERTY ...` | Requested systemd properties as native `Name=value` rows. |
+| `130 PID` | Current working directory from Linux procfs. |
+| `131 PID` | Executable path from Linux procfs. |
 
 ## GitHub
 
@@ -86,30 +86,30 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 
 | Command | Answer |
 | --- | --- |
-| `issue body NUMBER` | Full issue body. |
-| `issue title NUMBER` | Issue title. |
-| `issue state NUMBER` | Open or closed state. |
-| `issue dates NUMBER` | Creation, update and close timestamps. The last column is empty on an open issue. |
-| `issue labels NUMBER` | Label names, one per line. |
-| `issue assignees NUMBER` | Assignee logins, one per line. |
-| `issue recent NUMBER [-n N]` | Last N comments in chronological order, with creation time, author and full body. Defaults to three, with a maximum of 100. |
-| `pr body NUMBER` | Full pull request body. |
-| `pr files NUMBER` | Changed paths across the pages returned by GitHub’s pull request files endpoint. |
-| `pr reviews NUMBER` | Reviewer, state and submission time per review returned by `gh pr view`. |
-| `pr branches NUMBER` | Base and head branch names. |
-| `pr head NUMBER` | Full head commit ID. |
-| `pr checks NUMBER` | All returned check names, grouped under their bucket and state. Preserves the exit status on a valid `gh pr checks` result. |
-| `pr find-head BRANCH [-n N]` | PR number, state and title for that head branch across all states. Defaults to 30 results. |
-| `run status ID` | Run status and conclusion. The conclusion is empty while pending. |
-| `run steps ID` | Each job name once, followed by step number, name, status and conclusion. Jobs waiting for steps are included. |
-| `run latest WORKFLOW [-b BRANCH]` | ID of the latest matching run. Accepts a name, filename or workflow ID. |
-| `gh default` | Default branch name. |
-| `gh name` | Canonical repository owner/name. |
-| `gh comment ID` | Full body of one issue or PR conversation comment, addressed by numeric comment ID. |
-| `gh dir [PATH] [--ref REV]` | Entry types and names in a remote directory. Defaults to the repository root on the default branch. |
-| `gh file PATH [--ref REV]` | UTF-8 source text from GitHub. JSON includes the exact text and blob SHA. |
-| `gh commit-files REV` | Changed paths across the pages returned for a remote commit. |
-| `gh workflows [-n N]` | Workflow IDs and names grouped by state. Includes disabled workflows. Defaults to 50. |
+| `70 NUMBER` | Full issue body. |
+| `71 NUMBER` | Issue title. |
+| `72 NUMBER` | Open or closed state. |
+| `75 NUMBER` | Creation, update and close timestamps. The last column is empty on an open issue. |
+| `73 NUMBER` | Label names, one per line. |
+| `74 NUMBER` | Assignee logins, one per line. |
+| `76 NUMBER [-n N]` | Last N comments in chronological order, with creation time, author and full body. Defaults to three, with a maximum of 100. |
+| `90 NUMBER` | Full pull request body. |
+| `93 NUMBER` | Changed paths across the pages returned by GitHub’s pull request files endpoint. |
+| `94 NUMBER` | Reviewer, state and submission time per review returned by `gh pr view`. |
+| `92 NUMBER` | Base and head branch names. |
+| `91 NUMBER` | Full head commit ID. |
+| `95 NUMBER` | All returned check names, grouped under their bucket and state. Preserves the exit status on a valid `gh pr checks` result. |
+| `96 BRANCH [-n N]` | PR number, state and title for that head branch across all states. Defaults to 30 results. |
+| `80 ID` | Run status and conclusion. The conclusion is empty while pending. |
+| `81 ID` | Each job name once, followed by step number, name, status and conclusion. Jobs waiting for steps are included. |
+| `82 WORKFLOW [-b BRANCH]` | ID of the latest matching run. Accepts a name, filename or workflow ID. |
+| `63` | Default branch name. |
+| `64` | Canonical repository owner/name. |
+| `65 ID` | Full body of one issue or PR conversation comment, addressed by numeric comment ID. |
+| `61 [PATH] [--ref REV]` | Entry types and names in a remote directory. Defaults to the repository root on the default branch. |
+| `62 PATH [--ref REV]` | UTF-8 source text from GitHub. JSON includes the exact text and blob SHA. |
+| `60 REV` | Changed paths across the pages returned for a remote commit. |
+| `66 [-n N]` | Workflow IDs and names grouped by state. Includes disabled workflows. Defaults to 50. |
 
 All commands accept `--json` and `--save FILE`. JSON contains the complete selected result with named fields. Long ordinary text uses the existing 6,000-character preview and links to the full rendering. Empty collections succeed. A source search with no hits, a repository with no default branch, or a workflow with no matching run returns 1. Native Git errors and inaccessible GitHub resources normally return 2.
 

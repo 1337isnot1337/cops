@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Operational inspection helpers and explicit SSH commands for agents and humans."""
+"""Token-efficient shell operations for coding agents."""
 import argparse
 from datetime import datetime, timezone
 import json

@@ -1,8 +1,8 @@
-# cops
+# cops (Compact OPerationS)
 
-> Compact command-line tools for Git, GitHub, files, JSON, SSH, and Linux operations.
+> One-token shell operations for coding agents.
 
-Use numeric commands for minimum input tokens. Install with `./cops.py link DIR` where DIR is on PATH. `c id GROUP VERB` returns the text ID. Add 500 for JSON. Run the number directly, e.g. `502 job.json` for job watch with JSON output.
+Use numeric commands for minimum input tokens. Install with `./cops.py link DIR` where DIR is on PATH. `c id GROUP VERB` returns the text ID. Add 500 for JSON. Run the number directly, e.g. `502 job.json` for job watch with JSON output. Keep the ID for repeat calls. Use text for values and lists, JSON when consuming structured fields, and `--save FILE` for full results.
 
 - [Repository and installation](https://github.com/1337isnot1337/cops)
 - [Command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md)
