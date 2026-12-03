@@ -1,6 +1,7 @@
 import os
 import pathlib
 import select
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -67,3 +68,29 @@ class DiagnosticBlocks(unittest.TestCase):
             self.assertEqual(proc.returncode, 128 + signal.SIGPIPE)
         finally:
             os.close(w)
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_four_hyphens_select_blocks_only_as_first_argument(self):
+        raw = self.block * 2
+        packed = self.run_mode(['--blocks'], raw).stdout
+        self.assertIn(b'@@=', packed)
+        self.assertNotEqual(self.run_mode(['---'], raw).stdout, packed)
+        with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / 'g').symlink_to(BINARY)
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'])
+            shells = (['sh', '-c'], ['bash', '--norc', '-c'], ['fish', '--no-config', '-c'])
+            for shell, *opts in shells:
+                if not shutil.which(shell):
+                    continue
+                for source in ('g ----', 'cat | g "----"', "g '----' cat"):
+                    result = subprocess.run([shell, *opts, source], input=raw, env=env,
+                                            cwd=tmp, capture_output=True, timeout=4)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (0, packed, b''), (shell, source))
+        for args in (['--', '----'], ['-e', '----'], ['--', '--blocks'],
+                     ['--fixed-strings', '----'], ['-----']):
+            raw = b'----\n--blocks\n'
+            rg = subprocess.run(['rg', *args], input=raw, capture_output=True)
+            got = self.run_mode(args, raw)
+            self.assertEqual((got.returncode, got.stdout, got.stderr),
+                             (rg.returncode, rg.stdout, rg.stderr), args)

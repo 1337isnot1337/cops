@@ -395,7 +395,7 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--unpack")) return unpack(stdin);
     bool paths = argc >= 2 && !strcmp(argv[1], "--paths");
     bool line_mode = argc >= 2 && (!strcmp(argv[1], "---") || !strcmp(argv[1], "--pack-paths"));
-    bool blocks = argc >= 2 && !strcmp(argv[1], "--blocks");
+    bool blocks = argc >= 2 && (!strcmp(argv[1], "----") || !strcmp(argv[1], "--blocks"));
     if (blocks && argc == 2)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_blocks(stdin);
     if (line_mode && argc == 2)

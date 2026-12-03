@@ -35,7 +35,7 @@ def main():
                 for form in forms:
                     cmd = [lean, source]
                     if form == 'folded':
-                        cmd = [formatter, '--blocks', *cmd]
+                        cmd = [formatter, '----', *cmd]
                     start = time.perf_counter_ns()
                     result = subprocess.run(cmd, cwd=root, capture_output=True, timeout=10)
                     wall[form].append((time.perf_counter_ns() - start) / 1e6)
