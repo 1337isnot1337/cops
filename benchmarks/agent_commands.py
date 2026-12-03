@@ -140,11 +140,13 @@ def shell_items(path):
                 issues['unkeyed_shell_events'] += 1
                 continue
             state = items.setdefault(ident, {'start': index})
+            if 'end' in state:
+                continue  # A replayed start/update must not replace the terminal output.
             for key in ('command', 'exit_code', 'status', 'aggregated_output'):
                 if item.get(key) is not None:
                     state[key] = item[key]
             if event['type'] == 'item.completed':
-                state.setdefault('end', index)
+                state['end'] = index
     return items.values(), issues
 
 
@@ -273,12 +275,19 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('cohort', type=Path)
     args = cli.parse_args()
-    import tiktoken
-    import tree_sitter_bash
-    from tree_sitter import Language, Parser
+    try:
+        import tiktoken
+        import tree_sitter_bash
+        from tree_sitter import Language, Parser
+    except ImportError:
+        cli.exit(2, 'Install tiktoken, tree-sitter and tree-sitter-bash for command analysis.\n')
     parser = Parser(Language(tree_sitter_bash.language()))
-    print(json.dumps(cohort(args.cohort, parser, tiktoken.get_encoding('o200k_base')),
-                     indent=2, sort_keys=True))
+    encoding = tiktoken.get_encoding('o200k_base')
+    try:
+        report = cohort(args.cohort, parser, encoding)
+    except (OSError, ValueError, TypeError, KeyError):
+        cli.exit(2, 'Cannot read a valid cohort plan, sealed row, or trace.\n')
+    print(json.dumps(report, indent=2, sort_keys=True))
 
 
 if __name__ == '__main__':

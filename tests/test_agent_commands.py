@@ -34,6 +34,7 @@ class TestAgentCommands(unittest.TestCase):
                           event('updated', 'X', aggregated_output='first'),
                           event('completed', 'X', aggregated_output='complete', exit_code=0),
                           event('completed', 'X', aggregated_output='complete', exit_code=0),
+                          event('updated', 'X', aggregated_output='stale'),
                           event('started', 'Y', command='git status'),
                           {'type': 'item.completed', 'item': {'type': 'agent_message', 'text': 'private'}},
                           event('completed', '', aggregated_output='unkeyed'))
