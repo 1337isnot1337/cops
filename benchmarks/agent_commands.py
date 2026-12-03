@@ -11,6 +11,9 @@ A repeat uses identical unwrapped shell text within a run. An exact retry follow
 a completed failure of the same text. Logged bytes and o200k_base tokens measure
 the latest aggregated_output, once per item, including a partial output if it is
 the last one recorded. They exclude prompts and provider token accounting.
+All-run sums retain partial traces. The complete-pair table requires two
+terminal, uninterrupted traces with reconciled shell counts, exit statuses
+and output records. Correctness is not a filter.
 """
 import argparse
 from collections import Counter
@@ -28,7 +31,7 @@ TASKS = frozenset({'retry_budget', 'batch_status', 'crash_trace', 'manifest_coun
 ARMS = ('control', 'treatment')
 ROUTES = ('cops_only', 'mixed', 'no_visible_cops', 'unknown')
 NUMBERS = {str(n + offset) for n in COMMANDS for offset in (0, JSON_OFFSET)}
-METRICS = ('planned_runs', 'recorded_runs', 'runs_with_trace', 'runs_with_shell_calls',
+METRICS = ('planned_runs', 'recorded_runs', 'runs_with_trace', 'terminal_traces', 'interrupted_runs', 'runs_with_shell_calls',
            'runs_with_visible_cops', 'runs_with_exec_marker', 'runs_with_zero_cops_execs',
            'cops_execs', 'runs_with_runner_count', 'shell_count_disagreements', 'missing_traces', 'malformed_events', 'unkeyed_shell_events',
            'shell_calls', 'failed_calls', 'successful_calls', 'unknown_status_calls',
@@ -129,8 +132,11 @@ def shell_items(path):
             except (UnicodeError, ValueError):
                 issues['malformed_events'] += 1
                 continue
-            if not isinstance(event, dict) or event.get('type') not in (
-                    'item.started', 'item.updated', 'item.completed'):
+            if not isinstance(event, dict):
+                continue
+            if event.get('type') in ('turn.completed', 'turn.failed'):
+                issues['terminal_traces'] = 1
+            if event.get('type') not in ('item.started', 'item.updated', 'item.completed'):
                 continue
             item = event.get('item')
             if not isinstance(item, dict) or item.get('type') != 'command_execution':
@@ -140,11 +146,13 @@ def shell_items(path):
                 issues['unkeyed_shell_events'] += 1
                 continue
             state = items.setdefault(ident, {'start': index})
+            if 'end' in state:
+                continue  # A replayed start/update must not replace the terminal output.
             for key in ('command', 'exit_code', 'status', 'aggregated_output'):
                 if item.get(key) is not None:
                     state[key] = item[key]
             if event['type'] == 'item.completed':
-                state.setdefault('end', index)
+                state['end'] = index
     return items.values(), issues
 
 
@@ -220,10 +228,50 @@ def group():
                        for key in ROUTES}}
 
 
+def accumulate(target, counts, routes):
+    target['counts'].update(counts)
+    for route, metrics in routes.items():
+        target['routes'][route].update(metrics)
+
+
+def summarize_attempt(directory, key, parser, encoding):
+    counts = Counter(planned_runs=1)
+    record = directory / 'row.json'
+    if not record.is_file():
+        return counts, {}, False
+    row = json.loads(record.read_bytes())
+    if tuple(row.get(field) for field in ('pair', 'position', 'task', 'arm')) != key:
+        raise ValueError('cohort row does not match plan')
+    counts['recorded_runs'] = 1
+    counts['interrupted_runs'] = int(row.get('status') == 'interrupted')
+    executions = row.get('cops_commands')
+    if type(executions) is int and executions >= 0:
+        counts['runs_with_exec_marker'] = 1
+        counts['runs_with_zero_cops_execs'] = int(executions == 0)
+        counts['cops_execs'] = executions
+    trace = directory / 'stdout.jsonl'
+    if not trace.is_file():
+        counts['missing_traces'] = 1
+        return counts, {}, False
+    observed, routes = summarize_trace(trace, parser, encoding)
+    counts.update(observed)
+    counts['runs_with_trace'] = 1
+    expected = row.get('command_count')
+    if type(expected) is int and expected >= 0:
+        counts['runs_with_runner_count'] = 1
+        counts['shell_count_disagreements'] = int(expected != counts['shell_calls'])
+    complete = (counts['terminal_traces'] == counts['runs_with_runner_count'] == 1 and
+                not any(counts[k] for k in ('shell_count_disagreements', 'interrupted_runs',
+                                            'unknown_status_calls', 'unmeasured_outputs',
+                                            'malformed_events', 'unkeyed_shell_events')))
+    return counts, routes, complete
+
+
 def cohort(root, parser, encoding):
     plan = json.loads((root / 'plan.json').read_bytes())
-    arms, tasks = {arm: group() for arm in ARMS}, {}
-    seen = set()
+    arms = {arm: group() for arm in ARMS}
+    paired = {arm: group() for arm in ARMS}
+    tasks, paired_tasks, seen = {}, {}, set()
     for pair in plan['pairs']:
         number, task, order = pair['pair'], pair['task'], pair['arms']
         if (type(number) is not int or number < 1 or number in seen or task not in TASKS or
@@ -231,54 +279,40 @@ def cohort(root, parser, encoding):
             raise ValueError('unexpected cohort plan')
         seen.add(number)
         task_groups = tasks.setdefault(task, {arm: group() for arm in ARMS})
+        task_paired = paired_tasks.setdefault(task, {arm: group() for arm in ARMS})
+        attempts = {}
         for pos, arm in enumerate(order, 1):
             directory = root / 'pairs' / f'{number:05d}' / str(pos)
-            groups = (arms[arm], task_groups[arm])
-            for target in groups:
-                target['counts']['planned_runs'] += 1
-            row_path = directory / 'row.json'
-            if not row_path.is_file():
-                continue
-            row = json.loads(row_path.read_bytes())
-            if (row.get('pair'), row.get('position'), row.get('task'), row.get('arm')) != (
-                    number, pos, task, arm):
-                raise ValueError('cohort row does not match plan')
-            for target in groups:
-                metrics = target['counts']
-                metrics['recorded_runs'] += 1
-                executions = row.get('cops_commands')
-                if type(executions) is int and executions >= 0:
-                    metrics['runs_with_exec_marker'] += 1
-                    metrics['runs_with_zero_cops_execs'] += int(executions == 0)
-                    metrics['cops_execs'] += executions
-            trace = directory / 'stdout.jsonl'
-            if not trace.is_file():
-                for target in groups:
-                    target['counts']['missing_traces'] += 1
-                continue
-            counts, routes = summarize_trace(trace, parser, encoding)
-            counts['runs_with_trace'] = 1
-            recorded = row.get('command_count')
-            if type(recorded) is int and recorded >= 0:
-                counts['runs_with_runner_count'] = 1
-                counts['shell_count_disagreements'] = int(recorded != counts['shell_calls'])
-            for target in groups:
-                target['counts'].update(counts)
-                for key in ROUTES:
-                    target['routes'][key].update(routes[key])
-    return {'format': 1, 'encoding': encoding.name, 'by_arm': arms, 'by_task': tasks}
+            counts, routes, complete = summarize_attempt(directory, (number, pos, task, arm), parser, encoding)
+            attempts[arm] = (counts, routes, complete)
+            for target in (arms[arm], task_groups[arm]):
+                accumulate(target, counts, routes)
+        if all(complete for _, _, complete in attempts.values()):
+            for arm, (counts, routes, _) in attempts.items():
+                for target in (paired[arm], task_paired[arm]):
+                    accumulate(target, counts, routes)
+    return {'format': 1, 'encoding': encoding.name, 'by_arm': arms, 'by_task': tasks,
+            'complete_pairs': {'n': paired['control']['counts']['recorded_runs'],
+                               'by_arm': paired, 'by_task': paired_tasks}}
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('cohort', type=Path)
     args = cli.parse_args()
-    import tiktoken
-    import tree_sitter_bash
-    from tree_sitter import Language, Parser
+    try:
+        import tiktoken
+        import tree_sitter_bash
+        from tree_sitter import Language, Parser
+    except ImportError:
+        cli.exit(2, 'Install tiktoken, tree-sitter and tree-sitter-bash for command analysis.\n')
     parser = Parser(Language(tree_sitter_bash.language()))
-    print(json.dumps(cohort(args.cohort, parser, tiktoken.get_encoding('o200k_base')),
-                     indent=2, sort_keys=True))
+    encoding = tiktoken.get_encoding('o200k_base')
+    try:
+        report = cohort(args.cohort, parser, encoding)
+    except (OSError, ValueError, TypeError, KeyError):
+        cli.exit(2, 'Cannot read a valid cohort plan, sealed row, or trace.\n')
+    print(json.dumps(report, indent=2, sort_keys=True))
 
 
 if __name__ == '__main__':
