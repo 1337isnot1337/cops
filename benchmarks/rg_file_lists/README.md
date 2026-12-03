@@ -49,3 +49,9 @@ python benchmarks/rg_file_lists/controls.py /path/to/python-dotenv /path/to/cops
 The script archives the specified Git revision, constructs a fresh index, adds ignored, untracked and hidden probes, pins to one CPU and uses ordinary pipes. In this fixture 31 files appeared in both common enumerations. One untracked file appeared only in ripgrep, and eight tracked dotfiles appeared only in the Git index. A nine-name edge case with a literal newline had ten newline bytes on ordinary stdout; the native NUL-based enumeration and unpacker recovered the exact ordinary byte stream. Numbered `21` quotes special filenames and produced different display bytes on that edge case.
 
 The historical input and tool-return content stays private. The aggregate records corpus fingerprints, binary hash, screening outcomes, token boundaries and per-scenario recovery costs. The individual observations contain numeric measurements only. [Aggregate](historical.json) · [Observations](observations.jsonl) · [Public fixture results](controls.json)
+
+## Formatter startup
+
+The native formatter uses `posix_spawnp` to launch its child. On a sorted 64-file listing, two alternating trials reduced median elapsed time from 2.644 to 2.524 ms and from 2.361 to 2.286 ms. Each build ran 151 measured times per trial after four warm-ups. Both runs used one CPU, an ordinary pipe and byte-identical output. The gains measured here are about one tenth of a millisecond per invocation.
+
+Build the previous formatter from commit `66eadf8` and the current formatter with the same compiler and options. Run `python benchmarks/rg_file_lists/spawn_timing.py BEFORE AFTER` to compare a filename listing, an empty child and a short text result.
