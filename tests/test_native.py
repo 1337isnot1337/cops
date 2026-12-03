@@ -82,6 +82,11 @@ class NativeTests(unittest.TestCase):
             for flags in ([], ['--native'], ['--native']):
                 subprocess.run([ROOT/'cops.py','link',folder,*flags],check=True,stdout=subprocess.DEVNULL)
             self.assertTrue((folder/'c').samefile(BINARY))
+            self.assertTrue((folder/'cops').samefile(BINARY))
+            (folder/'cops').unlink()
+            (folder/'cops').write_text('independent launcher')
+            subprocess.run([ROOT/'cops.py','link',folder,'--native'],check=True,stdout=subprocess.DEVNULL)
+            self.assertEqual((folder/'cops').read_text(),'independent launcher')
             self.assertTrue((folder/'24').samefile(BINARY))
             self.assertTrue((folder/'502').samefile(BINARY if '2' in self.ids else ROOT/'cops.py'))
             occupied = folder/'8'

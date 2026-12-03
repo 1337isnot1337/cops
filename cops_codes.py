@@ -150,6 +150,9 @@ def install_links(args):
         reply = subprocess.run([binary, '--native-ids'], capture_output=True, text=True, check=True)
         native = {int(word) for word in reply.stdout.split()}
     names = ['c', *(str(n + offset) for n in COMMANDS for offset in (0, JSON_OFFSET))]
+    canonical = directory / 'cops'
+    if not os.path.lexists(canonical) or (canonical.is_symlink() and Path(os.path.realpath(canonical)) in (script, binary)):
+        names.append('cops')
     links = [directory / name for name in names]
 
     def check_existing(link):
@@ -162,7 +165,7 @@ def install_links(args):
     with tempfile.TemporaryDirectory(dir=directory, prefix='.cops-link-') as tmp:
         replacement = Path(tmp) / 'link'
         for link in links:
-            use_c = use_native and (link.name == 'c' or int(link.name) % JSON_OFFSET in native)
+            use_c = use_native and (link.name in ('c', 'cops') or int(link.name) % JSON_OFFSET in native)
             source = binary if use_c else script
             try:
                 link.symlink_to(source)

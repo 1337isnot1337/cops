@@ -80,7 +80,7 @@ class NativeMailNextTests(unittest.TestCase):
         prefix = '🧩' * 319 + 'é'
         self.server.rows = [
             self.message(prefix + 'z', subject='First\tline', ack_required=True,
-                         attachments=[{'secret': 'PRIVATE'}]),
+                         attachments=[{'description': 'PRIVATE'}]),
             self.message('a\nb\n', id=27),
         ]
         result = self.cli(self.links / '178', '2')

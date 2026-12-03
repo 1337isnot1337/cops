@@ -52,16 +52,16 @@ Warm totals assume the interfaces are known. Cold totals count the primer afresh
 
 | Operation | Python median ms | C median ms | Python / C p95 ms |
 | --- | ---: | ---: | ---: |
-| Discover the traceback command | 96.01 | 2.04 | 113.08 / 2.58 |
-| File byte size | 80.58 | 1.80 | 97.33 / 2.25 |
-| Three lines of a file | 72.25 | 1.64 | 85.67 / 1.95 |
-| Fold 4,000 repeated log lines and the final result | 75.67 | 1.84 | 87.61 / 2.22 |
-| Exception and recorded source line | 90.30 | 2.13 | 120.08 / 2.71 |
-| Select a JSON field | 104.57 | 2.26 | 171.59 / 3.04 |
-| SHA-256 | 106.75 | 3.46 | 160.65 / 5.53 |
-| Current Git branch | 97.57 | 3.79 | 132.25 / 4.38 |
-| Git root | 81.16 | 3.20 | 115.50 / 3.84 |
-| Process working directory | 89.30 | 1.92 | 97.51 / 2.37 |
+| Discover the traceback command | 115.14 | 2.59 | 159.01 / 3.06 |
+| File byte size | 124.99 | 2.61 | 188.99 / 3.38 |
+| Three lines of a file | 107.92 | 2.32 | 196.61 / 3.13 |
+| Fold 4,000 repeated log lines and the final result | 131.24 | 2.53 | 172.04 / 3.01 |
+| Exception and recorded source line | 118.59 | 2.62 | 148.36 / 3.02 |
+| Select a JSON field | 109.46 | 2.37 | 138.93 / 2.70 |
+| SHA-256 | 90.50 | 2.85 | 104.88 / 3.91 |
+| Current Git branch | 85.49 | 3.65 | 98.94 / 4.10 |
+| Git root | 85.10 | 3.53 | 99.54 / 3.89 |
+| Process working directory | 95.60 | 2.08 | 164.31 / 2.81 |
 
 These are local Linux x86-64 results with GCC 16.2, `-O2`, Python 3.14, Jansson and OpenSSL. Re-run on the target host for its performance. Remote APIs, long-running watches and model latency have different costs.
 
