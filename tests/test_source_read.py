@@ -134,6 +134,37 @@ class SourceReads(unittest.TestCase):
         self.assertIn(before.splitlines(keepends=True)[-1], rendered.stdout)
         self.assertEqual(self.expand(rendered.stdout), before)
 
+    def test_shifted_partial_extent_uses_original_coordinates(self):
+        self.assertEqual(self.read(self.file, 5, 19), b"".join(self.lines[4:19]))
+        inserted = b"new first line\n" * 4
+        self.file.write_bytes(inserted + b"".join(self.lines))
+        self.assertEqual(self.read(self.file, 11, 20), b"@1:7-16\n")
+        self.assertEqual(self.read("@1:7-16"), b"".join(self.lines[6:16]))
+        self.lines[0] = b"unseen updated line\n"
+        self.file.write_bytes(inserted + b"".join(self.lines))
+        output = self.read(self.file)
+        self.assertTrue(output.startswith(inserted + b"".join(self.lines[:4])))
+        self.assertIn(self.lines[-1], output)
+        self.assertEqual(self.expand(output), self.file.read_bytes())
+
+    def test_ambiguous_old_or_new_locations_never_supply_moved_lines(self):
+        block = self.lines[:12]
+        self.file.write_bytes(b"".join(block * 2))
+        self.read(self.file, 1, 12)
+        self.assertEqual(self.read(self.file, 13, 24), b"".join(block))
+        # The earlier delivered block was duplicated in its full source.
+        self.file.write_bytes(b"insert\n" * 25 + b"".join(block))
+        self.assertEqual(self.read(self.file, 26, 37), b"".join(block))
+        # It is now unique in the previous source, but duplicated again in the new one.
+        self.file.write_bytes(b"insert\n" * 40 + b"".join(block * 2))
+        self.assertEqual(self.read(self.file, 41, 52), b"".join(block))
+
+    def test_repetitive_input_stays_raw_outside_requested_extent(self):
+        self.file.write_bytes(b"x y\n" * 60000)
+        self.read(self.file, 1, 25000)
+        result = self.read(self.file, 35001, 50000)
+        self.assertEqual(result, b"x y\n" * 15000)
+
     def test_private_cache_and_fail_open(self):
         self.session.chmod(0o750)
         self.assertEqual(self.read(self.file), self.file.read_bytes())
