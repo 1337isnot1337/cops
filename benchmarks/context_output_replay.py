@@ -1,0 +1,86 @@
+"""Replay selected private context-search records. Print only numerical costs and routes.
+
+Input JSONL contains shell (original shell text), output (retained tool text),
+start/end (UTF-8 byte offsets of its literal rg command), and kind (direct/pipeline).
+Never execute shell text from input. Defaults match the historical 'g' experiment.
+"""
+import argparse
+from collections import Counter
+import io
+import json
+from pathlib import Path
+import re
+import shlex
+import subprocess
+
+import tiktoken
+
+
+def summarize(rows):
+    delta = [c0 + o0 - c1 - o1 for _, _, c0, c1, o0, o1, _ in rows]
+    return dict(calls=len(rows), wins=sum(v > 0 for v in delta), ties=delta.count(0),
+                losses=sum(v < 0 for v in delta), worst_regression=max([0, *[-v for v in delta]]),
+                command=[sum(v[i] for v in rows) for i in (2, 3)],
+                output=[sum(v[i] for v in rows) for i in (4, 5)], saving=sum(delta))
+
+
+def emitted_blocks(packed):
+    # Consume the counted literal body so header-shaped source cannot become a new block.
+    lines = io.BytesIO(packed)
+    for line in lines:
+        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):([0-9,]*)\t(.*)\n', line)
+        if h is None:
+            continue
+        first, last = int(h[1]), int(h[2])
+        matches = {int(v) for v in h[3].split(b',') if v}
+        source, emitted = [], [line]
+        for i in range(first, last + 1):
+            body = next(lines)
+            sep = b':' if i in matches else b'-'
+            source.append((h[4] + sep if h[4] else b'') + str(i).encode() + sep + body)
+            emitted.append(body)
+        yield b''.join(source), b''.join(emitted)
+
+
+def replay(records, binary):
+    enc = tiktoken.get_encoding('o200k_base')
+
+    def count(value):
+        return len(enc.encode_ordinary(value.decode() if isinstance(value, bytes) else value))
+
+    block_counts = Counter()
+    rows = []
+    for i, record in enumerate(records, 1):
+        script, route = record['shell'], record['kind']
+        raw = record['output'].encode()
+        old = script.encode()
+        start, end = record['start'], record['end']
+        assert old[start:end].split(maxsplit=1)[0] == b'rg'
+        if route == 'direct':
+            compact_call = (old[:start] + b'g' + old[start + 2:]).decode()
+        elif route == 'pipeline':
+            compact_call = 'g --exec bash -c ' + shlex.quote(script)
+        else:
+            raise ValueError('unknown selection route')
+        compact = subprocess.check_output([binary, '--pack'], input=raw)
+        assert subprocess.check_output([binary, '--unpack'], input=compact) == raw
+        args = shlex.split(old[start:end].decode())
+        flags = args[:args.index('--')] if '--' in args else args
+        numbered = any(a == '--line-number' or re.fullmatch('-[A-Za-z]*n[A-Za-z]*', a) for a in flags)
+        rows.append([i, route, count(script), count(compact_call), count(raw), count(compact), numbered])
+        for original, packed in emitted_blocks(compact):
+            diff = count(original) - count(packed)
+            block_counts['wins' if diff > 0 else 'losses' if diff < 0 else 'ties'] += 1
+            block_counts['worst_regression'] = max(block_counts['worst_regression'], -diff)
+
+    return dict(rows=rows, totals=summarize(rows), blocks=dict(block_counts))
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('private_records', type=Path)
+    ap.add_argument('binary', type=Path)
+    args = ap.parse_args()
+    with args.private_records.open() as src:
+        result = replay((json.loads(line) for line in src), args.binary.resolve(strict=True))
+    print(json.dumps(result, separators=(',', ':')))
