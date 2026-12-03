@@ -139,6 +139,23 @@ class MailTransportTests(unittest.TestCase):
         self.assertEqual(json.loads(response.stdout), resource)
         self.assertIsNone(self.server.requests[-1][1].get('Authorization'))
 
+    def test_embedded_nul_is_payload_data_but_protocol_tags_are_exact(self):
+        value = {'body_md': 'before\0after'}
+        for result in ({'content': [{'type': 'text', 'text': json.dumps(value)}]},
+                       {'structuredContent': value}):
+            for content_type in ('application/json', 'text/event-stream'):
+                body = rpc(result)
+                if content_type == 'text/event-stream':
+                    body = b'data: ' + body + b'\n\n'
+                self.server.reply = (200, content_type, body, {})
+                response = self.invoke()
+                self.assertEqual((response.returncode, json.loads(response.stdout)), (0, value))
+        malformed = {'jsonrpc': '2.0\0extra', 'id': 1, 'result': {'structuredContent': value}}
+        self.server.reply = (200, 'application/json', json.dumps(malformed).encode(), {})
+        self.assertIn(b'invalid JSON-RPC', self.invoke().stderr)
+        self.set_json({'content': [{'type': 'text\0extra', 'text': json.dumps(value)}]})
+        self.assertIn(b'expected a JSON tool result', self.invoke().stderr)
+
     def test_sse_finishes_before_persistent_connection_closes(self):
         self.server.persistent = True
         body = (b': heartbeat\r\n\r\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\r\n\r\n'

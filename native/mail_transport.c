@@ -20,9 +20,15 @@ struct mail_body {
     json_t *response;
 };
 
+static bool mail_string_is(json_t *value, const char *literal) {
+    size_t length = strlen(literal);
+    return json_is_string(value) && json_string_length(value) == length &&
+           !memcmp(json_string_value(value), literal, length);
+}
+
 static bool mail_envelope(json_t *v) {
-    const char *version = json_string_value(json_object_get(v, "jsonrpc"));
-    return version && !strcmp(version, "2.0") && json_integer_value(json_object_get(v, "id")) == 1 &&
+    return mail_string_is(json_object_get(v, "jsonrpc"), "2.0") &&
+           json_integer_value(json_object_get(v, "id")) == 1 &&
            (!!json_object_get(v, "result") != !!json_object_get(v, "error"));
 }
 
@@ -53,7 +59,7 @@ static json_t *mail_sse_event(const char *p, size_t length) {
         p = eol;
         while (p < end && (*p == '\r' || *p == '\n')) ++p;
     }
-    json_t *obj = used ? json_loadb(data, used, JSON_REJECT_DUPLICATES, NULL) : NULL;
+    json_t *obj = used ? json_loadb(data, used, JSON_REJECT_DUPLICATES | JSON_ALLOW_NUL, NULL) : NULL;
     free(data);
     if (mail_envelope(obj)) return obj;
     json_decref(obj);
@@ -139,11 +145,10 @@ static json_t *mail_payload(json_t *env, const char *method) {
     if (!strcmp(method, "resources/read")) return json_incref(result);
     json_t *block = json_array_get(json_object_get(result, "content"), 0);
     json_t *text = json_object_get(block, "text");
-    const char *type = json_string_value(json_object_get(block, "type"));
     json_t *payload = NULL;
-    if (type && !strcmp(type, "text") && json_is_string(text))
+    if (mail_string_is(json_object_get(block, "type"), "text") && json_is_string(text))
         payload = json_loadb(json_string_value(text), json_string_length(text),
-                             JSON_DECODE_ANY | JSON_REJECT_DUPLICATES, NULL);
+                             JSON_DECODE_ANY | JSON_REJECT_DUPLICATES | JSON_ALLOW_NUL, NULL);
     if (!payload) payload = json_incref(json_object_get(result, "structuredContent"));
     error = json_object_get(payload, "error");
     if (json_is_true(json_object_get(result, "isError")) || (error && !json_is_null(error))) {
@@ -234,7 +239,7 @@ json_t *cops_mail_rpc(const char *url, const char *method, json_t *params) {
     char *type = NULL;
     curl_easy_getinfo(curl, CURLINFO_CONTENT_TYPE, &type);
     if (mail_type(type, "application/json") && response.len)
-        response.response = json_loadb(response.bytes, response.len, JSON_REJECT_DUPLICATES, NULL);
+        response.response = json_loadb(response.bytes, response.len, JSON_REJECT_DUPLICATES | JSON_ALLOW_NUL, NULL);
     if (!mail_envelope(response.response)) {
         error = "invalid JSON-RPC response";
         goto done;
