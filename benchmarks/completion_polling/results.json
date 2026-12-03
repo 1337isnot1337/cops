@@ -1,0 +1,206 @@
+{
+  "encoding": "provider usage receipts",
+  "screen_sha256": "20761836f49d03be1d4680c1dbcbe8f55c674737ce4214da928f9d3cb241bb7e",
+  "development": {
+    "top": {
+      "sessions": 80,
+      "provider_responses": 13729,
+      "adjacent_pairs": 2,
+      "launch": {
+        "unmatched": 2
+      },
+      "observed_concurrency": 0,
+      "confirmed_noninteractive_without_concurrency": 0,
+      "task_families": {
+        "known_build_test_job": 0,
+        "other_identified_command_or_script": 0,
+        "other_noninteractive_process": 0
+      },
+      "confirmed_task_sessions": 0,
+      "horizons": {
+        "10": {
+          "strict_empty_completion": 0,
+          "timed_completion_with_second_output": 0,
+          "disjoint_silent_still_running": 0,
+          "disjoint_silent_completion_or_still_running": 0,
+          "actual_second_receipt_usage_strict_completion": {
+            "input_tokens": 0,
+            "cached_input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "uncached_input_tokens": 0
+          },
+          "actual_second_receipt_usage_disjoint_silent": {
+            "input_tokens": 0,
+            "cached_input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "uncached_input_tokens": 0
+          }
+        },
+        "30": {
+          "strict_empty_completion": 0,
+          "timed_completion_with_second_output": 0,
+          "disjoint_silent_still_running": 0,
+          "disjoint_silent_completion_or_still_running": 0,
+          "actual_second_receipt_usage_strict_completion": {
+            "input_tokens": 0,
+            "cached_input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "uncached_input_tokens": 0
+          },
+          "actual_second_receipt_usage_disjoint_silent": {
+            "input_tokens": 0,
+            "cached_input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "uncached_input_tokens": 0
+          }
+        }
+      }
+    }
+  },
+  "holdout": {
+    "top": {
+      "sessions": 525,
+      "provider_responses": 78501,
+      "adjacent_pairs": 424,
+      "launch": {
+        "noninteractive": 364,
+        "unmatched": 57,
+        "tty": 3
+      },
+      "observed_concurrency": 162,
+      "confirmed_noninteractive_without_concurrency": 209,
+      "task_families": {
+        "known_build_test_job": 20,
+        "other_identified_command_or_script": 66,
+        "other_noninteractive_process": 123
+      },
+      "confirmed_task_sessions": 9,
+      "horizons": {
+        "10": {
+          "strict_empty_completion": 1,
+          "timed_completion_with_second_output": 2,
+          "disjoint_silent_still_running": 0,
+          "disjoint_silent_completion_or_still_running": 1,
+          "actual_second_receipt_usage_strict_completion": {
+            "input_tokens": 151575,
+            "cached_input_tokens": 151296,
+            "output_tokens": 45,
+            "total_tokens": 151620,
+            "uncached_input_tokens": 279
+          },
+          "actual_second_receipt_usage_disjoint_silent": {
+            "input_tokens": 151575,
+            "cached_input_tokens": 151296,
+            "output_tokens": 45,
+            "total_tokens": 151620,
+            "uncached_input_tokens": 279
+          }
+        },
+        "30": {
+          "strict_empty_completion": 1,
+          "timed_completion_with_second_output": 7,
+          "disjoint_silent_still_running": 2,
+          "disjoint_silent_completion_or_still_running": 3,
+          "actual_second_receipt_usage_strict_completion": {
+            "input_tokens": 151575,
+            "cached_input_tokens": 151296,
+            "output_tokens": 45,
+            "total_tokens": 151620,
+            "uncached_input_tokens": 279
+          },
+          "actual_second_receipt_usage_disjoint_silent": {
+            "input_tokens": 346493,
+            "cached_input_tokens": 345472,
+            "output_tokens": 247,
+            "total_tokens": 346740,
+            "uncached_input_tokens": 1021
+          }
+        }
+      }
+    },
+    "worker": {
+      "sessions": 108,
+      "provider_responses": 10759,
+      "adjacent_pairs": 35,
+      "launch": {
+        "unmatched": 9,
+        "noninteractive": 26
+      },
+      "observed_concurrency": 2,
+      "confirmed_noninteractive_without_concurrency": 24,
+      "task_families": {
+        "known_build_test_job": 4,
+        "other_identified_command_or_script": 1,
+        "other_noninteractive_process": 19
+      },
+      "confirmed_task_sessions": 4,
+      "horizons": {
+        "10": {
+          "strict_empty_completion": 0,
+          "timed_completion_with_second_output": 0,
+          "disjoint_silent_still_running": 0,
+          "disjoint_silent_completion_or_still_running": 0,
+          "actual_second_receipt_usage_strict_completion": {
+            "input_tokens": 0,
+            "cached_input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "uncached_input_tokens": 0
+          },
+          "actual_second_receipt_usage_disjoint_silent": {
+            "input_tokens": 0,
+            "cached_input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "uncached_input_tokens": 0
+          }
+        },
+        "30": {
+          "strict_empty_completion": 0,
+          "timed_completion_with_second_output": 2,
+          "disjoint_silent_still_running": 1,
+          "disjoint_silent_completion_or_still_running": 1,
+          "actual_second_receipt_usage_strict_completion": {
+            "input_tokens": 0,
+            "cached_input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "uncached_input_tokens": 0
+          },
+          "actual_second_receipt_usage_disjoint_silent": {
+            "input_tokens": 50134,
+            "cached_input_tokens": 49792,
+            "output_tokens": 465,
+            "total_tokens": 50599,
+            "uncached_input_tokens": 342
+          }
+        }
+      },
+      "worker_files_with_copied_metadata": 55,
+      "own_pairs_in_these_files": 5
+    }
+  },
+  "holdout_totals": {
+    "sessions": 633,
+    "provider_responses": 89260,
+    "adjacent_pairs": 459,
+    "test_build_job_pairs": 24,
+    "test_build_job_sessions": 13,
+    "distinct_responses_in_test_build_job_pairs": 47,
+    "ten_second_silent_completions": 1,
+    "thirty_second_silent_completions": 1,
+    "thirty_second_disjoint_silent_intermediate": 3,
+    "thirty_second_completions_with_new_output": 9,
+    "thirty_second_actual_second_receipts": {
+      "input_tokens": 396627,
+      "cached_input_tokens": 395264,
+      "uncached_input_tokens": 1363,
+      "output_tokens": 712,
+      "total_tokens": 397339
+    }
+  }
+}
