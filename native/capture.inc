@@ -1,3 +1,4 @@
+#include <dirent.h>
 #include <poll.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -106,6 +107,56 @@ static bool capture_block(int fd, const char *data, size_t size) {
     return true;
 }
 
+/* Preserve the exec-error pipe until exec, and match subprocess' close_fds=True. */
+static bool capture_cloexec(void) {
+#if defined(SYS_close_range) && defined(CLOSE_RANGE_CLOEXEC)
+    if (!syscall(SYS_close_range, 3u, UINT_MAX, CLOSE_RANGE_CLOEXEC)) return true;
+#endif
+    DIR *fds = opendir("/proc/self/fd");
+    if (!fds) return false;
+    bool ok = true;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(fds);
+        if (!entry) {
+            ok = errno == 0;
+            break;
+        }
+        if (entry->d_name[0] == '.') continue;
+        int fd = atoi(entry->d_name);
+        if (fd > STDERR_FILENO && fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+            ok = false;
+            break;
+        }
+    }
+    closedir(fds);
+    return ok;
+}
+
+/* Search PATH with execv directly. execvp would reinterpret ENOEXEC through a shell. */
+static void capture_exec(const char *const argv[]) {
+    if (!capture_cloexec() || signal(SIGPIPE, SIG_DFL) == SIG_ERR ||
+        signal(SIGXFSZ, SIG_DFL) == SIG_ERR) return;
+    if (strchr(argv[0], '/')) {
+        execv(argv[0], (char *const *)argv);
+        return;
+    }
+    const char *path = getenv("PATH");
+    if (!path) path = "/bin:/usr/bin";
+    for (;;) {
+        size_t len = strcspn(path, ":");
+        if (!len) {
+            execv(argv[0], (char *const *)argv);
+        } else if (len < PATH_MAX) {
+            char file[PATH_MAX];
+            int n = snprintf(file, sizeof(file), "%.*s/%s", (int)len, path, argv[0]);
+            if (n > 0 && (size_t)n < sizeof(file)) execv(file, (char *const *)argv);
+        }
+        if (!path[len]) break;
+        path += len + 1;
+    }
+}
+
 /* Zero means the command ran, including nonzero exits. DEFER means setup/exec failed.
  * Drain both pipes to EOF under the same deadline, including inherited writer fds. */
 static int capture_argv(const char *const argv[], const char *cwd, bool git_no_locks,
@@ -134,7 +185,7 @@ static int capture_argv(const char *const argv[], const char *cwd, bool git_no_l
     if (!child) {
         if (dup2(pipes[0][1], STDOUT_FILENO) >= 0 && dup2(pipes[1][1], STDERR_FILENO) >= 0 &&
             (!cwd || chdir(cwd) == 0) && (!git_no_locks || setenv("GIT_OPTIONAL_LOCKS", "0", 1) == 0))
-            execvp(argv[0], (char *const *)argv);
+            capture_exec(argv);
         char failed = 1;
         while (write(pipes[2][1], &failed, 1) < 0 && errno == EINTR) {}
         _exit(127);
