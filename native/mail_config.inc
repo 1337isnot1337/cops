@@ -10,7 +10,7 @@ static json_t *mail_binding(void) {
     if (!session || !*session) session = getenv("CODEX_THREAD_ID");
     if (!session || !*session) session = getenv("CLAUDE_CODE_SESSION_ID");
     if (!session || !*session || strlen(session) > 180 ||
-        strspn(session, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_." ) != strlen(session) ||
+        strspn(session, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_.") != strlen(session) ||
         !strcmp(session, ".") || !strcmp(session, "..")) return NULL;
     const char *state = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
     char *path = NULL;

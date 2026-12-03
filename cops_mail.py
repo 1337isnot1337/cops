@@ -50,6 +50,8 @@ def mail_call(args):
         value = getattr(args, key, None)
         if value is not None:
             words += ['--' + key, value]
+    if args.mail_fields:
+        words.append('--')
     for field in args.mail_fields:
         value = getattr(args, field.rstrip('?+').lower())
         if isinstance(value, list):
