@@ -88,7 +88,7 @@ def pytest_sessionfinish(session):
     if _custom_reporter(session.config):
         return
     status = int(session.exitstatus)
-    reports = Reports()
+    reports = Reports(group_diagnostics=True)
     for kind in ('failed', 'error'):
         for entry in terminal.stats.get(kind, []):
             if getattr(entry, 'failed', False):
@@ -120,8 +120,9 @@ def pytest_sessionfinish(session):
     log.close()
     for line in failure_lines(reports.failures):
         print(line, file=stream)
-    if reports.failed_reports > len(reports.failures):
-        print(f'+{reports.failed_reports - len(reports.failures)} more failed reports', file=stream)
+    omitted = reports.omitted()
+    if omitted:
+        print(f'+{omitted} more failed reports', file=stream)
     print(summary, file=stream)
     if status or warnings:
         print(f'log {log.name}', file=stream)

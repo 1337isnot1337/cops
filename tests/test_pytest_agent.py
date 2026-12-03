@@ -144,7 +144,7 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertEqual(p.stdout.count('AssertionError: same reason'), 1)
         self.assertIn('different reason', p.stdout)
-        self.assertIn('+5 more failed reports', p.stdout)
+        self.assertIn('6x ', p.stdout)
         log = Path(p.stdout.splitlines()[-1].removeprefix('log '))
         for n in range(6):
             self.assertIn(f'SUBFAILED(n={n})', log.read_text())
@@ -154,6 +154,7 @@ class AutomaticPytestTests(unittest.TestCase):
         result = json.loads(p.stdout)
         self.addCleanup(Path(result['log']).unlink, missing_ok=True)
         reported = result['failures']
+        self.assertTrue(all('reports' not in f for f in reported))
         self.assertEqual(result['omitted'], 5)
         self.assertEqual(sum('AssertionError: same reason' in f['message'] for f in reported), 1)
         self.assertTrue(any('different reason' in f['message'] for f in reported))
@@ -161,6 +162,30 @@ class AutomaticPytestTests(unittest.TestCase):
         # method. Pytest's terminal formatter synthesizes another parent failure.
         self.assertEqual(len(reported) + result['omitted'], 7)
         self.assertTrue(all({'node', 'phase', 'location', 'message'} <= f.keys() for f in reported))
+
+    def test_parametrized_failures_leave_space_for_later_diagnoses(self):
+        self.test.write_text(
+            'import pytest\n'
+            '@pytest.mark.parametrize("n", range(8))\n'
+            'def test_alpha(n): raise ValueError("first")\n'
+            'def test_beta(): raise RuntimeError("second")\n'
+            'def test_gamma(): raise KeyError("third")\n'
+            'def test_delta(): raise IndexError("fourth")\n'
+            'def test_epsilon(): raise OSError("fifth")\n'
+            'def test_zeta(): raise LookupError("sixth")\n'
+        )
+        for prefix in ([], [sys.executable, str(ROOT / 'cops.py'), '26']):
+            with self.subTest(prefix=prefix):
+                result = self.invoke('-q', command=prefix or None)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('8x test_example.py::test_alpha[0] test_example.py:3', result.stdout)
+                self.assertIn('RuntimeError: second', result.stdout)
+                self.assertIn('OSError: fifth', result.stdout)
+                self.assertNotIn('LookupError: sixth', result.stdout)
+                self.assertIn('+1 more failed reports', result.stdout)
+                path = Path(result.stdout.splitlines()[-1].removeprefix('log '))
+                self.addCleanup(path.unlink, missing_ok=True)
+                self.assertIn('LookupError: sixth', path.read_text())
 
     def test_explicit_numeric_cops_wrapper_preserves_its_own_log(self):
         self.test.write_text('def test_fail():\n    print("raw sentinel")\n    assert False\n')

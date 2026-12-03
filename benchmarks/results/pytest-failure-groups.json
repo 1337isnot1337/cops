@@ -1,0 +1,210 @@
+{
+  "samples_per_condition": 5,
+  "tokens": [
+    "command",
+    "returned stdout",
+    "returned stdout with a common recovery path"
+  ],
+  "reporter_sha256": {
+    "baseline": {
+      "cops_pytest.py": "4e381626ced98d72ba2ff138c86da4909640b47afd3437fc680ef1e88ad679c6",
+      "cops_pytest_agent.py": "9c74fbc1ed7ca5c3b72a35deb90814760baf2348854b6979325a3ebed683aac4"
+    },
+    "candidate": {
+      "cops_pytest.py": "dcf37b133f5e8a0ceff9b1e69d56470b121ccc92ff9e15dacaa313703eb118bb",
+      "cops_pytest_agent.py": "3f747ed675b0a88530c9e199ddae9b3ced77927e4c447c2fd724a493891f1e79"
+    }
+  },
+  "cases": {
+    "click_passing": {
+      "exit": 0,
+      "summary": "14 passed",
+      "matched_full_log_failures": 0,
+      "baseline": {
+        "median_ms": 347.43,
+        "median_tokens": {
+          "o200k_base": [
+            17,
+            3,
+            3
+          ],
+          "cl100k_base": [
+            17,
+            3,
+            3
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": null,
+        "visible_int": false,
+        "visible_float": false,
+        "compared_traceback_rows": 0
+      },
+      "candidate": {
+        "median_ms": 344.51,
+        "median_tokens": {
+          "o200k_base": [
+            17,
+            3,
+            3
+          ],
+          "cl100k_base": [
+            17,
+            3,
+            3
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": null,
+        "visible_int": false,
+        "visible_float": false,
+        "compared_traceback_rows": 0
+      }
+    },
+    "click_regressions": {
+      "exit": 1,
+      "summary": "14 failed",
+      "matched_full_log_failures": 14,
+      "baseline": {
+        "median_ms": 548.68,
+        "median_tokens": {
+          "o200k_base": [
+            17,
+            214,
+            209
+          ],
+          "cl100k_base": [
+            17,
+            207,
+            202
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": {
+          "o200k_base": 377,
+          "cl100k_base": 359
+        },
+        "visible_int": true,
+        "visible_float": false,
+        "compared_traceback_rows": 0
+      },
+      "candidate": {
+        "median_ms": 556.4,
+        "median_tokens": {
+          "o200k_base": [
+            17,
+            207,
+            202
+          ],
+          "cl100k_base": [
+            17,
+            201,
+            196
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": {
+          "o200k_base": 377,
+          "cl100k_base": 359
+        },
+        "visible_int": true,
+        "visible_float": true,
+        "compared_traceback_rows": 0
+      }
+    },
+    "dotenv_list": {
+      "exit": 1,
+      "summary": "13 failed, 4 passed, 52 deselected",
+      "matched_full_log_failures": 13,
+      "baseline": {
+        "median_ms": 2047.66,
+        "median_tokens": {
+          "o200k_base": [
+            18,
+            230,
+            226
+          ],
+          "cl100k_base": [
+            18,
+            219,
+            215
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": {
+          "o200k_base": 381,
+          "cl100k_base": 359
+        },
+        "visible_int": false,
+        "visible_float": false,
+        "compared_traceback_rows": 1
+      },
+      "candidate": {
+        "median_ms": 2073.05,
+        "median_tokens": {
+          "o200k_base": [
+            18,
+            92,
+            87
+          ],
+          "cl100k_base": [
+            18,
+            88,
+            83
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": {
+          "o200k_base": 382,
+          "cl100k_base": 360
+        },
+        "visible_int": false,
+        "visible_float": false,
+        "compared_traceback_rows": 1
+      }
+    },
+    "dotenv_set": {
+      "exit": 1,
+      "summary": "12 failed, 5 passed, 52 deselected",
+      "matched_full_log_failures": 12,
+      "baseline": {
+        "median_ms": 2094.62,
+        "median_tokens": {
+          "o200k_base": [
+            18,
+            226,
+            222
+          ],
+          "cl100k_base": [
+            18,
+            215,
+            210
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": {
+          "o200k_base": 360,
+          "cl100k_base": 340
+        },
+        "visible_int": false,
+        "visible_float": false,
+        "compared_traceback_rows": 1
+      },
+      "candidate": {
+        "median_ms": 2068.62,
+        "median_tokens": {
+          "o200k_base": [
+            18,
+            81,
+            75
+          ],
+          "cl100k_base": [
+            18,
+            76,
+            71
+          ]
+        },
+        "recover_all_failure_lines_command_plus_stdout": {
+          "o200k_base": 362,
+          "cl100k_base": 340
+        },
+        "visible_int": false,
+        "visible_float": false,
+        "compared_traceback_rows": 1
+      }
+    }
+  }
+}

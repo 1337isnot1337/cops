@@ -47,3 +47,27 @@ In a separate replay of the two actual manifest bugs, the final renderer printed
 Across the four cold sessions, 18 recorded shell results longer than 2,000 bytes came from commands containing `cat`, `sed` or `rg`. Of 177,205 returned bytes, 16,985 repeated multi-line blocks already seen in an earlier milestone of the same session. The audit required at least eight consecutive equal lines, 256 bytes and four substantive lines. Each later byte was counted at most once.
 
 An offline replay kept fresh lines and replaced repeated spans with prior output line references. The selected outputs fell from 43,250 to 39,658 estimated `o200k_base` tokens (8.3%). One 175-line read fell from 1,568 to 710. The replay uses recorded shell output, which may exceed what the provider delivered after truncation. It excludes the cost of retrieving a referenced block and any resulting model requests. A live trial has yet to establish the cost or correctness of this approach.
+
+## Seeing different failures in one test run
+
+Version 0.7.1 groups text diagnostics with the same failure phase and displayed exception and location. A child-process traceback supplies its own location. Up to five distinct diagnostics fit in the report. A count gives the number of reports represented by each example. This can reveal a second bug before the agent has fixed the first. The structured `526` operation still returns individual failed reports.
+
+Each cell below is the median of five executions. The same quiet pytest command ran with the v0.7.0 and v0.7.1 reporters in alternating order. Token counts use o200k_base and normalize just the randomly generated log path. All emitted pytest failure-summary lines in the full logs matched across every pair. [Raw counts for both tokenizers, measured wall time and recovery costs](results/pytest-failure-groups.json)
+
+| Fixture | Output tokens, old → new | Wall time, old → new | What the agent could see |
+| --- | ---: | ---: | --- |
+| Click 8.2.1, untouched numeric range tests | 3 → 3 | 347 → 345 ms | All 14 passed |
+| Click, two seeded numeric regressions | 209 → 202 | 549 → 556 ms | The old report showed only integer failures. The new report also located the float error. |
+| python-dotenv, shadowed `list` | 226 → 87 | 2,048 → 2,073 ms | Same child exception, with repeated failing checks counted |
+| python-dotenv, shadowed `set` | 222 → 75 | 2,095 → 2,069 ms | Same child exception, with repeated failing checks counted |
+
+An agent that needs every failed parameter can run `rg '^(FAILED|ERROR) ' LOG`. On the broken Click case, that extra command and its stdout cost 377 tokens with either reporter, before any additional model request. Grouping replaces some individual test names in the initial output with counts. These measurements cover the test invocations and do not estimate provider tokens per successful repair.
+
+Reproduce with a Click 8.2.1 source distribution, the [reconstructed dotenv checkout and pytest environment](child-trace-repair/README.md), ripgrep, and a driver interpreter with tiktoken. Extract the two reporter modules from the previous tag, then pass the fixture directories to the replay.
+
+```sh
+old=$(mktemp -d)
+for f in cops_pytest.py cops_pytest_agent.py; do git show "v0.7.0:$f" > "$old/$f"; done
+python benchmarks/pytest_failure_groups.py --baseline "$old" --candidate . \
+  --click /path/to/click-8.2.1 --dotenv /path/to/buggy-dotenv --python /path/to/pytest-env/bin/python
+```

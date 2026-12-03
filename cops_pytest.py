@@ -88,23 +88,25 @@ def child_trace_plugin(pytest):
 
 
 def failure_lines(failures):
+    locations = {}
+    for failure in failures:
+        locations.setdefault(failure['location'], []).append(failure)
     lines = []
-    first = {}
-    for number, failure in enumerate(failures, 1):
-        detail = failure['message']
-        child = failure.get('child_traceback')
-        if child:
-            if child in first:
-                detail = f'same traceback as #{first[child]}'
-            else:
-                first[child] = number
-                detail = 'compared traceback: ' + child
-        lines.append(f"{failure['node']} {failure['location']} {detail}")
+    for location, rows in locations.items():
+        for index, failure in enumerate(rows):
+            child = failure.get('child_traceback')
+            detail = 'compared traceback: ' + child if child else failure['message']
+            count = failure.get('reports', 1)
+            prefix = f'{count}x ' if count > 1 else ''
+            indent = '  ' if index else ''
+            where = '' if index else ' ' + location
+            lines.append(f"{indent}{prefix}{failure['node']}{where} {detail}")
     return lines
 
 
 class Reports:
-    def __init__(self):
+    def __init__(self, *, group_diagnostics=False):
+        self.groups = {} if group_diagnostics else None
         self.failures = []
         self.failed_reports = 0
         self.counts = {}
@@ -123,7 +125,7 @@ class Reports:
 
     def _record(self, report):
         self.failed_reports += 1
-        if len(self.failures) >= LIMIT:
+        if self.groups is None and len(self.failures) >= LIMIT:
             return
         crash = getattr(report.longrepr, 'reprcrash', None)
         if crash:
@@ -145,11 +147,26 @@ class Reports:
         child = getattr(report, 'cops_child_traceback', None)
         if child:
             failure['child_traceback'] = child
-        # Pytest subtests share their parent's node ID. When their displayed
-        # diagnosis is identical, preserve a slot for a different failure.
-        if hasattr(report, '_sub_test_description') and failure in self.failures:
+        if self.groups is not None:
+            # A subprocess traceback already locates the error. Ordinary
+            # assertions need their source location as well as the message.
+            key = ((failure['phase'], child) if child else
+                   (failure['phase'], failure['location'], failure['message']))
+            previous = self.groups.get(key)
+            if previous is not None:
+                previous['reports'] += 1
+                return
+            if len(self.groups) >= LIMIT:
+                return
+            failure['reports'] = 1
+            self.groups[key] = failure
+        # The structured API retains individual failure rows in input order.
+        elif hasattr(report, '_sub_test_description') and failure in self.failures:
             return
         self.failures.append(failure)
+
+    def omitted(self):
+        return self.failed_reports - sum(row.get('reports', 1) for row in self.failures)
 
     def pytest_collectreport(self, report):
         if report.failed:
@@ -178,7 +195,7 @@ def tail(log):
 
 def worker(report_fd, log, json_mode, args):
     os.set_inheritable(report_fd, False)
-    reporter = Reports()
+    reporter = Reports(group_diagnostics=not json_mode)
     # Match the import root used by python -m pytest, including projects that
     # have a package in the current directory without installing it.
     if not getattr(sys.flags, 'safe_path', False):
@@ -200,7 +217,7 @@ def worker(report_fd, log, json_mode, args):
         counts = ', '.join(f'{n} {outcome}' for outcome, n in reporter.counts.items())
         summary = counts or f'pytest exit {status}'
     details = list(reporter.failures)
-    omitted = reporter.failed_reports - len(details)
+    omitted = reporter.omitted()
     diagnostics = []
     if status and (not details or status not in (1, 2)):
         # Keep actual usage/import/interruption diagnostics even when pytest

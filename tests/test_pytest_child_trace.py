@@ -68,7 +68,7 @@ class ChildTraceTests(unittest.TestCase):
                                  cwd=folder, env=env, capture_output=True, text=True)
             self.assertEqual(run.returncode, 1, run.stderr)
             self.assertEqual(run.stdout.count('compared traceback: child.py:1 in <module> ValueError: missing child clue'), 1)
-            self.assertEqual(run.stdout.count('same traceback as #1'), 2)
+            self.assertIn('3x test_child.py::test_child', run.stdout)
             self.assertIn('6 failed', run.stdout)
 
 
