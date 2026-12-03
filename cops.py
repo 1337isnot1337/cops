@@ -580,6 +580,7 @@ def remote_flags(parser, *, timeout=True):
 
 
 def parser():
+    from cops_codes import add_code_parsers
     from cops_remote import ssh_run
     from cops_inspect import process_inspect, service_inspect, disk_inspect, pr_inspect
     from cops_github import add_github_parsers, add_pr_reads
@@ -590,16 +591,16 @@ def parser():
     from cops_lookup import add_lookups
     from cops_reads import add_reads, add_repo_reads
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='''Use cops COMMAND SUBCOMMAND --help; for SSH, cops ssh --help.
-Bare cops or a group lists names. Compact reads: paths, tree, checks, steps, workflows, body, where, at, tb.
-SSH argv: cops ssh HOST [options] -- COMMAND ARG...
-See README.md and SHORTCUTS.md in the source directory.''')
+        epilog='''Bare cops or a group lists commands. COMMAND --help gives options.
+cops link DIR installs numeric commands. c id GROUP VERB prints the ID. Add 500 for JSON.
+cops ssh HOST [options] -- COMMAND ARG...''')
     output_flags(p)
     commands = p.add_subparsers(dest='command', metavar='COMMAND', required=True)
     add_github_parsers(commands)
     add_reads(commands)
     add_brief_reads(commands)
     add_lookups(commands)
+    add_code_parsers(commands)
     add_file_shortcuts(commands)
     q = commands.add_parser('files', help='first matching paths from rg --files')
     q.add_argument('pattern', help='ripgrep regex matched against file paths')
@@ -742,8 +743,13 @@ def command_index(parser, argv):
 
 
 def main(argv=None):
+    from cops_codes import expand_command
     p = parser()
-    argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        argv = (expand_command(sys.argv[1:], Path(sys.argv[0]).name)
+                if argv is None else expand_command(list(argv), ''))
+    except CopsError as exc:
+        p.error(str(exc))
     if command_index(p, argv):
         return 0
     args, extra = p.parse_known_args(argv)

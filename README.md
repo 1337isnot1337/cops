@@ -13,12 +13,27 @@ cd cops
 ./cops.py check
 ```
 
-To run it as `cops` from other directories, run the following from the checkout with `~/.local/bin` on your `PATH`.
+To install the full command name as `cops`, run the following from the checkout with `~/.local/bin` on your `PATH`.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
 ln -s "$PWD/cops.py" "$HOME/.local/bin/cops"
 ```
+
+## One-token commands for agents
+
+Run `./cops.py link "$HOME/.local/bin"` with that directory on `PATH`. This installs the one-token executable `c` and numeric commands. For an agent-only installation, pass a directory on the agent’s own `PATH`. Re-running the installer reuses matching links and reports conflicting filenames.
+
+Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
+
+```sh
+2 /path/to/job           # job watch
+502 /path/to/job         # job watch, JSON
+503 result.json status   # json get, JSON
+150 123                  # latest issue comment URL
+```
+
+`502 /path/to/job` takes 5 command-text tokens in both `o200k_base` and `cl100k_base`. The equivalent `cops job watch /path/to/job --json` takes 10, or 17 with the explicit defaults `--until terminal --timeout 300`. The handler, output and exit status are shared. With only the `c` link installed, use `c 502 /path/to/job`. For the tokenizer and output comparisons, run [the benchmark](benchmarks/tokens.py) with Python and `tiktoken`.
 
 ## Examples
 
@@ -30,7 +45,7 @@ cops check
 cops ssh HOST --cwd '~/project' -- git status -sb
 cops --json ssh HOST --script check.sh
 cops job status /path/to/job --pid 1234
-cops job watch /path/to/job --until terminal --timeout 300 --json
+cops job watch /path/to/job --json
 cops job status /remote/job --host HOST --json
 cops json get '~/project/result.json' status progress --host HOST --json
 cops process inspect 1234 --host HOST --json

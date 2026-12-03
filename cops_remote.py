@@ -253,8 +253,7 @@ def remote_dispatch(args):
         snapshot['event'] = 'timeout'
         snapshot['transport'] = result
         raw = last[0].get('raw') if last[0] else None
-        if raw is not None and 'snapshot' in raw:
-            raw = {**raw, 'snapshot': snapshot}
+        raw = {**(raw or {'result': None}), 'snapshot': snapshot}
         emit(args, snapshot, [f'Remote watch timed out; stdout: {result["stdout_log"]}'],
              raw=raw)
     elif not last[0] or result['timed_out'] or result['exit_code'] not in expected_codes or (result['exit_code'] and result['stderr']):

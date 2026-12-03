@@ -52,6 +52,18 @@ class WatchErrorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 124, result.stderr)
         self.assertEqual(json.loads(result.stdout.splitlines()[-1])['event'], 'timeout')
 
+    def test_remote_timeout_before_first_observation_saves_watch_schema(self):
+        saved = self.root / 'saved.json'
+        timeout = {'timed_out': True, 'exit_code': 124, 'stdout_log': 'fixture.log'}
+        out = io.StringIO()
+        with patch('cops_remote.transport', return_value=timeout), contextlib.redirect_stdout(out):
+            code = cops.main(['502', 'remote.json', '--host', 'fixture', '--save', str(saved)])
+        self.assertEqual(code, 124)
+        snapshot = json.loads(out.getvalue())
+        self.assertEqual(snapshot['event'], 'timeout')
+        self.assertEqual(snapshot.pop('saved_to'), str(saved))
+        self.assertEqual(json.loads(saved.read_text()), {'snapshot': snapshot, 'result': None})
+
     def test_timeout_retains_last_valid_snapshot(self):
         clock, out = [0.], io.StringIO()
         def partial_write(delay):
