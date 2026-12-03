@@ -47,6 +47,8 @@ def extra_output(private, enc):
         if event.get('method') != 'item/completed' or item.get('type') != 'commandExecution':
             continue
         output = item.get('aggregatedOutput') or ''
+        counts['all_shell_output_tokens'] += len(enc.encode(output, disallowed_special=()))
+        counts['all_shell_output_bytes'] += len(output.encode())
         if re.search(r'^log /tmp/cops-pytest-[\w-]+$', output, re.M):
             counts['shell_items_with_compact_failure'] += 1
             counts['whole_output_tokens_in_those_items'] += len(enc.encode(output, disallowed_special=()))
