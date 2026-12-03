@@ -118,6 +118,10 @@ Pair 2's COPS arm received compact results on all six runs. Its shell control di
 
 Shell output is the app-server’s captured stdout/stderr, tokenized once per completed shell item with `o200k_base`. Some pytest invocations shared a shell with other commands or redirected output to files. The pytest row includes other output in those same shell items. These counts describe recorded tool bytes and exclude repeated model inputs and provider framing. The seven-step increase and the higher cached-input total quantify the direction of the loss. The effect of changing any one reply on subsequent agent decisions remains unknown.
 
+### Cost of an optional warning headline
+
+Four compact passing runs returned six warnings and a saved-log path. The agents opened none of those logs. A later stock-log read in pair 1 showed the pytest warning about passing a non-Collection iterable to `parametrize`. Adding that warning’s first line to the four recorded shell outputs costs exactly 20 `o200k_base` tokens each. The runs had 28, 18, 10 and 2 usage steps remaining at command completion. Keeping the same trajectory and retaining each added line in every subsequent input would add **1,160 input tokens**. Counting from the earliest streamed output gives **1,200**. Excluding the first subsequent receipt in case its request was already in flight gives **1,080**. The recording contains shell output events and no context-compaction events. Exact prompt delivery, retention and cache reuse are unknown. This sensitivity assigns zero avoided requests. An opt-in mode can convey the warning to agents that need it while preserving the measured default cost for other sessions.
+
 ### Verification and reproduction
 
 All twelve checkpoints passed their frozen cumulative panels of 7, 12 and 33 behavior checks, and the separate submitted-test and documentation reviews. The independent reviewer also ran all four documented CLI examples. As an additional control, each checkpoint’s submitted source passed all 7,511 cases in pristine upstream `tests/test_markers.py` and `tests/test_requirements.py`, with matching checkpoint digests and exit status zero.
