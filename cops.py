@@ -772,13 +772,28 @@ cops ssh HOST -- COMMAND ARG...''')
     return p
 
 
+def root_help(choices):
+    from cops_codes import JSON_OFFSET
+    return '\n'.join((
+        ' '.join(choices),
+        'cops GROUP lists subcommands',
+        'cops q KEY... finds signatures (8 KEY... with links)',
+        f'cops q ID shows options. ID+{JSON_OFFSET} selects JSON',
+        '--json JSON (watch JSONL)  --save FILE full local result (SSH log references)',
+        'cops -hh full help',
+    ))
+
+
 def command_index(parser, argv):
     """A bare command group lists its children. Leaf commands retain their normal behavior."""
-    if len(argv) > 1 or (argv and argv[0].startswith('-')):
+    if len(argv) > 1:
         return False
     def children(p):
         return next((action.choices for action in p._actions if isinstance(action, argparse._SubParsersAction)), {})
     root = children(parser)
+    if argv in (['-h'], ['--help']):
+        print(root_help(root))
+        return True
     choices = root
     if argv:
         if argv[0] not in root:

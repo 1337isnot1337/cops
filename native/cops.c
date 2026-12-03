@@ -602,6 +602,10 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
     const struct entry *entry = by_id(name, &json);
     if (!entry) {
         if (isdigit((unsigned char)*name)) return DEFER;
+        if (argc == 1 && (!strcmp(argv[0], "-h") || !strcmp(argv[0], "--help"))) {
+            append(out, "%s\n", root_help);
+            return 0;
+        }
         if (!argc) {
             append(out, "%s\n", groups);
             return 0;

@@ -1,0 +1,43 @@
+{
+  "encoding": "o200k_base",
+  "repeats_per_cell": 31,
+  "commands": {
+    "--help": {
+      "command_tokens": 4,
+      "before_stdout_tokens": 388,
+      "after_stdout_tokens": 98
+    },
+    "-h": {
+      "command_tokens": 4,
+      "before_stdout_tokens": 388,
+      "after_stdout_tokens": 98
+    },
+    "-hh": {
+      "command_tokens": 4,
+      "before_stdout_tokens": 388,
+      "after_stdout_tokens": 388
+    }
+  },
+  "median_ms": {
+    "native --help": {
+      "before": 95.788,
+      "after": 0.794
+    },
+    "python --help": {
+      "before": 104.69,
+      "after": 101.695
+    },
+    "native -hh": {
+      "before": 129.326,
+      "after": 129.308
+    },
+    "python -hh": {
+      "before": 125.146,
+      "after": 125.222
+    }
+  },
+  "full_after_compact_command_plus_stdout": 494,
+  "old_direct_full_command_plus_stdout": 392,
+  "optional_session_instruction": "cops -h lists groups and lookup syntax. cops -hh prints full help.",
+  "optional_session_instruction_tokens": 17
+}
