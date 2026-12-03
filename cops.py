@@ -624,9 +624,9 @@ def parser():
     from cops_lookup import add_lookups
     from cops_reads import add_reads, add_repo_reads
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='''Bare cops or a group lists commands. COMMAND --help gives options.
-cops link DIR installs numeric commands. c id GROUP VERB prints the ID. Add 500 for JSON.
-cops ssh HOST [options] -- COMMAND ARG...''')
+        epilog='''cops [GROUP] lists commands. COMMAND --help lists options.
+cops link DIR installs IDs. c id GROUP VERB finds one. +500 for JSON.
+cops ssh HOST -- COMMAND ARG...''')
     output_flags(p)
     commands = p.add_subparsers(dest='command', metavar='COMMAND', required=True)
     add_github_parsers(commands)
@@ -642,7 +642,7 @@ cops ssh HOST [options] -- COMMAND ARG...''')
     q.add_argument('-i', '--ignore-case', action='store_true')
     q.add_argument('-n', '--limit', type=positive_int, default=30)
     output_flags(q); q.set_defaults(handler=file_search)
-    q = commands.add_parser('pytest', help='run pytest once with compact failures and a private full log')
+    q = commands.add_parser('pytest', help='compact pytest report')
     q.add_argument('pytest_args', nargs=argparse.REMAINDER, metavar='PYTEST_ARG')
     q.set_defaults(handler=pytest_command)
     ssh = commands.add_parser('ssh', help='run commands/scripts over shared SSH')
