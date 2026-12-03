@@ -25,7 +25,7 @@ The offered-reader run used 201,524 fewer provider tokens (23.87%) and finished 
 
 ## Reproduction
 
-Use the previously documented pristine fixture and independent grader dependencies. The enrollment uses Linux, Bubblewrap, a working Codex device login on its own host and a built reader with the registered SHA-256. Private histories, traces and submitted work stay outside the repository. [Fixture preparation and grader setup](../dotenv_lifecycle/README.md)
+The recorded runner was committed at `a58ab97` before enrollment. A reproduction can check its harness files against the digests in the plan. Use the previously documented pristine fixture and independent grader dependencies. The enrollment uses Linux, Bubblewrap, a working Codex device login on its own host and a built reader with the registered SHA-256. Private histories, traces and submitted work stay outside the repository. [Fixture preparation and grader setup](../dotenv_lifecycle/README.md)
 
 ```bash
 args=(--candidate /path/to/v0.6.0 --reader /path/to/frozen/cops-read
