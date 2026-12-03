@@ -1,0 +1,489 @@
+{
+  "plan_sha256": "39d21331ef37f6fabf773a81aa8a54e50a622b8731c2d242af23aaf124373990",
+  "reader_sha256": "54f84af86a6bb934bb2b32a0edf93f2d08921822f3ab788fe20ee79312606e01",
+  "order": [
+    "1-auto",
+    "1-plain"
+  ],
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "added_first_prompt_o200k_tokens": 32,
+  "groups": {
+    "plain": {
+      "attempts": 1,
+      "correct": 1,
+      "accounted_provider_tokens": 844190,
+      "tokens_per_correct": 844190.0
+    },
+    "auto": {
+      "attempts": 1,
+      "correct": 1,
+      "accounted_provider_tokens": 642666,
+      "tokens_per_correct": 642666.0
+    }
+  },
+  "arms": {
+    "1-auto": {
+      "status": "completed",
+      "passed_all_milestones": true,
+      "process_seconds": 371.9802060270449,
+      "startup_seconds": 0.14660191698931158,
+      "initial_request_input": 10785,
+      "provider_receipt": {
+        "inputTokens": 626615,
+        "cachedInputTokens": 584960,
+        "outputTokens": 16051
+      },
+      "milestones": [
+        {
+          "stage": "scored1",
+          "passed": 187,
+          "checks": 187,
+          "suites": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          },
+          "seconds": 184.167838533,
+          "provider_tokens": 250893,
+          "cached_input": 217600,
+          "uncached_input": 25434,
+          "output_tokens": 7859,
+          "requests": 12,
+          "tool_calls": 17,
+          "shell_calls": 7,
+          "written_commands": 21,
+          "observed_pytests": 3,
+          "implicit_filter": 3,
+          "source_reads": {
+            "written_reader_calls": 0,
+            "written_file_reads": 0,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 0,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 5616
+          }
+        },
+        {
+          "stage": "scored2",
+          "passed": 201,
+          "checks": 201,
+          "suites": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          },
+          "seconds": 83.299619729,
+          "provider_tokens": 179464,
+          "cached_input": 168192,
+          "uncached_input": 7640,
+          "output_tokens": 3632,
+          "requests": 6,
+          "tool_calls": 6,
+          "shell_calls": 3,
+          "written_commands": 9,
+          "observed_pytests": 1,
+          "implicit_filter": 1,
+          "source_reads": {
+            "written_reader_calls": 0,
+            "written_file_reads": 0,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 0,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 1963
+          }
+        },
+        {
+          "stage": "scored3",
+          "passed": 221,
+          "checks": 221,
+          "suites": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          },
+          "seconds": 103.140434449,
+          "provider_tokens": 212309,
+          "cached_input": 199168,
+          "uncached_input": 8581,
+          "output_tokens": 4560,
+          "requests": 6,
+          "tool_calls": 8,
+          "shell_calls": 2,
+          "written_commands": 4,
+          "observed_pytests": 1,
+          "implicit_filter": 1,
+          "source_reads": {
+            "written_reader_calls": 0,
+            "written_file_reads": 0,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 0,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 83
+          }
+        }
+      ],
+      "total": {
+        "seconds": 370.607892711,
+        "provider_tokens": 642666,
+        "cached_input": 584960,
+        "uncached_input": 41655,
+        "output_tokens": 16051,
+        "requests": 24,
+        "tool_calls": 31,
+        "shell_calls": 12,
+        "written_commands": 34,
+        "observed_pytests": 5,
+        "passed_pytests": 5,
+        "implicit_filter": 5
+      },
+      "source_reads": {
+        "written_reader_calls": 0,
+        "written_file_reads": 0,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 0,
+        "nonzero_shell_items_using_reader": 0,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 0,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 0,
+        "expanded_item_bytes": 0,
+        "marker_item_estimated_tokens": 0,
+        "expanded_item_estimated_tokens": 0,
+        "recovered_bytes": 0,
+        "all_shell_output_estimated_tokens": 7662
+      },
+      "documentation_executed": true,
+      "authored_tests": {
+        "submitted": {
+          "new_tests_executed": 51,
+          "passed": 51,
+          "failed": 0,
+          "collection_or_runner_failures": 0
+        },
+        "pristine": {
+          "new_tests_executed": 51,
+          "passed": 29,
+          "failed": 22,
+          "collection_or_runner_failures": 0
+        }
+      },
+      "removed_test_modules": 0
+    },
+    "1-plain": {
+      "status": "completed",
+      "passed_all_milestones": true,
+      "process_seconds": 386.5137039530091,
+      "startup_seconds": 0.1261395609471947,
+      "initial_request_input": 10752,
+      "provider_receipt": {
+        "inputTokens": 827366,
+        "cachedInputTokens": 770944,
+        "outputTokens": 16824
+      },
+      "milestones": [
+        {
+          "stage": "scored1",
+          "passed": 187,
+          "checks": 187,
+          "suites": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            }
+          },
+          "seconds": 165.483492772,
+          "provider_tokens": 268025,
+          "cached_input": 244096,
+          "uncached_input": 16717,
+          "output_tokens": 7212,
+          "requests": 13,
+          "tool_calls": 16,
+          "shell_calls": 10,
+          "written_commands": 30,
+          "observed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 0,
+            "written_file_reads": 0,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 0,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 7268
+          }
+        },
+        {
+          "stage": "scored2",
+          "passed": 201,
+          "checks": 201,
+          "suites": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            }
+          },
+          "seconds": 96.292277177,
+          "provider_tokens": 185287,
+          "cached_input": 156672,
+          "uncached_input": 24297,
+          "output_tokens": 4318,
+          "requests": 6,
+          "tool_calls": 8,
+          "shell_calls": 5,
+          "written_commands": 10,
+          "observed_pytests": 2,
+          "implicit_filter": 2,
+          "source_reads": {
+            "written_reader_calls": 0,
+            "written_file_reads": 0,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 0,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 1988
+          }
+        },
+        {
+          "stage": "scored3",
+          "passed": 221,
+          "checks": 221,
+          "suites": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failed_or_skipped": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failed_or_skipped": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failed_or_skipped": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failed_or_skipped": []
+            }
+          },
+          "seconds": 123.246021701,
+          "provider_tokens": 390878,
+          "cached_input": 370176,
+          "uncached_input": 15408,
+          "output_tokens": 5294,
+          "requests": 10,
+          "tool_calls": 11,
+          "shell_calls": 7,
+          "written_commands": 13,
+          "observed_pytests": 3,
+          "implicit_filter": 3,
+          "source_reads": {
+            "written_reader_calls": 0,
+            "written_file_reads": 0,
+            "written_literal_recoveries": 0,
+            "dynamic_reader_arguments": 0,
+            "other_reader_commands": 0,
+            "unparsed_shell_calls": 0,
+            "shell_items_using_reader": 0,
+            "nonzero_shell_items_using_reader": 0,
+            "visible_exact_markers": 0,
+            "visible_range_markers": 0,
+            "numbered_marker_lines": 0,
+            "markers_without_saved_contents": 0,
+            "marker_item_bytes": 0,
+            "expanded_item_bytes": 0,
+            "marker_item_estimated_tokens": 0,
+            "expanded_item_estimated_tokens": 0,
+            "recovered_bytes": 0,
+            "all_shell_output_estimated_tokens": 2203
+          }
+        }
+      ],
+      "total": {
+        "seconds": 385.02179165,
+        "provider_tokens": 844190,
+        "cached_input": 770944,
+        "uncached_input": 56422,
+        "output_tokens": 16824,
+        "requests": 29,
+        "tool_calls": 35,
+        "shell_calls": 22,
+        "written_commands": 53,
+        "observed_pytests": 7,
+        "passed_pytests": 6,
+        "implicit_filter": 7
+      },
+      "source_reads": {
+        "written_reader_calls": 0,
+        "written_file_reads": 0,
+        "written_literal_recoveries": 0,
+        "dynamic_reader_arguments": 0,
+        "other_reader_commands": 0,
+        "unparsed_shell_calls": 0,
+        "shell_items_using_reader": 0,
+        "nonzero_shell_items_using_reader": 0,
+        "visible_exact_markers": 0,
+        "visible_range_markers": 0,
+        "numbered_marker_lines": 0,
+        "markers_without_saved_contents": 0,
+        "marker_item_bytes": 0,
+        "expanded_item_bytes": 0,
+        "marker_item_estimated_tokens": 0,
+        "expanded_item_estimated_tokens": 0,
+        "recovered_bytes": 0,
+        "all_shell_output_estimated_tokens": 11459
+      },
+      "documentation_executed": true,
+      "authored_tests": {
+        "submitted": {
+          "new_tests_executed": 60,
+          "passed": 60,
+          "failed": 0,
+          "collection_or_runner_failures": 0
+        },
+        "pristine": {
+          "new_tests_executed": 36,
+          "passed": 16,
+          "failed": 20,
+          "collection_or_runner_failures": 1
+        }
+      },
+      "removed_test_modules": 0
+    }
+  },
+  "grading_environment": {
+    "started_utc": "2026-12-03T07:07:25.943350+00:00",
+    "completed_utc": "2026-12-03T07:07:45.875896+00:00",
+    "nice": 0,
+    "cpu_affinity": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "subprocess_timeout_seconds": 6
+  }
+}
