@@ -1,0 +1,137 @@
+{
+  "direct": {
+    "dev": {
+      "sessions": 1,
+      "calls": 1,
+      "codex_calls": 1,
+      "claude_calls": 0,
+      "lines": 1,
+      "raw_source_tokens": 7,
+      "packed_source_tokens": 7,
+      "original_invocation": 16,
+      "terminal_pipe_invocation": 22,
+      "status_preserving_invocation": 21,
+      "serialized_return_removed": 0,
+      "changed_results": 0,
+      "rerun_original_invocation_changed_results": 0,
+      "rerun_original_output_changed_results": 0,
+      "decode_in_original_pipeline_command": 27,
+      "largest_two_serialized_deltas": [
+        0
+      ],
+      "pipe_combined_saved": -6,
+      "pipe_win_tie_loss": [
+        0,
+        0,
+        1
+      ],
+      "status_preserving_combined_saved": -5,
+      "status_preserving_win_tie_loss": [
+        0,
+        0,
+        1
+      ]
+    },
+    "holdout": {
+      "sessions": 10,
+      "calls": 11,
+      "codex_calls": 11,
+      "claude_calls": 0,
+      "lines": 72,
+      "raw_source_tokens": 1797,
+      "packed_source_tokens": 1400,
+      "original_invocation": 567,
+      "terminal_pipe_invocation": 633,
+      "status_preserving_invocation": 622,
+      "serialized_return_removed": 395,
+      "changed_results": 8,
+      "rerun_original_invocation_changed_results": 429,
+      "rerun_original_output_changed_results": 1708,
+      "decode_in_original_pipeline_command": 688,
+      "largest_two_serialized_deltas": [
+        146,
+        146
+      ],
+      "pipe_combined_saved": 329,
+      "pipe_win_tie_loss": [
+        8,
+        0,
+        3
+      ],
+      "status_preserving_combined_saved": 340,
+      "status_preserving_win_tie_loss": [
+        8,
+        0,
+        3
+      ]
+    }
+  },
+  "pipeline": {
+    "dev": {
+      "sessions": 3,
+      "calls": 3,
+      "codex_calls": 3,
+      "claude_calls": 0,
+      "lines": 12,
+      "raw_source_tokens": 217,
+      "packed_source_tokens": 138,
+      "original_invocation": 177,
+      "terminal_pipe_invocation": 195,
+      "status_preserving_invocation": 225,
+      "serialized_return_removed": 77,
+      "changed_results": 2,
+      "rerun_original_invocation_changed_results": 140,
+      "rerun_original_output_changed_results": 198,
+      "decode_in_original_pipeline_command": 210,
+      "largest_two_serialized_deltas": [
+        45,
+        32
+      ],
+      "pipe_combined_saved": 59,
+      "pipe_win_tie_loss": [
+        2,
+        0,
+        1
+      ],
+      "status_preserving_combined_saved": 29,
+      "status_preserving_win_tie_loss": [
+        2,
+        0,
+        1
+      ]
+    },
+    "holdout": {
+      "sessions": 28,
+      "calls": 46,
+      "codex_calls": 46,
+      "claude_calls": 0,
+      "lines": 1846,
+      "raw_source_tokens": 38128,
+      "packed_source_tokens": 29740,
+      "original_invocation": 2335,
+      "terminal_pipe_invocation": 2611,
+      "status_preserving_invocation": 3057,
+      "serialized_return_removed": 8364,
+      "changed_results": 33,
+      "rerun_original_invocation_changed_results": 1691,
+      "rerun_original_output_changed_results": 37244,
+      "decode_in_original_pipeline_command": 2841,
+      "largest_two_serialized_deltas": [
+        951,
+        807
+      ],
+      "pipe_combined_saved": 8088,
+      "pipe_win_tie_loss": [
+        31,
+        0,
+        15
+      ],
+      "status_preserving_combined_saved": 7642,
+      "status_preserving_win_tie_loss": [
+        29,
+        0,
+        17
+      ]
+    }
+  }
+}
