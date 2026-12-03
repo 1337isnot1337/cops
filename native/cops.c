@@ -478,6 +478,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #endif
 #include "git.inc"
 #include "text.inc"
+#include "search_reads.inc"
 static int64_t repo_deadline_ms;
 #include "git_reads.inc"
 #include "repo_check.inc"
@@ -509,6 +510,8 @@ static handler implementation(int id) {
         return job_read;
     case 3:
         return json_get;
+    case 10:
+        return search_read;
     case 110:
     case 111:
     case 112:
@@ -527,6 +530,8 @@ static handler implementation(int id) {
 #endif
     case 8:
         return query;
+    case 21:
+        return search_read;
     case 11:
     case 24:
         return file_lines;

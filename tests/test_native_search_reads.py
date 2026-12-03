@@ -1,0 +1,99 @@
+"""Differential checks for native match and files and their ripgrep streams."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = ROOT / 'build/cops'
+
+
+@unittest.skipUnless(BINARY.is_file() and shutil.which('rg'), 'requires a native build and ripgrep')
+class SearchReadTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ids = set(subprocess.check_output([BINARY, '--native-ids'], text=True).split())
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        base = Path(cls.temp.name)
+        cls.deps = base / 'deps'
+        cls.deps.mkdir()
+        (cls.deps / 'rg').symlink_to(shutil.which('rg'))
+        cls.native = base / 'native'
+        cls.python = base / 'python'
+        for dest, flags in ((cls.native, ['--native']), (cls.python, [])):
+            subprocess.run([ROOT / 'cops.py', 'link', dest, *flags], check=True, stdout=subprocess.DEVNULL)
+        cls.work = base / 'src'
+        cls.work.mkdir()
+        (cls.work / 'code').write_bytes(b'foo\nFOO.*\r\nembedded\tFOO\n')
+        (cls.work / 'empty').touch()
+        (cls.work / '.ignore').write_text('ignored\n')
+        (cls.work / 'ignored').write_text('secret')
+        (cls.work / 'sub').mkdir()
+        (cls.work / 'sub/é\nAPI.py').write_text('one needle\n')
+        (cls.work / 'sub/other.txt').touch()
+        (cls.work / '-dashed').write_text('-key\n')
+
+    def compare(self, name, *args, standalone=True, env=None):
+        extra = {**os.environ, **(env or {})}
+        for_native = {**extra, 'PATH': str(self.deps)} if standalone else extra
+        expected = subprocess.run([self.python/name, *args], cwd=self.work, capture_output=True, env=extra)
+        actual = subprocess.run([self.native/name, *args], cwd=self.work, capture_output=True, env=for_native)
+        self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                         (expected.returncode, expected.stdout, expected.stderr))
+        return actual
+
+    def test_match_native_text_json_and_limits(self):
+        if '10' not in self.ids:
+            self.skipTest('match requires native Jansson')
+        for args in [
+            ('10', '-Fin1', 'foo.*', 'code'), ('510', 'FoO', '-i', 'code'), ('10', '^embedded', 'code'),
+            ('c', 'match', '--fixed-strings', 'needle', 'sub'), ('510', 'unmatched', 'code', 'empty'),
+            ('10', '-F', '--', '-key', '-dashed'), ('10', 'secret'), ('10', 'needle', '--limit=1'),
+        ]:
+            with self.subTest(args=args):
+                self.compare(*args)
+        # An unbounded producer must not be drained after the first match.
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / 'rg'
+            fake.write_text('#!/bin/sh\nwhile :; do printf \'%s\\n\' '
+                            '\'{"type":"match","data":{"path":{"text":"code"},"lines":{"text":"hit\\n"},'
+                            '"line_number":1}}\'; done\n')
+            fake.chmod(0o755)
+            result = subprocess.run([self.native/'10', '-n1', 'hit', 'code'], cwd=self.work,
+                                    capture_output=True, env={**os.environ, 'PATH': folder}, timeout=4)
+            self.assertEqual((result.returncode, result.stdout), (0, b'1:hit\n'))
+
+    def test_files_native_path_framing_regex_options_and_no_match(self):
+        for args in [
+            ('21', '-i', 'api[.]PY$', 'sub'), ('521', '--ignore-case', '--limit=1', 'api[.]PY$'),
+            ('c', 'files', '--json', 'other[.]txt$', 'sub'), ('521', 'ignored'), ('21', 'absent'),
+            ('21', '--', '-dashed$', '-dashed'), ('21', '-n1', 'code', 'code', 'empty'),
+        ]:
+            with self.subTest(args=args):
+                self.compare(*args)
+        # NUL-delimited paths and the global maximum must also work on an endless list.
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / 'rg'
+            fake.write_text('#!/bin/sh\nif [ "$1" = "--files" ]; then '
+                            'while :; do printf "file\\000"; done\nelse exec '
+                            + shutil.which('rg') + ' "$@"; fi\n')
+            fake.chmod(0o755)
+            result = subprocess.run([self.native/'521', '-n2', 'file'], capture_output=True,
+                                    env={**os.environ, 'PATH': folder}, timeout=4)
+            self.assertEqual((result.returncode, result.stdout), (0, b'{"paths":["file","file"]}\n'))
+
+    def test_fallback_diagnostics_save_and_non_utf8(self):
+        for args in [('510', 'foo', 'code', 'missing'), ('521', 'code', 'code', 'missing'),
+                     ('21', '['), ('10', '[', 'code'), ('10', 'foo', 'code', '-i', 'empty'),
+                     ('10', 'foo', 'code', '--save', 'code')]:
+            with self.subTest(args=args):
+                self.compare(*args, standalone=False)
+        invalid = os.fsdecode(b'bad-\xff')
+        path = self.work / invalid
+        path.write_bytes(b'foo\xfe\n')
+        self.addCleanup(path.unlink)
+        self.compare('510', 'foo', invalid, standalone=False)
+        self.compare('521', 'bad', invalid, standalone=False)

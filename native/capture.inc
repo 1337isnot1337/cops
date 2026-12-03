@@ -159,8 +159,8 @@ static void capture_exec(const char *const argv[]) {
 
 /* Zero means the command ran, including nonzero exits. DEFER means setup/exec failed.
  * Drain both pipes to EOF under the same deadline, including inherited writer fds. */
-static int capture_argv(const char *const argv[], const char *cwd, bool git_no_locks,
-                        int timeout_ms, struct capture *c) {
+static int capture_argv_input(const char *const argv[], const char *cwd, bool git_no_locks,
+                              int timeout_ms, int input_fd, struct capture *c) {
     *c = (struct capture){.out_fd = capture_file(), .err_fd = capture_file()};
     int pipes[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}};
     int result = DEFER, pidfd = -1, status = 0;
@@ -183,7 +183,8 @@ static int capture_argv(const char *const argv[], const char *cwd, bool git_no_l
     child = fork();
     if (child < 0) goto done;
     if (!child) {
-        if (dup2(pipes[0][1], STDOUT_FILENO) >= 0 && dup2(pipes[1][1], STDERR_FILENO) >= 0 &&
+        if ((input_fd < 0 || dup2(input_fd, STDIN_FILENO) >= 0) &&
+            dup2(pipes[0][1], STDOUT_FILENO) >= 0 && dup2(pipes[1][1], STDERR_FILENO) >= 0 &&
             (!cwd || chdir(cwd) == 0) && (!git_no_locks || setenv("GIT_OPTIONAL_LOCKS", "0", 1) == 0))
             capture_exec(argv);
         char failed = 1;
@@ -245,4 +246,9 @@ done:
             if (pipes[i][j] >= 0) close(pipes[i][j]);
     if (result) capture_close(c);
     return result;
+}
+
+static int capture_argv(const char *const argv[], const char *cwd, bool git_no_locks,
+                        int timeout_ms, struct capture *c) {
+    return capture_argv_input(argv, cwd, git_no_locks, timeout_ms, -1, c);
 }
