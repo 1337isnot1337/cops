@@ -1,0 +1,496 @@
+{
+  "completed_attempts": {
+    "1-cops": {
+      "dual_terminal_windows_before_command_filter": 1,
+      "joint_wait_candidates": [
+        {
+          "active_after_request": 8,
+          "completion_after_boundary_ms": [
+            1410,
+            4668
+          ],
+          "completion_requests": [
+            9,
+            10
+          ],
+          "exit": [
+            0,
+            0
+          ],
+          "observed_receipts": [
+            {
+              "cached": 17536,
+              "output": 56,
+              "total": 17799,
+              "uncached": 207
+            },
+            {
+              "cached": 17536,
+              "output": 60,
+              "total": 18453,
+              "uncached": 857
+            }
+          ],
+          "second_interval_shell_starts": 1,
+          "stage": 1
+        }
+      ],
+      "requests_by_stage": [
+        16,
+        9,
+        11
+      ],
+      "reviewed_receipts": {
+        "1": [
+          {
+            "cached": 9856,
+            "output": 70,
+            "total": 10661,
+            "uncached": 735
+          },
+          {
+            "cached": 10624,
+            "output": 82,
+            "total": 10908,
+            "uncached": 202
+          },
+          {
+            "cached": 0,
+            "output": 70,
+            "total": 12926,
+            "uncached": 12856
+          },
+          {
+            "cached": 9856,
+            "output": 940,
+            "total": 15270,
+            "uncached": 4474
+          },
+          {
+            "cached": 15232,
+            "output": 575,
+            "total": 15902,
+            "uncached": 95
+          },
+          {
+            "cached": 15232,
+            "output": 109,
+            "total": 16082,
+            "uncached": 741
+          },
+          {
+            "cached": 16000,
+            "output": 188,
+            "total": 16772,
+            "uncached": 584
+          },
+          {
+            "cached": 16512,
+            "output": 62,
+            "total": 17686,
+            "uncached": 1112
+          },
+          {
+            "cached": 17536,
+            "output": 56,
+            "total": 17799,
+            "uncached": 207
+          },
+          {
+            "cached": 17536,
+            "output": 60,
+            "total": 18453,
+            "uncached": 857
+          },
+          {
+            "cached": 18304,
+            "output": 61,
+            "total": 18765,
+            "uncached": 400
+          },
+          {
+            "cached": 18560,
+            "output": 102,
+            "total": 18927,
+            "uncached": 265
+          },
+          {
+            "cached": 18816,
+            "output": 60,
+            "total": 19372,
+            "uncached": 496
+          },
+          {
+            "cached": 19328,
+            "output": 39,
+            "total": 19468,
+            "uncached": 101
+          },
+          {
+            "cached": 19328,
+            "output": 58,
+            "total": 19632,
+            "uncached": 246
+          },
+          {
+            "cached": 19584,
+            "output": 129,
+            "total": 19997,
+            "uncached": 284
+          }
+        ],
+        "2": [
+          {
+            "cached": 19840,
+            "output": 116,
+            "total": 20311,
+            "uncached": 355
+          },
+          {
+            "cached": 20096,
+            "output": 600,
+            "total": 22771,
+            "uncached": 2075
+          },
+          {
+            "cached": 22656,
+            "output": 586,
+            "total": 23381,
+            "uncached": 139
+          },
+          {
+            "cached": 22656,
+            "output": 432,
+            "total": 23837,
+            "uncached": 749
+          },
+          {
+            "cached": 12672,
+            "output": 136,
+            "total": 23997,
+            "uncached": 11189
+          },
+          {
+            "cached": 23936,
+            "output": 84,
+            "total": 24210,
+            "uncached": 190
+          },
+          {
+            "cached": 24192,
+            "output": 190,
+            "total": 25664,
+            "uncached": 1282
+          },
+          {
+            "cached": 25216,
+            "output": 65,
+            "total": 25802,
+            "uncached": 521
+          },
+          {
+            "cached": 25728,
+            "output": 123,
+            "total": 26075,
+            "uncached": 224
+          }
+        ],
+        "3": [
+          {
+            "cached": 10880,
+            "output": 97,
+            "total": 26366,
+            "uncached": 15389
+          },
+          {
+            "cached": 25984,
+            "output": 164,
+            "total": 27935,
+            "uncached": 1787
+          },
+          {
+            "cached": 27520,
+            "output": 815,
+            "total": 29747,
+            "uncached": 1412
+          },
+          {
+            "cached": 28800,
+            "output": 1025,
+            "total": 30796,
+            "uncached": 971
+          },
+          {
+            "cached": 29568,
+            "output": 607,
+            "total": 31427,
+            "uncached": 1252
+          },
+          {
+            "cached": 31360,
+            "output": 356,
+            "total": 31939,
+            "uncached": 223
+          },
+          {
+            "cached": 31872,
+            "output": 1006,
+            "total": 33155,
+            "uncached": 277
+          },
+          {
+            "cached": 32128,
+            "output": 309,
+            "total": 33489,
+            "uncached": 1052
+          },
+          {
+            "cached": 33408,
+            "output": 170,
+            "total": 33855,
+            "uncached": 277
+          },
+          {
+            "cached": 33664,
+            "output": 161,
+            "total": 34167,
+            "uncached": 342
+          },
+          {
+            "cached": 33920,
+            "output": 136,
+            "total": 34397,
+            "uncached": 341
+          }
+        ]
+      },
+      "source_subreads": {
+        "names_discovered_in": 1,
+        "original_read_requests": [
+          2,
+          3
+        ],
+        "whole_request_credit": 0
+      }
+    },
+    "1-shell": {
+      "dual_terminal_windows_before_command_filter": 0,
+      "joint_wait_candidates": [],
+      "requests_by_stage": [
+        9,
+        7,
+        14
+      ],
+      "same_response_stock_doc_and_test_prefix": 2
+    },
+    "2-cops": {
+      "dual_terminal_windows_before_command_filter": 0,
+      "joint_wait_candidates": [],
+      "requests_by_stage": [
+        9,
+        8,
+        8
+      ]
+    },
+    "2-shell": {
+      "dual_terminal_windows_before_command_filter": 0,
+      "joint_wait_candidates": [],
+      "requests_by_stage": [
+        7,
+        8,
+        9
+      ]
+    }
+  },
+  "development_probes": {
+    "first_terminal_wait_still_running_seconds": [
+      30,
+      60
+    ],
+    "rejected_control_first_run": "Separate-arm mock decoder initially expected JSON for a standalone error string. Array decoding fixed; both arms rerun.",
+    "settled_wrapper_before_shortening_requests": {
+      "failure_control": [
+        5,
+        4
+      ],
+      "packaging": [
+        5,
+        4
+      ]
+    }
+  },
+  "loopback": {
+    "failure_control": {
+      "joint": {
+        "collections": [],
+        "requests": 4,
+        "terminal_results": [
+          {
+            "exit": 7,
+            "recovery_path_returned": false,
+            "summary": "full"
+          },
+          {
+            "exit": 4,
+            "recovery_path_returned": false,
+            "summary": "focused"
+          }
+        ],
+        "wall_seconds": 2.35
+      },
+      "separate": {
+        "collections": [],
+        "requests": 5,
+        "terminal_results": [
+          {
+            "exit": 7,
+            "recovery_path_returned": false,
+            "summary": "full"
+          },
+          {
+            "exit": 4,
+            "recovery_path_returned": false,
+            "summary": "focused"
+          }
+        ],
+        "wall_seconds": 2.45
+      }
+    },
+    "packaging": {
+      "joint": {
+        "collections": [
+          [
+            7514,
+            0,
+            0,
+            "7f7b18527a7cd47797fc246c3aa7425c9c38cb83efca4aede1953f97316b65b2"
+          ],
+          [
+            26924,
+            0,
+            0,
+            "dc205a2c89045cd4e0a8d0707880465e02c6d170958ef69d273dfb9990004caf"
+          ]
+        ],
+        "requests": 4,
+        "terminal_results": [
+          {
+            "exit": 0,
+            "recovery_path_returned": true,
+            "summary": "26924 passed, 6 warnings"
+          },
+          {
+            "exit": 0,
+            "recovery_path_returned": false,
+            "summary": "7514 passed"
+          }
+        ],
+        "wall_seconds": 78.53
+      },
+      "separate": {
+        "collections": [
+          [
+            7514,
+            0,
+            0,
+            "7f7b18527a7cd47797fc246c3aa7425c9c38cb83efca4aede1953f97316b65b2"
+          ],
+          [
+            26924,
+            0,
+            0,
+            "dc205a2c89045cd4e0a8d0707880465e02c6d170958ef69d273dfb9990004caf"
+          ]
+        ],
+        "requests": 5,
+        "terminal_results": [
+          {
+            "exit": 0,
+            "recovery_path_returned": true,
+            "summary": "26924 passed, 6 warnings"
+          },
+          {
+            "exit": 0,
+            "recovery_path_returned": false,
+            "summary": "7514 passed"
+          }
+        ],
+        "wall_seconds": 84.94
+      }
+    },
+    "rejected_control": {
+      "joint": {
+        "collections": [],
+        "requests": 4,
+        "terminal_results": [
+          {
+            "exit": 7,
+            "recovery_path_returned": false,
+            "summary": "full"
+          },
+          {
+            "rejected": true
+          }
+        ],
+        "wall_seconds": 2.31
+      },
+      "separate": {
+        "collections": [],
+        "requests": 5,
+        "terminal_results": [
+          {
+            "exit": 7,
+            "recovery_path_returned": false,
+            "summary": "full"
+          },
+          {
+            "rejected": true
+          }
+        ],
+        "wall_seconds": 2.33
+      }
+    },
+    "two_handle_example": {
+      "cl100k_base": {
+        "grouped_input": 35,
+        "grouped_output": 31,
+        "separate_input": 44,
+        "separate_output": 30
+      },
+      "o200k_base": {
+        "grouped_input": 36,
+        "grouped_output": 31,
+        "separate_input": 46,
+        "separate_output": 30
+      }
+    }
+  },
+  "source_read_control": {
+    "concatenated_bytes": 4559,
+    "file_bytes": [
+      3916,
+      643
+    ],
+    "missing_first_exit": 1,
+    "missing_first_later_bytes": 0,
+    "successful_exits": [
+      0,
+      0,
+      0
+    ],
+    "tokens": {
+      "cl100k_base": {
+        "command_r": 14,
+        "command_separate": 13,
+        "output_r": 987,
+        "output_separate": 987
+      },
+      "o200k_base": {
+        "command_r": 15,
+        "command_separate": 14,
+        "output_r": 984,
+        "output_separate": 984
+      }
+    }
+  }
+}
