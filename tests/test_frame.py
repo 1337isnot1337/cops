@@ -4,10 +4,10 @@ import subprocess
 import tempfile
 import unittest
 
-from cops_frame import GUIDE
+from cops_frame import GUIDE, POSITIONAL_GUIDE
 
 ROOT = Path(__file__).resolve().parents[1]
-POSITIONAL = (ROOT / 'benchmarks/code_mode_wrappers/positional.tip').read_bytes()
+POSITIONAL = (POSITIONAL_GUIDE + '\n').encode()
 PORTABLE = ROOT / 'cops.py'
 NATIVE = ROOT / 'build/cops'
 
