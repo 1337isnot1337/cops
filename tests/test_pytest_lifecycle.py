@@ -45,6 +45,32 @@ class ColdPytestLifecycleTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 trials.main(['check', *flags])
 
+    def test_observed_formats_count_only_unique_completed_pytest_items(self):
+        try:
+            from tree_sitter import Language, Parser
+            import tree_sitter_bash
+        except ImportError:
+            self.skipTest('tree-sitter is optional for the reporting CLI')
+        from report_pytest_lifecycle import trace_stats
+        base = dict(threadId='sample', turnId='turn')
+        events = [{'method':'thread/tokenUsage/updated',
+                   'params':dict(base, tokenUsage={'last':{'inputTokens':123}})}]
+        pairs = [('python -m pytest -q', '54 passed\n'),
+                 ('pytest -q --tb=short', '... [100%]\n54 passed, 1 warning in 1.2s\n'),
+                 ('pytest -q | head -1', '... [100%]\n'), ('pytest --version', 'pytest 9.2.0')]
+        for i, (command, text) in enumerate(pairs):
+            item = dict(id=str(i), type='commandExecution', command=command, aggregatedOutput=text)
+            events += [dict(method='item/started', params=dict(base,item=item)),
+                       dict(method='item/completed', params=dict(base,item=item))]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'events.jsonl'
+            path.write_text(''.join(json.dumps(e)+'\n' for e in events))
+            first, stats = trace_stats(path, 'sample', Parser(Language(tree_sitter_bash.language())))
+        self.assertEqual(first, 123)
+        self.assertEqual(dict(stats['turn']), dict(literal_pytest_commands=4, help_or_version=1,
+                         with_quiet_flag=3, compact_status_lines=1, timed_ordinary_status_lines=1,
+                         unclassified_outputs=1))
+
 
 if __name__ == '__main__':
     unittest.main()
