@@ -13,11 +13,17 @@ def lease_seconds(value):
     return seconds
 
 
+def inbox_page(text):
+    if text.startswith('@'):
+        return '@' + str(positive_int(text[1:]))
+    return positive_int(text)
+
+
 def add_mail_parsers(commands):
     group = commands.add_parser('mail', help='Agent Mail')
     verbs = group.add_subparsers(required=True)
     definitions = (
-        ('inbox', 'peek unread mail without marking it read', ('N?',)),
+        ('inbox', 'peek unread mail; @ID filters older IDs from the recent page', ('PAGE?', 'N?')),
         ('read', 'read a delivered message by ID', ('ID',)),
         ('reply', 'reply to a message', ('ID', 'BODY')),
         ('send', 'send a message to one agent', ('TO', 'SUBJECT', 'BODY')),
@@ -34,6 +40,9 @@ def add_mail_parsers(commands):
             options = {'metavar': label}
             if field[-1] in '?+':
                 options['nargs'] = field[-1]
+            if label == 'PAGE':
+                options['metavar'] = 'N|@ID'
+                options['type'] = inbox_page
             if label in ('ID', 'N'):
                 options['type'] = positive_int
             leaf.add_argument(label.lower(), **options)

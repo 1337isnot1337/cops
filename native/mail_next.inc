@@ -1,7 +1,7 @@
 #ifdef COPS_MAIL
 static json_t *mail_next_previews(json_t *rows, long limit) {
     if (!json_is_array(rows) || json_array_size(rows) > (size_t)limit) return NULL;
-    json_t *previews = mail_rows(170, rows);
+    json_t *previews = mail_rows(170, rows, 0);
     if (!previews) return NULL;
     json_t *preview;
     size_t i;

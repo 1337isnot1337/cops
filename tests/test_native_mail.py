@@ -87,6 +87,28 @@ class NativeMailTests(unittest.TestCase):
         self.assertEqual(self.invoke(177, replies=[[{'name': 'Owner'}]]).stdout, b'Owner\n')
         self.assertEqual(self.tool(), ('list_agents', {'project_key': PROJECT}))
 
+    def test_incremental_peek(self):
+        def row(message_id):
+            return {'id': message_id, 'from': 'Owner', 'subject': 'ready', 'ack_required': True}
+        # ID comparison also works when the server returns rows in a different order.
+        page = [row(19), row(17), row(20)]
+        for argv in ((670, '@18'), ('--mail-call', '170', 'json', '--', '@18', 20),
+                     ('--json', 'mail', 'inbox', '@18', 20)):
+            got = json.loads(self.invoke(*argv, replies=[page]).stdout)
+            self.assertEqual(got, [row(19), row(20)])
+            self.assertEqual(self.tool()[1], {**IDENTITY, 'limit': 21, 'unread_only': True,
+                                              'mark_read': False, 'include_bodies': False})
+        self.assertEqual(self.invoke(170, '@20', replies=[page]).stdout, b'')
+        self.assertEqual(len(self.invoke(170, '@16', 3, replies=[page]).stdout.splitlines()), 3)
+        self.assertEqual(len(self.invoke(170, '@16', 3, replies=[page + [row(15)]]).stdout.splitlines()), 3)
+        full = self.invoke(170, '@16', 3, replies=[page + [row(18)]], status=1)
+        self.assertIn(b'page full', full.stderr)
+        self.assertEqual(len(full.stdout.splitlines()), 3)
+        # A malformed row, even below the cutoff, remains a malformed server response.
+        bad = self.invoke(170, '@20', replies=[[{'id': 17}]], status=2)
+        self.assertIn(b'unexpected', bad.stderr)
+        self.invoke(170, '@0', replies=[], status=2)
+
     def test_exact_read_large_body_and_ack(self):
         body = ('é' * 18000) + '\0'
         resource = self.resource(body=body)

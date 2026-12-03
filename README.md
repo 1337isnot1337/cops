@@ -62,11 +62,11 @@ The agent can keep running `pytest -q` or `PYTHONPATH=src python -m pytest -q`. 
 
 ## Agent Mail
 
-`178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. An empty inbox produces zero bytes on stdout. `174` acknowledges a message explicitly.
+`178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. After a peek, use its highest ID in `170 @ID [N]` to return only higher IDs in the recent unread page. An unchanged page produces zero bytes. If another newer row follows a full page, the command returns status 1 and asks for a larger limit. Keep the same ID while increasing the limit. Plain `170` shows the current unread page, including older messages. `174` acknowledges a message explicitly.
 
 | Agent command | Operation |
 | --- | --- |
-| `170 [N]` · `178 [N]` | Peek at unread headers (default 20), or take unread messages (default 1). |
+| `170 [@ID] [N]` · `178 [N]` | Peek at unread headers (default 20), or take unread messages (default 1). |
 | `171 ID` · `172 ID BODY` | Read a delivered message in full, or reply in its thread. |
 | `173 TO SUBJECT BODY` | Send a message. Add `--thread` or `--topic` when needed. Send and reply accept `--key` for server idempotency. |
 | `174 ID` · `177` | Acknowledge a message, or list project agents. |

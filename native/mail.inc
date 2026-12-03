@@ -178,7 +178,7 @@ static bool mail_reserve_options(int argc, char **argv, json_t *args) {
 }
 
 /* Check all operands before any RPC. Release always carries explicit numeric IDs. */
-static bool mail_options(int id, int argc, char **argv, json_t *args, long *number) {
+static bool mail_options(int id, int argc, char **argv, json_t *args, long *number, long *after) {
     if (id == 172 || id == 173) return mail_send_options(id, argc, argv, args, number);
     if (id == 175) return mail_reserve_options(argc, argv, args);
     bool literal = argc && !strcmp(argv[0], "--");
@@ -187,9 +187,14 @@ static bool mail_options(int id, int argc, char **argv, json_t *args, long *numb
         ++argv;
     }
     if (id == 170) {
+        if (argc && argv[0][0] == '@') {
+            if (!positive(argv[0] + 1, after)) return false;
+            --argc;
+            ++argv;
+        }
         *number = 20;
         return argc <= 1 && (!argc || positive(argv[0], number)) &&
-               !json_object_set_new(args, "limit", json_integer(*number)) &&
+               !json_object_set_new(args, "limit", json_integer(*number + (*after != 0))) &&
                !json_object_set_new(args, "unread_only", json_true()) &&
                !json_object_set_new(args, "mark_read", json_false()) &&
                !json_object_set_new(args, "include_bodies", json_false());
@@ -209,7 +214,7 @@ static bool mail_options(int id, int argc, char **argv, json_t *args, long *numb
            !json_object_set_new(args, "message_id", json_integer(*number));
 }
 
-static json_t *mail_rows(int id, json_t *rows) {
+static json_t *mail_rows(int id, json_t *rows, long after) {
     if (!json_is_array(rows)) return NULL;
     json_t *result = json_array();
     size_t i;
@@ -220,9 +225,11 @@ static json_t *mail_rows(int id, json_t *rows) {
             json_int_t number = mail_number(row, "id");
             const char *from = mail_string(row, "from"), *subject = mail_string(row, "subject");
             json_t *ack = json_object_get(row, "ack_required");
-            if (number > 0 && from && subject && json_is_boolean(ack))
+            if (number > 0 && from && subject && json_is_boolean(ack)) {
+                if (number <= after) continue;
                 entry = json_pack("{s:I,s:s,s:s,s:O}", "id", number, "from", from, "subject", subject,
                                   "ack_required", ack);
+            }
         } else if (id == 175) {
             json_int_t number = mail_number(row, "id");
             const char *path = mail_string(row, "path_pattern");
@@ -239,12 +246,12 @@ static json_t *mail_rows(int id, json_t *rows) {
     return result;
 }
 
-static json_t *mail_summary(int id, json_t *response, long requested) {
-    if (id == 170 || id == 177) return mail_rows(id, response);
+static json_t *mail_summary(int id, json_t *response, long requested, long after) {
+    if (id == 170 || id == 177) return mail_rows(id, response, after);
     if (id == 175) {
         json_t *conflicts = json_object_get(response, "conflicts");
         if (!json_is_array(conflicts)) return NULL;
-        json_t *grants = mail_rows(id, json_object_get(response, "granted"));
+        json_t *grants = mail_rows(id, json_object_get(response, "granted"), 0);
         return grants ? json_pack("{s:o,s:O}", "granted", grants, "conflicts", conflicts) : NULL;
     }
     if (id == 176) {
@@ -335,18 +342,31 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
     }
     json_t *args = json_pack("{s:s}", "project_key", project);
     const char *who = id == 172 || id == 173 ? "sender_name" : "agent_name";
-    long number = 0;
+    long number = 0, after = 0;
     if (!args || (id != 177 && json_object_set_new(args, who, json_string(agent))) ||
-        !mail_options(id, argc, argv, args, &number)) {
+        !mail_options(id, argc, argv, args, &number, &after)) {
         json_decref(args);
         return DEFER;
     }
     json_t *result;
+    bool more = false;
     if (id == 171)
         result = mail_read(args, project, agent, number);
     else {
         json_t *response = mail_tool(tools[id - 170], args);
-        result = response ? mail_summary(id, response, number) : NULL;
+        result = response ? mail_summary(id, response, number, after) : NULL;
+        if (after && result) {
+            /* One lookahead distinguishes an exactly full page from an overflow. */
+            size_t size = json_array_size(response);
+            if (size > (size_t)number + 1) {
+                json_decref(result);
+                result = NULL;
+            } else if (size > (size_t)number &&
+                       mail_number(json_array_get(response, (size_t)number), "id") > after) {
+                more = true;
+                json_array_remove(result, json_array_size(result) - 1);
+            }
+        }
         if (response && !result) fputs("cops: unexpected Agent Mail response\n", stderr);
         json_decref(response);
     }
@@ -354,6 +374,10 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
     if (!result) return 2;
     signal(SIGPIPE, SIG_IGN);
     int status = mail_print(id, result, json);
+    if (more) {
+        fprintf(stderr, "unread page full; repeat 170 @%ld with a larger limit before advancing\n", after);
+        status = 1;
+    }
     json_decref(result);
     if (ferror(stdout) || fflush(stdout)) return errno == EPIPE ? 0 : 2;
     return status;
