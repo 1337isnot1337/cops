@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: >-
+  If you use cops in published work, please credit Cinna Davis and cite
+  https://itsdavis.com/ and https://github.com/1337isnot1337/cops.
+  For a specific command, link to the release or source file you used.
+title: cops
+type: software
+authors:
+  - given-names: Cinna
+    family-names: Davis
+    website: https://itsdavis.com/
+repository-code: https://github.com/1337isnot1337/cops
+version: 0.1.0

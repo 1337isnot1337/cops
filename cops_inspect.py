@@ -1,0 +1,335 @@
+"""Read-only process, service, filesystem, and pull-request summaries."""
+from datetime import datetime, timezone
+from collections import deque
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import tempfile
+
+from cops import CopsError, bounded, emit, process_status, run
+
+
+def file_search(args):
+    from cops import emit_search
+    listing = ['rg', '--files', '--null', '--', *args.paths]
+    matcher = ['rg', '--no-config', '--null-data', '--no-heading', '--no-filename', '--no-line-number',
+               '--color', 'never', '--max-count', str(args.limit), '-e', args.pattern]
+    if args.ignore_case:
+        matcher.append('-i')
+    with tempfile.TemporaryFile() as errors:
+        with subprocess.Popen(listing, stdout=subprocess.PIPE, stderr=errors) as walker:
+            stop_early = True
+            try:
+                found = subprocess.run([*matcher, '-'], stdin=walker.stdout, capture_output=True, timeout=30)
+                stop_early = found.returncode not in (0, 1) or found.stdout.count(b'\0') >= args.limit
+            finally:
+                walker.stdout.close()
+                if stop_early and walker.poll() is None:
+                    walker.terminate()
+            code = walker.wait()
+        errors.seek(0)
+        diagnostic = errors.read(1200).decode(errors='replace').strip()
+    if found.returncode not in (0, 1):
+        raise CopsError(found.stderr.decode(errors='replace').strip()[:1200])
+    parts = found.stdout.split(b'\0')
+    paths = [os.fsdecode(p) for p in parts if p]
+    interrupted = stop_early and code in (-signal.SIGTERM, -signal.SIGPIPE)
+    error = diagnostic or (f'rg --files exited {code}' if code not in (0, 1) and not interrupted else '')
+    lines = [p if p.isprintable() else json.dumps(p, ensure_ascii=False) for p in paths]
+    return emit_search(args, 'paths', paths, lines, sources=[*args.paths, *paths], error=error)
+
+
+def remote_tip(args):
+    ref = 'refs/heads/' + args.branch
+    run(['git', 'check-ref-format', ref])
+    r = run(['git', 'ls-remote', '--exit-code', '--refs', '--heads', '--', args.remote, ref], check=False)
+    if r.returncode not in (0, 2):
+        raise CopsError(r.stderr.strip()[:1200] or f'git ls-remote exited {r.returncode}')
+    sha = next((row.partition('\t')[0] for row in r.stdout.splitlines() if row.partition('\t')[2] == ref), None)
+    if sha or getattr(args, 'json', False) or getattr(args, 'save', None):
+        emit(args, {'sha': sha}, [sha] if sha else [])
+    return 0 if sha else 1
+
+
+def repo_contains(args):
+    r = run(['git', 'merge-base', '--is-ancestor', '--', args.ancestor, args.tip], check=False)
+    if r.returncode not in (0, 1):
+        raise CopsError(r.stderr.strip()[:1200] or f'git merge-base exited {r.returncode}')
+    if getattr(args, 'json', False) or getattr(args, 'save', None):
+        emit(args, {'contains': r.returncode == 0}, [])
+    return r.returncode
+
+
+def service_timers(args):
+    cmd = ['systemctl', '--system' if args.system else '--user', 'list-timers', '--no-pager']
+    if args.all:
+        cmd.append('--all')
+    if getattr(args, 'json', False):
+        raw = json.loads(run([*cmd, '--output=json', '--', *args.patterns]).stdout)
+        emit(args, {'timers': raw}, [])
+    else:
+        lines = [' '.join(line.split()) for line in
+                 run([*cmd, '--no-legend', '--', *args.patterns]).stdout.splitlines() if line.strip()]
+        emit(args, {'rows': lines}, lines)
+    return 0
+
+
+def process_usage(args):
+    row = run(['ps', '-p', str(args.pid), '-o', 'etime=,pcpu=,rss='], check=False, timeout=args.timeout)
+    if row.returncode == 1 and not row.stdout.strip() and not row.stderr.strip():
+        emit(args, {'pid': args.pid, 'alive': False}, [])
+        return 1
+    if row.returncode:
+        raise CopsError(row.stderr.strip()[:1200] or f'ps exited {row.returncode}')
+    elapsed, cpu, rss = row.stdout.split()
+    emit(args, {'pid': args.pid, 'alive': True, 'elapsed': elapsed, 'cpu_percent': float(cpu), 'rss_kib': int(rss)},
+         [f'{elapsed}\t{cpu}\t{rss}'])
+    return 0
+
+
+def service_state(args):
+    scope = '--system' if args.system else '--user'
+    fields = ('Id', 'ActiveState', 'SubState', 'ExecMainStatus')
+    result = run(['systemctl', scope, 'show', '--property=LoadState,' + ','.join(fields), '--', *args.units],
+                 check=False, timeout=args.timeout)
+    if result.returncode not in (0, 4):
+        raise CopsError(result.stderr.strip()[:1200] or f'systemctl exited {result.returncode}')
+    rows, lines = [], []
+    for block in result.stdout.strip().split('\n\n'):
+        props = dict(line.split('=', 1) for line in block.splitlines() if '=' in line)
+        if props.get('Id'):
+            rows.append(props)
+            line = '\t'.join(props.get(key, '') for key in fields)
+            lines.append(line + ('\tnot-found' if props.get('LoadState') == 'not-found' else ''))
+    missing = not rows or any(row.get('LoadState') == 'not-found' for row in rows)
+    emit(args, {'units': rows}, lines)
+    return 1 if missing or result.returncode == 4 else 0
+
+
+def service_log(args):
+    cmd = ['journalctl', '--system' if args.system else '--user', '--no-pager', '--output=cat',
+           '--unit', args.unit, '--lines', str(args.lines)]
+    if args.since:
+        cmd.extend(['--since', args.since])
+    result = run(cmd, timeout=args.timeout)
+    # Keep embedded message newlines in the rendered journal.
+    output = result.stdout.removesuffix('\n')
+    lines = [output] if output else []
+    if result.stderr.strip():
+        lines.append(result.stderr.strip())
+    emit(args, {'unit': args.unit, 'text': output, 'warning': result.stderr.strip()}, lines)
+    return 0
+
+
+def proc_details(pid):
+    result, errors = {}, {}
+    for name in ['io', 'cgroup']:
+        try:
+            result[name] = (Path('/proc') / str(pid) / name).read_text()[:8192]
+        except OSError as exc:
+            errors[name] = str(exc)
+    unified = next((line[3:] for line in result.get('cgroup', '').splitlines() if line.startswith('0::')), None)
+    if unified is not None:
+        root = Path('/sys/fs/cgroup') / unified.lstrip('/')
+        metrics = {}
+        for name in ['memory.current', 'memory.max', 'cpu.stat', 'pids.current', 'pids.max', 'io.stat']:
+            try:
+                metrics[name] = (root / name).read_text()[:8192].strip()
+            except OSError as exc:
+                errors[name] = str(exc)
+        result['cgroup_path'], result['cgroup_metrics'] = unified, metrics
+    if errors:
+        result['unavailable'] = errors
+    return result
+
+
+def parse_processes(text):
+    records = {}
+    for line in text.splitlines():
+        fields = line.split(None, 6)
+        if len(fields) < 6:
+            continue
+        pid, ppid, state, elapsed, cpu, rss = fields[:6]
+        records[int(pid)] = {'pid': int(pid), 'ppid': int(ppid), 'state': state, 'alive': not state.startswith(('Z', 'X')),
+                             'elapsed': elapsed, 'cpu_percent_avg': float(cpu), 'rss_kib': int(rss),
+                             'command': fields[6] if len(fields) == 7 else ''}
+    return records
+
+
+def process_inspect(args):
+    # Check the requested PID separately so ps argument/query errors remain failures.
+    health = process_status(args.pid, timeout=args.timeout)
+    if not health['alive']:
+        emit(args, {'process': health, 'descendants': [], 'descendants_total': 0}, [f'PID {args.pid}: not alive'])
+        return 1
+    table = parse_processes(run(['ps', '-e', '-o', 'pid=,ppid=,stat=,etime=,pcpu=,rss=,args='], timeout=args.timeout).stdout)
+    root = table.get(args.pid, health)
+    children = {}
+    for row in table.values():
+        children.setdefault(row['ppid'], []).append(row['pid'])
+    descendants, pending, seen = [], deque(children.get(args.pid, [])), {args.pid}
+    while pending:
+        pid = pending.popleft()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        descendants.append(table[pid]); pending.extend(children.get(pid, []))
+    ancestors, parent = [], root.get('ppid')
+    while parent in table and parent not in seen and len(ancestors) < 10:
+        seen.add(parent); ancestors.append(table[parent]); parent = table[parent]['ppid']
+    raw = {'process': root, 'ancestors': ancestors, 'descendants': descendants,
+           'descendants_total': len(descendants), 'details': proc_details(args.pid)}
+    def short(row):
+        return {**row, 'command': row.get('command', '')[:400]}
+    result = {**raw, 'process': short(root), 'ancestors': [short(r) for r in ancestors],
+              'descendants': [short(r) for r in descendants[:args.limit]], 'details': bounded(raw['details'], 3000)}
+    lines = [f"PID {args.pid}: {json.dumps(result['process'])}", f'Descendants: {len(descendants)}']
+    lines += [f"  {r['pid']} {r['state']} {r['rss_kib']} KiB {r['command']}" for r in result['descendants']]
+    lines.append('IO/cgroup: ' + json.dumps(result['details']))
+    emit(args, result, lines, raw=raw)
+    return 0
+
+
+PROPERTIES = ['Id', 'Description', 'LoadState', 'ActiveState', 'SubState', 'MainPID', 'ExecMainCode', 'ExecMainStatus',
+              'Result', 'ControlGroup', 'MemoryCurrent', 'CPUUsageNSec', 'TasksCurrent', 'NRestarts', 'UnitFileState',
+              'ActiveEnterTimestamp', 'InactiveEnterTimestamp', 'FragmentPath']
+
+
+def service_inspect(args):
+    if not args.unit or args.unit.startswith('-'):
+        raise CopsError('provide a service/unit name without a leading dash')
+    scope = [] if args.system else ['--user']
+    shown = run(['systemctl', *scope, 'show', '--property=' + ','.join(PROPERTIES), '--', args.unit],
+                check=False, timeout=args.timeout)
+    properties = dict(line.split('=', 1) for line in shown.stdout.splitlines() if '=' in line)
+    errors = {}
+    if shown.returncode and properties.get('LoadState') != 'not-found':
+        errors['systemctl'] = shown.stderr.strip()[:1200] or f'exit {shown.returncode}'
+    logs = run(['journalctl', *scope, '--unit', args.unit, '--no-pager', '--output=json',
+                '--lines', str(args.lines), '--since', args.since], check=False, timeout=args.timeout)
+    if logs.returncode:
+        errors['journalctl'] = logs.stderr.strip()[:1200] or f'exit {logs.returncode}'
+    warnings = {'journalctl': logs.stderr.strip()[:1200]} if logs.stderr.strip() and not logs.returncode else {}
+    journal = []
+    for line in logs.stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except ValueError:
+            errors['journal_format'] = 'journalctl returned a non-JSON record'
+            continue
+        message = item.get('MESSAGE', '')
+        if isinstance(message, list) and all(isinstance(x, int) and 0 <= x <= 255 for x in message):
+            message = bytes(message).decode('utf-8', 'replace')
+        stamp = item.get('__REALTIME_TIMESTAMP')
+        journal.append({'timestamp': datetime.fromtimestamp(int(stamp) / 1e6, timezone.utc).isoformat() if stamp else None,
+                        'pid': item.get('_PID'), 'priority': item.get('PRIORITY'), 'message': str(message)})
+    raw = {'unit': args.unit, 'scope': 'system' if args.system else 'user', 'properties': properties,
+           'journal': journal, 'errors': errors, 'warnings': warnings, 'complete': not errors and not warnings}
+    result = {**raw, 'journal': [{**r, 'message': r['message'][:args.chars],
+                                'message_truncated': len(r['message']) > args.chars} for r in journal]}
+    lines = [f"Service {args.unit} ({result['scope']}): " + json.dumps(properties)]
+    if errors:
+        lines.append('Partial inspection: ' + json.dumps(errors))
+    if warnings:
+        lines.append('Journal limitations: ' + json.dumps(warnings))
+    lines += [f"{r['timestamp']} {r['message']}" for r in result['journal']]
+    emit(args, result, lines, raw=raw)
+    return 1 if properties.get('LoadState') == 'not-found' else (2 if errors else 0)
+
+
+def parse_du(text):
+    entries = []
+    for record in text.split('\0'):
+        size, sep, path = record.partition('\t')
+        if sep and size.isdecimal():
+            entries.append({'path': path, 'allocated_bytes': int(size)})
+    return entries
+
+
+def disk_inspect(args):
+    path = Path(args.path).expanduser().resolve(strict=True)
+    usage = shutil.disk_usage(path)
+    timed_out = False
+    try:
+        command = run(['du', '-a', '-x', '-B1', '--max-depth=1', '--null', '--', str(path)],
+                      check=False, timeout=args.timeout)
+        text, stderr, code = command.stdout, command.stderr, command.returncode
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        output = exc.output or b''
+        if isinstance(output, bytes):
+            output = output.decode('utf-8', 'surrogateescape')
+        # The last record may be incomplete when du was interrupted.
+        text = output[:output.rfind('\0') + 1]
+        stderr, code = 'directory scan timed out; entries are partial', 124
+    entries = parse_du(text)
+    root = next((r for r in entries if r['path'] == str(path)), None)
+    children = sorted((r for r in entries if r['path'] != str(path)), key=lambda r: r['allocated_bytes'], reverse=True)
+    raw = {'path': str(path), 'filesystem': {'total_bytes': usage.total, 'used_bytes': usage.used, 'free_bytes': usage.free},
+           'allocated_bytes': root['allocated_bytes'] if root else None, 'entries': children, 'entries_total': len(children),
+           'complete': code == 0, 'timed_out': timed_out, 'error': stderr.strip()[:1200] or None}
+    result = {**raw, 'entries': children[:args.limit]}
+    if path.is_file():
+        result['file'] = str(path)
+    lines = [f"Filesystem {path}: {json.dumps(result['filesystem'])}", f"Allocated bytes: {result['allocated_bytes']}"]
+    if result['error']:
+        lines.append('Partial inspection: ' + result['error'])
+    lines += [f"  {e['allocated_bytes']} {json.dumps(e['path'])}" for e in result['entries']]
+    emit(args, result, lines, raw=raw)
+    return 124 if timed_out else (2 if code else 0)
+
+
+PR_FIELDS = ['number', 'title', 'url', 'state', 'isDraft', 'headRefOid', 'headRefName', 'baseRefName', 'mergeable',
+             'mergeStateStatus', 'reviewDecision', 'author', 'updatedAt', 'additions', 'deletions', 'changedFiles',
+             'statusCheckRollup', 'reviews', 'files']
+
+
+def check_state(item):
+    state = (item.get('conclusion') or item.get('state') or item.get('status') or 'UNKNOWN').upper()
+    if state == 'SUCCESS':
+        return 'passed'
+    if state in ['NEUTRAL', 'SKIPPED']:
+        return 'neutral'
+    if state in ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE']:
+        return 'failed'
+    if state in ['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED']:
+        return 'pending'
+    return 'unknown'
+
+
+def pr_inspect(args):
+    owner, sep, repo = args.repo.partition('/')
+    if not sep or not owner or not repo or '/' in repo:
+        raise CopsError('repository must be OWNER/REPO')
+    raw = json.loads(run(['gh', 'pr', 'view', str(args.number), '--repo', args.repo, '--json', ','.join(PR_FIELDS)],
+                         timeout=args.timeout).stdout)
+    checks = []
+    totals = dict.fromkeys(['passed', 'neutral', 'failed', 'pending', 'unknown'], 0)
+    for item in raw.get('statusCheckRollup') or []:
+        state = check_state(item); totals[state] += 1
+        checks.append({'name': item.get('name') or item.get('context'), 'state': state,
+                       'status': item.get('status') or item.get('state'), 'conclusion': item.get('conclusion'),
+                       'url': item.get('detailsUrl') or item.get('targetUrl')})
+    reviews = [{'author': (r.get('author') or {}).get('login'), 'state': r.get('state'),
+                'submitted_at': r.get('submittedAt')} for r in raw.get('reviews') or []]
+    result = {k: raw.get(k) for k in PR_FIELDS if k not in ['files', 'reviews', 'statusCheckRollup']}
+    files = raw.get('files') or []
+    result.update({'repository': args.repo, 'checks': checks[:args.limit], 'checks_total': len(checks), 'check_totals': totals,
+                   'reviews': reviews[-args.limit:], 'reviews_total': len(reviews), 'files': files[:args.limit],
+                   'files_fetched': len(files), 'files_incomplete': len(files) < (raw.get('changedFiles') or 0)})
+    lines = [f"PR #{raw['number']} {raw['title']} — {raw['url']}",
+             f"Head: {raw.get('headRefOid')} ({raw.get('headRefName')} -> {raw.get('baseRefName')})",
+             f"State: {raw.get('state')}; merge: {raw.get('mergeStateStatus')}; review: {raw.get('reviewDecision')}",
+             f"Checks: {json.dumps(totals)}; changes: +{raw.get('additions')} -{raw.get('deletions')} in {raw.get('changedFiles')} files"]
+    lines += [f"  {c['state']} {c['name']}" for c in result['checks']]
+    lines += [f"  {r['state']} {r['author']}" for r in result['reviews']]
+    lines += [f"  +{f.get('additions')} -{f.get('deletions')} {f.get('path')}" for f in result['files']]
+    if result['files_incomplete']:
+        lines.append('GitHub returned an incomplete file list; totals remain available.')
+    emit(args, result, lines, raw=raw)
+    return 0

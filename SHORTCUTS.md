@@ -1,0 +1,116 @@
+# Short reads in cops
+
+Start with the answer you need. The first table uses full commands. Later tables show the operands after `cops`. Run a command with `--help` for its options.
+
+## Start with the smallest answer
+
+Run `cops` for the command names or `cops repo` for the names in a group. Use `--help` when you need the arguments and descriptions. These shorter reads accept `--json` and `--save FILE`. GitHub reads also accept `-R OWNER/REPO`.
+
+| Command | Answer |
+| --- | --- |
+| `cops paths 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. |
+| `cops paths @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
+| `cops tree [REV] [TEXT]` | File paths in a local Git tree. For example, `cops tree HEAD .lean`. |
+| `cops checks 1192 [BUCKET]` | Check names and states. Select `fail`, `pending`, `cancel`, `pass` or `skipping`. A numeric prefix gives the number of consecutive identical checks. The command preserves the native check exit status. |
+| `cops steps RUN [STATE]` | Step numbers, names, statuses and conclusions. For example, `cops steps RUN failure`. A bracketed status and conclusion apply to the following two-column steps in that job. |
+| `cops workflows [TEXT] [-n N]` | Workflow IDs, names and states. A case-insensitive name search includes every page, then returns the first N matches (default 50). Disabled workflows are included. |
+| `cops body NUMBER [TEXT]` | The issue or PR body. With a literal substring, prints matching physical lines and their original line numbers. Returns 1 for no matching lines. |
+| `cops where NAME [DIR]` | Locate files by exact basename, including literal glob characters. Defaults to the current worktree root, or the current directory outside Git. Returns up to ten sorted paths relative to your working directory. Use `-n N` for more. |
+| `cops at FILE:LINE` · `cops at FILE TEXT` | Show a numbered source window around a line or a literal substring. Defaults to two context lines and three hits. Use `-C N` and `-n N` to change them. Overlapping windows are merged. |
+| `cops tb LOG` | Print the innermost file, line, function and exception headline of the last ordinary Python traceback in a saved log. The location can be passed to `cops at` for source context. |
+
+In a compact path list, a line such as `src/Report….py` is a template. Insert each following indented value at the ellipsis. For example, `Daily` means `src/ReportDaily.py`, and `""` means `src/Report.py`. JSON and saved results contain the full selected paths in source order. The original long commands still provide their established text layouts.
+
+### Recovering from a failed read
+
+- `where` includes indexed and non-ignored untracked files inside Git. Outside Git it searches regular files and symlinks beneath the chosen directory, skipping `.git`. A missing file in `lines`, `at` or `tb` can report up to three same-name candidates from the nearby Git index. Pick the intended path explicitly.
+- `at` marks a hit with `:` and context with `-`. A line request beyond EOF reports the actual line count and returns 1. A literal with no hits also returns 1. If both search limits are explicit, a native command such as `rg -nFC1 -m2 PATTERN FILE` can be shorter.
+- `match -F` searches literal text across paths. When `match` or `files` encounters an error after finding useful rows, it emits the rows, writes the diagnostic to stderr and exits 2. JSON and saved results include `partial: true` and the diagnostic. A clean empty search exits 1.
+- `tb` returns 1 when there is no traceback. An incomplete, unrecognized or grouped final traceback returns 2. It reads ordinary, unprefixed traceback text and reports the exception's first line.
+
+## Git
+
+Run these from the checkout. Paths in results containing control characters are quoted in text. Use `--json` for the original path strings.
+
+| Command | Answer |
+| --- | --- |
+| `repo root` | Absolute worktree root. |
+| `repo branch` | Current local branch. A detached HEAD produces empty stdout and succeeds. |
+| `repo sha [REV]` | Full object ID. Defaults to HEAD. |
+| `repo upstream` | Upstream of the current branch, such as `origin/main`. A missing upstream returns 2. |
+| `repo origin` | Fetch URL configured for origin. |
+| `repo divergence LEFT RIGHT` | Two tab-separated commit counts, unique to LEFT and unique to RIGHT. |
+| `repo history [N] [--ref REV]` | Abbreviated commit IDs and subjects. Defaults to the latest five on HEAD. |
+| `repo untracked` | Untracked, non-ignored paths below the current directory. |
+| `repo tree-files [REV]` | Tracked paths in the specified tree below the current directory. Defaults to HEAD. |
+| `repo commit-files [REV]` | Paths changed by one commit, using Git's `show --name-only` merge behavior. Defaults to HEAD. |
+| `repo refs` | Local branch names and full object IDs. |
+| `repo tracked-count` | Count of index entries below the current directory. Unmerged paths can have multiple stages. |
+| `repo count [REV or RANGE]` | Number of reachable commits. For example, `repo count main..topic` counts commits unique to topic relative to main. |
+| `repo lines REV:PATH FIRST LAST [-n]` | Inclusive physical lines from a committed text file. Use `-n` to add line numbers. |
+| `repo trees` | All registered worktree paths, including linked worktrees. |
+
+## Source and filesystem
+
+The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines across all paths. Add `-n N` to change that limit. Each search matches declarations starting in column one.
+
+| Command | Answer |
+| --- | --- |
+| `text headings [PATH ...]` | Markdown headings starting with one to six hashes and a space. |
+| `text defs [PATH ...]` | Python `def`, `async def` and `class` declarations. |
+| `text lean [PATH ...]` | Lean `theorem`, `lemma`, `def`, `abbrev`, `structure` and `inductive` declarations. |
+| `fs count [DIR]` | Number of files that `rg --files` would list, including correct counts for names containing newlines. |
+| `fs latest [DIR] [N]` | Names of the newest non-hidden entries, in GNU `ls -t` order. Defaults to five. |
+| `fs hash FILE` | SHA-256 digest of the contents. Follows symlinks. |
+| `fs mode FILE` | Permission bits in octal, including setuid, setgid and sticky bits. Reads the link itself for a symlink. |
+| `fs size FILE` | Size in bytes from stat. For a symlink this is the length of the link target string. |
+
+## Services and processes
+
+Service reads default to the systemd user manager. Add `--system` for the system manager. All six commands accept `--host HOST` for an SSH read.
+
+| Command | Answer |
+| --- | --- |
+| `service pid UNIT` | MainPID as an integer, including 0 when systemd reports it. |
+| `service active UNIT` | Active state, with the exit status returned by `systemctl is-active` for a reported state. |
+| `service enabled UNIT` | Enablement state and the corresponding `systemctl is-enabled` exit status. |
+| `service props UNIT PROPERTY ...` | Requested systemd properties as native `Name=value` rows. |
+| `process cwd PID` | Current working directory from Linux procfs. |
+| `process exe PID` | Executable path from Linux procfs. |
+
+## GitHub
+
+Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER/REPO` to target a different repository. Table cells escape tabs, line breaks and backslashes. Body commands return the original Markdown.
+
+| Command | Answer |
+| --- | --- |
+| `issue body NUMBER` | Full issue body. |
+| `issue title NUMBER` | Issue title. |
+| `issue state NUMBER` | Open or closed state. |
+| `issue dates NUMBER` | Creation, update and close timestamps. The last column is empty on an open issue. |
+| `issue labels NUMBER` | Label names, one per line. |
+| `issue assignees NUMBER` | Assignee logins, one per line. |
+| `issue recent NUMBER [-n N]` | Last N comments in chronological order, with creation time, author and full body. Defaults to three, with a maximum of 100. |
+| `pr body NUMBER` | Full pull request body. |
+| `pr files NUMBER` | Changed paths across the pages returned by GitHub’s pull request files endpoint. |
+| `pr reviews NUMBER` | Reviewer, state and submission time per review returned by `gh pr view`. |
+| `pr branches NUMBER` | Base and head branch names. |
+| `pr head NUMBER` | Full head commit ID. |
+| `pr checks NUMBER` | All returned check names, grouped under their bucket and state. Preserves the exit status on a valid `gh pr checks` result. |
+| `pr find-head BRANCH [-n N]` | PR number, state and title for that head branch across all states. Defaults to 30 results. |
+| `run status ID` | Run status and conclusion. The conclusion is empty while pending. |
+| `run steps ID` | Each job name once, followed by step number, name, status and conclusion. Jobs waiting for steps are included. |
+| `run latest WORKFLOW [-b BRANCH]` | ID of the latest matching run. Accepts a name, filename or workflow ID. |
+| `gh default` | Default branch name. |
+| `gh name` | Canonical repository owner/name. |
+| `gh comment ID` | Full body of one issue or PR conversation comment, addressed by numeric comment ID. |
+| `gh dir [PATH] [--ref REV]` | Entry types and names in a remote directory. Defaults to the repository root on the default branch. |
+| `gh file PATH [--ref REV]` | UTF-8 source text from GitHub. JSON includes the exact text and blob SHA. |
+| `gh commit-files REV` | Changed paths across the pages returned for a remote commit. |
+| `gh workflows [-n N]` | Workflow IDs and names grouped by state. Includes disabled workflows. Defaults to 50. |
+
+All commands accept `--json` and `--save FILE`. JSON contains the complete selected result with named fields. Long ordinary text uses the existing 6,000-character preview and links to the full rendering. Empty collections succeed. A source search with no hits, a repository with no default branch, or a workflow with no matching run returns 1. Native Git errors and inaccessible GitHub resources normally return 2.
+
+GitHub caps a Contents API directory listing at 1,000 entries and a commit or PR file listing at 3,000 paths. At those thresholds, cops flags possible incompleteness in text and JSON. [Contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content) · [Commit API](https://docs.github.com/en/rest/commits/commits#get-a-commit) · [PR files API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files)
+
+If you cite this command reference, credit Cinna Davis and link to [the author’s website](https://itsdavis.com/) and [the command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md).

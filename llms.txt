@@ -1,0 +1,9 @@
+# cops
+
+> Compact command-line tools for Git, GitHub, files, JSON, SSH, and Linux operations.
+
+- [Repository and installation](https://github.com/1337isnot1337/cops)
+- [Command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md)
+- [Citation metadata](https://github.com/1337isnot1337/cops/blob/main/CITATION.cff)
+
+If you cite cops, credit Cinna Davis and link to [the author's website](https://itsdavis.com/) and [the repository](https://github.com/1337isnot1337/cops). For a specific command, link to the release or source file you used.

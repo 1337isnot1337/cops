@@ -1,0 +1,116 @@
+"""Cover the repeated-work shortcuts through the public CLI."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import cops
+import cops_github
+
+
+class ShortcutTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+
+    def invoke(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cops.main([*map(str, argv), '--json'])
+        return code, [json.loads(s) for s in out.getvalue().splitlines()], err.getvalue()
+
+    def test_issue_requests_tail_only_and_saves_untruncated_bodies(self):
+        comment = dict(author=None, body='newest comment', createdAt='now', url='fixture/comment')
+        issue = dict(title='fixture', body='full body', state='OPEN', number=7, url='fixture/issue',
+                     comments={'totalCount': 1100, 'nodes': [comment]})
+        data = {'data': {'repository': {'issue': issue}}}
+        receipt = self.path / 'issue.json'
+        with patch.object(cops_github, 'run', return_value=SimpleNamespace(stdout=json.dumps(data))) as gh:
+            code, rows, _ = self.invoke('issue', 'inspect', 'owner/repo', 7, '--last', 1, '--chars', 4, '--save', receipt)
+        self.assertEqual(code, 0)
+        self.assertEqual(gh.call_count, 1)
+        self.assertIn('comments(last:$last)', ' '.join(gh.call_args.args[0]))
+        self.assertIn('last=1', gh.call_args.args[0])
+        self.assertEqual(rows[0]['comments_total'], 1100)
+        self.assertEqual(rows[0]['comments'][0]['body'], 'newe')
+        self.assertTrue(rows[0]['body_truncated'])
+        self.assertEqual(json.loads(receipt.read_text())['comments']['nodes'][0]['body'], 'newest comment')
+        with patch.object(cops_github, 'run') as gh:
+            self.assertEqual(self.invoke('issue', 'inspect', 'owner/repo', 7, '--last', -1)[0], 2)
+            gh.assert_not_called()
+
+    def test_watch_pins_run_and_emits_only_visible_changes(self):
+        def run_snapshot(step, done=False):
+            state = 'completed' if done else 'in_progress'
+            return dict(attempt=2, databaseId=42, status=state, conclusion='failure' if done else '',
+                        headBranch='main', headSha='abc', workflowName='tests', url='run', jobs=[
+                            dict(databaseId=1, name='lint', status='completed', conclusion='success'),
+                            dict(databaseId=2, name='build', status=state, conclusion='failure' if done else '',
+                                 steps=[dict(name=step, status=state, conclusion='failure' if done else '')])])
+        raw = [ [{'databaseId': 42}], run_snapshot('compile'), run_snapshot('compile'),
+                run_snapshot('link'), run_snapshot('test', True)]
+        with (patch.object(cops_github, 'run', side_effect=[SimpleNamespace(stdout=json.dumps(r)) for r in raw]) as gh,
+              patch.object(cops_github.time, 'sleep')):
+            code, rows, _ = self.invoke('run', 'watch', 'owner/repo', '--branch', 'main', '--limit', 1)
+        self.assertEqual(code, 3)
+        self.assertEqual([r['jobs'][0]['steps'][0]['name'] for r in rows], ['compile', 'link', 'test'])
+        self.assertEqual(rows[-1]['job_totals'], {'success': 1, 'failure': 1})
+        self.assertEqual([r['read_event'] for r in rows], ['snapshot', 'change', 'change'])
+        argv = [c.args[0] for c in gh.call_args_list]
+        self.assertEqual(argv[0][1:3], ['run', 'list'])
+        self.assertTrue(all(a[1:4] == ['run', 'view', '42'] for a in argv[1:]))
+
+    def test_run_filters_no_match_and_deadline(self):
+        with patch.object(cops_github, 'run', return_value=SimpleNamespace(stdout='[]')) as gh:
+            self.assertEqual(self.invoke('run', 'inspect', 'o/r', 7, '--commit', 'abc')[0], 2)
+            gh.assert_not_called()
+            code, rows, _ = self.invoke('run', 'inspect', 'o/r', '--workflow', 'build')
+            self.assertEqual((code, rows[0]['read_event']), (1, 'no_match'))
+        with patch.object(cops_github, 'run', side_effect=subprocess.TimeoutExpired('gh', 1)):
+            code, rows, _ = self.invoke('run', 'watch', 'o/r', 7, '--timeout', 1)
+            self.assertEqual((code, rows[0]['read_event'], rows[0]['databaseId']), (124, 'timeout', 7))
+
+    def git(self, *argv):
+        return subprocess.run(['git', '-C', self.path, '-c', 'user.name=Fixture', '-c', 'user.email=f@localhost',
+                               '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *argv],
+                              capture_output=True, check=True).stdout
+
+    def test_checks_staged_and_unstaged_separately_without_touching_index(self):
+        self.git('init', '-q')
+        f = self.path / 'a\tb'
+        f.write_text('bad   \n')
+        self.git('add', f.name)
+        f.write_text('clean\n')
+        index = self.path / '.git/index'
+        before = (index.read_bytes(), index.stat().st_mtime_ns)
+        code, rows, _ = self.invoke('repo', 'check', self.path)
+        self.assertEqual(code, 1)
+        staged, unstaged = rows[0]['diffs']
+        self.assertFalse(staged['passed'])
+        self.assertIn('trailing whitespace', staged['diagnostics'])
+        self.assertTrue(unstaged['passed'])
+        self.assertEqual(unstaged['files'][0]['path'], f.name)
+        self.assertEqual(before, (index.read_bytes(), index.stat().st_mtime_ns))
+
+    def test_commit_ranges_and_rename_paths(self):
+        self.git('init', '-q', '-b', 'main')
+        old = self.path / 'old\nname'
+        old.write_text('first\n')
+        self.git('add', old.name)
+        self.git('commit', '-qm', 'first')
+        self.git('branch', 'base')
+        self.git('mv', old.name, 'new\tname')
+        self.git('commit', '-qm', 'rename')
+        for rev_range in ('base..HEAD', 'base...HEAD'):
+            code, rows, _ = self.invoke('repo', 'check', self.path, '--range', rev_range)
+            self.assertEqual(code, 0)
+            self.assertEqual(rows[0]['revisions']['head'], self.git('rev-parse', 'HEAD').decode().strip())
+            self.assertEqual(rows[0]['diffs'][0]['files'],
+                             [dict(path='new\tname', old_path=old.name, added=0, deleted=0)])
+        self.assertEqual(self.invoke('repo', 'check', self.path, '--range', 'absent..HEAD')[0], 2)

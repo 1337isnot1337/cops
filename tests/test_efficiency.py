@@ -1,0 +1,117 @@
+"""Concise defaults, repeatable QA, and SSH failure-path regressions."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import cops
+
+CLI = [sys.executable, str(Path(__file__).resolve().parents[1] / 'cops.py')]
+
+
+class EfficiencyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.env = {**os.environ, 'XDG_STATE_HOME': str(self.root / 'state'),
+                    'XDG_RUNTIME_DIR': str(self.root / 'runtime')}
+
+    def main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, self.env), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cops.main(list(map(str, args)))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_text_budget_keeps_full_rendered_output(self):
+        text = 'Important status\n' + 'x' * 20000
+        out = io.StringIO()
+        with patch.dict(os.environ, self.env), contextlib.redirect_stdout(out):
+            cops.emit(SimpleNamespace(), {}, [text])
+        shown = out.getvalue()
+        self.assertLessEqual(len(shown), 6000)
+        self.assertTrue(shown.startswith('Important status'))
+        path = Path(re.search(r'Full text: ([^\n]+)', shown)[1])
+        self.assertEqual(path.read_text(), text)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_json_contract_is_not_replaced_with_a_preview(self):
+        out = io.StringIO(); value = {'data': 'x' * 10000, 'missing': None, 'complete': False}
+        with contextlib.redirect_stdout(out):
+            cops.emit(SimpleNamespace(json=True), value, ['unused'])
+        self.assertEqual(json.loads(out.getvalue()), value)
+
+    def test_short_root_help_preserves_discovery(self):
+        text = cops.parser().format_help()
+        self.assertLess(len(text), 1900)
+        for name in ['ssh', 'job', 'service', 'pr', 'check']:
+            self.assertIn(name, text)
+
+    def test_check_reports_success_and_keeps_log(self):
+        result = SimpleNamespace(returncode=0, stdout='', stderr='Ran 123 tests in 0.001s\n\nOK\n')
+        with patch.object(cops, 'run', return_value=result):
+            code, out, _ = self.main('check', '--json')
+        data = json.loads(out)
+        self.assertEqual(code, 0); self.assertTrue(data['passed']); self.assertEqual(data['tests_run'], 123)
+        self.assertIn('Ran 123', Path(data['log']).read_text())
+
+    def test_check_failure_stays_short(self):
+        log = 'FAIL: example_test\n' + 'trace ' * 4000 + '\nRan 2 tests in 0.1s\nFAILED (failures=1)\n'
+        with patch.object(cops, 'run', return_value=SimpleNamespace(returncode=1, stdout='', stderr=log)):
+            code, out, err = self.main('check')
+        self.assertEqual(code, 1); self.assertLess(len(out), 2000); self.assertNotIn('Traceback', err)
+        self.assertIn('example_test', out)
+
+    def test_check_timeout_retains_partial_log(self):
+        failure = subprocess.TimeoutExpired(['test'], 1, output=b'partial stdout', stderr=b'partial stderr')
+        with patch.object(cops, 'run', side_effect=failure):
+            code, out, _ = self.main('check', '--json')
+        data = json.loads(out)
+        self.assertEqual(code, 124); self.assertTrue(data['timed_out'])
+        self.assertIn('partial stdout', Path(data['log']).read_text())
+
+    def fake_ssh(self, body):
+        directory = self.root / 'bin'; directory.mkdir()
+        path = directory / 'ssh'; path.write_text(f'#!{sys.executable}\n' + body); path.chmod(0o755)
+        return {**self.env, 'PATH': str(directory) + os.pathsep + os.environ['PATH']}
+
+    def test_deadline_cleans_pipes_after_parent_exit(self):
+        pidfile = self.root / 'child.json'
+        body = ('import os,subprocess,sys,json\n'
+                'child=subprocess.Popen([sys.executable,"-c","import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(30)"])\n'
+                f'open({str(pidfile)!r},"w").write(json.dumps({{"pid":child.pid}}))\n')
+        env = self.fake_ssh(body)
+        start = time.monotonic()
+        try:
+            result = subprocess.run([*CLI, 'ssh', 'fixture', '--timeout', '.2', '--json', '--', 'true'],
+                                    capture_output=True, text=True, timeout=5, env=env)
+            self.assertEqual(result.returncode, 124, result.stderr)
+            self.assertLess(time.monotonic() - start, 1.5)
+            self.assertTrue(json.loads(result.stdout)['timed_out'])
+        finally:
+            if pidfile.exists():
+                try:
+                    os.kill(json.loads(pidfile.read_text())['pid'], signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+    def test_malformed_worker_record_is_a_clean_protocol_error(self):
+        env = self.fake_ssh('print(\'{"cops_packet":1}\',flush=True)\n')
+        result = subprocess.run([*CLI, 'json', 'get', '/unused', 'status', '--host', 'fixture', '--json'],
+                                capture_output=True, text=True, timeout=5, env=env)
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn('Traceback', result.stderr)
+        self.assertIn('logs:', result.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()
