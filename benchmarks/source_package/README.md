@@ -4,6 +4,25 @@ This exploratory pair compares a fresh ordinary shell to a fresh agent offered t
 
 The primary metric is total provider input plus output per three-stage release passing every held-out milestone. Cached input is part of total input. The trial retains incomplete attempts and reports both cost and correctness separately when an arm fails. Seed 20261203 selects offered reader first and plain shell second. The exact prompts, order, fixture, candidate binary, reporter modules, harness, independent grader hashes and per-turn deadline were registered before either session. [Registered plan](plan.json)
 
+## Observed pair
+
+Both releases passed all 609 held-out checks. The agent offered the reader completed the work with ordinary commands throughout. Its private source history stayed empty, and the trace contains zero reader commands or returned references. The first provider request contained 10,785 input tokens in the offered-reader arm and 10,752 in the control. [Aggregate results](results.json)
+
+| Metric | Ordinary shell | Reader offered |
+| --- | ---: | ---: |
+| Provider input + output per correct release | 844,190 | 642,666 |
+| Cached input | 770,944 | 584,960 |
+| Uncached input | 56,422 | 41,655 |
+| Output | 16,824 | 16,051 |
+| Active model and tool seconds | 385.02 | 370.61 |
+| Process wall seconds | 386.5 | 372.0 |
+| Provider requests | 29 | 24 |
+| Tool calls | 35 | 31 |
+| Shell calls / written commands | 22 / 53 | 12 / 34 |
+| Stage checks | 187/187, 201/201, 221/221 | 187/187, 201/201, 221/221 |
+
+The offered-reader run used 201,524 fewer provider tokens (23.87%) and finished 14.41 active seconds sooner (3.74%). Reader output compression contributed zero tokens in this pair. Stage three accounts for 178,569 tokens of the difference. Its ordinary-shell agent made ten provider requests and the offered-reader agent made six. Choices elsewhere in the two conversations changed how often earlier context entered requests. Both releases also passed checks of their documented CLI examples and all newly contributed tests on their own implementations (60 in the ordinary arm and 51 in the offered arm).
+
 ## Reproduction
 
 Use the previously documented pristine fixture and independent grader dependencies. The enrollment uses Linux, Bubblewrap, a working Codex device login on its own host and a built reader with the registered SHA-256. Private histories, traces and submitted work stay outside the repository. [Fixture preparation and grader setup](../dotenv_lifecycle/README.md)
