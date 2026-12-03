@@ -1,0 +1,47 @@
+{
+  "encoding": "o200k_base",
+  "excluded": {
+    "compound_or_nonstandalone": 405,
+    "failed_standalone": 17,
+    "successful_standalone_json": 1
+  },
+  "full_pages_conditional": {
+    "command_tokens_added": 32,
+    "empty_after": 1,
+    "hypothetical_gross_stdout_exposure": 800458,
+    "hypothetical_repeat_stdout_before_compaction": 105112,
+    "largest_requested_limit": 11,
+    "later_usage_receipt_pairs": 13007,
+    "net_tokens_saved": 942,
+    "polls": 16,
+    "stdout_tokens_removed": 974
+  },
+  "observed": {
+    "changed_older_headers": 0,
+    "exact_header_reprints": 91,
+    "headers": 269,
+    "identical_nonempty_consecutive": 3,
+    "nonempty": 57,
+    "polls": 114,
+    "polls_with_cutoff": 53,
+    "polls_with_unseen_or_changed_older_headers": 3,
+    "reprint_row_tokens": 2382,
+    "stdout_tokens": 7124,
+    "thread_directory_scopes": 33,
+    "unseen_older_headers": 6
+  },
+  "profiles_with_text_polls": 3,
+  "short_pages": {
+    "command_tokens_added": 68,
+    "empty_after": 20,
+    "hypothetical_gross_stdout_exposure": 19220,
+    "hypothetical_repeat_stdout_before_compaction": 18245,
+    "largest_requested_limit": 30,
+    "later_usage_receipt_pairs": 5874,
+    "net_tokens_saved": 907,
+    "polls": 34,
+    "stdout_tokens_removed": 975
+  },
+  "since_inclusive": "2026-12-01T00:00:00+00:00",
+  "until_exclusive": "2026-12-03T07:35:00+00:00"
+}
