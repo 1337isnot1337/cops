@@ -1,12 +1,13 @@
 """Read named Python definitions without importing the inspected program."""
 
-from pathlib import Path
+import os
 import sys
 
-from cops import CopsError, emit, output_flags
+TEXT_BUDGET = 4800
 
 
 def add_symbol(commands):
+    from cops import output_flags
     p = commands.add_parser('symbol', description='read Python function, method or class bodies by name')
     p.add_argument('names', metavar='NAME[,NAME...]')
     p.add_argument('files', nargs='+', metavar='FILE')
@@ -39,7 +40,7 @@ def definitions(path, names):
     import ast
     import tokenize
 
-    if not Path(path).is_file():
+    if not os.path.isfile(path):
         raise OSError(f'{path}: expected a regular file')
     with tokenize.open(path) as stream:
         text = stream.read()
@@ -62,14 +63,35 @@ def definitions(path, names):
     return sorted(matches, key=lambda row: row['start'])
 
 
-def symbol(args):
-    names = dict.fromkeys(args.names.split(','))
-    if not all(all(part.isidentifier() for part in name.split('.')) for name in names):
-        raise CopsError('expected comma-separated Python names such as Parser.read,parse')
+def plain_symbol(operands):
+    if len(operands) < 2 or any(word.startswith('-') for word in operands):
+        return None  # Full argparse handles options, separators, and usage errors.
+    from types import SimpleNamespace
+    try:
+        return symbol(SimpleNamespace(names=operands[0], files=operands[1:]), plain=True)
+    except BrokenPipeError:
+        with open(os.devnull, 'w') as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        return 0
+    except (OSError, ValueError) as exc:
+        print(f'cops: {exc}', file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+
+
+def symbol(args, *, plain=False):
+    selectors = args.names.split(',')
+    if not all(all(part.isidentifier() for part in name.split('.')) for name in selectors):
+        raise ValueError('expected comma-separated Python names such as Parser.read,parse')
+    # The Python parser normalizes identifiers, including qualified components.
+    from unicodedata import normalize
+    names = {name: normalize('NFKC', name) for name in selectors}
+    wanted = set(names.values())
     rows, errors, found = [], [], set()
     for path in dict.fromkeys(args.files):
         try:
-            matches = definitions(path, names)
+            matches = definitions(path, wanted)
         except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError) as error:
             if isinstance(error, SyntaxError):
                 errors.append(f'{path}:{error.lineno or 1}: {error.msg}')
@@ -80,21 +102,21 @@ def symbol(args):
         for row in matches:
             found.update((row['name'], row['name'].rsplit('.', 1)[-1]))
 
-    missing = [name for name in names if name not in found]
+    missing = [name for name, normalized in names.items() if normalized not in found]
     result = dict(definitions=rows)
     if missing:
         result['missing'] = missing
     if errors:
         result['errors'] = errors
     if getattr(args, 'save', None):
+        from pathlib import Path
         target = Path(args.save).expanduser().resolve()
         if any(Path(p).resolve() == target for p in args.files):
-            raise CopsError('--save must not overwrite an input file')
+            raise ValueError('--save must not overwrite an input file')
 
     # Text is for inspection. Keep large classes recoverable by exact source range.
-    import shlex
     shown = []
-    budget = 4800
+    budget = TEXT_BUDGET
     previous = args.files[0] if len(set(args.files)) == 1 else None
     for row in rows:
         header = str(row['start'])
@@ -108,15 +130,23 @@ def symbol(args):
             break
         body = row['source']
         if len(header) + len(body) + 2 > budget:
+            import shlex
             hint = f"\n... sed -n '{row['start']},{row['end']}p' -- {shlex.quote(row['path'])}"
             body = body[:max(0, budget - len(header) - len(hint) - 2)] + hint
         rendered = header + '\n' + body
         shown.append(rendered)
         budget -= len(rendered) + 1
     if rows or getattr(args, 'json', False) or getattr(args, 'save', None):
-        emit(args, result, shown)
+        # Exceptionally long escaped paths can overflow even a clipped preview.
+        # Preserve the full CLI's output-artifact handling in that case.
+        if plain and sum(len(line) + 1 for line in shown) <= TEXT_BUDGET:
+            text = '\n'.join(shown).encode('utf-8', 'backslashreplace').decode('utf-8')
+            print(text, flush=True)
+        else:
+            from cops import emit
+            emit(args, result, shown)
     if errors:
-        raise CopsError('\n'.join(errors))
+        raise ValueError('\n'.join(errors))
     if missing:
         if rows and not getattr(args, 'json', False):
             print('missing: ' + ','.join(missing), file=sys.stderr)

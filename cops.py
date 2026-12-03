@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
 """Token-efficient shell operations for coding agents."""
+import os
+import sys
+
+# The ordinary symbol read needs only the Python parser and a bounded text result.
+if __name__ == '__main__':
+    name = os.path.basename(os.environ.get('_COPS_NATIVE_ARGV0', sys.argv[0]))
+    if name == '27' or (not name[:1].isdigit() and sys.argv[1:2] in (['symbol'], ['27'])):
+        from cops_symbol import plain_symbol
+        code = plain_symbol(sys.argv[1:] if name == '27' else sys.argv[2:])
+        if code is not None:
+            sys.exit(code)
+
 import argparse
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import re
 import shlex
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 

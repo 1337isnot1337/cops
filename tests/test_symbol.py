@@ -51,6 +51,31 @@ class SymbolTests(unittest.TestCase):
         self.assertEqual(self.call('27', 'match', 'one.py', '--save', './one.py').returncode, 2)
         self.assertEqual((self.root / 'one.py').read_text(), 'def match(): pass\n')
 
+    def test_normalized_selectors_find_source_spelling_and_preserve_missing_names(self):
+        (self.root / 'u.py').write_text('class K:\n    def ﬁnd(self): pass\n')
+        for selector in ('K.ﬁnd', 'K.find', 'ﬁnd'):
+            with self.subTest(selector=selector):
+                p = self.call('27', selector, 'u.py')
+                self.assertEqual((p.returncode, p.stdout), (0, '2\n    def ﬁnd(self): pass\n'))
+        p = self.call('527', 'K.ﬁnd,K.find,ﬂat', 'u.py')
+        self.assertEqual(p.returncode, 1)
+        data = json.loads(p.stdout)
+        self.assertEqual([row['name'] for row in data['definitions']], ['K.find'])
+        self.assertEqual(data['missing'], ['ﬂat'])
+
+    def test_plain_and_option_aware_entrypoints_agree(self):
+        (self.root / '-x.py').write_text('def first(): pass\n')
+        (self.root / 'x.py').write_text('def first(): pass\n')
+        (self.root / 'bad.py').write_text('def incomplete(:\n')
+        for selector, files in [('first', ['x.py']), ('first,absent', ['x.py']),
+                                ('first', ['x.py', 'bad.py']), ('bad selector', ['x.py'])]:
+            with self.subTest(selector=selector, files=files):
+                fast = self.call('27', selector, *files)
+                parsed = self.call('symbol', selector, '--', *files)
+                self.assertEqual((fast.returncode, fast.stdout, fast.stderr),
+                                 (parsed.returncode, parsed.stdout, parsed.stderr))
+        self.assertEqual(self.call('27', 'first', '--', '-x.py').returncode, 0)
+
     def test_long_source_bounded_and_recoverable(self):
         src = 'class Huge:\n' + ''.join(f'    member_{n} = {n}\n' for n in range(500))
         (self.root / 'big file.py').write_text(src)
