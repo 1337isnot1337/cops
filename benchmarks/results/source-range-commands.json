@@ -1,0 +1,67 @@
+{
+  "dev": {
+    "codex": {
+      "files": 80,
+      "files_with_matches": 34,
+      "shell_commands": 150,
+      "sed_expressions": 157,
+      "o200k_base_saved_vs_sed": 837,
+      "o200k_base_saved_vs_repeated": 2083,
+      "cl100k_base_saved_vs_sed": 837,
+      "cl100k_base_saved_vs_repeated": 2126
+    },
+    "claude": {
+      "files": 32,
+      "files_with_matches": 2,
+      "shell_commands": 2,
+      "sed_expressions": 2,
+      "o200k_base_saved_vs_sed": 10,
+      "o200k_base_saved_vs_repeated": 17,
+      "cl100k_base_saved_vs_sed": 10,
+      "cl100k_base_saved_vs_repeated": 17
+    }
+  },
+  "holdout": {
+    "codex": {
+      "files": 633,
+      "shell_commands": 437,
+      "sed_expressions": 465,
+      "o200k_base_saved_vs_sed": 2484,
+      "o200k_base_saved_vs_repeated": 6500,
+      "cl100k_base_saved_vs_sed": 2484,
+      "cl100k_base_saved_vs_repeated": 6600,
+      "files_with_matches": 103,
+      "unreadable_candidate_records": 1
+    },
+    "claude": {
+      "files": 186,
+      "files_with_matches": 8,
+      "shell_commands": 10,
+      "sed_expressions": 10,
+      "o200k_base_saved_vs_sed": 60,
+      "o200k_base_saved_vs_repeated": 177,
+      "cl100k_base_saved_vs_sed": 60,
+      "cl100k_base_saved_vs_repeated": 176
+    }
+  },
+  "tomlkit": {
+    "app-server": {
+      "files": 4,
+      "shell_commands": 24,
+      "sed_expressions": 28,
+      "o200k_base_saved_vs_sed": 148,
+      "o200k_base_saved_vs_repeated": 179,
+      "cl100k_base_saved_vs_sed": 148,
+      "cl100k_base_saved_vs_repeated": 179,
+      "files_with_matches": 4
+    }
+  },
+  "encodings": [
+    "o200k_base",
+    "cl100k_base"
+  ],
+  "historical_manifest_sha256": {
+    "dev": "40e601d72de3b57b4eb704907388392e3b329daa4a19a3acc4a1b27ddfbf35db",
+    "holdout": "c7637d94bdfd6aa881956e1beffa90bae522774052bd2700ec00f5c8754bec59"
+  }
+}

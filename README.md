@@ -49,7 +49,7 @@ Set `GIT_PROGRESS_DELAY=10` in the agent’s shell environment to delay Git’s 
 
 ## Native source reads for agents
 
-`cops-read FILE [FIRST [LAST]]` writes source bytes. Lines are one-based and inclusive. A single bound reads through EOF. Read several files or ranges in order with `r src/main.py 40 80 tests/test_main.py 1 20`. The reader concatenates the results and stops on the first error. Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.7.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+`cops-read FILE [FIRST [LAST]]` writes source bytes. Lines are one-based and inclusive. A single bound reads through EOF. Read several files or ranges in order with `r src/main.py 40 80 tests/test_main.py 1 20`. The reader concatenates the results and stops on the first error. Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. [Command costs and timings](benchmarks/source-ranges.md). Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.7.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 

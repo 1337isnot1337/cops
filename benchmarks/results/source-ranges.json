@@ -1,0 +1,116 @@
+{
+  "sed": "/usr/bin/sed (GNU sed) 4.10",
+  "rounds_per_method": 64,
+  "statistic": "warm-cache launch to captured exit/stdout/stderr, microseconds",
+  "subjects": {
+    "tomlkit/items.py": {
+      "source_bytes": 79679,
+      "stdout_bytes": 4393,
+      "stdout_sha256": "10d1a1cf064cfd4d7ffd8c1202fe3eaa00ed2807f571a4e12d164362d336fa32",
+      "median_us": {
+        "sed": 1866.8,
+        "sed_q": 1819.3,
+        "repeated": 1476.3,
+        "same_file": 1486.9
+      },
+      "command_o200k": {
+        "sed": 21,
+        "sed_q": 25,
+        "repeated": 21,
+        "same_file": 16
+      }
+    },
+    "tests/test_items.py": {
+      "source_bytes": 48799,
+      "stdout_bytes": 1925,
+      "stdout_sha256": "d382cc44d0c13544904a6efd8fa59127260f02e2c5d3b383b3c5c9f8aa81867d",
+      "median_us": {
+        "sed": 1735.6,
+        "sed_q": 1626.3,
+        "repeated": 1423.5,
+        "same_file": 1381.9
+      },
+      "command_o200k": {
+        "sed": 18,
+        "sed_q": 21,
+        "repeated": 17,
+        "same_file": 13
+      }
+    },
+    "tomlkit/container.py": {
+      "source_bytes": 52046,
+      "stdout_bytes": 2692,
+      "stdout_sha256": "a2be8dc8e8e27de4e34787e8aab3dee605d082c738c643aa6d4f54ff1e796482",
+      "median_us": {
+        "sed": 1866.6,
+        "sed_q": 1827.2,
+        "repeated": 1594.9,
+        "same_file": 1539.7
+      },
+      "command_o200k": {
+        "sed": 19,
+        "sed_q": 22,
+        "repeated": 19,
+        "same_file": 14
+      }
+    },
+    "byte_edges": {
+      "source_bytes": 70022,
+      "stdout_bytes": 70021,
+      "stdout_sha256": "a62590c1974614f1b1d9d302bd9ad569beb0d0ef56e0032365ddc08c001a6e65",
+      "median_us": {
+        "sed": 2225.3,
+        "sed_q": 2200.7,
+        "repeated": 1885.8,
+        "same_file": 1866.8
+      },
+      "command_o200k": {
+        "sed": 15,
+        "sed_q": 18,
+        "repeated": 11,
+        "same_file": 10
+      }
+    },
+    "large_early": {
+      "source_bytes": 16000000,
+      "stdout_bytes": 2960,
+      "stdout_sha256": "e84e76c9e6342c1311d262f0a904416a22c611c0df87d386cb1dade7af964ca2",
+      "median_us": {
+        "sed": 23412.6,
+        "sed_q": 1733.9,
+        "repeated": 1571.4,
+        "same_file": 1620.9
+      },
+      "command_o200k": {
+        "sed": 15,
+        "sed_q": 18,
+        "repeated": 11,
+        "same_file": 10
+      }
+    },
+    "large_late": {
+      "source_bytes": 16000000,
+      "stdout_bytes": 19760,
+      "stdout_sha256": "6d2790d9cbed19ccb25bc014adb657d1ea0092c40536881e892ff8d140c82e6e",
+      "median_us": {
+        "sed": 28334.0,
+        "sed_q": 29906.1,
+        "repeated": 17797.9,
+        "same_file": 12337.5
+      },
+      "command_o200k": {
+        "sed": 26,
+        "sed_q": 30,
+        "repeated": 22,
+        "same_file": 20
+      }
+    }
+  },
+  "finite_and_held_open_pipe_checked": true,
+  "missing_file_exit": {
+    "sed": 2,
+    "sed_q": 2,
+    "repeated": 1,
+    "same_file": 1
+  }
+}

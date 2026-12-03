@@ -88,27 +88,49 @@ static bool handle(const char *p, uint64_t *id, uint64_t *first, uint64_t *last)
 }
 
 /* Also handles pipes and files too large for the history, with bounded memory. */
-static int raw(FILE *file, uint64_t first, uint64_t last) {
+struct operand {
+    const char *file;
+    uint64_t first, last, id;
+    int ranges;
+};
+
+static int raw_ranges(FILE *file, const struct operand *ranges, int count) {
     uint64_t span = line_start;
     char buf[32768];
     uint64_t line = 1;
-    size_t n;
-    while (line <= last && (n = fread(buf, 1, sizeof(buf), file))) {
-        if (first == 1 && last == UINT64_MAX) {
+    int i = 0;
+    int fd = fileno(file);
+    while (i < count) {
+        ssize_t received = read(fd, buf, sizeof(buf));
+        if (received < 0 && errno == EINTR) continue;
+        if (received < 0) { perror("cops-read"); return 1; }
+        if (!received) break;
+        size_t n = (size_t)received;
+        if (count == 1 && ranges[0].first == 1 && ranges[0].last == UINT64_MAX) {
             if (!output(buf, n)) return 1;
             continue;
         }
-        size_t start = 0, stop = 0;
-        while (stop < n && line <= last) {
-            const char *nl = memchr(buf + stop, '\n', n - stop);
-            stop = nl ? (size_t)(nl - buf) + 1 : n;
-            if (line < first) start = stop;
-            if (nl) ++line;
+        size_t stop = 0;
+        while (stop < n && i < count) {
+            size_t start = stop;
+            bool selected = line >= ranges[i].first;
+            uint64_t through = selected ? ranges[i].last : ranges[i].first - 1;
+            do {
+                const char *nl = memchr(buf + stop, '\n', n - stop);
+                stop = nl ? (size_t)(nl - buf) + 1 : n;
+                if (nl) ++line;
+            } while (stop < n && line <= through);
+            if (selected && !output(buf + start, stop - start)) return 1;
+            if (line > ranges[i].last) ++i;
         }
-        if (!output(buf + start, stop - start)) return 1;
     }
     raw_span(span, written);
-    return ferror(file) || fflush(stdout) ? 1 : 0;
+    return fflush(stdout) ? 1 : 0;
+}
+
+static int raw(FILE *file, uint64_t first, uint64_t last) {
+    struct operand range = {.first = first, .last = last};
+    return raw_ranges(file, &range, 1);
 }
 
 /* Only ordinary UTF-8 text can acquire references. */
@@ -483,13 +505,12 @@ done:
     return status;
 }
 
-struct operand {
-    const char *file;
-    uint64_t first, last, id;
-};
-
 static bool range_word(const char *s) {
     return (*s >= '0' && *s <= '9') || (*s == '-' && strcmp(s, "--") != 0);
+}
+
+static bool span_word(const char *s) {
+    return *s >= '0' && *s <= '9' && strchr(s, '-') != NULL;
 }
 
 static int parse(int argc, char **argv, struct operand *items) {
@@ -499,11 +520,24 @@ static int parse(int argc, char **argv, struct operand *items) {
         if (literal && ++i == argc) return 0;
         const char *name = argv[i++];
         struct operand *item = &items[count++];
+        item->ranges = 1;
         if (!literal && handle(name, &item->id, &item->first, &item->last)) continue;
         item->file = name;
         item->first = 1;
         item->last = UINT64_MAX;
-        if (i < argc && range_word(argv[i])) {
+        if (i < argc && span_word(argv[i])) {
+            uint64_t previous = 0;
+            struct operand *span = item;
+            for (;;) {
+                const char *p = argv[i++];
+                if (!number(&p, &span->first) || *p++ != '-' || !number(&p, &span->last) ||
+                    *p || span->first <= previous || span->last < span->first) return 0;
+                previous = span->last;
+                if (i == argc || !span_word(argv[i])) break;
+                span = &items[count++];
+                ++item->ranges;
+            }
+        } else if (i < argc && range_word(argv[i])) {
             const char *p = argv[i++];
             if (!number(&p, &item->first) || *p) return 0;
             if (i < argc && range_word(argv[i])) {
@@ -526,9 +560,20 @@ static int read_operand(const struct operand *item) {
     if (!file) { perror(item->file); return 1; }
     /* Joining two files without an LF could form a literal handle. Preserve
        the bytes on both sides and label the entire joined line as raw. */
-    int status = track_batch && line_start != written
-               ? raw(file, item->first, item->last)
-               : source(file, item->file, item->first, item->last);
+    int status = 0;
+    struct stat st;
+    if (item->ranges > 1 && (!getenv("COPS_READ_SESSION") ||
+        fstat(fileno(file), &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+        st.st_size > SOURCE_LIMIT || lseek(fileno(file), 0, SEEK_SET) < 0)) {
+        status = raw_ranges(file, item, item->ranges);
+    } else {
+        for (int i = 0; i < item->ranges && !status; ++i) {
+            if (i && lseek(fileno(file), 0, SEEK_SET) < 0) { perror(item->file); status = 1; break; }
+            status = track_batch && line_start != written
+                   ? raw(file, item[i].first, item[i].last)
+                   : source(file, item->file, item[i].first, item[i].last);
+        }
+    }
     if (fclose(file)) status = 1;
     return status;
 }
@@ -538,7 +583,7 @@ int main(int argc, char **argv) {
     if (!items) { perror("cops-read"); return 1; }
     int count = parse(argc, argv, items);
     if (!count) {
-        fputs("usage: cops-read FILE [FIRST [LAST]] ... | cops-read @ID ...\n", stderr);
+        fputs("usage: cops-read FILE [FIRST [LAST] | A-B ...] ... | cops-read @ID ...\n", stderr);
         free(items);
         return 2;
     }
@@ -548,7 +593,7 @@ int main(int argc, char **argv) {
             if (items[i].file) track_batch = true;
     }
     int status = 0;
-    for (int i = 0; i < count && !status; ++i) status = read_operand(&items[i]);
+    for (int i = 0; i < count && !status; i += items[i].ranges) status = read_operand(&items[i]);
     free(items);
     return status;
 }
