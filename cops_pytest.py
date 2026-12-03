@@ -136,6 +136,10 @@ class Reports:
         child = getattr(report, 'cops_child_traceback', None)
         if child:
             failure['child_traceback'] = child
+        # Pytest subtests share their parent's node ID. When their displayed
+        # diagnosis is identical, preserve a slot for a different failure.
+        if hasattr(report, '_sub_test_description') and failure in self.failures:
+            return
         self.failures.append(failure)
 
     def pytest_collectreport(self, report):

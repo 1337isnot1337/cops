@@ -103,11 +103,17 @@ def pytest_sessionfinish(session):
     warnings = bool(terminal.stats.get('warnings'))
     if not status and not warnings:
         # Preserve unrecognized output from custom session hooks even on success.
-        progress = re.compile(r'[.sxXP]*(?:\s*\[\s*\d+%\])?')
+        progress = re.compile(r'[.sxXPu]*(?:\s*\[\s*\d+%\])?')
+        # Pytest 9 writes one 'u' per passing unittest subtest. A project
+        # writing extra 'u' lines still receives the complete original report.
+        subtests_left = len(terminal.stats.get('subtests passed', ()))
         log.seek(0)
         for line in log:
             text = line.strip()
-            if not progress.fullmatch(text) and not text.startswith(summary + ' in '):
+            if text.startswith(summary + ' in '):
+                continue
+            subtests_left -= text.count('u')
+            if subtests_left < 0 or not progress.fullmatch(text):
                 log.seek(0, os.SEEK_END)
                 return
     terminal._tw._file = stream

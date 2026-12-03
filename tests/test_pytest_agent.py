@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import shutil
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+HAS_BUILTIN_SUBTESTS = find_spec('_pytest') is not None and find_spec('_pytest.subtests') is not None
 
 
 class AutomaticPytestTests(unittest.TestCase):
@@ -108,6 +110,57 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertEqual(p.returncode, 4)
         self.assertIn('--not-a-real-option', p.stderr)
         self.assertFalse(list(self.logs.glob('cops-pytest-*')))
+
+    @unittest.skipUnless(HAS_BUILTIN_SUBTESTS, 'requires built-in pytest subtests')
+    def test_builtin_unittest_subtests_and_custom_output(self):
+        self.test.write_text(
+            'import unittest\nclass Example(unittest.TestCase):\n'
+            '    def test_parts(self):\n'
+            '        for n in range(4):\n'
+            '            with self.subTest(n=n): self.assertTrue(True)\n'
+        )
+        p = self.invoke('-q')
+        self.assertEqual((p.returncode, p.stdout), (0, '1 passed, 4 subtests passed\n'), p.stderr)
+        (self.root / 'conftest.py').write_text(
+            'def pytest_sessionstart(session):\n'
+            '    session.config.pluginmanager.getplugin("terminalreporter").write_line("u")\n'
+        )
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('u', p.stdout.splitlines())
+        self.assertIn('100%', p.stdout)
+        self.assertFalse(list(self.logs.glob('cops-pytest-*')))
+
+    @unittest.skipUnless(HAS_BUILTIN_SUBTESTS, 'requires built-in pytest subtests')
+    def test_repeated_subtest_diagnoses_leave_room_for_other_failures(self):
+        self.test.write_text(
+            'import unittest\nclass Example(unittest.TestCase):\n'
+            '    def test_a(self):\n'
+            '        for n in range(6):\n'
+            '            with self.subTest(n=n): self.fail("same reason")\n'
+            '    def test_b(self): self.fail("different reason")\n'
+        )
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual(p.stdout.count('AssertionError: same reason'), 1)
+        self.assertIn('different reason', p.stdout)
+        self.assertIn('+5 more failed reports', p.stdout)
+        log = Path(p.stdout.splitlines()[-1].removeprefix('log '))
+        for n in range(6):
+            self.assertIn(f'SUBFAILED(n={n})', log.read_text())
+        import json
+        p = self.invoke('526', '-q', command=[sys.executable, str(ROOT / 'cops.py')])
+        self.assertEqual(p.returncode, 1, p.stderr)
+        result = json.loads(p.stdout)
+        self.addCleanup(Path(result['log']).unlink, missing_ok=True)
+        reported = result['failures']
+        self.assertEqual(result['omitted'], 5)
+        self.assertEqual(sum('AssertionError: same reason' in f['message'] for f in reported), 1)
+        self.assertTrue(any('different reason' in f['message'] for f in reported))
+        # ID 26 counts the six failed subtest events and the failing second
+        # method. Pytest's terminal formatter synthesizes another parent failure.
+        self.assertEqual(len(reported) + result['omitted'], 7)
+        self.assertTrue(all({'node', 'phase', 'location', 'message'} <= f.keys() for f in reported))
 
     def test_explicit_numeric_cops_wrapper_preserves_its_own_log(self):
         self.test.write_text('def test_fail():\n    print("raw sentinel")\n    assert False\n')
