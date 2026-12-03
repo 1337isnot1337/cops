@@ -41,7 +41,7 @@ Use `8 traceback` to find an unfamiliar operation and its operands, or `8 502` f
 | `171 ID` · `172 ID BODY` | Read a delivered message in full, or reply in its thread. |
 | `173 TO SUBJECT BODY` | Send a message. Add `--thread` or `--topic` when needed. Send and reply accept `--key` for server idempotency. |
 | `174 ID` · `177` | Acknowledge a message, or list project agents. |
-| `175 PATH...` · `176 ID...` | Reserve paths exclusively, or release the specified lease IDs. Use `--reason TEXT` for a reservation note and `--ttl SECONDS` to change the one-hour lease. Conflicts report the owner and return status 1. |
+| `175 PATH...` · `176 ID...` | Reserve paths exclusively, or release the specified lease IDs. Use `--reason TEXT` for a reservation note and `--ttl SECONDS` to change the one-hour lease (minimum 60 seconds). Conflicts report the owner and return status 1. |
 
 Set `COPS_MAIL_URL` to your Agent Mail MCP endpoint and `COPS_MAIL_PROJECT` and `COPS_MAIL_AGENT` to the registered project and identity. Agents with a session binding can use the numbers immediately. A session hook can write a private, owner-only JSON file at `$XDG_STATE_HOME/cops/mail/SESSION.json` (default `~/.local/state`) with string fields `url`, `project`, and `agent`. The client selects it using `COPS_MAIL_SESSION`, `CODEX_THREAD_ID`, or `CLAUDE_CODE_SESSION_ID`, in that order. Explicit routing variables take precedence. Supply an optional bearer credential through `COPS_MAIL_TOKEN`. Remote bearer authentication requires HTTPS. The client sends each mutation once.
 

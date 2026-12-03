@@ -168,7 +168,7 @@ static bool mail_reserve_options(int argc, char **argv, json_t *args) {
                 if (json_object_get(args, "reason") ||
                     json_object_set_new(args, "reason", json_string(value))) return false;
             } else {
-                if (ttl_set || !positive(value, &ttl)) return false;
+                if (ttl_set || !positive(value, &ttl) || ttl < 60) return false;
                 ttl_set = true;
             }
         } else if (!*word || json_array_append_new(paths, json_string(word))) return false;

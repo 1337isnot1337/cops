@@ -6,6 +6,13 @@ from pathlib import Path
 from cops import CopsError, positive_int
 
 
+def lease_seconds(value):
+    seconds = positive_int(value)
+    if seconds < 60:
+        raise argparse.ArgumentTypeError('lease must be at least 60 seconds')
+    return seconds
+
+
 def add_mail_parsers(commands):
     group = commands.add_parser('mail', help='Agent Mail')
     verbs = group.add_subparsers(required=True)
@@ -32,7 +39,7 @@ def add_mail_parsers(commands):
             leaf.add_argument(label.lower(), **options)
         if name == 'reserve':
             leaf.add_argument('--reason')
-            leaf.add_argument('--ttl', type=positive_int, metavar='SECONDS')
+            leaf.add_argument('--ttl', type=lease_seconds, metavar='SECONDS')
         if name == 'send':
             leaf.add_argument('--thread')
             leaf.add_argument('--topic')

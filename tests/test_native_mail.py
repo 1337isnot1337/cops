@@ -108,9 +108,11 @@ class NativeMailTests(unittest.TestCase):
             name, args = self.tool()
             self.assertEqual((name, args['paths'], args['reason'], args['ttl_seconds'], args['exclusive']),
                              ('file_reservation_paths', ['-literal'], 'QA', 90, True))
-        result = self.invoke(175, 'path', '--ttl', '0', replies=[], status=2)
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(self.server.calls, [])
+        for value in (0, 1, 59):
+            self.invoke(175, 'path', '--ttl', value, replies=[], status=2)
+            self.assertEqual(self.server.calls, [])
+        self.invoke(175, 'path', '--ttl', 60, replies=[receipt])
+        self.assertEqual(self.tool()[1]['ttl_seconds'], 60)
 
     def test_read_requires_verified_recipient_message_and_receipt(self):
         for resource in [self.resource(recipients=['SomeoneElse']), self.resource(returned_id=18)]:

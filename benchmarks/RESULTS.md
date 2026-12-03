@@ -37,7 +37,7 @@ To run a coding model against the same tasks, use `--fixtures DIR` to create inp
 
 ## Agent Mail
 
-`python benchmarks/mail.py --checkout .` installs the compiled numeric links in a temporary directory, executes them against a loopback Agent Mail fixture, and checks their results, request counts, and read, acknowledgment and reservation effects. Nine scripted workflows use the same task prompts and final answers. The direct MCP baseline uses short, unqualified tool names and decoded payloads. The wrapped baseline uses the longer MCP tool names and content envelopes. The CLI count includes the shell tool request, response and exit status. Provider-specific schemas and billing metadata are excluded.
+`python benchmarks/mail.py --checkout .` installs the compiled numeric links in a temporary directory, executes them against a loopback Agent Mail fixture, and checks their results, request counts, and read receipts, message delivery and reservation effects. Nine scripted workflows use the same task prompts and final answers. The direct MCP baseline uses short, unqualified tool names and decoded payloads. The wrapped baseline uses the longer MCP tool names and content envelopes. The CLI count includes the shell tool request, response and exit status. Provider-specific schemas and billing metadata are excluded.
 
 | Encoding | Direct MCP, warm / cold | Wrapped MCP, warm / cold | Numeric CLI, warm / cold |
 | --- | ---: | ---: | ---: |
