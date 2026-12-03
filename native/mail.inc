@@ -144,9 +144,43 @@ static bool mail_send_options(int id, int argc, char **argv, json_t *args, long 
            !json_object_set_new(args, "subject", json_string(words[1]));
 }
 
+static bool mail_reserve_options(int argc, char **argv, json_t *args) {
+    json_t *paths = json_array();
+    if (!paths || json_object_set_new(args, "paths", paths)) return false;
+    long ttl = 3600;
+    bool literal = false, ttl_set = false;
+    for (int i = 0; i < argc; ++i) {
+        const char *word = argv[i];
+        if (!literal && !strcmp(word, "--")) {
+            literal = true;
+        } else if (!literal && *word == '-') {
+            size_t length = strcspn(word, "=");
+            bool reason = length == 8 && !strncmp(word, "--reason", length);
+            if (!reason && (length != 5 || strncmp(word, "--ttl", length))) return false;
+            const char *value;
+            if (word[length] == '=') value = word + length + 1;
+            else {
+                if (++i == argc || *argv[i] == '-') return false;
+                value = argv[i];
+            }
+            if (!*value) return false;
+            if (reason) {
+                if (json_object_get(args, "reason") ||
+                    json_object_set_new(args, "reason", json_string(value))) return false;
+            } else {
+                if (ttl_set || !positive(value, &ttl)) return false;
+                ttl_set = true;
+            }
+        } else if (!*word || json_array_append_new(paths, json_string(word))) return false;
+    }
+    return json_array_size(paths) && !json_object_set_new(args, "ttl_seconds", json_integer(ttl)) &&
+           !json_object_set_new(args, "exclusive", json_true());
+}
+
 /* Check all operands before any RPC. Release always carries explicit numeric IDs. */
 static bool mail_options(int id, int argc, char **argv, json_t *args, long *number) {
     if (id == 172 || id == 173) return mail_send_options(id, argc, argv, args, number);
+    if (id == 175) return mail_reserve_options(argc, argv, args);
     bool literal = argc && !strcmp(argv[0], "--");
     if (literal) {
         --argc;
@@ -161,18 +195,15 @@ static bool mail_options(int id, int argc, char **argv, json_t *args, long *numb
                !json_object_set_new(args, "include_bodies", json_false());
     }
     if (id == 177) return argc == 0;
-    if (id == 175 || id == 176) {
+    if (id == 176) {
         if (!argc) return false;
         json_t *values = json_array();
-        if (json_object_set_new(args, id == 175 ? "paths" : "file_reservation_ids", values)) return false;
+        if (!values || json_object_set_new(args, "file_reservation_ids", values)) return false;
         for (int i = 0; i < argc; ++i) {
-            if (!*argv[i] || (!literal && *argv[i] == '-')) return false;
-            if (id == 176 && !positive(argv[i], number)) return false;
-            if (json_array_append_new(values, id == 175 ? json_string(argv[i]) : json_integer(*number)))
+            if (!positive(argv[i], number) || json_array_append_new(values, json_integer(*number)))
                 return false;
         }
-        return id == 176 || (!json_object_set_new(args, "ttl_seconds", json_integer(3600)) &&
-                             !json_object_set_new(args, "exclusive", json_true()));
+        return true;
     }
     return argc == 1 && positive(argv[0], number) &&
            !json_object_set_new(args, "message_id", json_integer(*number));

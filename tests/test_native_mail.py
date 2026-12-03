@@ -99,6 +99,19 @@ class NativeMailTests(unittest.TestCase):
                          b'17\n')
         self.assertEqual(self.tool(), ('acknowledge_message', {**IDENTITY, 'message_id': 17}))
 
+    def test_reservation_parameters(self):
+        receipt = {'granted': [{'id': 7, 'path_pattern': '-literal'}], 'conflicts': []}
+        for argv in [(175, '--reason', 'QA', '--ttl=90', '--', '-literal'),
+                     ('mail', 'reserve', '--ttl', 90, '--reason=QA', '--', '-literal')]:
+            result = self.invoke(*argv, replies=[receipt])
+            self.assertEqual(result.stdout, b'7\t-literal\n')
+            name, args = self.tool()
+            self.assertEqual((name, args['paths'], args['reason'], args['ttl_seconds'], args['exclusive']),
+                             ('file_reservation_paths', ['-literal'], 'QA', 90, True))
+        result = self.invoke(175, 'path', '--ttl', '0', replies=[], status=2)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.server.calls, [])
+
     def test_read_requires_verified_recipient_message_and_receipt(self):
         for resource in [self.resource(recipients=['SomeoneElse']), self.resource(returned_id=18)]:
             self.assertEqual(self.invoke(171, 17, replies=[resource], status=2).stdout, b'')
