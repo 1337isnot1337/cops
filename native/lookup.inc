@@ -17,12 +17,6 @@ static void at_row(struct output *out, long number, const char *line, bool match
     }
 }
 
-static bool lookup_printable_ascii(const char *s) {
-    for (; *s; ++s)
-        if ((unsigned char)*s < 32 || (unsigned char)*s >= 127) return false;
-    return true;
-}
-
 static int lookup_at(const char *source, const char *needle, long context, long limit, bool json,
                      struct output *out) {
     long target = 0;
@@ -91,7 +85,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         append(out, "}\n");
     }
     if (target && !hits) {
-        if (out->overflow || !lookup_printable_ascii(path)) goto done;
+        if (out->overflow || !py_printable(path)) goto done;
         fprintf(stderr, "%s: %ld lines (requested %ld)\n", path, count, target);
     }
     status = hits ? 0 : 1;
@@ -182,7 +176,7 @@ static int where_rows(FILE *stream, const char *root, const char *cwd, bool git,
         if (json) {
             if (shown) append(out, ",");
             write_json_string(out, paths[i]);
-        } else if (lookup_printable_ascii(paths[i])) {
+        } else if (py_printable(paths[i])) {
             append(out, "%s\n", paths[i]);
         } else {
             /* Python's isprintable() and ensure_ascii escape Unicode by category. */

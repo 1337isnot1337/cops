@@ -79,6 +79,9 @@ class NativeLookupTests(unittest.TestCase):
                           ('where', name, '-n', 1), ('where', 'not present')):
                 with self.subTest(words=words):
                     self.compare(root, words, direct=words[0].isdigit())
+            (root / 'café').touch()
+            self.compare(root, ('where', 'café', '.'))
+            self.compare(root, ('at', 'café:1'))
             (root / 'alias').symlink_to(root / 'elsewhere', target_is_directory=True)
             # find on a directory symlink uses its default link handling.
             self.compare(root, ('where', name, 'alias'))
