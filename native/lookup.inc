@@ -17,6 +17,27 @@ static void at_row(struct output *out, long number, const char *line, bool match
     }
 }
 
+/* pathlib drops empty components and "." but preserves ".." for symlink traversal.
+   Whether a path is absolute depends only on its original first character. */
+static bool lookup_path(char dest[PATH_MAX], const char *path, size_t length) {
+    if (length >= PATH_MAX || (length >= 2 && path[0] == '/' && path[1] == '/')) return false;
+    size_t used = 0, i = 0;
+    if (length && path[0] == '/') dest[used++] = '/';
+    while (i < length) {
+        while (i < length && path[i] == '/') ++i;
+        size_t first = i;
+        while (i < length && path[i] != '/') ++i;
+        size_t n = i - first;
+        if (!n || (n == 1 && path[first] == '.')) continue;
+        if (used && dest[used - 1] != '/') dest[used++] = '/';
+        memcpy(dest + used, path + first, n);
+        used += n;
+    }
+    if (!used) dest[used++] = '.';
+    dest[used] = 0;
+    return valid_utf8(dest);
+}
+
 static int lookup_at(const char *source, const char *needle, long context, long limit, bool json,
                      struct output *out) {
     long target = 0;
@@ -29,15 +50,8 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         path_len = (size_t)(colon - source);
         limit = 1;
     }
-    while (path_len >= 2 && !strncmp(source, "./", 2)) {
-        source += 2;
-        path_len -= 2;
-    }
     char path[PATH_MAX];
-    if (path_len >= sizeof(path)) return DEFER;
-    memcpy(path, source, path_len);
-    path[path_len] = 0;
-    if (!simple_path(path)) return DEFER;
+    if (!lookup_path(path, source, path_len) || *path == '~') return DEFER;
     FILE *stream = open_regular(path);
     if (!stream) return DEFER;
     size_t slots = (size_t)context + 1;
@@ -196,17 +210,17 @@ done:
 }
 
 static int lookup_where(const char *name, const char *dir, long limit, bool json, struct output *out) {
-    const char *slash = strrchr(name, '/');
-    if (slash) name = slash + 1;
-    if (!*name || !strcmp(name, ".") || !strcmp(name, "..") || !valid_utf8(name)) return DEFER;
-    char cwd[PATH_MAX], root[PATH_MAX];
+    char operand[PATH_MAX];
+    if (!lookup_path(operand, name, strlen(name))) return DEFER;
+    const char *slash = strrchr(operand, '/');
+    name = slash ? slash + 1 : operand;
+    if (!*name || !strcmp(name, ".") || !strcmp(name, "..")) return DEFER;
+    char cwd[PATH_MAX], root[PATH_MAX], arg[PATH_MAX];
     if (!getcwd(cwd, sizeof(cwd)) || !valid_utf8(cwd)) return DEFER;
-    const char *arg = dir;
-    while (arg && !strncmp(arg, "./", 2)) arg += 2;
-    if (!arg || !*arg || !strcmp(arg, "."))
+    if (dir && (!lookup_path(arg, dir, strlen(dir)) || *arg == '~')) return DEFER;
+    if (!dir || !strcmp(arg, "."))
         strcpy(root, cwd);
     else {
-        if (strcmp(arg, "/") && !simple_path(arg)) return DEFER;
         int n = snprintf(root, sizeof(root), "%s%s%s", *arg == '/' ? "" : cwd,
                          *arg == '/' || !strcmp(cwd, "/") ? "" : "/", arg);
         if (n < 0 || (size_t)n >= sizeof(root)) return DEFER;

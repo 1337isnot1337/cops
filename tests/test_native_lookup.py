@@ -90,6 +90,22 @@ class NativeLookupTests(unittest.TestCase):
             # The lookup traverses the symlink, then displays the lexical relative path.
             self.compare(root, ('where', name, 'nested-alias/..'))
 
+    def test_pathlib_spelling_for_source_names_and_directories(self):
+        with tempfile.TemporaryDirectory(dir=self.base) as d:
+            root = Path(d)
+            (root / 'fixture').mkdir()
+            (root / 'fixture' / 'tiny.txt').write_text('first\nsecond\n')
+            for words in (('519', './/fixture/tiny.txt:2'),
+                          ('19', 'fixture//./tiny.txt/', 'second'),
+                          ('19', './fixture//tiny.txt/.:4'),
+                          ('518', 'tiny.txt', './/fixture'),
+                          ('18', 'fixture/tiny.txt/.', 'fixture/'),
+                          ('18', 'tiny.txt/', '././fixture/./')):
+                with self.subTest(words=words):
+                    self.compare(root, words, direct=True)
+            # A leading double slash has platform-defined semantics; retain pathlib's result.
+            self.compare(root, ('519', '/' + str(root / 'fixture/tiny.txt') + ':2'), native_only=False)
+
     def test_fallbacks_preserve_diagnostics_and_save(self):
         with tempfile.TemporaryDirectory(dir=self.base) as d:
             root = Path(d)
