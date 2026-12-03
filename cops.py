@@ -173,8 +173,9 @@ def pytest_command(args):
 
 
 def shell_frame(args):
-    from cops_frame import GUIDE
-    emit(args, {'guide': GUIDE}, [GUIDE])
+    from cops_frame import GUIDE, POSITIONAL_GUIDE
+    guide = POSITIONAL_GUIDE if args.format == 'p' else GUIDE
+    emit(args, {'guide': guide}, [guide])
 
 
 def self_check(args):
@@ -651,7 +652,8 @@ cops ssh HOST -- COMMAND ARG...''')
     add_code_parsers(commands)
     add_mail_parsers(commands)
     add_file_shortcuts(commands)
-    q = commands.add_parser('frame', description='Codex Code Mode recipe for compact full shell results')
+    q = commands.add_parser('frame', description='Codex Code Mode recipe for compact full shell results with named or positional metadata')
+    q.add_argument('format', nargs='?', choices=('p',), metavar='p', help='positional headers (default: named)')
     output_flags(q); q.set_defaults(handler=shell_frame)
     q = commands.add_parser('files', help='first matching paths from rg --files')
     search_scope_options(q)

@@ -172,14 +172,14 @@ static int priority(const void *ap, const void *bp) {
 
 static int shell_frame(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
-    (void)argv;
-    if (argc) return DEFER;
+    if (argc > 1 || (argc == 1 && strcmp(argv[0], "p"))) return DEFER;
+    const char *guide = argc ? positional_frame_guide : frame_guide;
     if (json) {
         append(out, "{\"guide\":");
-        write_json_string(out, frame_guide);
+        write_json_string(out, guide);
         append(out, "}\n");
     } else {
-        append(out, "%s\n", frame_guide);
+        append(out, "%s\n", guide);
     }
     return 0;
 }

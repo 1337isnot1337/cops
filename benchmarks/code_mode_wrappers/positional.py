@@ -3,8 +3,11 @@
 import argparse
 from collections import Counter, defaultdict
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
 
 import tiktoken
 
@@ -135,15 +138,40 @@ def replay(manifest, captured=False):
                 usage_receipts=counts["validated_provider_receipts"], encodings=data)
 
 
+def lookup_prices(cli):
+    """Measure the actual single-block, output-only cold lookups from the repo root."""
+    result = {}
+    with tempfile.TemporaryDirectory() as directory:
+        for name in ("c", "8", "9"):
+            (Path(directory) / name).symlink_to(cli.resolve(strict=True))
+        env = {**os.environ, "PATH": directory + os.pathsep + os.environ.get("PATH", "")}
+        for args in (["9"], ["9", "p"], ["c", "frame"], ["c", "frame", "p"],
+                     ["c", "id", "frame"], ["8", "positional"], ["8", "shell", "frame"],
+                     ["cat", "benchmarks/code_mode_wrappers/positional.tip"],
+                     ["python", "benchmarks/code_mode_wrappers/frame.py", "--tip"]):
+            cmd = " ".join(args)
+            code = 'text((await tools.exec_command({cmd:' + json.dumps(cmd) + '})).output)'
+            argv = [sys.executable, *args[1:]] if args[0] == "python" else args
+            output = subprocess.check_output(argv, cwd=SCRIPT.parents[2], env=env).decode()
+            result[cmd] = {}
+            for name in ("o200k_base", "cl100k_base"):
+                enc = tiktoken.get_encoding(name)
+                result[cmd][name] = [len(enc.encode_ordinary(code)), len(enc.encode_ordinary(output))]
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--captured", action="store_true", help="also include parseable replies containing truncation markers")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("manifest", type=Path, nargs="?")
     group.add_argument("--check", action="store_true")
+    group.add_argument("--lookups", type=Path, metavar="CLI", help="price real numeric, named and discovery calls")
     args = parser.parse_args()
     if args.check:
         recipes()
         subprocess.run(["node", SCRIPT, "--check"], check=True)
+    elif args.lookups:
+        print(json.dumps(lookup_prices(args.lookups), indent=2))
     else:
         print(json.dumps(replay(args.manifest, args.captured), indent=2, sort_keys=True))
