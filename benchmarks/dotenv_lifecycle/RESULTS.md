@@ -2,7 +2,7 @@
 
 Both agents completed the release and passed every independent check at every milestone. The agent using cops finished in 386.10 seconds versus 419.55 seconds with ordinary shell tools, 8.0% faster. It used 957,274 scored provider tokens versus 852,839, a 12.2% increase. Each agent made over 30 model tool calls and wrote over 50 shell commands.
 
-Two fresh gpt-6.2-sol agents at low effort practiced source inspection, then started from the same python-dotenv v1.0.1 checkout. Each kept its conversation and code through three successive maintainer briefs. The control ran first. Both passed practice on the first attempt. Both received the same instruction to use their practiced reads where they fit, with freedom to batch, edit and test. This was one paired run. [Briefs, frozen checks and replay instructions](README.md) · [Per-stage measurements and grades](../results/dotenv-lifecycle.json)
+Two fresh gpt-6.2-sol agents at low effort practiced source inspection, then started from the same python-dotenv v1.0.1 checkout. Each kept its conversation and code through three successive maintainer briefs. The control ran first. Both passed practice on the first attempt. Both received the same instruction to use their practiced reads where they fit, with freedom to batch, edit and test. This was one paired run. [Briefs, frozen checks and replay instructions](README.md) · [Per-stage measurements and grades](verified-details.json)
 
 ## Work after practice
 
