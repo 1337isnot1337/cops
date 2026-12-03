@@ -470,6 +470,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "trace.inc"
 #include "capture.inc"
 #include "mail_config.inc"
+#include "fs_scan.inc"
 #include "git.inc"
 #include "text.inc"
 #include "git_reads.inc"
@@ -532,6 +533,9 @@ static handler implementation(int id) {
     case 37:
     case 38:
         return git_scalar;
+    case 120:
+    case 121:
+        return fs_scan;
     case 123:
     case 124:
         return file_stat;
