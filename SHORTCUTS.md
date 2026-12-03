@@ -6,7 +6,7 @@ The first column gives the complete agent invocation. Run a command with `--help
 
 ## Agent Mail
 
-`170 [@ID] [N]` peek (ID filters to newer message numbers), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 [-i] PATH...` reserve (`-i` prints just IDs when every path is granted in order), `176 ID...` release, `177` agents, `178 [N]` take unread. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](README.md#agent-mail).
+`170 [@ID] [N]` peek (ID filters to newer message numbers), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 [-i] PATH...` reserve (`-i` prints just IDs when every path is granted in order), `176 ID...` release, `177` agents, `178 [N]` take unread. `179` positions at the delivery tail. `179 CURSOR [N]` pages deliveries, ending in `NEXT` or `NEXT+` when more follow. Pass either final line back to `179`. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](README.md#agent-mail).
 
 ## Start with the smallest answer
 

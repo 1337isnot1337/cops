@@ -19,6 +19,13 @@ def inbox_page(text):
     return positive_int(text)
 
 
+def delivery_cursor(text):
+    text = text.removesuffix('+')
+    if not text.isascii() or not text.isdecimal() or int(text) > 2**63 - 1:
+        raise argparse.ArgumentTypeError('expected a nonnegative 64-bit delivery cursor')
+    return int(text)
+
+
 def add_mail_parsers(commands):
     group = commands.add_parser('mail', help='Agent Mail')
     verbs = group.add_subparsers(required=True)
@@ -32,6 +39,8 @@ def add_mail_parsers(commands):
         ('release', 'release reservations by ID', ('ID+',)),
         ('agents', 'list project agents', ()),
         ('next', 'take unread messages with a bounded body preview', ('N?',)),
+        ('events', 'position at the delivery tail, or read events after CURSOR (page size 1–1000)',
+         ('CURSOR?', 'N?')),
     )
     for number, (name, help_text, fields) in enumerate(definitions, 170):
         leaf = verbs.add_parser(name, help=help_text)
@@ -43,9 +52,14 @@ def add_mail_parsers(commands):
             if label == 'PAGE':
                 options['metavar'] = 'N|@ID'
                 options['type'] = inbox_page
+            if label == 'CURSOR':
+                options['type'] = delivery_cursor
             if label in ('ID', 'N'):
                 options['type'] = positive_int
             leaf.add_argument(label.lower(), **options)
+        if name == 'events':
+            leaf.description = ('No arguments prints the current delivery tail. CURSOR or CURSOR+ reads '
+                                'the next metadata page. N defaults to 20 (1–1000).')
         if name == 'reserve':
             leaf.add_argument('-i', action='store_true', dest='ids_only',
                               help='print IDs alone when every path is granted in order')
