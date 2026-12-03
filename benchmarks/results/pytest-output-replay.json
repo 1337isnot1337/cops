@@ -1,0 +1,197 @@
+{
+  "upstream_replay": {
+    "click": "8.2.1",
+    "pytest": "9.2.0",
+    "plugin": "bafb134",
+    "tokenizer": "o200k_base",
+    "samples_per_arm": 3,
+    "method": "Same python -m pytest -q commands; three alternating paired runs per condition under offline Bubblewrap, on two shared-host cores. Output counts exclude identical invocation. Timings include process and sandbox start. AtomicOutput unittest test bodies unchanged; module path supplied via PYTHONPATH and fixed seed shim for pytest collection.",
+    "cases": {
+      "atomic_fail": {
+        "plain": {
+          "status": 1,
+          "outcomes": "17 failed, 8 passed, 4 subtests passed",
+          "samples": 3,
+          "median_ms": 1337.0,
+          "median_output_tokens": 5862
+        },
+        "enabled": {
+          "status": 1,
+          "outcomes": "17 failed, 8 passed, 4 subtests passed",
+          "samples": 3,
+          "median_ms": 1403.5,
+          "median_output_tokens": 374
+        },
+        "opt_out": {
+          "status": 1,
+          "outcomes": "17 failed, 8 passed, 4 subtests passed",
+          "samples": 1,
+          "median_ms": 1394.3,
+          "median_output_tokens": 5868
+        }
+      },
+      "upstream": {
+        "plain": {
+          "status": 0,
+          "outcomes": "739 passed, 21 skipped, 1 xfailed",
+          "samples": 3,
+          "median_ms": 6078.5,
+          "median_output_tokens": 106
+        },
+        "enabled": {
+          "status": 0,
+          "outcomes": "739 passed, 21 skipped, 1 xfailed",
+          "samples": 3,
+          "median_ms": 6168.3,
+          "median_output_tokens": 12
+        },
+        "opt_out": {
+          "status": 0,
+          "outcomes": "739 passed, 21 skipped, 1 xfailed",
+          "samples": 1,
+          "median_ms": 5630.0,
+          "median_output_tokens": 106
+        }
+      },
+      "atomic_pass": {
+        "plain": {
+          "status": 0,
+          "outcomes": "11 passed, 18 subtests passed",
+          "samples": 3,
+          "median_ms": 1299.9,
+          "median_output_tokens": 22
+        },
+        "enabled": {
+          "status": 0,
+          "outcomes": "11 passed, 18 subtests passed",
+          "samples": 3,
+          "median_ms": 1398.5,
+          "median_output_tokens": 33
+        },
+        "opt_out": {
+          "status": 0,
+          "outcomes": "11 passed, 18 subtests passed",
+          "samples": 1,
+          "median_ms": 1380.9,
+          "median_output_tokens": 22
+        }
+      }
+    },
+    "full_log": {
+      "permissions": "0600",
+      "all_17_failed_node_and_subtest_labels_match": true,
+      "all_31_assertion_diagnostic_markers_match": true
+    },
+    "opt_out": {
+      "same_exit_status_counts_and_failed_entries": true
+    },
+    "explicit_long_report": {
+      "same_17_failure_entries": true
+    }
+  },
+  "subtest_replay": {
+    "atomic_fail": {
+      "old": {
+        "status": 1,
+        "outcomes": "17 failed, 8 passed, 4 subtests passed",
+        "distinct_rendered_diagnoses": 1,
+        "distinct_named_tests": 1,
+        "private_recovery": true,
+        "median_output_tokens": 373,
+        "median_ms": 1347.4
+      },
+      "fix": {
+        "status": 1,
+        "outcomes": "17 failed, 8 passed, 4 subtests passed",
+        "distinct_rendered_diagnoses": 5,
+        "distinct_named_tests": 4,
+        "private_recovery": true,
+        "median_output_tokens": 556,
+        "median_ms": 1270.6
+      },
+      "plain": {
+        "status": 1,
+        "outcomes": "17 failed, 8 passed, 4 subtests passed",
+        "distinct_rendered_diagnoses": 0,
+        "distinct_named_tests": 0,
+        "private_recovery": false,
+        "median_output_tokens": 5868,
+        "median_ms": 1250.6
+      }
+    },
+    "atomic_pass": {
+      "old": {
+        "status": 0,
+        "outcomes": "11 passed, 18 subtests passed",
+        "distinct_rendered_diagnoses": 0,
+        "distinct_named_tests": 0,
+        "private_recovery": false,
+        "median_output_tokens": 33,
+        "median_ms": 1111.3
+      },
+      "fix": {
+        "status": 0,
+        "outcomes": "11 passed, 18 subtests passed",
+        "distinct_rendered_diagnoses": 0,
+        "distinct_named_tests": 0,
+        "private_recovery": false,
+        "median_output_tokens": 9,
+        "median_ms": 1092.2
+      },
+      "plain": {
+        "status": 0,
+        "outcomes": "11 passed, 18 subtests passed",
+        "distinct_rendered_diagnoses": 0,
+        "distinct_named_tests": 0,
+        "private_recovery": false,
+        "median_output_tokens": 22,
+        "median_ms": 1110.9
+      }
+    }
+  },
+  "child_trace_replay": {
+    "command": "python -m pytest -q --tb=short tests/test_cli.py -k rename_check",
+    "tokenizer": "o200k_base",
+    "method": "Separate piped processes using the published test fixture. Output tokens include stderr and the owner-only recovery path in stdout. Exact path tokens vary.",
+    "history": "86efda4",
+    "latest": "5b0f3b9",
+    "results": [
+      {
+        "bug": "list",
+        "route": "history",
+        "summary": "13 failed, 4 passed, 52 deselected",
+        "returned_tokens": 380,
+        "command_tokens": 18,
+        "repeated_references": 0,
+        "distinct_diagnoses": 1
+      },
+      {
+        "bug": "list",
+        "route": "latest",
+        "summary": "13 failed, 4 passed, 52 deselected",
+        "returned_tokens": 242,
+        "command_tokens": 18,
+        "repeated_references": 4,
+        "distinct_diagnoses": 1
+      },
+      {
+        "bug": "set",
+        "route": "history",
+        "summary": "12 failed, 5 passed, 52 deselected",
+        "returned_tokens": 328,
+        "command_tokens": 18,
+        "repeated_references": 0,
+        "distinct_diagnoses": 1
+      },
+      {
+        "bug": "set",
+        "route": "latest",
+        "summary": "12 failed, 5 passed, 52 deselected",
+        "returned_tokens": 239,
+        "command_tokens": 18,
+        "repeated_references": 4,
+        "distinct_diagnoses": 1
+      }
+    ]
+  }
+}

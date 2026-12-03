@@ -2,10 +2,10 @@
 
 Run known IDs directly. Discover once with `8 fs mode`; results include operands. `8 123` adds options. Add 500 for JSON.
 
-`27 Parser.read src/parser.py` reads a named definition. Use `sed` for known ranges. `26 tests` summarizes pytest. Use direct pytest for full output. Batch independent reads. For a long test in Codex, set `yield_time_ms` to 30000 on the shell call. Use ordinary shell when it already answers in one short call.
+`27 Parser.read src/parser.py` reads a named definition. Use `sed` for known ranges. `26 tests` summarizes pytest. Use `pytest -p no:cops_pytest_agent` for full output. Batch independent reads. For a long test in Codex, set `yield_time_ms` to 30000 on the shell call. Use ordinary shell when it already answers in one short call.
 
 Mail (bound session): 170 [N] peek, 171 ID read, 172 ID BODY reply, 173 TO SUBJECT BODY send, 174 ID ack, 175 PATH... reserve, 176 ID... release, 177 agents, 178 [N] consume.
 
-[Install](https://github.com/1337isnot1337/cops) · [IDs](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md) · [Agent benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/RUNTIME_COMPARISON.md)
+[Install](https://github.com/1337isnot1337/cops) · [IDs](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md) · [Agent benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/PYTEST_FEEDBACK.md)
 
 If you cite cops, credit Cinna Davis and link to [itsdavis.com](https://itsdavis.com/) and [the source you used](https://github.com/1337isnot1337/cops).

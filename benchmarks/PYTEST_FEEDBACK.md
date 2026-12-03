@@ -1,0 +1,49 @@
+# What changes the cost of an agent task?
+
+The earlier agent with cops available spent 859,305 provider tokens during the scored work. Ordinary shell spent 679,448. Both passed all three milestones. The equipped agent used zero cops commands during scoring. Its average request was smaller in each stage, but it made 28 requests to the shell agent’s 22. Replaying a large conversation for six additional requests outweighed the smaller prompts. [Original runs and request-cost decomposition](RUNTIME_COMPARISON.md)
+
+The CI stage accounted for 163,915 of the 179,857 excess tokens. Three equipped agents wrote a manifest parser in a module where Click commands named `list` and `set` shadowed Python builtins. Across the original study, these collisions explained all five failing pytest commands. The ordinary-shell agent placed the parser in another module and passed on its first CI test run. The agents wrote different implementations, so this comparison alone cannot attribute the gap to the tool.
+
+## Changing what the agent sees in ordinary pytest
+
+An optional reporter now handles the quiet pytest command the agents already used. A passing run returns counts. On failure it can expose the underlying child process exception when pytest abbreviates an assertion against stderr. It includes the source location, a bounded selection of failing tests and a path to the complete report. Enabling it in the agent’s pytest environment adds no instructions to the model. [Installation and bypass](../README.md#compact-feedback-for-ordinary-pytest-commands)
+
+Two experiments used fresh `gpt-6.2-sol` sessions at low reasoning effort. Their measurement is total provider input plus output across every request, including cached input, regardless of the final grade. Elapsed time covers the agent and its tools. The independent graders ran afterward. The live samples are small, the host was shared and the runs cover one upstream repository.
+
+### Repair the same broken code
+
+Four agents started at the same failing release candidate. Both conditions used automatic pytest output. The intervention was whether the compact failure exposed the child exception and application source frame. Both reporters had the same visible module names, and all four agents saw the same repair request. We reversed run order in pair two.
+
+| Pair | Original tokens | With exception | Requests, original → enhanced | Seconds, original → enhanced | Checks per agent |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 232,935 | 157,003 | 13 → 10 | 74.34 → 49.93 | 238/238 |
+| 2 | 250,981 | 145,960 | 14 → 10 | 61.41 → 64.21 | 238/238 |
+
+Across the four runs, tokens per successful repair fell **37.4%** (241,958 → 151,482). The enhanced reporter exposed the child error in all four failing invocations. The original exposed it in zero. Both enhanced agents still had to fix two errors in sequence. Cached input fell from 451,456 to 264,960, generated output fell from 2,473 to 1,819, and uncached input rose from 29,987 to 36,184. The second enhanced run took 2.80 seconds longer. This selected repair tests the diagnostic that motivated the change. [Frozen plan, sources, independent checks and reproduction](child-trace-repair/README.md) · [All four receipts](child-trace-repair/results.json)
+
+### Three-stage feature implementation from a clean checkout
+
+Two more counterbalanced pairs implemented an atomic key rename, added a preview and built a multi-file CI checker. Each agent worked in one fresh conversation through all three assignments. Neither arm received a tool list, training turn or pytest hint. Model, task text and tools matched within each pair. Only the automatic arm loaded the original compact reporter. The child-exception change above came later. [Task, runner and grading procedure](dotenv_lifecycle/README.md)
+
+| Pair | Ordinary shell tokens | Automatic tokens | Requests, shell → automatic | Commands written, shell → automatic | Seconds, shell → automatic |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 871,596 | 855,126 | 28 → 30 | 47 → 44 | 411.56 → 398.34 |
+| 2 | 764,753 | 740,150 | 26 → 27 | 48 → 57 | 371.03 → 366.64 |
+
+Total provider tokens per assigned task fell **2.51%** (818,175 → 797,638). Mean time fell **2.25%** (391.29 → 382.49 seconds). All 11 ordinary pytest test runs in the enabled arms emitted compact output. The controls used ordinary output on all eight. All passed and emitted warnings. Recorded pytest stdout averaged an estimated 380 tokens per control invocation (3,039 across eight) and 22 per automatic invocation (240 across eleven). The automatic agents made three additional model requests in aggregate. Uncached input fell from 152,313 to 72,247, cached input rose from 1,450,496 to 1,490,816, and output fell from 33,540 to 32,213. The agents also chose different shell calls and edits. The raw usage difference cannot be assigned entirely to pytest.
+
+The original independent grades counted two successful shell tasks and one successful automatic task. One six-second CLI subprocess timed out on the final milestone of the first automatic run. Charging every attempt to its condition yielded **818,175 vs 1,595,276 tokens per successful task** on that panel. The same archived submission passed all 221 final-stage checks on an isolated diagnostic recheck. A second panel regraded all 12 saved stages with the same six-second subprocess limit, ordinary scheduling and access to all 12 CPUs. All four agents passed all 609 checks on their three submissions. That panel gave **818,175 vs 797,638 tokens per successful task**. Both panels and the initial timeout are retained. [Initial and uniform grades, model usage and command observations](results/pytest-unhinted-lifecycle.json)
+
+## Cost of the returned text
+
+On Click 8.2.1, a quiet upstream test suite with 739 passes, 21 skips and one expected failure returned 106 tokens with ordinary pytest and 12 with the initial automatic reporter. Across three alternating runs, median elapsed time was 6.08 and 6.17 seconds respectively.
+
+A passing subtest case exposed a regression. Ordinary pytest returned 22 tokens and the initial reporter returned 33. The corrected reporter returned 9 with the same counts. On a 17-failure case, ordinary pytest returned 5,868 tokens. The corrected reporter returned 556, showing five distinct diagnoses across four named tests and an owner-only log. The earlier reporter spent 373 tokens showing one repeated diagnosis.
+
+In a separate replay of the two actual manifest bugs, the final renderer printed one copy of each shared child traceback and referenced it from the other test locations. Compared with the enhanced reporter used in the live repair study, output fell from 380 to 242 tokens on the first bug and from 328 to 239 on the second. The command added the same 18 tokens in both conditions. All runs preserved the failures, counts and recoverable report. These are `o200k_base` command-output measurements. The live studies used provider receipts. [Replay results and sample counts](results/pytest-output-replay.json)
+
+## Remaining source-read cost
+
+Across the four cold sessions, 18 recorded shell results longer than 2,000 bytes came from commands containing `cat`, `sed` or `rg`. Of 177,205 returned bytes, 16,985 repeated multi-line blocks already seen in an earlier milestone of the same session. The audit required at least eight consecutive equal lines, 256 bytes and four substantive lines. Each later byte was counted at most once.
+
+An offline replay kept fresh lines and replaced repeated spans with prior output line references. The selected outputs fell from 43,250 to 39,658 estimated `o200k_base` tokens (8.3%). One 175-line read fell from 1,568 to 710. The replay uses recorded shell output, which may exceed what the provider delivered after truncation. It excludes the cost of retrieving a referenced block and any resulting model requests. A live trial has yet to establish the cost or correctness of this approach.
