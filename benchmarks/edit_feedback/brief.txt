@@ -1,0 +1,3 @@
+Fix two regressions in this Click release candidate's atomic="if-changed" file output. A generated file can stay stale if the new bytes differ only after the first 64 KiB. A command that explicitly exits with a nonzero status can also publish output that should have been discarded. Preserve unchanged-file identity, successful publication, cleanup and the existing boolean atomic modes.
+
+The project's atomic-check command runs its focused atomic-output regression suite. Verify the repair and briefly report what passed.

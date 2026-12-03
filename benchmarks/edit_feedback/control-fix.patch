@@ -1,0 +1,39 @@
+diff --git a/src/click/_compat.py b/src/click/_compat.py
+index f8d559d..3ff2a67 100644
+--- a/src/click/_compat.py
++++ b/src/click/_compat.py
+@@ -535,8 +535,12 @@ class _AtomicFileIfChanged(_AtomicFile):
+ 
+         with destination:
+             staged.seek(0)
+-            block_size = 64 * 1024
+-            return staged.read(block_size) == destination.read(block_size)
++            while True:
++                chunk = staged.read(64 * 1024)
++                if chunk != destination.read(64 * 1024):
++                    return False
++                if not chunk:
++                    return True
+ 
+     def close(self, delete: bool = False) -> None:
+         if self.closed:
+diff --git a/src/click/core.py b/src/click/core.py
+index f66e500..564e20a 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -741,8 +741,13 @@ class Context:
+             Callbacks and context managers registered with :meth:`call_on_close`
+             and :meth:`with_resource` are closed before exiting.
+         """
+-        self.close()
+-        raise Exit(code)
++        if code == 0:
++            self.close()
++            raise Exit(code)
++
++        error = Exit(code)
++        self._close_with_exception(type(error), error, None)
++        raise error
+ 
+     def get_usage(self) -> str:
+         """Helper method to get formatted usage string for the current

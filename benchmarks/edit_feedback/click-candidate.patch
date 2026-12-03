@@ -1,0 +1,683 @@
+diff --git a/docs/handling-files.rst b/docs/handling-files.rst
+index 0a61966..a4182d7 100644
+--- a/docs/handling-files.rst
++++ b/docs/handling-files.rst
+@@ -88,3 +88,28 @@ File open behavior can be controlled by the boolean kwarg ``lazy``. If a file is
+ Since files opened for writing will typically empty the file, the lazy mode should only be disabled if the developer is absolutely sure that this is intended behavior.
+ 
+ It is also possible to open files in atomic mode by passing ``atomic=True``.  In atomic mode, all writes go into a separate file in the same folder, and upon completion, the file will be moved over to the original location.  This is useful if a file regularly read by other users is modified.
++
++Use ``atomic="if-changed"`` with :func:`open_file` or :class:`File` for
++output that a command may regenerate with identical content. Click stages
++text or binary writes in a temporary file. On successful close, it compares
++the final bytes with the destination in chunks. If the bytes match, the
++destination keeps its file identity and modification time. If the output
++is new or different, Click atomically replaces the destination using the
++same permission and symlink handling as ``atomic=True``.
++
++.. code-block:: python
++
++    with click.open_file("generated.txt", "w", encoding="utf-8",
++                         atomic="if-changed") as output:
++        output.write(render())
++
++    @click.command()
++    @click.argument("output", type=click.File("wb", atomic="if-changed"))
++    def generate(output):
++        output.write(render_bytes())
++
++Normal completion, an explicit close, and ``ctx.exit(0)`` commit the staged
++output. An exception leaving the ``with`` block or command callback, or
++``ctx.exit()`` with a nonzero status, discards output that is still staged.
++A lazy output file that is never opened leaves no file. Standard streams
++retain their usual behavior.
+diff --git a/src/click/_compat.py b/src/click/_compat.py
+index f2726b9..f8d559d 100644
+--- a/src/click/_compat.py
++++ b/src/click/_compat.py
+@@ -5,8 +5,10 @@ import collections.abc as cabc
+ import io
+ import os
+ import re
++import stat
+ import sys
+ import typing as t
++from contextlib import suppress
+ from types import TracebackType
+ from weakref import WeakKeyDictionary
+ 
+@@ -360,12 +362,14 @@ def _wrap_io_open(
+     mode: str,
+     encoding: str | None,
+     errors: str | None,
++    *,
++    opener: t.Callable[[str, int], int] | None = None,
+ ) -> t.IO[t.Any]:
+     """Handles not passing ``encoding`` and ``errors`` in binary mode."""
+     if "b" in mode:
+-        return open(file, mode)
++        return open(file, mode, opener=opener)
+ 
+-    return open(file, mode, encoding=encoding, errors=errors)
++    return open(file, mode, encoding=encoding, errors=errors, opener=opener)
+ 
+ 
+ def open_stream(
+@@ -373,7 +377,7 @@ def open_stream(
+     mode: str = "r",
+     encoding: str | None = None,
+     errors: str | None = "strict",
+-    atomic: bool = False,
++    atomic: bool | t.Literal["if-changed"] = False,
+ ) -> tuple[t.IO[t.Any], bool]:
+     binary = "b" in mode
+     filename = os.fspath(filename)
+@@ -413,6 +417,9 @@ def open_stream(
+     import errno
+     import random
+ 
++    if atomic == "if-changed" and not os.path.isabs(filename):
++        filename = os.path.join(os.getcwd(), filename)
++
+     try:
+         perm: int | None = os.stat(filename).st_mode
+     except OSError:
+@@ -420,7 +427,7 @@ def open_stream(
+ 
+     flags = os.O_RDWR | os.O_CREAT | os.O_EXCL
+ 
+-    if binary:
++    if binary or atomic == "if-changed":
+         flags |= getattr(os, "O_BINARY", 0)
+ 
+     while True:
+@@ -441,11 +448,31 @@ def open_stream(
+                 continue
+             raise
+ 
+-    if perm is not None:
+-        os.chmod(tmp_filename, perm)  # in case perm includes bits in umask
++    def take_fd(path: str, flags: int) -> int:
++        # Once open calls the opener, it owns the descriptor.
++        nonlocal fd
++        result, fd = fd, -1
++        return result
+ 
+-    f = _wrap_io_open(fd, mode, encoding, errors)
+-    af = _AtomicFile(f, tmp_filename, os.path.realpath(filename))
++    try:
++        if perm is not None:
++            os.chmod(tmp_filename, perm)  # in case perm includes bits in umask
++
++        if atomic == "if-changed":
++            real_filename = os.path.realpath(filename)
++            f = _wrap_io_open(tmp_filename, mode, encoding, errors, opener=take_fd)
++        else:
++            f = _wrap_io_open(fd, mode, encoding, errors)
++            real_filename = os.path.realpath(filename)
++    except BaseException:
++        if atomic == "if-changed":
++            if fd != -1:
++                os.close(fd)
++            _unlink_staged_file(tmp_filename)
++        raise
++
++    cls = _AtomicFileIfChanged if atomic == "if-changed" else _AtomicFile
++    af = cls(f, tmp_filename, real_filename)
+     return t.cast(t.IO[t.Any], af), True
+ 
+ 
+@@ -485,6 +512,75 @@ class _AtomicFile:
+         return repr(self._f)
+ 
+ 
++def _unlink_staged_file(filename: str) -> None:
++    with suppress(FileNotFoundError):
++        try:
++            os.unlink(filename)
++        except PermissionError:
++            if not WIN:
++                raise
++            # Windows cannot unlink a file with the read-only attribute set.
++            os.chmod(filename, stat.S_IWRITE)
++            os.unlink(filename)
++
++
++class _AtomicFileIfChanged(_AtomicFile):
++    def _matches_destination(self, staged: t.BinaryIO) -> bool:
++        try:
++            if not stat.S_ISREG(os.stat(self.name).st_mode):
++                return False
++            destination = open(self.name, "rb")
++        except FileNotFoundError:
++            return False
++
++        with destination:
++            staged.seek(0)
++            block_size = 64 * 1024
++            return staged.read(block_size) == destination.read(block_size)
++
++    def close(self, delete: bool = False) -> None:
++        if self.closed:
++            return
++
++        self.closed = True
++        published = False
++        try:
++            if delete:
++                with suppress(Exception):
++                    self._f.close()
++                return
++
++            # Keep a readable descriptor even if the staged file inherited
++            # permissions that prevent reopening it.
++            try:
++                with os.fdopen(os.dup(self._f.fileno()), "rb") as staged:
++                    self._f.close()
++                    unchanged = self._matches_destination(staged)
++            finally:
++                if not self._f.closed:
++                    self._f.close()
++
++            if not unchanged:
++                os.replace(self._tmp_filename, self.name)
++                published = True
++        finally:
++            if not published:
++                _unlink_staged_file(self._tmp_filename)
++
++    def __exit__(
++        self,
++        exc_type: type[BaseException] | None,
++        exc_value: BaseException | None,
++        tb: TracebackType | None,
++    ) -> None:
++        from .exceptions import Exit
++
++        self.close(
++            delete=exc_type is not None
++            and not (isinstance(exc_value, Exit) and exc_value.exit_code == 0)
++        )
++
++
+ def strip_ansi(value: str) -> str:
+     return _ansi_re.sub("", value)
+ 
+diff --git a/src/click/core.py b/src/click/core.py
+index f57ada6..f66e500 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -19,6 +19,7 @@ from itertools import repeat
+ from types import TracebackType
+ 
+ from . import types
++from ._compat import _AtomicFileIfChanged
+ from .exceptions import Abort
+ from .exceptions import BadParameter
+ from .exceptions import ClickException
+@@ -39,6 +40,7 @@ from .termui import style
+ from .utils import _detect_program_name
+ from .utils import _expand_args
+ from .utils import echo
++from .utils import LazyFile
+ from .utils import make_default_short_help
+ from .utils import make_str
+ from .utils import PacifyFlushWrapper
+@@ -438,6 +440,7 @@ class Context:
+         self._depth = 0
+         self._parameter_source: dict[str, ParameterSource] = {}
+         self._exit_stack = ExitStack()
++        self._file_exit_stack = ExitStack()
+ 
+     @property
+     def protected_args(self) -> list[str]:
+@@ -484,9 +487,11 @@ class Context:
+         tb: TracebackType | None,
+     ) -> None:
+         self._depth -= 1
+-        if self._depth == 0:
+-            self.close()
+-        pop_context()
++        try:
++            if self._depth == 0:
++                self._close_with_exception(exc_type, exc_value, tb)
++        finally:
++            pop_context()
+ 
+     @contextmanager
+     def scope(self, cleanup: bool = True) -> cabc.Iterator[Context]:
+@@ -595,6 +600,12 @@ class Context:
+ 
+         .. versionadded:: 8.0
+         """
++        if isinstance(context_manager, _AtomicFileIfChanged) or (
++            isinstance(context_manager, LazyFile)
++            and context_manager.atomic == "if-changed"
++            and context_manager.should_close
++        ):
++            return self._file_exit_stack.enter_context(context_manager)
+         return self._exit_stack.enter_context(context_manager)
+ 
+     def call_on_close(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+@@ -614,9 +625,25 @@ class Context:
+         :meth:`call_on_close`, and exit all context managers entered
+         with :meth:`with_resource`.
+         """
+-        self._exit_stack.close()
+-        # In case the context is reused, create a new exit stack.
+-        self._exit_stack = ExitStack()
++        with self._file_exit_stack:
++            self._exit_stack.close()
++            self._exit_stack = ExitStack()
++
++    def _close_with_exception(
++        self,
++        exc_type: type[BaseException] | None,
++        exc_value: BaseException | None,
++        tb: TracebackType | None,
++    ) -> None:
++        # Only staged files use the command's exception to decide how to close.
++        files = self._file_exit_stack.pop_all()
++        try:
++            self.close()
++        except BaseException:
++            files.__exit__(*sys.exc_info())
++            raise
++        else:
++            files.__exit__(exc_type, exc_value, tb)
+ 
+     @property
+     def command_path(self) -> str:
+@@ -1182,8 +1209,12 @@ class Command:
+ 
+         ctx = self.context_class(self, info_name=info_name, parent=parent, **extra)
+ 
+-        with ctx.scope(cleanup=False):
+-            self.parse_args(ctx, args)
++        try:
++            with ctx.scope(cleanup=False):
++                self.parse_args(ctx, args)
++        except BaseException:
++            ctx._file_exit_stack.__exit__(*sys.exc_info())
++            raise
+         return ctx
+ 
+     def parse_args(self, ctx: Context, args: list[str]) -> list[str]:
+@@ -1834,7 +1865,7 @@ class Group(Command):
+         # know the subcommands yet, the invoked subcommand attribute is
+         # set to ``*`` to inform the command that subcommands are executed
+         # but nothing else.
+-        with ctx:
++        with ctx, ExitStack() as pending_files:
+             ctx.invoked_subcommand = "*" if args else None
+             super().invoke(ctx)
+ 
+@@ -1853,6 +1884,13 @@ class Group(Command):
+                     allow_interspersed_args=False,
+                 )
+                 contexts.append(sub_ctx)
++                # A prior subcommand can exit before this context is entered.
++                pending_files.callback(
++                    sub_ctx._file_exit_stack.__exit__,
++                    GeneratorExit,
++                    GeneratorExit(),
++                    None,
++                )
+                 args, sub_ctx.args = sub_ctx.args, []
+ 
+             rv = []
+diff --git a/src/click/types.py b/src/click/types.py
+index 684cb3b..2711a49 100644
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -10,6 +10,7 @@ from datetime import datetime
+ from gettext import gettext as _
+ from gettext import ngettext
+ 
++from ._compat import _AtomicFileIfChanged
+ from ._compat import _get_argv_encoding
+ from ._compat import open_stream
+ from .exceptions import BadParameter
+@@ -731,6 +732,9 @@ class File(ParamType):
+     be moved over to the original location.  This is useful if a file
+     regularly read by other users is modified.
+ 
++    Use ``atomic="if-changed"`` to publish only when the final bytes differ
++    and to discard staged writes if the command fails.
++
+     See :ref:`file-args` for more information.
+ 
+     .. versionchanged:: 2.0
+@@ -746,7 +750,7 @@ class File(ParamType):
+         encoding: str | None = None,
+         errors: str | None = "strict",
+         lazy: bool | None = None,
+-        atomic: bool = False,
++        atomic: bool | t.Literal["if-changed"] = False,
+     ) -> None:
+         self.mode = mode
+         self.encoding = encoding
+@@ -788,7 +792,10 @@ class File(ParamType):
+                 )
+ 
+                 if ctx is not None:
+-                    ctx.call_on_close(lf.close_intelligently)
++                    if self.atomic == "if-changed" and lf.should_close:
++                        ctx.with_resource(lf)
++                    else:
++                        ctx.call_on_close(lf.close_intelligently)
+ 
+                 return t.cast("t.IO[t.Any]", lf)
+ 
+@@ -802,7 +809,9 @@ class File(ParamType):
+             # properly close the file.  This for instance happens when the
+             # type is used with prompts.
+             if ctx is not None:
+-                if should_close:
++                if isinstance(f, _AtomicFileIfChanged):
++                    ctx.with_resource(f)
++                elif should_close:
+                     ctx.call_on_close(safecall(f.close))
+                 else:
+                     ctx.call_on_close(safecall(f.flush))
+diff --git a/src/click/utils.py b/src/click/utils.py
+index ab2fe58..86ccccf 100644
+--- a/src/click/utils.py
++++ b/src/click/utils.py
+@@ -9,6 +9,7 @@ from functools import update_wrapper
+ from types import ModuleType
+ from types import TracebackType
+ 
++from ._compat import _AtomicFileIfChanged
+ from ._compat import _default_text_stderr
+ from ._compat import _default_text_stdout
+ from ._compat import _find_binary_writer
+@@ -119,7 +120,7 @@ class LazyFile:
+         mode: str = "r",
+         encoding: str | None = None,
+         errors: str | None = "strict",
+-        atomic: bool = False,
++        atomic: bool | t.Literal["if-changed"] = False,
+     ):
+         self.name: str = os.fspath(filename)
+         self.mode = mode
+@@ -187,7 +188,10 @@ class LazyFile:
+         exc_value: BaseException | None,
+         tb: TracebackType | None,
+     ) -> None:
+-        self.close_intelligently()
++        if isinstance(self._f, _AtomicFileIfChanged):
++            self._f.__exit__(exc_type, exc_value, tb)
++        else:
++            self.close_intelligently()
+ 
+     def __iter__(self) -> cabc.Iterator[t.AnyStr]:
+         self.open()
+@@ -361,7 +365,7 @@ def open_file(
+     encoding: str | None = None,
+     errors: str | None = "strict",
+     lazy: bool = False,
+-    atomic: bool = False,
++    atomic: bool | t.Literal["if-changed"] = False,
+ ) -> t.IO[t.Any]:
+     """Open a file, with extra behavior to handle ``'-'`` to indicate
+     a standard stream, lazy open on write, and atomic write. Similar to
+@@ -387,7 +391,8 @@ def open_file(
+         mode, the file is temporarily opened to raise access errors
+         early, then closed until it is read again.
+     :param atomic: Write to a temporary file and replace the given file
+-        on close.
++        on close. Use ``"if-changed"`` to replace only if the final bytes
++        differ and to discard the temporary file if the with block fails.
+ 
+     .. versionadded:: 3.0
+     """
+diff --git a/tests/test_atomic_if_changed.py b/tests/test_atomic_if_changed.py
+new file mode 100644
+index 0000000..6c5c937
+--- /dev/null
++++ b/tests/test_atomic_if_changed.py
+@@ -0,0 +1,243 @@
++import io
++import os
++import stat
++
++import pytest
++
++import click
++
++
++@pytest.mark.parametrize("lazy", [False, True])
++@pytest.mark.parametrize("binary", [False, True])
++def test_open_file_preserves_identical_bytes(tmp_path, lazy, binary):
++    path = tmp_path / "output"
++    content = "café" * 50000
++    data = content.encode("utf-16")
++    path.write_bytes(data)
++    os.utime(path, (1000000000, 1000000000))
++    before = path.stat()
++
++    with click.open_file(
++        path,
++        "wb" if binary else "w",
++        encoding="utf-16",
++        lazy=lazy,
++        atomic="if-changed",
++    ) as output:
++        output.write(data if binary else content)
++        assert path.read_bytes() == data
++
++    output.close()
++    after = path.stat()
++    assert os.path.samestat(before, after)
++    assert after.st_mtime_ns == before.st_mtime_ns
++    assert list(tmp_path.iterdir()) == [path]
++
++
++@pytest.mark.parametrize("lazy", [False, True])
++@pytest.mark.parametrize("exists", [False, True])
++def test_open_file_discards_on_exception(tmp_path, lazy, exists):
++    path = tmp_path / "output"
++    if exists:
++        path.write_bytes(b"original")
++
++    with pytest.raises(ValueError, match="callback failed"):
++        with click.open_file(path, "wb", lazy=lazy, atomic="if-changed") as output:
++            output.write(b"staged")
++            raise ValueError("callback failed")
++
++    output.close()
++    if exists:
++        assert path.read_bytes() == b"original"
++    assert list(tmp_path.iterdir()) == ([path] if exists else [])
++
++
++def test_open_file_commits_on_explicit_close(tmp_path):
++    path = tmp_path / "output"
++    with pytest.raises(ValueError):
++        with click.open_file(path, "w", atomic="if-changed") as output:
++            output.write("published")
++            assert not path.exists()
++            output.close()
++            raise ValueError
++
++    assert path.read_text() == "published"
++    assert list(tmp_path.iterdir()) == [path]
++
++
++@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX permissions and symlinks.")
++def test_open_file_replaces_symlink_target_with_existing_permissions(tmp_path):
++    target = tmp_path / "target"
++    target.write_bytes(b"old")
++    target.chmod(0o640)
++    link = tmp_path / "link"
++    link.symlink_to(target.name)
++    before = target.stat()
++
++    with click.open_file(link, "wb", atomic="if-changed") as output:
++        output.write(b"new")
++        assert target.read_bytes() == b"old"
++
++    assert link.is_symlink()
++    assert target.read_bytes() == b"new"
++    assert not os.path.samestat(before, target.stat())
++    assert stat.S_IMODE(target.stat().st_mode) == 0o640
++
++
++@pytest.mark.parametrize("lazy", [False, True])
++@pytest.mark.parametrize("outcome", ["return", "exit0", "exit2", "raise"])
++def test_file_parameter_command_outcome(runner, tmp_path, lazy, outcome):
++    path = tmp_path / "output"
++    path.write_bytes(b"original")
++
++    @click.command()
++    @click.argument("output", type=click.File("wb", lazy=lazy, atomic="if-changed"))
++    @click.pass_context
++    def cli(ctx, output):
++        output.write(b"updated")
++        assert path.read_bytes() == b"original"
++        if outcome == "raise":
++            raise RuntimeError("failed")
++        if outcome.startswith("exit"):
++            ctx.exit(int(outcome[-1]))
++
++    result = runner.invoke(cli, [str(path)])
++    assert result.exit_code == {"raise": 1, "exit2": 2}.get(outcome, 0)
++    if outcome == "raise":
++        assert isinstance(result.exception, RuntimeError)
++    expected = b"original" if outcome in {"exit2", "raise"} else b"updated"
++    assert path.read_bytes() == expected
++    assert list(tmp_path.iterdir()) == [path]
++
++
++def test_unused_lazy_output(runner, tmp_path):
++    path = tmp_path / "output"
++
++    with click.open_file(path, "w", lazy=True, atomic="if-changed"):
++        pass
++
++    @click.command()
++    @click.argument("output", type=click.File("w", atomic="if-changed"))
++    def cli(output):
++        pass
++
++    assert runner.invoke(cli, [str(path)]).exit_code == 0
++    assert not list(tmp_path.iterdir())
++
++
++def test_file_parameter_compares_all_chunks_and_lengths(runner, tmp_path):
++    path = tmp_path / "output"
++    prefix = "a" * (128 * 1024)
++    path.write_text(prefix + "b")
++
++    @click.command()
++    @click.argument("output", type=click.File("w", atomic="if-changed"))
++    @click.argument("suffix")
++    def cli(output, suffix):
++        output.write(prefix + suffix)
++
++    for suffix in ("c", ""):
++        assert runner.invoke(cli, [str(path), suffix]).exit_code == 0
++        assert path.read_text() == prefix + suffix
++
++    before = path.stat()
++    assert runner.invoke(cli, [str(path), ""]).exit_code == 0
++    assert os.path.samestat(before, path.stat())
++    assert path.stat().st_mtime_ns == before.st_mtime_ns
++    assert list(tmp_path.iterdir()) == [path]
++
++
++@pytest.mark.parametrize("lazy", [False, True])
++def test_publication_error_propagates_and_cleans_stage(
++    runner, tmp_path, monkeypatch, lazy
++):
++    path = tmp_path / "output"
++    path.write_bytes(b"original")
++
++    def fail_replace(src, dst):
++        raise PermissionError("publication failed")
++
++    @click.command()
++    @click.argument("output", type=click.File("wb", lazy=lazy, atomic="if-changed"))
++    def cli(output):
++        handles.append(output)
++        output.write(b"staged")
++
++    handles = []
++    monkeypatch.setattr(os, "replace", fail_replace)
++    result = runner.invoke(cli, [str(path)])
++    assert isinstance(result.exception, PermissionError)
++    assert str(result.exception) == "publication failed"
++    handles[0].close()
++    assert path.read_bytes() == b"original"
++    assert list(tmp_path.iterdir()) == [path]
++
++
++@pytest.mark.parametrize("lazy", [False, True])
++def test_stream_ownership(runner, lazy):
++    stream = io.StringIO()
++    file_type = click.File("w", lazy=lazy, atomic="if-changed")
++
++    @click.command()
++    @click.argument("output", type=file_type)
++    def cli(output):
++        output.write("hello")
++
++    result = runner.invoke(cli, ["-"])
++    assert result.exit_code == 0
++    assert result.output == "hello"
++
++    with click.Context(cli) as ctx:
++        assert file_type.convert(stream, None, ctx) is stream
++    assert not stream.closed
++
++
++@pytest.mark.parametrize("lazy", [False, True])
++def test_context_resource_discards_on_nonzero_exit(runner, tmp_path, lazy):
++    path = tmp_path / "output"
++
++    @click.command()
++    @click.pass_context
++    def cli(ctx):
++        output = ctx.with_resource(
++            click.open_file(path, "w", lazy=lazy, atomic="if-changed")
++        )
++        output.write("staged")
++        ctx.exit(2)
++
++    assert runner.invoke(cli).exit_code == 2
++    assert not list(tmp_path.iterdir())
++
++
++def test_parse_failure_discards_eager_output(runner, tmp_path):
++    path = tmp_path / "output"
++
++    @click.command()
++    @click.argument("output", type=click.File("w", lazy=False, atomic="if-changed"))
++    @click.argument("number", type=int)
++    def cli(output, number):
++        pytest.fail("callback should not run")
++
++    assert runner.invoke(cli, [str(path), "invalid"]).exit_code == 2
++    assert not list(tmp_path.iterdir())
++
++
++def test_chain_discards_uninvoked_eager_output(runner, tmp_path):
++    path = tmp_path / "output"
++
++    @click.group(chain=True)
++    def cli():
++        pass
++
++    @cli.command()
++    @click.pass_context
++    def stop(ctx):
++        ctx.exit(0)
++
++    @cli.command()
++    @click.argument("output", type=click.File("w", lazy=False, atomic="if-changed"))
++    def generate(output):
++        pytest.fail("callback should not run")
++
++    assert runner.invoke(cli, ["stop", "generate", str(path)]).exit_code == 0
++    assert not list(tmp_path.iterdir())
