@@ -5,12 +5,13 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 from urllib.parse import urlsplit
 
 
 def _mail_settings(context):
     if not context:
-        return {}, None
+        return {}
     server = context["mcp_servers"]
     if set(server) != {"agent_mail_fixture"} or set(server["agent_mail_fixture"]) != {"url"}:
         raise ValueError("only the synthetic mail MCP is supported")
@@ -23,10 +24,7 @@ def _mail_settings(context):
     mail = context["env"]
     if set(mail) != {"COPS_MAIL_URL", "COPS_MAIL_PROJECT", "COPS_MAIL_AGENT"} or mail["COPS_MAIL_URL"] != endpoint:
         raise ValueError("unexpected mail environment")
-    sock = Path(context["mail_proxy_socket"]).resolve(strict=True)
-    if not sock.is_socket():
-        raise ValueError("mail proxy must be a Unix socket")
-    return mail, sock
+    return mail
 
 
 def _namespace(arm, directory, private_directory, context=None):
@@ -68,9 +66,8 @@ def _namespace(arm, directory, private_directory, context=None):
         src = account / name
         if src.is_dir():
             args.extend(["--tmpfs", str(src)])
-    mail, socket_path = _mail_settings(context)
-    if socket_path:
-        args.extend(["--ro-bind", str(socket_path), "/fixture-mail.sock"])
+    mail = _mail_settings(context)
+    broker = None
     path = "/usr/bin:/bin"
     if arm == "treatment":
         source = Path(os.environ.get("COPS_BENCH_SOURCE", Path(__file__).resolve().parents[1])).resolve(strict=True)
@@ -93,10 +90,19 @@ def _namespace(arm, directory, private_directory, context=None):
         counter.touch(mode=0o600)
         shim = private / "meter-cops"
         script = "#!/bin/bash\nprintf . >> /run/cops-meter/count || exit 125\n"
-        if socket_path:
-            # The managed proxy may set http_proxy itself. Keep the native client
-            # on the socket connected exclusively to this attempt's mail fixture.
-            script += "export http_proxy=socks5h://localhost/fixture-mail.sock no_proxy= NO_PROXY=\n"
+        if mail:
+            broker = private / "mail-ipc"
+            broker.mkdir(mode=0o700, exist_ok=True)
+            pipe = broker / "request"
+            if not pipe.exists():
+                os.mkfifo(pipe, mode=0o600)
+            if not pipe.is_fifo():
+                raise ValueError("invalid fixture FIFO")
+            client = Path(__file__).with_name("agent_mail_client.py")
+            args.extend(["--ro-bind", str(client), "/opt/cops/mail-client.py",
+                         "--ro-bind", str(broker), "/run/fixture-mail"])
+            script += ('case "${0##*/}" in 17[0-8]|67[0-8]|c|cops)\n'
+                       'exec /usr/bin/python3 -I /opt/cops/mail-client.py "${0##*/}" "$@" ;;\nesac\n')
         script += 'exec "/opt/cops-bin/${0##*/}" "$@"\n'
         shim.write_text(script)
         shim.chmod(0o700)
@@ -115,7 +121,21 @@ def _namespace(arm, directory, private_directory, context=None):
     env = {"HOME": "/bench-home", "CODEX_HOME": str(account), "PATH": path,
            "SHELL": "/bin/bash", "LANG": "C.UTF-8", "TERM": "dumb",
            "SSL_CERT_FILE": str(cert), "CODEX_SQLITE_HOME": "/runner-state/sqlite", **mail}
+    if broker:
+        helper = Path(__file__).with_name("agent_mail_broker.py")
+        args = [sys.executable, "-I", str(helper), str(broker), str(engine), *args]
     return args, env
+
+
+def _shell_env(env):
+    shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
+    if "COPS_MAIL_URL" in env:
+        shell_env.update({key: env[key] for key in ("COPS_MAIL_URL", "COPS_MAIL_AGENT", "COPS_MAIL_PROJECT")})
+    return shell_env
+
+
+def _toml_table(mapping):
+    return "{" + ",".join(json.dumps(k) + "=" + json.dumps(v) for k, v in mapping.items()) + "}"
 
 
 def _settings(arm, env):
@@ -124,23 +144,18 @@ def _settings(arm, env):
           "/opt/codex": "read", "/bench-home": "read", "/tmp": "write"}
     if arm == "treatment":
         fs.update({"/opt/cops": "read", "/opt/cops-bin": "read", "/bench-bin": "read", "/run/cops-meter": "write"})
-    shell_env = {k: env[k] for k in ("HOME", "PATH", "SHELL", "TERM", "LANG")}
     mail_configs = []
     if "COPS_MAIL_URL" in env:
-        fs["/fixture-mail.sock"] = "read"
-        shell_env.update({k: env[k] for k in ("COPS_MAIL_URL", "COPS_MAIL_AGENT", "COPS_MAIL_PROJECT")})
-        shell_env.update(http_proxy="socks5h://localhost/fixture-mail.sock", no_proxy="", NO_PROXY="")
-        mail_configs = ['permissions.benchmark.network.unix_sockets={"/fixture-mail.sock"="allow"}',
-                        'permissions.benchmark.network.domains={}',
-                        'mcp_servers.agent_mail_fixture.url=' + json.dumps(env["COPS_MAIL_URL"])]
-    def table(mapping):
-        return "{" + ",".join(json.dumps(k) + "=" + json.dumps(v) for k, v in mapping.items()) + "}"
-    configs = ["default_permissions=\"benchmark\"", "permissions.benchmark.filesystem=" + table(fs),
-               'permissions.benchmark.network.enabled=' + ("true" if mail_configs else "false"), *mail_configs,
+        if arm == "treatment":
+            fs["/run/fixture-mail"] = "read"
+        mail_configs = ['mcp_servers.agent_mail_fixture.url=' + json.dumps(env["COPS_MAIL_URL"]),
+                        'mcp_servers.agent_mail_fixture.default_tools_approval_mode="approve"']
+    configs = ["default_permissions=\"benchmark\"", "permissions.benchmark.filesystem=" + _toml_table(fs),
+               "permissions.benchmark.network.enabled=false", *mail_configs,
                'approval_policy="never"', 'log_dir="/runner-state/log"', 'history.persistence="none"',
                "agents.enabled=false", "suppress_unstable_features_warning=true",
                "allow_login_shell=false", 'shell_environment_policy.inherit="none"',
-               "shell_environment_policy.set=" + table(shell_env), "project_doc_max_bytes=0",
+               "shell_environment_policy.set=" + _toml_table(_shell_env(env)), "project_doc_max_bytes=0",
                "skills.include_instructions=false", "skills.bundled.enabled=false", 'web_search="disabled"']
     options = ["--enable", "skip_host_skill_discovery"]
     for name in ("apps", "plugins", "memories", "hooks", "multi_agent", "multi_agent_v2", "shell_snapshot", "skill_search"):
@@ -179,9 +194,10 @@ def launch(arm, directory, private_directory, prompt, model, effort, context=Non
 def shell_probe(arm, directory, private_directory, command, context=None):
     """Run an offline command with the same OS mounts and Codex permissions."""
     args, env = _namespace(arm, directory, private_directory, context)
+    shell_env = _shell_env(env)
     return [*args, "sandbox", "-C", "/work", "-P", "benchmark", *_settings(arm, env),
-            "--", "/usr/bin/env", "-i", "HOME=/bench-home", "SHELL=/bin/bash",
-            "PATH=" + env["PATH"], "/bin/bash", "--noprofile", "--norc", "-c", command], env
+            "--", "/usr/bin/env", "-i", *(f"{k}={v}" for k, v in shell_env.items()),
+            "/bin/bash", "--noprofile", "--norc", "-c", command], env
 
 
 def parse(private_directory, stdout_path):
