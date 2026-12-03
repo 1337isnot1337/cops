@@ -70,7 +70,7 @@ In four fresh Click repair sessions, all four agents passed. The two agents with
 
 ## Agent Mail
 
-`178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. After a peek, use its highest ID in `170 @ID [N]` to return only higher IDs in the recent unread page. An unchanged page produces zero bytes. If another newer row follows a full page, the command returns status 1 and asks for a larger limit. Keep the same ID while increasing the limit. Plain `170` shows the current unread page, including older messages. `174` acknowledges a message explicitly.
+`178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. After a peek, use its highest ID in `170 @ID [N]` to return only higher IDs in the recent unread page. An unchanged page produces zero bytes. If another newer row follows a full page, the command returns status 1 and asks for a larger limit. Keep the same ID while increasing the limit. Plain `170` shows the current unread page, including older messages. A server can silently cap either page. In a replay of 34 repeat checks, the ID filter saved 907 command-plus-output tokens. Three other checks needed previously unseen older headers. [Historical polling replay](benchmarks/mail-peek-history.md) `174` acknowledges a message explicitly.
 
 | Agent command | Operation |
 | --- | --- |
