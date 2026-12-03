@@ -17,6 +17,83 @@ def short(text, limit=260):
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
+TRACE_HEADER = 'Traceback (most recent call last):'
+CHILD_FRAME = re.compile(r'^  File "(.+)", line (\d+)(?:, in (.+))?$')
+CHILD_ERROR = re.compile(r'^[^\W\d]\w*(?:\.[^\W\d]\w*)*(?::.*)?$')
+
+
+def child_traceback(value):
+    # Bound work even when tests compare multi-megabyte process output.
+    if type(value) is bytes:
+        text = value[-65536:].decode('utf-8', errors='replace')
+    elif type(value) is str:
+        text = value[-65536:]
+    else:
+        return None
+    if TRACE_HEADER not in text:
+        return None
+    frame, diagnosis = None, None
+    for raw in text.splitlines():
+        line = ANSI.sub('', raw)
+        if line == TRACE_HEADER:
+            frame, diagnosis = '', None
+        elif line.lstrip(' +') == 'Exception Group Traceback (most recent call last):':
+            frame, diagnosis = None, None
+        elif frame is not None and diagnosis is None:
+            match = CHILD_FRAME.fullmatch(line)
+            if match:
+                path, number, function = match.groups()
+                if os.path.isabs(path) and path.startswith(os.getcwd().rstrip('/') + '/'):
+                    path = os.path.relpath(path)
+                frame = f'{path}:{number}' + (f' in {function}' if function else '')
+            elif frame and CHILD_ERROR.fullmatch(line):
+                diagnosis = f'{short(frame, 160)} {short(line, 220)}'
+    return diagnosis
+
+
+def child_trace_plugin(pytest):
+    # Keep pytest optional when importing the main CLI and generating its index.
+    class ChildTracePlugin:
+        matched = None
+
+        def pytest_assertrepr_compare(self, op, left, right):
+            self.matched = None
+            if op not in ('==', '!=') or type(left) not in (bytes, str) or type(right) is not type(left):
+                return
+            a, b = child_traceback(left), child_traceback(right)
+            if bool(a) == bool(b):
+                return
+            # Rewritten assertions invoke this hook inside the failing expression.
+            # Store only its identity and line, never the frame or its locals.
+            frame = sys._getframe(1)
+            while frame and '@pytest_ar' not in frame.f_globals:
+                frame = frame.f_back
+            if frame:
+                self.matched = (id(frame), frame.f_lineno, a or b)
+
+        @pytest.hookimpl(hookwrapper=True)
+        def pytest_runtest_makereport(self, item, call):
+            outcome = yield
+            matched, self.matched = self.matched, None
+            if not matched or not call.excinfo or not isinstance(call.excinfo.value, AssertionError):
+                return
+            tb = call.excinfo.value.__traceback__
+            while tb is not None:
+                if (id(tb.tb_frame), tb.tb_lineno) == matched[:2]:
+                    outcome.get_result().cops_child_traceback = matched[2]
+                    break
+                tb = tb.tb_next
+
+    return ChildTracePlugin()
+
+
+def failure_text(failure):
+    detail = failure['message']
+    if 'child_traceback' in failure:
+        detail = 'compared traceback: ' + failure['child_traceback']
+    return f"{failure['node']} {failure['location']} {detail}"
+
+
 class Reports:
     def __init__(self):
         self.failures = []
@@ -54,8 +131,12 @@ class Reports:
         lines = [ANSI.sub('', line).strip() for line in message.splitlines() if line.strip()]
         reasons = [line[1:].strip() for line in lines if re.match(r'^E\s+', line)]
         reason = ' '.join(lines) if crash else (reasons[-1] if reasons else ' '.join(lines[-2:]))
-        self.failures.append({'node': short(report.nodeid), 'location': short(location),
-                              'message': short(reason), 'phase': getattr(report, 'when', 'collect')})
+        failure = {'node': short(report.nodeid), 'location': short(location),
+                   'message': short(reason), 'phase': getattr(report, 'when', 'collect')}
+        child = getattr(report, 'cops_child_traceback', None)
+        if child:
+            failure['child_traceback'] = child
+        self.failures.append(failure)
 
     def pytest_collectreport(self, report):
         if report.failed:
@@ -96,7 +177,7 @@ def worker(report_fd, log, json_mode, args):
         print(exc, file=sys.stderr)
         status = 1
     else:
-        status = int(pytest.main(args, plugins=[reporter]))
+        status = int(pytest.main(args, plugins=[reporter, child_trace_plugin(pytest)]))
     sys.stdout.flush()
     sys.stderr.flush()
     lines = tail(log)
@@ -116,7 +197,7 @@ def worker(report_fd, log, json_mode, args):
             diagnostics = (['…'] if len(candidates) > 5 else []) + candidates[-5:]
     elif status == 2:
         diagnostics = [short(line) for line in lines if 'KeyboardInterrupt' in line][-1:]
-    output = [f"{f['node']} {f['location']} {f['message']}" for f in details]
+    output = [failure_text(f) for f in details]
     if omitted:
         output.append(f'+{omitted} more failed reports')
     output.extend([*diagnostics, short(summary)])
