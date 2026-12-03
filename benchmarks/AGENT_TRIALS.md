@@ -13,6 +13,7 @@ Use a full clone of the public repository with its benchmark history and the `v0
 | Taught usage | `5e5631e` | `99a623a` | `a9957b7` | 1204 | 240 s | Required matching command, 75 tokens per prompt |
 | Synthetic Agent Mail | `5e5631e` | `fe8cb77` | `d3aaad5` | 1202, 1203 | 240 s | Mail command reference |
 | Exploratory short hint | `5e5631e` | `99a623a` | `a9957b7` | 1205 | 240 s | Optional examples, 36 tokens per prompt |
+| Explicitly routed Agent Mail | `5e5631e` | `fe8cb77` | `d3aaad5` | 1205, 1206 | 240 s | Require the bound shell commands for mailbox operations |
 
 Both arms use `gpt-6.2-sol`, low reasoning effort and order seed 41. The token increments above include the prompt separator and were checked on all five task texts with `o200k_base` and `cl100k_base`. The original discovery hint adds 24 tokens per ordinary prompt. Provider-reported totals already include the hint. The short-hint comparison was designed after the earlier results.
 
@@ -46,9 +47,10 @@ for file in agent_adapter.py agent_mail_broker.py agent_mail_client.py; do
     save_source fe8cb77 "$file" "mail/$file"
 done
 printf '%s' 'Mail 170 [N] peek,171 ID read,172 ID BODY reply,173 TO SUBJECT BODY send,174 ID ack,175 PATH... reserve,176 ID... release,177 agents,178 [N] consume' > "$cops_replay/mail-primer.txt"
+printf '%s' 'Use the bound shell commands for all mailbox operations. 178 takes one assignment. 175 PATH --reason TEXT reserves. 172 ID BODY replies. 176 ID releases.' > "$cops_replay/routed-mail-primer.txt"
 ```
 
-The mail primer is 148 UTF-8 bytes, with SHA-256 `039dec5c1cd63f35c2dd6763c4c0451b8c65f12f0edb9a5daa1c3ce6dc1c49ac`. The synthetic mail server starts locally for each attempt and provides the same direct MCP tools to both arms. The adapter uses the adjacent broker and client files for treatment commands.
+The mail primer is 148 UTF-8 bytes, with SHA-256 `039dec5c1cd63f35c2dd6763c4c0451b8c65f12f0edb9a5daa1c3ce6dc1c49ac`. The routed-mail primer is 153 bytes, with SHA-256 `a4a294021cce12f210b4b18b521201d8677128ae441183ac2e6561d06b4f0378`. The synthetic mail server starts locally for each attempt and provides the same direct MCP tools to both arms. The adapter uses the adjacent broker and client files for treatment commands.
 
 Before a live run, exercise the launcher against the credential-free loopback provider.
 
@@ -85,6 +87,11 @@ python3 "$cops_replay/custom_runner.py" "${common[@]}" --adapter "$cops_replay/m
 python3 "$cops_replay/custom_runner.py" "${common[@]}" "${ordinary[@]}" \
     --treatment-primer-file "$cops_replay/agent_short_primer.txt" \
     --seeds 1205 --timeout 240 --out "$cops_replay/short"
+
+python3 "$cops_replay/custom_runner.py" "${common[@]}" --adapter "$cops_replay/mail/agent_adapter.py" \
+    --tasks-module "$cops_replay/agent_mail_task.py" --tasks agent_mail_coordination \
+    --treatment-primer-file "$cops_replay/routed-mail-primer.txt" \
+    --seeds 1205 1206 --timeout 240 --out "$cops_replay/routed-mail"
 ```
 
 The seed determines the fixture. Model sampling, cache use, latency and correctness can vary on replay.
