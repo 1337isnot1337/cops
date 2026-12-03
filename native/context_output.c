@@ -165,38 +165,79 @@ static void literal_lines(const char *data, size_t n) {
     }
 }
 
-static int pack_paths(FILE *input) {
-    struct group g = {0};
-    char *data = NULL;
-    size_t capacity = 0;
-    ssize_t count;
-    while (!closed_pipe && (count = getdelim(&data, &capacity, '\0', input)) >= 0) {
-        size_t n = (size_t)count, prefix = 0;
-        bool complete = n && data[n - 1] == '\0';
-        if (complete) data[n - 1] = '\n';
-        if (complete && n <= 65536) {
-            for (size_t i = 0; i + 1 < n; ++i) {
-                unsigned char c = (unsigned char)data[i];
-                if (c < 32 || c == 127) { prefix = 0; break; }
-                if (c == '/') prefix = i + 1;
-            }
-            if (prefix + 1 == n) prefix = 0;
-        }
-        if (g.size && (!prefix || g.size == 64 || g.bytes + n > 65536 ||
-                       g.rows[0].path != prefix || memcmp(g.rows[0].data, data, prefix)))
-            flush_paths(&g);
-        if (!prefix) literal_lines(data, n);
-        else {
-            g.rows[g.size++] = (struct row){.data = data, .length = n, .path = prefix};
-            g.bytes += n;
-            data = NULL;
-            capacity = 0;
-        }
+/* The explicit LF filter also accepts arbitrary non-path lines. Bound their
+ * memory use and leave records too long for a frame as escaped literals. */
+static size_t line_piece(FILE *input, char *buf, size_t size, int first) {
+    size_t n = 0;
+    while (first != EOF) {
+        buf[n++] = (char)first;
+        if (first == '\n' || n == size) break;
+        first = getc_unlocked(input);
     }
-    free(data);
+    return n;
+}
+
+static void copy_line(FILE *input, int first) {
+    char buf[8192];
+    while (first != EOF && !closed_pipe) {
+        size_t n = line_piece(input, buf, sizeof(buf), first);
+        write_bytes(buf, n);
+        if (n < sizeof(buf) || buf[n - 1] == '\n') break;
+        first = getc_unlocked(input);
+    }
+}
+
+static int path_record(struct group *g, char *data, size_t n, bool complete) {
+    size_t prefix = 0;
+    if (complete && n <= 65536) {
+        for (size_t i = 0; i + 1 < n; ++i) {
+            unsigned char c = (unsigned char)data[i];
+            if (c < 32 || c == 127) { prefix = 0; break; }
+            if (c == '/') prefix = i + 1;
+        }
+        if (prefix + 1 == n) prefix = 0;
+    }
+    if (g->size && (!prefix || g->size == 64 || g->bytes + n > 65536 ||
+                    g->rows[0].path != prefix || memcmp(g->rows[0].data, data, prefix)))
+        flush_paths(g);
+    if (!prefix) {
+        literal_lines(data, n);
+    } else {
+        char *copy = malloc(n);
+        if (!copy) return 2;
+        memcpy(copy, data, n);
+        g->rows[g->size++] = (struct row){.data = copy, .length = n, .path = prefix};
+        g->bytes += n;
+    }
+    return 0;
+}
+
+static int pack_paths(FILE *input, bool line_mode) {
+    struct group g = {0};
+    int rc = 0;
+    if (line_mode) {
+        char buf[65536];
+        size_t n;
+        while (!closed_pipe && (n = line_piece(input, buf, sizeof(buf), getc_unlocked(input)))) {
+            bool complete = buf[n - 1] == '\n';
+            if ((rc = path_record(&g, buf, n, complete))) break;
+            if (!complete && n == sizeof(buf) && !closed_pipe) copy_line(input, getc_unlocked(input));
+        }
+    } else {
+        char *data = NULL;
+        size_t capacity = 0;
+        ssize_t count;
+        while (!closed_pipe && (count = getdelim(&data, &capacity, '\0', input)) >= 0) {
+            size_t n = (size_t)count;
+            bool complete = n && data[n - 1] == '\0';
+            if (complete) data[n - 1] = '\n';
+            if ((rc = path_record(&g, data, n, complete))) break;
+        }
+        free(data);
+    }
     flush_paths(&g);
     int failed = ferror(input) || fflush(stdout);
-    return failed && !closed_pipe ? 2 : 0;
+    return rc || (failed && !closed_pipe) ? 2 : 0;
 }
 
 static int unpack_paths(FILE *input, unsigned count, const char *dir, size_t n) {
@@ -223,11 +264,24 @@ static int unpack(FILE *input) {
     size_t cap = 0;
     ssize_t length;
     int result = 0;
-    while ((length = getline(&data, &cap, input)) >= 0) {
-        size_t n = (size_t)length;
-        if (n < 2 || memcmp(data, "@@", 2)) { write_bytes(data, n); continue; }
-        if (n > 2 && data[2] == '@') { write_bytes(data + 1, n - 1); continue; }
-        size_t i = 2;
+    int first;
+    while ((first = getc_unlocked(input)) != EOF) {
+        if (first != '@') { copy_line(input, first); continue; }
+        int second = getc_unlocked(input);
+        if (second != '@') {
+            write_bytes("@", 1);
+            copy_line(input, second);
+            continue;
+        }
+        int third = getc_unlocked(input);
+        if (third == '@') {
+            write_bytes("@", 1);
+            copy_line(input, third);
+            continue;
+        }
+        if (third == EOF || ungetc(third, input) == EOF ||
+            (length = getline(&data, &cap, input)) < 0) { result = 2; break; }
+        size_t n = (size_t)length, i = 0;
         unsigned start = number(data, n, &i), end = 0;
         if (start && i < n && data[i] == '\t') {
             result = unpack_paths(input, start, data + i + 1, n - i - 1);
@@ -328,6 +382,9 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--pack")) return pack(stdin);
     if (argc == 2 && !strcmp(argv[1], "--unpack")) return unpack(stdin);
     bool paths = argc >= 2 && !strcmp(argv[1], "--paths");
+    bool line_mode = argc >= 2 && !strcmp(argv[1], "--pack-paths");
+    if (line_mode && argc == 2)
+        return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_paths(stdin, true);
     char **cmd;
     if (paths) {
         if (!path_args(argc - 2, argv + 2)) {
@@ -341,7 +398,7 @@ int main(int argc, char **argv) {
         cmd[2] = "--null";
         cmd[3] = "--color=never";
         memcpy(cmd + 4, argv + 2, ((size_t)argc - 1) * sizeof(*cmd));
-    } else if (argc >= 2 && !strcmp(argv[1], "--exec")) {
+    } else if (line_mode || (argc >= 2 && !strcmp(argv[1], "--exec"))) {
         if (argc < 3) return 2;
         cmd = argv + 2;
     } else {
@@ -358,8 +415,8 @@ int main(int argc, char **argv) {
     FILE *in = fdopen(ends[0], "r");
     int rc = 2;
     if (in) {
-        if (!paths || signal(SIGPIPE, path_pipe_closed) != SIG_ERR)
-            rc = paths ? pack_paths(in) : pack(in);
+        if ((!paths && !line_mode) || signal(SIGPIPE, path_pipe_closed) != SIG_ERR)
+            rc = paths || line_mode ? pack_paths(in, line_mode) : pack(in);
         fclose(in);
     } else {
         close(ends[0]);

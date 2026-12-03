@@ -64,6 +64,21 @@ class ContextOutput(unittest.TestCase):
             for invalid in (['--json'], ['--null'], ['-g'], ['--sort']):
                 self.assertEqual(self.run_tool(['--paths', *invalid], cwd=root).returncode, 2)
 
+    def test_pack_final_path_lines_and_command_status(self):
+        lines = b''.join(b'long/shared/directory/file-%d.py\n' % i for i in range(15))
+        odd = b'\n@@2\tpretend/\n@@@\n\r\ncontrol/\x00\xff\r\n@@' + bytes(180000) + b'\nlast/partial'
+        raw = lines + odd
+        packed = self.run_tool(['--pack-paths'], raw)
+        self.assertEqual((packed.returncode, packed.stderr), (0, b''))
+        self.assertLess(len(packed.stdout), len(raw))
+        self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
+        for last in [b'', b'\n', b'@', b'@@', b'@@@', b'a' * 65536, b'\x00' * 131072 + b'\n']:
+            result = self.run_tool(['--pack-paths'], last)
+            restored = self.run_tool(['--unpack'], result.stdout)
+            self.assertEqual((result.returncode, restored.returncode, restored.stdout), (0, 0, last))
+        child = self.run_tool(['--pack-paths', 'sh', '-c', 'cat; echo diagnostic >&2; exit 7'], raw)
+        self.assertEqual((child.returncode, child.stderr, child.stdout), (7, b'diagnostic\n', packed.stdout))
+
     def test_exec_retains_shell_fallback_and_error_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = pathlib.Path(tmp) / 'fixture'
