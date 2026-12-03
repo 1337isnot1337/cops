@@ -31,7 +31,8 @@ def measure(arm, args, plan):
     try:
         with session(arm, work, private, args.model, args.effort) as (agent, startup):
             result.update(startup_seconds=startup, thread_id=agent.thread)
-            prompt, expected = practice(work, 'inventory', args.seed, arm)
+            scenario = getattr(args, 'practice_scenario', 'inventory')
+            prompt, expected = practice(work, scenario, args.seed, arm)
             for index in (1, 2):
                 metrics, final = record_turn(agent, prompt, f'practice{index}', arm, result, private, 180)
                 try:
@@ -42,7 +43,7 @@ def measure(arm, args, plan):
                     metrics['status'] == 'completed'
                     and metrics['successful_shell_calls'] > 0
                     and ok
-                    and (arm == 'control' or IDS['inventory'] <= set(metrics['passed_operations']))
+                    and (arm == 'control' or IDS[scenario] <= set(metrics['passed_operations']))
                 )
                 if metrics['correct']:
                     result['practice_passed'] = True

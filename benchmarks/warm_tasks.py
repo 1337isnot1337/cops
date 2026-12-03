@@ -8,7 +8,7 @@ import tempfile
 import agent_coding_task as inventory
 
 SCENARIOS = ('incident', 'inventory')
-IDS = {'incident': {'3', '24', '25'}, 'inventory': {'11', '19', '111'}}
+IDS = {'incident': {'3', '24', '25'}, 'inventory': {'11', '19', '111'}, 'symbols': {'26', '27'}}
 
 
 def write_json(path, value):
@@ -27,6 +27,22 @@ def practice(root, scenario, seed, arm):
     rng = random.Random(f'practice-{scenario}-{seed}')
     n = rng.randint(18, 79)
     word = rng.choice(['alder', 'robin', 'beech', 'linden'])
+    if scenario == 'symbols':
+        (root / 'sample.py').write_text(f'def label():\n    return "{word}"\n')
+        count = 2 + n % 4
+        (root / 'test_sample.py').write_text(
+            'import pytest\nfrom sample import label\n\n'
+            f'@pytest.mark.parametrize("case", range({count}))\n'
+            'def test_label(case):\n    assert label()\n'
+        )
+        routes = ('27 label sample.py and 26 -q test_sample.py' if arm == 'treatment' else
+                  "sed -n '/^def label/,+1p' sample.py and python -m pytest -q test_sample.py")
+        return (
+            f'Try both commands on this practice fixture: {routes}. You may batch them. '
+            'Return only a JSON object with the literal return value (value) and number of '
+            'passing tests (passed). Use whichever tools fit the later assignment in this same shell.',
+            dict(value=word, passed=count),
+        )
     if scenario == 'incident':
         write_json(root / 'sample.json', {'team': word})
         (root / 'sample.log').write_text(
