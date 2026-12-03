@@ -1,0 +1,90 @@
+"""Compare the native text shortcuts to the Python CLI, including exit status and both streams."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = ROOT / 'build/cops'
+
+
+@unittest.skipUnless(BINARY.is_file() and shutil.which('rg'), 'requires a native build and ripgrep')
+class NativeTextTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        ids = set(subprocess.check_output([BINARY, '--native-ids'], text=True).split())
+        if '110' not in ids:
+            raise unittest.SkipTest('native text search requires Jansson')
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        base = Path(cls.temp.name)
+        cls.deps = base / 'deps'
+        cls.deps.mkdir()
+        (cls.deps / 'rg').symlink_to(shutil.which('rg'))
+        cls.native = base / 'native'
+        cls.python = base / 'python'
+        for destination, options in ((cls.python, []), (cls.native, ['--native'])):
+            subprocess.run([ROOT / 'cops.py', 'link', destination, *options], check=True,
+                           stdout=subprocess.DEVNULL)
+        cls.work = base / 'src'
+        cls.work.mkdir()
+        (cls.work / 'notes').write_bytes(b'# Title\r\n###### Six\n####### Seven\n##\tTab\n## Last')
+        (cls.work / 'api.py').write_text(' async def ignored():\nasync def café():\nclass A:\ndef main():\n')
+        (cls.work / 'empty').touch()
+        (cls.work / 'sub').mkdir()
+        (cls.work / 'sub/odd\tname').write_text(' theorem indented\n' + ''.join(
+            f'{word} x\n' for word in ('theorem', 'lemma', 'def', 'abbrev', 'structure', 'inductive')))
+        (cls.work / '.ignore').write_text('ignored\n')
+        (cls.work / 'ignored').write_text('# Ignored')
+
+    def compare(self, name, *args, standalone=True):
+        args = list(map(str, args))
+        expected = subprocess.run([self.python / name, *args], cwd=self.work, capture_output=True)
+        env = {**os.environ, 'PATH': str(self.deps)} if standalone else None
+        actual = subprocess.run([self.native / name, *args], cwd=self.work, env=env, capture_output=True)
+        self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                         (expected.returncode, expected.stdout, expected.stderr))
+        return actual
+
+    def test_reference_parity_with_only_ripgrep_on_path(self):
+        for args in [
+            ('110', 'notes'), ('c', '--json', 'text', 'headings', 'notes'), ('610', 'notes', '-n', 1),
+            ('c', 'text', 'defs', '-n', 1, 'api.py'), ('611', 'api.py'), ('111', 'api.py', 'empty'),
+            ('112', 'sub'), ('612', 'sub', '--limit', 4), ('110', '-n', 1), ('110', '.'),
+            ('111', 'empty'), ('611', 'empty'), ('112', './sub/odd\tname', '--json'),
+        ]:
+            with self.subTest(args=args):
+                self.compare(*args)
+
+    def test_limits_binary_paths_and_save_fall_back(self):
+        for name, data in [('invalid', b'# \xff\n'), ('large', b'# ' + b'x' * 24000)]:
+            (self.work / name).write_bytes(data)
+            self.addCleanup((self.work / name).unlink)
+        for args in [
+            ('610', 'invalid'), ('610', 'large'), ('111', 'missing'), ('110', '-n', 0),
+            ('610', 'notes', 'missing'),
+            ('110', 'notes', '-n', 1, 'empty'), ('110', 'notes', '--save', 'notes'),
+            ('611', 'api.py', '--save', 'snapshot.json'),
+        ]:
+            with self.subTest(args=args):
+                self.compare(*args, standalone=False)
+        snapshot = self.work / 'snapshot.json'
+        self.addCleanup(snapshot.unlink)
+        self.assertEqual(len(json.loads(snapshot.read_bytes())['matches']), 3)
+
+    def test_global_limit_across_multiple_matching_files(self):
+        with tempfile.TemporaryDirectory(dir=self.work) as directory:
+            for name in ['a', 'b']:
+                (Path(directory) / name).write_text('# one\n## two\n')
+            env = {**os.environ, 'PATH': str(self.deps)}
+            result = subprocess.run([self.native / '610', directory, '-n', '3'], capture_output=True,
+                                    check=True, env=env)
+            rows = json.loads(result.stdout)['matches']
+            self.assertEqual(len(rows), 3)
+            self.assertEqual({Path(row['path']).name for row in rows}, {'a', 'b'})
+            for row in rows:
+                self.assertEqual(row['text'], ('# one', '## two')[row['line'] - 1])
