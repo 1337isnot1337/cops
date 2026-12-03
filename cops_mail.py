@@ -49,7 +49,7 @@ def mail_call(args):
     for key in ('thread', 'topic', 'key'):
         value = getattr(args, key, None)
         if value is not None:
-            words += ['--' + key, value]
+            words.append('--' + key + '=' + value)
     if args.mail_fields:
         words.append('--')
     for field in args.mail_fields:
