@@ -29,7 +29,7 @@ GROUPS = (
     (120, 'fs', 'count latest hash mode size'),
     (130, 'process', 'cwd exe usage inspect'),
     (140, 'service', 'pid active enabled props state log timers inspect'),
-    (170, 'mail', 'inbox read reply send ack reserve release agents next'),
+    (170, 'mail', 'inbox read reply send ack reserve release agents next events'),
 )
 
 COMMANDS = {first + i: tuple(filter(None, (prefix, word)))

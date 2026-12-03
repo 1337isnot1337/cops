@@ -478,6 +478,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "mail_loader.inc"
 #include "mail.inc"
 #include "mail_next.inc"
+#include "mail_events.inc"
 #endif
 #include "git.inc"
 #include "text.inc"
@@ -506,6 +507,8 @@ static handler implementation(int id) {
         return mail_command;
     case 178:
         return mail_next;
+    case 179:
+        return mail_events;
 #endif
 #ifdef COPS_JANSSON
     case 1:
@@ -682,7 +685,7 @@ int main(int argc, char **argv) {
         !isdigit((unsigned char)(slash ? slash[1] : argv[0][0]))) {
 #ifdef COPS_MAIL
         long id;
-        if (argc < 4 || !positive(argv[2], &id) || id < 170 || id > 178 ||
+        if (argc < 4 || !positive(argv[2], &id) || id < 170 || id > 179 ||
             (strcmp(argv[3], "json") && strcmp(argv[3], "text"))) return 2;
         struct output out = {0};
         handler fn = implementation((int)id);
