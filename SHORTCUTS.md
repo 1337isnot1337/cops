@@ -67,6 +67,8 @@ Run these from the checkout. Paths in results containing control characters are 
 
 For a final LF-delimited filename display, append `| g ---`. Use `g --- COMMAND ARG...` to keep the child exit status. `g --unpack` recovers the exact stream. [Pipeline and recovery costs](benchmarks/rg_file_lists/matching.md).
 
+`g ---- COMMAND ARG...` folds earlier, identical stdout lines in long diagnostic contexts. `g --unpack` restores the stream. [Costs and recovery](benchmarks/diagnostic_blocks/README.md).
+
 The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines across all paths. Add `-n N` to change that limit. Each search matches declarations starting in column one.
 
 | Command | Answer |

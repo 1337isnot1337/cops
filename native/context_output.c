@@ -259,6 +259,8 @@ static int unpack_paths(FILE *input, unsigned count, const char *dir, size_t n) 
     return rc;
 }
 
+#include "context_blocks.inc"
+
 static int unpack(FILE *input) {
     char *data = NULL;
     size_t cap = 0;
@@ -277,6 +279,16 @@ static int unpack(FILE *input) {
         if (third == '@') {
             write_bytes("@", 1);
             copy_line(input, third);
+            continue;
+        }
+        if (third == '=') {
+            char header[16];
+            size_t at = 0, n = line_piece(input, header, sizeof(header), getc_unlocked(input));
+            unsigned count = number(header, n, &at);
+            if (at + 1 != n || header[at] != '\n' || unpack_blocks(input, count)) {
+                result = 2;
+                break;
+            }
             continue;
         }
         if (third == EOF || ungetc(third, input) == EOF ||
@@ -383,6 +395,9 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--unpack")) return unpack(stdin);
     bool paths = argc >= 2 && !strcmp(argv[1], "--paths");
     bool line_mode = argc >= 2 && (!strcmp(argv[1], "---") || !strcmp(argv[1], "--pack-paths"));
+    bool blocks = argc >= 2 && (!strcmp(argv[1], "----") || !strcmp(argv[1], "--blocks"));
+    if (blocks && argc == 2)
+        return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_blocks(stdin);
     if (line_mode && argc == 2)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_paths(stdin, true);
     char **cmd;
@@ -398,7 +413,7 @@ int main(int argc, char **argv) {
         cmd[2] = "--null";
         cmd[3] = "--color=never";
         memcpy(cmd + 4, argv + 2, ((size_t)argc - 1) * sizeof(*cmd));
-    } else if (line_mode || (argc >= 2 && !strcmp(argv[1], "--exec"))) {
+    } else if (blocks || line_mode || (argc >= 2 && !strcmp(argv[1], "--exec"))) {
         if (argc < 3) return 2;
         cmd = argv + 2;
     } else {
@@ -415,8 +430,10 @@ int main(int argc, char **argv) {
     FILE *in = fdopen(ends[0], "r");
     int rc = 2;
     if (in) {
-        if ((!paths && !line_mode) || signal(SIGPIPE, path_pipe_closed) != SIG_ERR)
-            rc = paths || line_mode ? pack_paths(in, line_mode) : pack(in);
+        if ((!paths && !line_mode && !blocks) || signal(SIGPIPE, path_pipe_closed) != SIG_ERR) {
+            if (blocks) rc = pack_blocks(in);
+            else rc = paths || line_mode ? pack_paths(in, line_mode) : pack(in);
+        }
         fclose(in);
     } else {
         close(ends[0]);
