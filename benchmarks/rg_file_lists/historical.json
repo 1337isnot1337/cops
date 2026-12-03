@@ -1,0 +1,186 @@
+{
+  "plan_sha256": "ce12a48a67c8c32346dea6d174f74f900187e7634c283f3e29d4fc133a796d3f",
+  "native_sha256": "74afdcce272b2305c4c2c8eb4ebc799b8601e9f85a2e536d1416e81200a4abe3",
+  "encoding": "o200k_base",
+  "instruction_example": "For filenames use g --paths. @@N<TAB>dir/ prefixes the next N basenames. g --unpack restores raw output.",
+  "instruction_tokens": 29,
+  "dev": {
+    "sessions_by_host": {
+      "codex": 80,
+      "claude": 32
+    },
+    "manifest_sha256": "40e601d72de3b57b4eb704907388392e3b329daa4a19a3acc4a1b27ddfbf35db",
+    "screens": {
+      "codex compound_or_redirect": 157,
+      "codex pipeline": 85,
+      "codex downstream_head": 29,
+      "codex downstream_rg_is_downstream_or_mixed": 14,
+      "codex downstream_rg": 33,
+      "codex single": 21,
+      "codex downstream_sort": 7,
+      "codex verified": 10,
+      "codex failed": 11,
+      "codex exit_1": 10,
+      "codex downstream_xargs": 1,
+      "codex downstream_wc": 1,
+      "codex exit_2": 1
+    },
+    "verified_sessions": 6,
+    "samples": 10,
+    "path_rows": 94,
+    "command_and_output": {
+      "cmd": 345,
+      "f_cmd": 325,
+      "pipeline_cmd": 385,
+      "direct_paths": 345,
+      "raw": 677,
+      "grouped": 555,
+      "native_body": 576,
+      "view_delta": 161,
+      "native_view_delta": 85
+    },
+    "distinct_command_output": 10,
+    "distinct_native_return_saving": 85,
+    "native": {
+      "accepted": 10,
+      "roundtrips": 10,
+      "changed": 3,
+      "exposed_sessions": 3,
+      "outcomes": {
+        "wins": 2,
+        "ties": 7,
+        "losses": 1,
+        "worst": -1
+      }
+    },
+    "design": {
+      "changed": 3,
+      "outcomes": {
+        "wins": 3,
+        "ties": 7,
+        "losses": 0,
+        "worst": 0
+      }
+    },
+    "numbered": {
+      "supported": 10,
+      "within_default": 8,
+      "truncated": 2,
+      "omitted_records": 20,
+      "max_original_records": 43,
+      "supported_command_tokens": {
+        "cmd": 345,
+        "num_cmd": 327,
+        "num_high": 377
+      },
+      "default_equivalent_command_tokens": {
+        "cmd": 251,
+        "num_cmd": 237
+      }
+    },
+    "overhead": {
+      "all_sessions": 3248,
+      "verified_sessions": 174
+    },
+    "extra_recovery_tokens": {
+      "unit": "one extra call after each changed display, excluding request overhead",
+      "design_rerun_command_and_standalone_body": 756,
+      "native_rerun_command_and_standalone_body": 756,
+      "native_rerun_command_and_model_visible_span": 809,
+      "native_persist_and_unpack_changed_only": 724,
+      "native_persist_all_unpack_changed": 759
+    }
+  },
+  "holdout": {
+    "sessions_by_host": {
+      "codex": 633,
+      "claude": 186
+    },
+    "manifest_sha256": "c7637d94bdfd6aa881956e1beffa90bae522774052bd2700ec00f5c8754bec59",
+    "screens": {
+      "codex single": 119,
+      "codex failed": 19,
+      "codex exit_2": 11,
+      "codex compound_or_redirect": 1233,
+      "codex pipeline": 768,
+      "codex downstream_rg": 543,
+      "codex downstream_rg_is_downstream_or_mixed": 102,
+      "codex verified": 93,
+      "codex downstream_head": 82,
+      "codex downstream_sort": 35,
+      "codex other_flags": 11,
+      "codex nonliteral": 2,
+      "codex exit_1": 8,
+      "codex downstream_sed": 4,
+      "codex diagnostic_or_cut": 4,
+      "codex unverified": 3,
+      "codex downstream_awk": 1,
+      "codex downstream_wc": 1
+    },
+    "verified_sessions": 50,
+    "samples": 93,
+    "path_rows": 1922,
+    "command_and_output": {
+      "cmd": 2454,
+      "f_cmd": 2268,
+      "pipeline_cmd": 2826,
+      "direct_paths": 2454,
+      "raw": 31761,
+      "grouped": 23506,
+      "native_body": 24098,
+      "view_delta": 8205,
+      "native_view_delta": 7534
+    },
+    "distinct_command_output": 92,
+    "distinct_native_return_saving": 7534,
+    "native": {
+      "accepted": 93,
+      "roundtrips": 93,
+      "changed": 46,
+      "exposed_sessions": 41,
+      "outcomes": {
+        "wins": 45,
+        "ties": 47,
+        "losses": 1,
+        "worst": -1
+      }
+    },
+    "design": {
+      "changed": 47,
+      "outcomes": {
+        "wins": 47,
+        "ties": 46,
+        "losses": 0,
+        "worst": 0
+      }
+    },
+    "numbered": {
+      "supported": 92,
+      "within_default": 79,
+      "truncated": 13,
+      "omitted_records": 792,
+      "max_original_records": 231,
+      "supported_command_tokens": {
+        "cmd": 2409,
+        "num_cmd": 2263,
+        "num_high": 2723
+      },
+      "default_equivalent_command_tokens": {
+        "cmd": 1879,
+        "num_cmd": 1753
+      }
+    },
+    "overhead": {
+      "all_sessions": 23751,
+      "verified_sessions": 1450
+    },
+    "extra_recovery_tokens": {
+      "unit": "one extra call after each changed display, excluding request overhead",
+      "design_rerun_command_and_standalone_body": 30397,
+      "native_rerun_command_and_standalone_body": 30356,
+      "native_rerun_command_and_model_visible_span": 30522,
+      "native_persist_and_unpack_changed_only": 29382,
+      "native_persist_all_unpack_changed": 29617
+    }
+  }
+}
