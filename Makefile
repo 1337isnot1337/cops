@@ -24,7 +24,7 @@ HASH_CFLAGS = $(shell pkg-config --cflags libcrypto)
 HASH_LIBS = $(shell pkg-config --libs libcrypto)
 endif
 
-.PHONY: all install install-reader install-context install-edit-hook
+.PHONY: all install install-reader install-context install-filters install-edit-hook
 all: build/cops build/cops-read $(EDIT_HOOK)
 
 build/commands.inc: native/generate.py $(wildcard cops*.py)
@@ -70,6 +70,21 @@ install-reader install-context:
 	ln -sT -- "$$target" "$$link" 2>/dev/null || \
 	{ test -L "$$link" && test "$$(readlink -e -- "$$link")" = "$$target"; } || \
 	{ echo "command name already in use: $$link" >&2; exit 1; }
+
+install-filters: build/cops-context
+	@test -n "$(BINDIR)"
+	@mkdir -p -- "$(BINDIR)"
+	@set -eu; target="$$(realpath $<)"; \
+	valid() { test -L "$$1" && test "$$(readlink -e -- "$$1")" = "$$target"; }; \
+	taken() { echo "command name already in use: $$1" >&2; exit 1; }; \
+	for name in Paths Blocks Decode; do \
+		link="$(BINDIR)/$$name"; \
+		if test -e "$$link" || test -L "$$link"; then valid "$$link" || taken "$$link"; fi; \
+	done; \
+	for name in Paths Blocks Decode; do \
+		link="$(BINDIR)/$$name"; \
+		ln -sT -- "$$target" "$$link" 2>/dev/null || valid "$$link" || taken "$$link"; \
+	done
 
 install-edit-hook: build/cops-after-edit
 	@mkdir -p -- "$(BINDIR)"

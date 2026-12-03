@@ -65,9 +65,9 @@ Run these from the checkout. Paths in results containing control characters are 
 
 ## Source and filesystem
 
-For a final LF-delimited filename display, append `| g ---`. Use `g --- COMMAND ARG...` to keep the child exit status. `g --unpack` recovers the exact stream. [Pipeline and recovery costs](benchmarks/rg_file_lists/matching.md).
+For newline-separated filenames use `| g ---`. For repeated diagnostic lines use `g ---- CMD`. Both accept stdin or run a child with its exit status. `g --unpack` restores the stream. [Filename costs](benchmarks/rg_file_lists/matching.md) · [Compiler costs](benchmarks/diagnostic_blocks/README.md).
 
-`g ---- COMMAND ARG...` folds earlier, identical stdout lines in long diagnostic contexts. `g --unpack` restores the stream. [Costs and recovery](benchmarks/diagnostic_blocks/README.md).
+`make install-filters` installs the equivalent `Paths`, `Blocks`, and `Decode` commands in `BINDIR` (default `~/.local/bin`). [Install and invocation costs](benchmarks/context_commands/README.md).
 
 The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines across all paths. Add `-n N` to change that limit. Each search matches declarations starting in column one.
 

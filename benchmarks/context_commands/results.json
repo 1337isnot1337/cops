@@ -1,0 +1,93 @@
+{
+  "interpretation": "Actual added argument tokens vs the original command; outputs identical between all three spellings. Fetch is the decode command text summed only for folded results. All other fields use original complete tool argument envelopes.",
+  "calls": {
+    "direct": 11,
+    "pipeline": 46,
+    "current": 87,
+    "earlier": 56
+  },
+  "sessions": 62,
+  "modes": {
+    "g": [
+      "g ---",
+      "g ----",
+      "g --unpack"
+    ],
+    "number": [
+      "180",
+      "181",
+      "182"
+    ],
+    "names": [
+      "Paths",
+      "Blocks",
+      "Decode"
+    ]
+  },
+  "matched_guide_tokens": {
+    "o200k_base": {
+      "g": 24,
+      "names": 19
+    },
+    "cl100k_base": {
+      "g": 23,
+      "names": 19
+    }
+  },
+  "added_argument_tokens": {
+    "o200k_base": {
+      "g": {
+        "direct": {"pipe": 33, "status": 22, "decode": 88},
+        "pipeline": {"pipe": 140, "status": 772, "decode": 370},
+        "current": {"compiler_wrap": 174, "capture": 1577, "decode": 1613, "fetch_command": 104},
+        "earlier": {"compiler_wrap": 111, "capture": 957, "decode": 1009, "fetch_command": 56}
+      },
+      "number": {
+        "direct": {"pipe": 33, "status": 11, "decode": 66},
+        "pipeline": {"pipe": 140, "status": 726, "decode": 278},
+        "current": {"compiler_wrap": 170, "capture": 1494, "decode": 1356, "fetch_command": 65},
+        "earlier": {"compiler_wrap": 109, "capture": 903, "decode": 843, "fetch_command": 35}
+      },
+      "names": {
+        "direct": {"pipe": 22, "status": 11, "decode": 44},
+        "pipeline": {"pipe": 94, "status": 726, "decode": 186},
+        "current": {"compiler_wrap": 87, "capture": 1494, "decode": 1269, "fetch_command": 65},
+        "earlier": {"compiler_wrap": 55, "capture": 903, "decode": 787, "fetch_command": 35}
+      }
+    },
+    "cl100k_base": {
+      "g": {
+        "direct": {"pipe": 33, "status": 22, "decode": 77},
+        "pipeline": {"pipe": 140, "status": 718, "decode": 324},
+        "current": {"compiler_wrap": 174, "capture": 1577, "decode": 1526, "fetch_command": 91},
+        "earlier": {"compiler_wrap": 111, "capture": 957, "decode": 953, "fetch_command": 49}
+      },
+      "number": {
+        "direct": {"pipe": 33, "status": 11, "decode": 66},
+        "pipeline": {"pipe": 140, "status": 672, "decode": 278},
+        "current": {"compiler_wrap": 170, "capture": 1494, "decode": 1356, "fetch_command": 65},
+        "earlier": {"compiler_wrap": 109, "capture": 903, "decode": 843, "fetch_command": 35}
+      },
+      "names": {
+        "direct": {"pipe": 22, "status": 11, "decode": 44},
+        "pipeline": {"pipe": 94, "status": 672, "decode": 186},
+        "current": {"compiler_wrap": 87, "capture": 1494, "decode": 1269, "fetch_command": 65},
+        "earlier": {"compiler_wrap": 55, "capture": 903, "decode": 787, "fetch_command": 35}
+      }
+    }
+  },
+  "local_median_ms": {
+    "paths": {
+      "g": 1.8168,
+      "name": 1.7295
+    },
+    "blocks": {
+      "g": 1.7069,
+      "name": 1.7766
+    },
+    "decode": {
+      "g": 1.3024,
+      "name": 1.3207
+    }
+  }
+}

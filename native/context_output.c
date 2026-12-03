@@ -391,14 +391,27 @@ static int start_child(char **cmd, const int ends[2], pid_t *child) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "--pack")) return pack(stdin);
-    if (argc == 2 && !strcmp(argv[1], "--unpack")) return unpack(stdin);
-    bool paths = argc >= 2 && !strcmp(argv[1], "--paths");
-    bool line_mode = argc >= 2 && (!strcmp(argv[1], "---") || !strcmp(argv[1], "--pack-paths"));
-    bool blocks = argc >= 2 && (!strcmp(argv[1], "----") || !strcmp(argv[1], "--blocks"));
-    if (blocks && argc == 2)
+    const char *base = strrchr(argv[0], '/');
+    base = base ? base + 1 : argv[0];
+    if (!strcmp(base, "Decode")) {
+        if (argc == 1) return unpack(stdin);
+        fputs("usage: Decode < packed\n", stderr);
+        return 2;
+    }
+    const char *mode = argc > 1 ? argv[1] : "";
+    int first = 2;
+    if (!strcmp(base, "Paths") || !strcmp(base, "Blocks")) {
+        mode = !strcmp(base, "Paths") ? "--pack-paths" : "--blocks";
+        first = 1;
+    }
+    if (argc == first && !strcmp(mode, "--pack")) return pack(stdin);
+    if (argc == first && !strcmp(mode, "--unpack")) return unpack(stdin);
+    bool paths = !strcmp(mode, "--paths");
+    bool line_mode = !strcmp(mode, "---") || !strcmp(mode, "--pack-paths");
+    bool blocks = !strcmp(mode, "----") || !strcmp(mode, "--blocks");
+    if (blocks && argc == first)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_blocks(stdin);
-    if (line_mode && argc == 2)
+    if (line_mode && argc == first)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_paths(stdin, true);
     char **cmd;
     if (paths) {
@@ -413,9 +426,9 @@ int main(int argc, char **argv) {
         cmd[2] = "--null";
         cmd[3] = "--color=never";
         memcpy(cmd + 4, argv + 2, ((size_t)argc - 1) * sizeof(*cmd));
-    } else if (blocks || line_mode || (argc >= 2 && !strcmp(argv[1], "--exec"))) {
-        if (argc < 3) return 2;
-        cmd = argv + 2;
+    } else if (blocks || line_mode || !strcmp(mode, "--exec")) {
+        if (argc <= first) return 2;
+        cmd = argv + first;
     } else {
         cmd = argv;
         cmd[0] = "rg";
