@@ -2,6 +2,10 @@
 
 These comparisons ask whether reducing command text saves tokens across a whole assignment after the agent has practiced the tools. The unit of comparison is two fresh instances of the same model working from identical files. No prompt specifies a minimum number of tool calls or shell commands. This matters because batching is one of the behaviors being measured.
 
+In the longest comparison, two trained agents carried a real python-dotenv change through a release, migration review and CI integration. Both passed all three milestones. The shell control used 852,839 scored provider tokens in 419.55 seconds. The cops agent used 957,274 in 386.10 seconds. Two separate single-brief repository tasks gave the opposite token result. Each experiment is one matched pair, and the full release repeats the first python-dotenv brief.
+
+[Full release workflow](#three-stage-upstream-release-workflow) · [Single-brief repository changes](#single-brief-repository-changes)
+
 ## Three-stage workflows
 
 The first two treatment agents below successfully used their assigned cops operations in practice and were asked to use those operations on real reads during the task. Controls practiced ordinary shell equivalents. Practice and all three scored milestones took place in the same conversation. All twelve scored milestones across the four agents passed.
@@ -36,7 +40,18 @@ The Click pair used 562,873 → 370,807 tokens including practice. Scored uncach
 
 A fresh pair starts again from python-dotenv v1.0.1, with the same source-reading practice and v0.4.0 CLI used in the single-brief comparison. This time each agent stays in the same conversation and repository through three maintainer requests. First it implements atomic renaming. It then adds a read-only planner that reports the physical source line of each proposed change. The final request uses that planner to check a multi-file release manifest in CI, including partial errors and distinct exit statuses. Both agents receive the same next request only when they have finished the previous one. The single-brief and lifecycle pairs are independent.
 
-At each milestone a snapshot is retained. The independent checks expand from 38 rename cases to 52 rename and planner cases, then to 72 cases including the CI integration. The 149 upstream compatibility checks apply at all three stages. [Frozen briefs and grading protocol](dotenv_lifecycle/README.md)
+| Scored milestone | Tool calls, control → cops | Bash commands, control → cops | Provider requests, control → cops | Provider tokens, control → cops | Seconds, control → cops |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Implement the rename | 13 → 16 | 27 → 27 | 10 → 13 | 238,434 → 292,918 | 181.74 → 160.14 |
+| Add the migration planner | 7 → 7 | 12 → 11 | 6 → 5 | 220,285 → 175,499 | 103.25 → 82.25 |
+| Integrate the CI check | 12 → 11 | 18 → 15 | 8 → 11 | 394,120 → 488,857 | 134.56 → 143.71 |
+| **Total** | **32 → 34** | **57 → 53** | **24 → 29** | **852,839 → 957,274** | **419.55 → 386.10** |
+
+The treatment executed 27 numeric commands while scoring. With practice included, the control used 874,230 tokens, and the cops agent used 978,779. Scored cached input was 758,784 → 888,192, uncached input 76,675 → 54,864, and output 17,380 → 14,218. The final integration stage alone accounted for 94,737 of the 104,435 extra tokens. It took three additional model requests over the accumulated implementation history. [Phase-level provider and command counts](results/dotenv-lifecycle.json)
+
+![Cumulative provider tokens and active seconds across practice and the three release milestones](results/sustained-lifecycle.svg)
+
+At each milestone a snapshot is retained. The independent checks expand from 38 rename cases to 52 rename and planner cases, then to 72 cases including the CI integration. Both agents passed every applicable feature check at each saved milestone and all 149 upstream compatibility checks at every stage. [Frozen briefs and grading protocol](dotenv_lifecycle/README.md)
 
 ## Measurement
 

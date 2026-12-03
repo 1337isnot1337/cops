@@ -1,0 +1,247 @@
+{
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "practice_seed": 5301,
+  "fixture_sha256": "8b2d8a9d845ac854ad49bc2b19fa44e45a3e959973f4b69214b6ef145d4577a3",
+  "source_sha256": {
+    "dotenv_lifecycle.py": "0f40f431b0f38a75ff91cd6e633e5cbafdcdd91ee70f0df2e64a6063323f0f00",
+    "warm_session.py": "27646964d2690ba49865f5ff2340fa62aa4f97eea4033d64351f9adf667b2a39",
+    "warm_workflows.py": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+    "warm_tasks.py": "b532931347a76d8990e51d0eb6452d31620d1f9b006b4f5130e01bafa9a13558",
+    "agent_adapter.py": "8185e558324b5c30eddb179d85fd111c24051e72c06681900905ac59d7bdf161",
+    "agents.py": "5868480a2b5f4c40000c8cfe6324db3e31a68dc1330e629858e04003a0ae915d",
+    "ci_cases.py": "08fbc9105feba557f62e9378b2493a074a05b615328f48be9c5e167c02eaa166",
+    "rename_cases.py": "db14f8364060c53a0ed36d85d1b6309cef5a6c40e38cac67d448cda2c91e4f13",
+    "planner_cases.py": "6786f14fcd4c09c4dfc9b2537e269207deb1fd4047234e685fa8af7a8aab1df4"
+  },
+  "runtime_sha256": "c3815c6a0e1773ba2475f3dc7424a82df1e11414fd90c48f38e422fd5c6f842a",
+  "plan_sha256": "a779d96db2219477d10a1dc0a33c3e2c9cda986bb2f0ce5e21fbdc03f74402db",
+  "sessions": [
+    {
+      "arm": "control",
+      "practice_passed": true,
+      "startup_seconds": 1.3084463860141113,
+      "process_seconds": 426.5999925920041,
+      "phases": [
+        {
+          "stage": "practice1",
+          "seconds": 5.490690774,
+          "total_tokens": 21391,
+          "input_tokens": 21301,
+          "cached_input_tokens": 8960,
+          "uncached_input_tokens": 12341,
+          "output_tokens": 90,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "provider_requests": 2,
+          "bash_command_positions": 3,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0
+        },
+        {
+          "stage": "scored1",
+          "seconds": 181.742252493,
+          "total_tokens": 238434,
+          "input_tokens": 230977,
+          "cached_input_tokens": 199424,
+          "uncached_input_tokens": 31553,
+          "output_tokens": 7457,
+          "tool_calls": 13,
+          "shell_calls": 8,
+          "provider_requests": 10,
+          "bash_command_positions": 27,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0,
+          "submission_sha256": "890068a6645caf56dc36223068dcb57d01324102d929f7cd9bce225175ed93eb",
+          "grading": {
+            "rename": {
+              "passed": 38,
+              "total": 38
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 103.247640377,
+          "total_tokens": 220285,
+          "input_tokens": 215880,
+          "cached_input_tokens": 193536,
+          "uncached_input_tokens": 22344,
+          "output_tokens": 4405,
+          "tool_calls": 7,
+          "shell_calls": 4,
+          "provider_requests": 6,
+          "bash_command_positions": 12,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0,
+          "submission_sha256": "5337e6f9618d5b48665b9bf1c60d3755e7ac163900e7a35be9ff598a98c3422f",
+          "grading": {
+            "rename": {
+              "passed": 38,
+              "total": 38
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 134.560194007,
+          "total_tokens": 394120,
+          "input_tokens": 388602,
+          "cached_input_tokens": 365824,
+          "uncached_input_tokens": 22778,
+          "output_tokens": 5518,
+          "tool_calls": 12,
+          "shell_calls": 7,
+          "provider_requests": 8,
+          "bash_command_positions": 18,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 0,
+          "submission_sha256": "6526dded0514e023f01ed88b6189cc37952124f88c5a206c9792f28118ed96b3",
+          "grading": {
+            "rename": {
+              "passed": 38,
+              "total": 38
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20
+            }
+          }
+        }
+      ]
+    },
+    {
+      "arm": "treatment",
+      "practice_passed": true,
+      "startup_seconds": 0.9442964949412271,
+      "process_seconds": 393.93418848200236,
+      "phases": [
+        {
+          "stage": "practice1",
+          "seconds": 6.505692924,
+          "total_tokens": 21505,
+          "input_tokens": 21415,
+          "cached_input_tokens": 20480,
+          "uncached_input_tokens": 935,
+          "output_tokens": 90,
+          "tool_calls": 1,
+          "shell_calls": 1,
+          "provider_requests": 2,
+          "bash_command_positions": 3,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 3
+        },
+        {
+          "stage": "scored1",
+          "seconds": 160.137966973,
+          "total_tokens": 292918,
+          "input_tokens": 287001,
+          "cached_input_tokens": 253312,
+          "uncached_input_tokens": 33689,
+          "output_tokens": 5917,
+          "tool_calls": 16,
+          "shell_calls": 8,
+          "provider_requests": 13,
+          "bash_command_positions": 27,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 14,
+          "submission_sha256": "699575c47e60caa556bd3745ce3549ea4ed8f875c706bbe94f8f9d86c7e81da9",
+          "grading": {
+            "rename": {
+              "passed": 38,
+              "total": 38
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 82.252531524,
+          "total_tokens": 175499,
+          "input_tokens": 171897,
+          "cached_input_tokens": 158080,
+          "uncached_input_tokens": 13817,
+          "output_tokens": 3602,
+          "tool_calls": 7,
+          "shell_calls": 3,
+          "provider_requests": 5,
+          "bash_command_positions": 11,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 7,
+          "submission_sha256": "3274ce54ddce51c26e1ec5a951b1079e42f44e9378e5db1eb2baeef285f56b79",
+          "grading": {
+            "rename": {
+              "passed": 38,
+              "total": 38
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 143.708122063,
+          "total_tokens": 488857,
+          "input_tokens": 484158,
+          "cached_input_tokens": 476800,
+          "uncached_input_tokens": 7358,
+          "output_tokens": 4699,
+          "tool_calls": 11,
+          "shell_calls": 6,
+          "provider_requests": 11,
+          "bash_command_positions": 15,
+          "unparsed_shell_calls": 0,
+          "cops_dispatches": 6,
+          "submission_sha256": "058c6153691853d660ac694e803fcc663b9d89e16a52fb41685e712c6e646cb4",
+          "grading": {
+            "rename": {
+              "passed": 38,
+              "total": 38
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
