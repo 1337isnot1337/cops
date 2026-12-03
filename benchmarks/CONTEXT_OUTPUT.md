@@ -17,3 +17,9 @@ python benchmarks/context_output_costs.py PYTHON_DOTENV_CHECKOUT build/cops-cont
 ```
 
 The benchmark requires Linux CPU affinity, `git`, Bash, ripgrep and `tiktoken`. It extracts upstream Git object `d6c0b9638349a7dd605d60ee555ff60421c1a594`, verifies full decoded stdout, and records wall time through the shell. The machine-readable numbers are in [the receipt](results/context-output.json).
+
+## Filename lists
+
+Run `g --paths [DIR ...]` for a complete list with ripgrep’s file and ignore rules. Use `g --paths -g '*.py' --hidden src` to scope it. The mode also accepts type filters, `--no-ignore`, `--follow`, `--sort` and `--sortr`. Use `--` before paths beginning with a dash. It reads NUL-delimited names from ripgrep, keeps their original order, and groups adjacent files when their common directory would cost more to repeat. A header such as `@@3<TAB>src/tests/` supplies the prefix for the next three basenames.
+
+Pipe the result into `g --unpack` to reconstruct the original uncolored newline-separated byte stream. A filename containing a line break contributes that same line break to the reconstruction. For machine processing of arbitrary filenames, use `rg --files -0` directly. Use the compact format at the end of a command shown to an agent. A downstream filter such as `rg '^src/'` sees different lines after grouping.

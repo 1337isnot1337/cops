@@ -52,8 +52,16 @@ static bool parse(struct row *r) {
     return false;
 }
 
+/* In --paths, let rg observe a closed reader and return its own exit status. */
+static volatile sig_atomic_t closed_pipe;
+
+static void path_pipe_closed(int signo) {
+    (void)signo;
+    closed_pipe = 1;
+}
+
 static void write_bytes(const char *p, size_t n) {
-    if (fwrite(p, 1, n, stdout) != n) exit(2);
+    if (!closed_pipe && fwrite(p, 1, n, stdout) != n && !closed_pipe) exit(2);
 }
 
 static void literal(const char *p, size_t n) {
@@ -122,6 +130,91 @@ static int pack(FILE *input) {
     return ferror(input) || fflush(stdout) ? 2 : 0;
 }
 
+/* --paths consumes NUL-delimited filenames from rg itself. Framed groups
+ * contain literal basenames, so a basename may begin with a marker or space. */
+static void flush_paths(struct group *g) {
+    if (!g->size) return;
+    size_t prefix = g->rows[0].path;
+    char header[32];
+    size_t length = (size_t)snprintf(header, sizeof(header), "@@%zu\t", g->size);
+    bool packed = (g->size - 1) * prefix >= length + 1 + 8;
+    if (packed) {
+        write_bytes(header, length);
+        write_bytes(g->rows[0].data, prefix);
+        write_bytes("\n", 1);
+    }
+    for (size_t i = 0; i < g->size; ++i) {
+        struct row *row = &g->rows[i];
+        if (packed) write_bytes(row->data + prefix, row->length - prefix);
+        else literal(row->data, row->length);
+        free(row->data);
+    }
+    g->size = g->bytes = 0;
+}
+
+static void literal_lines(const char *data, size_t n) {
+    while (n) {
+        const char *lf = memchr(data, '\n', n);
+        size_t length = lf ? (size_t)(lf - data) + 1 : n;
+        literal(data, length);
+        data += length;
+        n -= length;
+    }
+}
+
+static int pack_paths(FILE *input) {
+    struct group g = {0};
+    char *data = NULL;
+    size_t capacity = 0;
+    ssize_t count;
+    while (!closed_pipe && (count = getdelim(&data, &capacity, '\0', input)) >= 0) {
+        size_t n = (size_t)count, prefix = 0;
+        bool complete = n && data[n - 1] == '\0';
+        if (complete) data[n - 1] = '\n';
+        if (complete && n <= 65536) {
+            for (size_t i = 0; i + 1 < n; ++i) {
+                unsigned char c = (unsigned char)data[i];
+                if (c < 32 || c == 127) { prefix = 0; break; }
+                if (c == '/') prefix = i + 1;
+            }
+            if (prefix + 1 == n) prefix = 0;
+        }
+        if (g.size && (!prefix || g.size == 64 || g.bytes + n > 65536 ||
+                       g.rows[0].path != prefix || memcmp(g.rows[0].data, data, prefix)))
+            flush_paths(&g);
+        if (!prefix) literal_lines(data, n);
+        else {
+            g.rows[g.size++] = (struct row){.data = data, .length = n, .path = prefix};
+            g.bytes += n;
+            data = NULL;
+            capacity = 0;
+        }
+    }
+    free(data);
+    flush_paths(&g);
+    int failed = ferror(input) || fflush(stdout);
+    return failed && !closed_pipe ? 2 : 0;
+}
+
+static int unpack_paths(FILE *input, unsigned count, const char *dir, size_t n) {
+    if (count < 2 || count > 64 || n < 2 || dir[n - 2] != '/' || dir[n - 1] != '\n')
+        return 2;
+    char *name = NULL;
+    size_t capacity = 0;
+    int rc = 0;
+    for (unsigned k = 0; k < count; ++k) {
+        ssize_t length = getline(&name, &capacity, input);
+        if (length <= 1 || name[length - 1] != '\n' || memchr(name, '/', (size_t)length)) {
+            rc = 2;
+            break;
+        }
+        write_bytes(dir, n - 1);
+        write_bytes(name, (size_t)length);
+    }
+    free(name);
+    return rc;
+}
+
 static int unpack(FILE *input) {
     char *data = NULL;
     size_t cap = 0;
@@ -133,6 +226,11 @@ static int unpack(FILE *input) {
         if (n > 2 && data[2] == '@') { write_bytes(data + 1, n - 1); continue; }
         size_t i = 2;
         unsigned start = number(data, n, &i), end = 0;
+        if (start && i < n && data[i] == '\t') {
+            result = unpack_paths(input, start, data + i + 1, n - i - 1);
+            if (result) break;
+            continue;
+        }
         if (start && i < n && data[i++] == '-') end = number(data, n, &i);
         if (!end || end < start || end - start >= 64 || i >= n || data[i++] != ':') { result = 2; break; }
         bool hits[64] = {0};
@@ -163,11 +261,50 @@ static int unpack(FILE *input) {
     return result || ferror(input) || fflush(stdout) ? 2 : 0;
 }
 
+/* Only filename-selection options are valid in this explicitly filename-only
+ * mode. Keep mode switches such as --json and --null out of the child stream. */
+static bool path_args(int argc, char **argv) {
+    const char *with_value[] = {"-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not",
+                                "--sort", "--sortr"};
+    for (int i = 0; i < argc; ++i) {
+        const char *arg = argv[i];
+        if (!strcmp(arg, "--")) return true;
+        if (*arg != '-') continue;
+        if (!strcmp(arg, "--hidden") || !strcmp(arg, "--no-ignore") ||
+            !strcmp(arg, "--follow") || !strcmp(arg, "-L")) continue;
+        size_t length = strcspn(arg, "=");
+        bool found = false;
+        for (size_t j = 0; j < sizeof(with_value) / sizeof(with_value[0]); ++j) {
+            size_t optlen = strlen(with_value[j]);
+            if (strncmp(arg, with_value[j], optlen)) continue;
+            if (optlen != length && !(optlen == 2 && arg[2])) continue;
+            if (!arg[optlen] && ++i == argc) return false;
+            found = true;
+            break;
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--pack")) return pack(stdin);
     if (argc == 2 && !strcmp(argv[1], "--unpack")) return unpack(stdin);
+    bool paths = argc >= 2 && !strcmp(argv[1], "--paths");
     char **cmd;
-    if (argc >= 2 && !strcmp(argv[1], "--exec")) {
+    if (paths) {
+        if (!path_args(argc - 2, argv + 2)) {
+            fputs("g --paths accepts filename filters, sort options and paths\n", stderr);
+            return 2;
+        }
+        cmd = calloc((size_t)argc + 3, sizeof(*cmd));
+        if (!cmd) return 2;
+        cmd[0] = "rg";
+        cmd[1] = "--files";
+        cmd[2] = "--null";
+        cmd[3] = "--color=never";
+        memcpy(cmd + 4, argv + 2, ((size_t)argc - 1) * sizeof(*cmd));
+    } else if (argc >= 2 && !strcmp(argv[1], "--exec")) {
         if (argc < 3) return 2;
         cmd = argv + 2;
     } else {
@@ -186,12 +323,14 @@ int main(int argc, char **argv) {
         perror(cmd[0]);
         _exit(code);
     }
+    if (paths) free(cmd);
     close(ends[1]);
     if (child < 0) { close(ends[0]); return 2; }
     FILE *in = fdopen(ends[0], "r");
     int rc = 2;
     if (in) {
-        rc = pack(in);
+        if (!paths || signal(SIGPIPE, path_pipe_closed) != SIG_ERR)
+            rc = paths ? pack_paths(in) : pack(in);
         fclose(in);
     } else {
         close(ends[0]);
