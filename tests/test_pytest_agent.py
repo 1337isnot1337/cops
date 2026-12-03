@@ -71,6 +71,41 @@ class AutomaticPytestTests(unittest.TestCase):
         result = self.invoke('-q', '-p', 'no:logging')
         self.assertEqual((result.returncode, result.stdout), (0, '1 passed\n'), result.stderr)
 
+    def test_plain_pipe_keeps_pytest_verbosity_and_project_skip_reason(self):
+        (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -rsfE --tb=short\n')
+        self.test.write_text('def test_ok(pytestconfig): assert pytestconfig.option.verbose == 0\n')
+        result = self.invoke()
+        self.assertEqual((result.returncode, result.stdout), (0, '1 passed\n'), result.stderr)
+        self.test.write_text('import pytest\ndef test_s(): pytest.skip("requires mount")\n')
+        for flags in ((), ('-q',)):
+            p = self.invoke(*flags)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn('SKIPPED', p.stdout)
+            self.assertIn('requires mount', p.stdout)
+            self.assertNotIn('log /', p.stdout)
+        self.test.write_text('def test_a(): raise RuntimeError("broken")\n')
+        p = self.invoke()
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn('RuntimeError: broken', p.stdout)
+        log = Path(p.stdout.splitlines()[-1].removeprefix('log '))
+        self.assertIn('test session starts', log.read_text())
+        self.assertIn('FAILURES', log.read_text())
+        self.assertIn('FAILURES', self.invoke('-rsfE').stdout)
+        self.env['PYTEST_ADDOPTS'] = '-rsfE'
+        self.assertIn('FAILURES', self.invoke().stdout)
+
+    def test_plain_pipe_preserves_custom_messages(self):
+        self.assertIn('test session starts', self.invoke('-v').stdout)
+        conf = self.root / 'conftest.py'
+        conf.write_text('def pytest_report_header(config): return "project header"\n')
+        self.assertIn('project header', self.invoke().stdout)
+        self.test.write_text('def test_fail(): assert False\n')
+        self.assertIn('project header', self.invoke().stdout)
+        self.test.write_text('def test_ok(): pass\n')
+        conf.write_text('def pytest_sessionstart(session):\n'
+                        '    session.config.pluginmanager.getplugin("terminalreporter").write_line("===")\n')
+        self.assertIn('===', self.invoke().stdout.splitlines())
+
     def test_explicit_modes_and_file_redirection(self):
         for flags, pattern in [
             (['--collect-only'], 'test_example.py::test_ok'),
