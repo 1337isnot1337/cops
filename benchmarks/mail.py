@@ -35,7 +35,7 @@ PRIMERS = {
     'mcp': f'Use Agent Mail project {PROJECT} and agent {WORKER}. Read explicit IDs through resources, then mark them read.',
     'numeric': ('Agent Mail uses the configured project and agent. '
                 '170 inbox, 171 ID read, 172 ID BODY reply, 173 TO SUBJECT BODY send, '
-                '175 PATH reserve, 176 ID release.'),
+                '175 PATH reserve, 176 ID release, 178 consume one unread message.'),
 }
 
 TASKS = {
@@ -43,6 +43,8 @@ TASKS = {
     'inbox': ('List unread assignment IDs and subjects.', '431 Review parser fixtures; 432 Verify release notes'),
     'read_id': ('Read the complete body of Agent Mail message 431.',
                 'Review the boundary cases in the parser.\nFiles: src/parser.c'),
+    'next': ('Consume one unread Agent Mail assignment and return its ID and complete body.',
+             '431\nReview the boundary cases in the parser.\nFiles: src/parser.c'),
     'reply': ('Reply to message 431 with "I can review this." and give the reply ID.', '433'),
     'send': (f'Send {LEAD} a message, subject "Check complete", body "The fixture passed.". Give its ID.', '433'),
     'reserve': ('Reserve src/parser.c and give the lease ID.', '207'),
@@ -81,16 +83,24 @@ class Fixture:
             return deepcopy({key: row[key] for key in ('id', 'from', 'to', 'cc', 'bcc', 'subject', 'body_md')})
         assert args['project_key'] == PROJECT
         if tool == 'fetch_inbox':
-            assert args['agent_name'] == WORKER and not args.get('mark_read', True)
+            assert args['agent_name'] == WORKER and args['unread_only'] is True
             include_bodies = args.get('include_bodies', False)
-            rows = [row for row in self.inbox if not args.get('unread_only') or not row['read_ts']]
-            rows = deepcopy(rows[:args.get('limit', 20)])
+            mark_read = args['mark_read']
+            rows = [row for row in self.inbox if row['read_ts'] is None]
+            rows = rows[:args.get('limit', 20)]
+            if mark_read:
+                assert args['limit'] == 1 and include_bodies is True
+                for row in rows:
+                    row['read_ts'] = STAMP
+            rows = deepcopy(rows)
             if not include_bodies:
                 for row in rows:
                     del row['body_md']
             for row in rows:
                 for key in ('to', 'cc', 'bcc'):
                     del row[key]
+                if row['read_ts'] is None:
+                    del row['read_ts']
             return rows
         if tool == 'send_message' or tool == 'reply_message':
             assert args['sender_name'] == WORKER
@@ -106,6 +116,7 @@ class Fixture:
                 assert args['body_md'] == 'The fixture passed.'
                 result = message(message_id, args['subject'], args['body_md'], WORKER)
                 result.update(to=[LEAD], cc=[], bcc=[])
+            del result['kind'], result['read_ts']
             delivery = {'project': PROJECT, 'payload': result}
             details = {'deliveries': [delivery], 'count': 1, 'verified_sender': False}
             return {**result, **details} if reply else {**details, 'attachments': []}
@@ -144,13 +155,17 @@ def text_result(value):
     return {'content': [{'type': 'text', 'text': compact(value)}]}
 
 
+def terminated(text):
+    return text if not text or text.endswith('\n') else text + '\n'
+
+
 def numeric_text(code, value):
-    if code == 170:
+    if code in (170, 178):
         return ''.join(f"{row['id']}\t{row['from']}\t{row['subject']}" +
-                       ('\tACK' if row['ack_required'] else '') + '\n' for row in value)
+                       ('\tACK' if row['ack_required'] else '') + '\n' +
+                       (terminated(row['body_md']) if code == 178 else '') for row in value)
     if code == 171:
-        body = value['body_md']
-        return body if not body or body.endswith('\n') else body + '\n'
+        return terminated(value['body_md'])
     if code in (172, 173):
         return f'{sent_id(value)}\n'
     if code == 175:
@@ -239,6 +254,17 @@ def replay(task, variant, invoke_numeric=None):
         answer = '; '.join(f'{number} {title}' for number, title in rows) or 'No unread messages.'
     elif task == 'read_id':
         answer = read(ASSIGNMENT)
+    elif task == 'next':
+        value = call(178, [], 'fetch_inbox', {**identity, 'unread_only': True, 'include_bodies': True,
+                                             'mark_read': True, 'limit': 1})
+        if numeric:
+            header, _, body = value.partition('\n')
+            number = int(header.split('\t', 1)[0])
+            answer = f'{number}\n' + body.rstrip('\n')
+        else:
+            assert len(value) == 1
+            answer = f"{value[0]['id']}\n{value[0]['body_md']}"
+        assert fixture.requests == ['fetch_inbox'] and read_message(fixture.inbox, 432)['read_ts'] is None
     elif task == 'reply':
         answer = str(reply(ASSIGNMENT))
     elif task == 'send':
@@ -262,7 +288,7 @@ def replay(task, variant, invoke_numeric=None):
     expected = TASKS[task][1]
     assert answer == expected, (task, variant, answer, expected)
     assert len(fixture.messages) == int(task in ('reply', 'send', 'coordinate'))
-    if task in ('read_id', 'coordinate'):
+    if task in ('read_id', 'next', 'coordinate'):
         assert read_message(fixture.inbox, ASSIGNMENT)['read_ts'] == STAMP
     return messages, answer
 
@@ -327,7 +353,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
 def live_numeric(checkout):
     checkout = checkout.resolve()
     binary = checkout / 'build/cops'
-    needed = {'170', '171', '172', '173', '175', '176'}
+    needed = {'170', '171', '172', '173', '175', '176', '178'}
     if not binary.is_file() or not needed <= set(subprocess.check_output([binary, '--native-ids'], text=True).split()):
         raise ValueError('build the checkout with the native mail IDs before using --checkout')
     with tempfile.TemporaryDirectory(prefix='cops-mailbench-') as temp, HTTPServer(
