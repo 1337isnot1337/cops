@@ -40,6 +40,8 @@ The existing native reader can retrieve the two independently known fragments wi
 
 ## Reproduce
 
+The source-read comparison uses Python with `tiktoken` and the native reader built by `make build/cops-read`. The receipt audit uses the Python standard library.
+
 Use the original first COPS milestone snapshot, the prepared packaging COPS runtime, and the pristine upstream checkout for the read control. The replay uses a temporary empty Codex profile, the real client and a loopback scripted Responses server. It copies the source into a separate workspace for each mode. Both modes launch the same two ordinary pytest commands with the same shell permissions and collect both actual terminal receipts. The scripted server's token fields are placeholders.
 
 ```sh
