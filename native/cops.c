@@ -24,7 +24,7 @@ struct menu {
 #include "commands.inc"
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
-enum { DEFER = 256, TEXT_LIMIT = 6000 };
+enum { DEFER = 256, RESUME_JOB_WATCH, TEXT_LIMIT = 6000 };
 
 /* Publish only completed results. Larger responses use the regular artifact writer. */
 struct output {
@@ -553,7 +553,7 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
     return fn ? fn(entry->id, argc, argv, json, out) : DEFER;
 }
 
-static int backend(char **argv) {
+static int backend(char **argv, const char *job_resume) {
     char *path = realpath("/proc/self/exe", NULL);
     if (!path) {
         perror("cops");
@@ -566,7 +566,8 @@ static int backend(char **argv) {
     }
     *slash = '\0';
     char *script = NULL;
-    if (asprintf(&script, "%s/../cops.py", path) < 0 || setenv("_COPS_NATIVE_ARGV0", argv[0], 1)) {
+    if (asprintf(&script, "%s/../cops.py", path) < 0 || setenv("_COPS_NATIVE_ARGV0", argv[0], 1) ||
+        (job_resume ? setenv("_COPS_NATIVE_JOB_RESUME", job_resume, 1) : unsetenv("_COPS_NATIVE_JOB_RESUME"))) {
         perror("cops");
         free(path);
         free(script);
@@ -589,7 +590,8 @@ int main(int argc, char **argv) {
     }
     struct output out = {0};
     int code = dispatch(slash ? slash + 1 : argv[0], argc - 1, argv + 1, &out);
-    if (code == DEFER || out.overflow) return backend(argv);
+    if (code == RESUME_JOB_WATCH) return backend(argv, out.bytes);
+    if (code == DEFER || out.overflow) return backend(argv, NULL);
     signal(SIGPIPE, SIG_IGN);
     if (fwrite(out.bytes, 1, out.size, stdout) != out.size || fflush(stdout))
         return errno == EPIPE ? 0 : 2;

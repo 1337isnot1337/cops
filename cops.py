@@ -258,10 +258,30 @@ def watch_timeout(args, result, raw):
     return 124
 
 
+def _native_job_resume():
+    state = os.environ.pop('_COPS_NATIVE_JOB_RESUME', None)
+    if not state:
+        return None
+    try:
+        deadline, snapshot = json.loads(state)
+        if (type(deadline) in (float, int) and 0 < deadline < float('inf') and
+                isinstance(snapshot, dict) and set(snapshot) == {
+                    'file', 'observed_at', 'updated_at', 'age_seconds', 'summary', 'terminal', 'failed', 'process'
+                } and isinstance(snapshot['summary'], dict) and snapshot['process'] is None):
+            return deadline, snapshot
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
 def job_watch(args):
     validate_job_save(args)
     deadline, previous = time.monotonic() + args.timeout, None
     result, raw = None, None
+    if not getattr(args, 'save', None) and (resume := _native_job_resume()):
+        native_deadline, result = resume
+        deadline = min(deadline, native_deadline)
+        previous = json.dumps([result['summary'], None], sort_keys=True)
     while True:
         for attempt in range(2):
             remaining = deadline - time.monotonic()
@@ -800,5 +820,9 @@ def execute(args):
 
 
 if __name__ == '__main__':
-    sys.argv[0] = os.environ.pop('_COPS_NATIVE_ARGV0', sys.argv[0])
+    native_argv0 = os.environ.pop('_COPS_NATIVE_ARGV0', None)
+    if native_argv0 is None:
+        os.environ.pop('_COPS_NATIVE_JOB_RESUME', None)
+    else:
+        sys.argv[0] = native_argv0
     sys.exit(main())
