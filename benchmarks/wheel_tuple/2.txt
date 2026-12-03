@@ -1,0 +1,5 @@
+Extend the same release to packing. Existing "python -m wheel pack" can crash on valid unpacked distributions whose WHEEL metadata has no Build header. Repair it and keep normal archive generation compatible.
+
+Expose wheel.cli.pack.plan_pack(directory, dest_dir=".", build_number=None), and support --dry-run on the existing pack command. Return a dictionary from the API and print it as one JSON document on the CLI. "destination" is the absolute planned wheel filename, "tags" contains the sorted unique full Tag header values, and "build" is the effective Build string or null. Omitting the override must use the existing Build if any; explicit empty build removes it. A preview must preserve the unpacked metadata byte for byte, create no directory or archive, and handle missing or ambiguous .dist-info metadata with the same errors as ordinary pack. Its filename must agree with the real pack command.
+
+Document this workflow with an example, add focused tests, and verify both packing and the previously released unpack preview.

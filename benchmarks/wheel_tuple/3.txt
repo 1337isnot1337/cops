@@ -1,0 +1,5 @@
+Finish this release with a preview for retagging. Subtracting a Python tag that isn't present should leave the remaining tags alone; the current CLI crashes on that valid operation. Repair it and preserve ordinary retagging behavior.
+
+Expose wheel.cli.tags.plan_tags(wheel, python_tags=None, abi_tags=None, platform_tags=None, build_tag=None, remove=False). Return a dictionary with absolute "source" and "destination" wheel paths and a boolean "remove_source". It is true only if --remove would delete a different source file. Apply the existing replacement, addition, subtraction, and Build rules when calculating the output filename. Add --dry-run to the existing tags command. It prints a single JSON array of these dictionaries in input order, preserving repeat operands. Preview must leave input and any existing destination bytes unchanged, including with --remove. Ordinary mode must continue printing the existing text output.
+
+Update the user-facing CLI docs with a runnable retagging preview example. Add regression tests for unchanged, renamed and multiple inputs, then re-run relevant coverage for the full three-command release and report what passed.
