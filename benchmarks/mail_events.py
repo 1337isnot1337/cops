@@ -143,7 +143,8 @@ def main():
     parser.add_argument('--binary', type=Path, default=ROOT / 'build/cops')
     binary = parser.parse_args().binary.resolve(strict=True)
     records = {k: [] for k in ('shell_headers', 'shell_json', 'shell_headers_helper',
-                               'shell_json_helper', 'mcp_json_helper', 'mcp_projected_helper')}
+                               'shell_json_helper', 'shell_headers_op_helper', 'shell_json_op_helper',
+                               'mcp_json_helper', 'mcp_projected_helper')}
     for suffix in ('', '_cached_identity', '_cached_identity_tool'):
         for arm in ('mcp_json', 'mcp_projected'):
             records[arm + suffix] = []
@@ -165,6 +166,13 @@ def main():
                     records[key].append((f'text((await tools.exec_command({{cmd:{compact(cmd)}}})).output)', body))
                     shell = saved_call('async c=>text((await tools.exec_command({cmd:c})).output)', [cmd], i == 0)
                     arm = key + '_helper'
+                    records[arm].append((shell, body))
+                    js_checks.append(dict(arm=arm, code=shell, expected=body, args={'cmd': cmd}, shell=True))
+                    # As in the direct helper, bind the operation once and pass just the varying numbers.
+                    helper = f'async(...p)=>text((await tools.exec_command({{cmd:[{code},...p].join(" ")}})).output)'
+                    numbers = [opt[k] for k in ('after', 'limit') if k in opt]
+                    shell = saved_call(helper, numbers, i == 0)
+                    arm = key + '_op_helper'
                     records[arm].append((shell, body))
                     js_checks.append(dict(arm=arm, code=shell, expected=body, args={'cmd': cmd}, shell=True))
                 for cache in ('', 'identity', 'identity_tool'):
