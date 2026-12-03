@@ -37,6 +37,23 @@ Search by topic. For example, `8 fs mode` returns `123 file # fs mode`. Run `123
 
 The [three-stage coding benchmark](benchmarks/RUNTIME_COMPARISON.md) reports ordinary shell, v0.4.0, and the new commands on the same python-dotenv release task. It includes onboarding, cache usage, tool adoption, correctness and elapsed time.
 
+## Native source reads for agents
+
+`cops-read FILE [FIRST [LAST]]` writes source bytes. Lines are one-based and inclusive. A single bound reads through EOF. Read several files or ranges in order with `r src/main.py 40 80 tests/test_main.py 1 20`. The reader concatenates the results and stops on the first error. Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.7.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+
+To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
+
+```sh
+(
+  state=$(mktemp -d) || exit 1
+  trap 'rm -rf -- "$state"' EXIT
+  make -s install-reader BINDIR="$state/bin" || exit 1
+  PATH="$state/bin:$PATH" COPS_READ_SESSION="$state" your-agent
+)
+```
+
+With `COPS_READ_SESSION` set, a repeated span can appear as `@3` or `@3:42-76`. Run `r @3:42-76` to recover exactly those original bytes, even after the file changes. Passing several handles reads them in order. The reader compares the actual lines and can recognize unchanged blocks moved by an edit. Files over 1 MiB and binary inputs pass through as raw bytes. If a source line itself looks like a reference, the reader reports literal output on stderr. In a batch it identifies raw byte ranges as `[start,end)`. A session keeps up to 8 MiB of private history. Give each agent its own directory. For a byte-exact stream into another program, use `cat`, `sed`, or `env -u COPS_READ_SESSION r FILE`. The shell setup above removes the history when the agent exits. [Agent comparisons, replay and recovery costs](benchmarks/SOURCE_READS.md)
+
 ## Compact feedback for ordinary pytest commands
 
 In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.6.0/cops_pytest_agent-0.6.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**. With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.

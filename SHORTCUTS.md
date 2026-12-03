@@ -39,6 +39,8 @@ In a compact path list, a line such as `src/Report….py` is a template. Insert 
 - `match -F` searches literal text across paths. When `match` or `files` encounters an error after finding useful rows, it emits the rows, writes the diagnostic to stderr and exits 2. JSON and saved results include `partial: true` and the diagnostic. A clean empty search exits 1.
 - `tb` returns 1 when there is no traceback. An incomplete, unrecognized or grouped final traceback returns 2. It reads ordinary, unprefixed traceback text and reports the exception's first line.
 
+In an agent environment with the optional source reader, `r FILE [FIRST [LAST]] ...` returns selected source and `r @ID ...` retrieves earlier bytes. [Setup and range syntax](README.md#native-source-reads-for-agents)
+
 ## Git
 
 Run these from the checkout. Paths in results containing control characters are quoted in text. Use `--json` for the original path strings.
