@@ -19,3 +19,20 @@ Run from the benchmark checkout with the same isolated shell prerequisites as [t
 ```bash
 python3 benchmarks/dotenv_lifecycle.py --fixture /path/to/prepared-dotenv --seed 5301 --out /path/to/new/private-results
 ```
+
+### Comparing two cops runtimes with an ordinary shell
+
+Build both revisions with `make` in separate checkouts. Supply the same prepared fixture used above and a new private output directory. Register and check the full plan offline before starting the three model sessions.
+
+```sh
+args=(--old /path/to/old --candidate /path/to/candidate --fixture /path/to/fixture --out /path/to/new-results)
+python3 benchmarks/compare_lifecycle.py plan "${args[@]}"
+python3 benchmarks/compare_lifecycle.py check "${args[@]}"
+python3 benchmarks/compare_lifecycle.py run "${args[@]}"
+```
+
+The default order is baseline, candidate, plain. To counterbalance a repetition, supply a new output directory and include `--order plain candidate baseline` in all three commands. The defaults reproduce the practice seed, model, effort and 900-second scored turn budget above. The two cops arms practice the same operations. Only the first scored brief adds the arm-specific suggestions for reading a definition and diagnosing pytest failures. The other two briefs give all arms the same optional batching cue.
+
+The plan records the briefs, order, fixture, harness and SHA-256 hashes of both runtimes, including Python modules, native source and built plugins. Each arm starts a fresh conversation. The driver refuses to overwrite a started run. Per-turn usage, timing and the three gradeable snapshots are under `submissions/ARM/{control,treatment}/`, with `control` for the plain shell. Apply the milestone grading protocol above to every snapshot. A completed agent turn still requires independent correctness grading.
+
+To explore the effect of practicing the new commands, include the optional fourth arm in `--order baseline candidate plain practiced`. It uses the candidate runtime and the same first-brief cue as the candidate arm, with a dedicated symbol and pytest exercise. Report this training intervention separately and include its practice tokens and time.
