@@ -1,0 +1,101 @@
+{
+  "scope": "Offline context output prototype on the same 112 main session files as search-filters.json. Counts are literal syntax occurrences. Successful retained tool outputs were between one byte and 130,000 characters, free of explicit truncation markers, and attributable to one rg or rg plus head/sed (optionally preceded by cd). Aggregated tool bytes can omit information before retention. Raw arguments, source and transcripts are protected.",
+  "filename_only": {
+    "scoped_rg_list": 37,
+    "isolatable_successful_scoped_path_lists": 2,
+    "visible_paths": 3,
+    "visible_output_tokens": 65,
+    "group_directory_saved_tokens": 0,
+    "initial_literal_flag_calls": 24,
+    "projected_command_delta_with_existing_numeric_and_l": 10,
+    "projected_command_delta_with_new_numeric": -38
+  },
+  "rg_context": {
+    "codex_occurrences": 278,
+    "claude_occurrences": 14,
+    "codex_retained_outputs": 25,
+    "claude_retained_outputs": 0,
+    "smaller_outputs": 22
+  },
+  "native_replay": {
+    "metric": "o200k_base complete command text and retained tool output (the app-level combined stream). Per-stream attribution is unavailable on these historical records. The live executable transforms stdout only. g means a fresh symlink to the native helper. Direct changes only the executable. Pipelined commands pass the original shell text as a single bash -c argument under g --exec. All retained byte sequences were recovered with the compiled --unpack. Recorded shell source was never run.",
+    "direct": {
+      "samples": 17,
+      "command": [
+        500,
+        500
+      ],
+      "output": [
+        22955,
+        20922
+      ]
+    },
+    "pipeline": {
+      "samples": 8,
+      "command": [
+        341,
+        444
+      ],
+      "output": [
+        12904,
+        8647
+      ]
+    },
+    "total_commands_and_outputs": [
+      36700,
+      30513
+    ]
+  },
+  "fixture": {
+    "upstream_commit": "d6c0b9638349a7dd605d60ee555ff60421c1a594",
+    "runs": 31,
+    "cases": {
+      "single": {
+        "rg": {
+          "command_tokens": 21,
+          "output_tokens": 166,
+          "elapsed_median_ms": 2.941
+        },
+        "heading": {
+          "command_tokens": 23,
+          "output_tokens": 166,
+          "elapsed_median_ms": 2.921
+        },
+        "compact": {
+          "command_tokens": 21,
+          "output_tokens": 139,
+          "elapsed_median_ms": 3.489
+        }
+      },
+      "multiple": {
+        "rg": {
+          "command_tokens": 25,
+          "output_tokens": 402,
+          "elapsed_median_ms": 4.254
+        },
+        "heading": {
+          "command_tokens": 27,
+          "output_tokens": 213,
+          "elapsed_median_ms": 4.227
+        },
+        "compact": {
+          "command_tokens": 25,
+          "output_tokens": 207,
+          "elapsed_median_ms": 4.822
+        }
+      },
+      "selected": {
+        "rg": {
+          "command_tokens": 31,
+          "output_tokens": 196,
+          "elapsed_median_ms": 5.271
+        },
+        "compact": {
+          "command_tokens": 44,
+          "output_tokens": 98,
+          "elapsed_median_ms": 6.994
+        }
+      }
+    }
+  }
+}

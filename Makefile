@@ -50,6 +50,10 @@ build/cops-read: native/source_read.c Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
+build/cops-context: native/context_output.c Makefile
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
+
 install: build/cops build/cops-read $(EDIT_HOOK)
 	@test ! -e "$(BINDIR)/cops-read" && test ! -L "$(BINDIR)/cops-read" || test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)"
 	./cops.py link "$(BINDIR)" --native

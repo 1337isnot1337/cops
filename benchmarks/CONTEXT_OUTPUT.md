@@ -1,0 +1,19 @@
+# Native context output prototype
+
+Build the optional terminal formatter with `make build/cops-context`. The benchmarks give that binary the name `g` in a fresh agent directory. It accepts ordinary ripgrep arguments, passes them unchanged to `rg`, and compacts consecutive numbered result lines. Use `g --exec COMMAND ARG...` to format the final stdout of an existing command or shell pipeline. Both forms pass through the command's stderr and shell exit status. The formatter may buffer up to 64 result rows per block, so stdout and stderr may interleave differently. Use this format at the point where an agent reads the result. Programs that consume conventional ripgrep rows can read the expanded stream.
+
+A block header such as `@@10-16:12,15<TAB>src/main.py` introduces seven literal source lines in order. Source lines 12 and 15 matched. The other five were context. An empty path field corresponds to bare numbered lines. Unpacked rows use the original path, separators, numbers, source text and line endings. Literal result lines beginning with two at signs gain one escape character. `g --unpack < packed.txt` restores the original bytes. `g --pack` formats an already selected input stream. When the exit status of an existing pipeline matters, wrap its original shell invocation with `--exec`.
+
+In the historical replay, 17 direct searches used 500 command tokens with either name. Their returned data shrank from 22,955 to 20,922 tokens. Wrapping the eight original selectors in an extra shell increased their command text by 103 tokens, and their returned data shrank from 12,904 to 8,647. All 25 retained outputs expanded byte-for-byte. The combined command and output total fell from 36,700 to 30,513 o200k tokens. Those earlier records combine stdout and stderr. All 25 came from Codex. Fourteen additional Claude context searches appeared inside compound commands without isolated matching results. Adoption, subsequent context growth and changes in task success require a live comparison.
+
+The pinned python-dotenv fixture checks ordinary ripgrep, ripgrep's built-in headings and the native formatter directly. With one searched file, command plus output cost 187 tokens with ripgrep, 189 with headings and 160 with compact output. With multiple files, the corresponding totals were 427, 240 and 232. Headings accounted for most of the multi-file saving. Wrapping a separate `head` selection reduced 227 tokens to 142 while returning the same 15 original rows on expansion. These three native calls took approximately 0.55, 0.57 and 1.72 milliseconds longer than the corresponding ordinary shells on one machine (31 rotated repeats).
+
+The scoped filename-only audit found two attributable result sets with three paths. Grouping their directories saved zero output tokens. A new direct filename-only command was projected to save 38 invocation tokens across the 24 scoped calls that already began with the literal list flag. The prototype targets numbered source rows.
+
+```sh
+make build/cops-context
+python tests/test_context_output.py -q
+python benchmarks/context_output_costs.py PYTHON_DOTENV_CHECKOUT build/cops-context --repeat 31
+```
+
+The benchmark requires Linux CPU affinity, `git`, Bash, ripgrep and `tiktoken`. It extracts upstream Git object `d6c0b9638349a7dd605d60ee555ff60421c1a594`, verifies full decoded stdout, and records wall time through the shell. The machine-readable numbers are in [the receipt](results/context-output.json).
