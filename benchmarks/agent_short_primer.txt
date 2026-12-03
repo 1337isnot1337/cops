@@ -1,0 +1,1 @@
+Optional cops commands: 24 build.log folds repeated lines; 3 state.json status reads a JSON field; 8 fs mode finds file permissions. Use familiar shell commands directly.
