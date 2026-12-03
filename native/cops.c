@@ -469,6 +469,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "jobs.inc"
 #include "trace.inc"
 #include "capture.inc"
+#include "mail_config.inc"
 #include "git.inc"
 #include "text.inc"
 
@@ -587,6 +588,25 @@ static int backend(char **argv, const char *job_resume) {
 
 int main(int argc, char **argv) {
     const char *slash = strrchr(argv[0], '/');
+    if (argc > 1 && !strcmp(argv[1], "--mail-call") &&
+        !isdigit((unsigned char)(slash ? slash[1] : argv[0][0]))) {
+#ifdef COPS_MAIL
+        long id;
+        if (argc < 4 || !positive(argv[2], &id) || id < 170 || id > 177 ||
+            (strcmp(argv[3], "json") && strcmp(argv[3], "text"))) return 2;
+        struct output out = {0};
+        int code = mail_command((int)id, argc - 4, argv + 4, !strcmp(argv[3], "json"), &out);
+        if (code == DEFER || out.overflow) {
+            fputs("cops: invalid mail arguments\n", stderr);
+            return 2;
+        }
+        if (out.size && fwrite(out.bytes, 1, out.size, stdout) != out.size) return 2;
+        return code;
+#else
+        fputs("cops: build mail with make, libcurl and Jansson\n", stderr);
+        return 2;
+#endif
+    }
     if (argc == 2 && !strcmp(argv[1], "--native-ids") &&
         !isdigit((unsigned char)(slash ? slash[1] : argv[0][0]))) {
         for (size_t i = 0; i < COUNT(entries); ++i)

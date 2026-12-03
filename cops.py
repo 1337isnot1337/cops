@@ -600,6 +600,7 @@ def remote_flags(parser, *, timeout=True):
 
 
 def parser():
+    from cops_mail import add_mail_parsers
     from cops_codes import add_code_parsers
     from cops_remote import ssh_run
     from cops_inspect import process_inspect, service_inspect, disk_inspect, pr_inspect
@@ -621,6 +622,7 @@ cops ssh HOST [options] -- COMMAND ARG...''')
     add_brief_reads(commands)
     add_lookups(commands)
     add_code_parsers(commands)
+    add_mail_parsers(commands)
     add_file_shortcuts(commands)
     q = commands.add_parser('files', help='first matching paths from rg --files')
     q.add_argument('pattern', help='ripgrep regex matched against file paths')

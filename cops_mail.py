@@ -1,0 +1,59 @@
+"""Parser metadata and Python entry point for the native Agent Mail client."""
+import argparse
+import os
+from pathlib import Path
+
+from cops import CopsError, positive_int
+
+
+def add_mail_parsers(commands):
+    group = commands.add_parser('mail', help='Agent Mail inbox, messages and file reservations')
+    verbs = group.add_subparsers(required=True)
+    definitions = (
+        ('inbox', 'peek unread mail without marking it read', ('N?',)),
+        ('read', 'read a delivered message by ID', ('ID',)),
+        ('reply', 'reply to a message', ('ID', 'BODY')),
+        ('send', 'send a message to one agent', ('TO', 'SUBJECT', 'BODY')),
+        ('ack', 'acknowledge a delivered message', ('ID',)),
+        ('reserve', 'reserve paths for this agent', ('PATH+',)),
+        ('release', 'release reservations by ID', ('ID+',)),
+        ('agents', 'list project agents', ()),
+    )
+    for number, (name, help_text, fields) in enumerate(definitions, 170):
+        leaf = verbs.add_parser(name, help=help_text)
+        for field in fields:
+            label = field.rstrip('?+')
+            options = {'metavar': label}
+            if field[-1] in '?+':
+                options['nargs'] = field[-1]
+            if label in ('ID', 'N'):
+                options['type'] = positive_int
+            leaf.add_argument(label.lower(), **options)
+        if name == 'send':
+            leaf.add_argument('--thread')
+            leaf.add_argument('--topic')
+        if name in ('reply', 'send'):
+            leaf.add_argument('--key', help='server idempotency key')
+        leaf.add_argument('--json', action='store_true', default=argparse.SUPPRESS)
+        leaf.set_defaults(handler=mail_call, mail_id=number, mail_fields=fields)
+
+
+def mail_call(args):
+    if getattr(args, 'save', None):
+        raise CopsError('mail does not accept --save')
+    binary = Path(__file__).resolve().parent / 'build' / 'cops'
+    if not os.access(binary, os.X_OK):
+        raise CopsError('build mail with make, libcurl and Jansson')
+    words = []
+    for key in ('thread', 'topic', 'key'):
+        value = getattr(args, key, None)
+        if value is not None:
+            words += ['--' + key, value]
+    for field in args.mail_fields:
+        value = getattr(args, field.rstrip('?+').lower())
+        if isinstance(value, list):
+            words.extend(map(str, value))
+        elif value is not None:
+            words.append(str(value))
+    os.execv(binary, [str(binary), '--mail-call', str(args.mail_id),
+                      'json' if getattr(args, 'json', False) else 'text', *words])
