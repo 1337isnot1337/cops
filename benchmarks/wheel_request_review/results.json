@@ -1,0 +1,383 @@
+{
+  "cohorts": {
+    "ordinary": [
+      {
+        "arm": "1-cops",
+        "events_sha256": "7bbd6b16960c5f89c0be8e9f97653c63e9c0457a922aad7744ab7ecf531422d8",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 8,
+            "provider_tokens": 129309
+          },
+          {
+            "stage": 2,
+            "requests": 8,
+            "provider_tokens": 198825
+          },
+          {
+            "stage": 3,
+            "requests": 5,
+            "provider_tokens": 162250
+          }
+        ],
+        "completion_only": [],
+        "mixed_completion_intervals": 0,
+        "discovery_then_only_literal_reads": [
+          {
+            "stage": 2,
+            "request": 10,
+            "provider_tokens": 22663,
+            "paths": [
+              "docs/reference/wheel_pack.rst",
+              "tests/test_release_stage2.py"
+            ]
+          }
+        ]
+      },
+      {
+        "arm": "1-shell",
+        "events_sha256": "79cbb06439a23b0c2f35e2015158fb2f1382a549b13c4a99d26b814e893e027d",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 8,
+            "provider_tokens": 115720
+          },
+          {
+            "stage": 2,
+            "requests": 9,
+            "provider_tokens": 204849
+          },
+          {
+            "stage": 3,
+            "requests": 7,
+            "provider_tokens": 226420
+          }
+        ],
+        "completion_only": [
+          {
+            "stage": 1,
+            "request": 5,
+            "provider_tokens": 15482,
+            "progress_message": false,
+            "completed": [
+              {
+                "duration_ms": 3010,
+                "exit": 1,
+                "pytest": true
+              }
+            ]
+          }
+        ],
+        "mixed_completion_intervals": 3,
+        "discovery_then_only_literal_reads": []
+      },
+      {
+        "arm": "2-cops",
+        "events_sha256": "881410efb5b74979fdaf3c2baa6fde9df359bf4e14d3d108a1962a985ff23da6",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 10,
+            "provider_tokens": 164269
+          },
+          {
+            "stage": 2,
+            "requests": 6,
+            "provider_tokens": 144926
+          },
+          {
+            "stage": 3,
+            "requests": 6,
+            "provider_tokens": 194308
+          }
+        ],
+        "completion_only": [
+          {
+            "stage": 1,
+            "request": 8,
+            "provider_tokens": 18874,
+            "progress_message": true,
+            "completed": [
+              {
+                "duration_ms": 4800,
+                "exit": 1,
+                "pytest": true
+              }
+            ]
+          }
+        ],
+        "mixed_completion_intervals": 0,
+        "discovery_then_only_literal_reads": [
+          {
+            "stage": 2,
+            "request": 12,
+            "provider_tokens": 23021,
+            "paths": [
+              "tests/test_release_stage2.py"
+            ]
+          }
+        ]
+      },
+      {
+        "arm": "2-shell",
+        "events_sha256": "7a173ac935ede8b8530a40dce4678c055b0942e5b7a4a4aa0cfd4088b7e67dd2",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 8,
+            "provider_tokens": 123884
+          },
+          {
+            "stage": 2,
+            "requests": 6,
+            "provider_tokens": 147739
+          },
+          {
+            "stage": 3,
+            "requests": 6,
+            "provider_tokens": 197731
+          }
+        ],
+        "completion_only": [],
+        "mixed_completion_intervals": 0,
+        "discovery_then_only_literal_reads": [
+          {
+            "stage": 3,
+            "request": 16,
+            "provider_tokens": 31596,
+            "paths": [
+              "docs/reference/wheel_tags.rst",
+              "tests/test_release_stage3.py"
+            ]
+          }
+        ]
+      }
+    ],
+    "prior": [
+      {
+        "arm": "1-base",
+        "events_sha256": "af8fb77d5418e4b8d7f879ed82f07d782d13fade4ab218413ec551225083db50",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 9,
+            "provider_tokens": 137283
+          },
+          {
+            "stage": 2,
+            "requests": 7,
+            "provider_tokens": 161831
+          },
+          {
+            "stage": 3,
+            "requests": 6,
+            "provider_tokens": 187612
+          }
+        ],
+        "completion_only": [],
+        "mixed_completion_intervals": 1,
+        "discovery_then_only_literal_reads": [
+          {
+            "stage": 3,
+            "request": 18,
+            "provider_tokens": 29850,
+            "paths": [
+              "docs/reference/wheel_tags.rst",
+              "tests/test_release_stage3.py"
+            ]
+          }
+        ]
+      },
+      {
+        "arm": "1-tuple",
+        "events_sha256": "2170d42972a672ff577761b6658c78b6a6b494d3485332fe669f18a007c11213",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 9,
+            "provider_tokens": 146969
+          },
+          {
+            "stage": 2,
+            "requests": 7,
+            "provider_tokens": 177651
+          },
+          {
+            "stage": 3,
+            "requests": 7,
+            "provider_tokens": 243586
+          }
+        ],
+        "completion_only": [
+          {
+            "stage": 1,
+            "request": 6,
+            "provider_tokens": 17891,
+            "progress_message": false,
+            "completed": [
+              {
+                "duration_ms": 3199,
+                "exit": 1,
+                "pytest": true
+              }
+            ]
+          },
+          {
+            "stage": 3,
+            "request": 22,
+            "provider_tokens": 37191,
+            "progress_message": false,
+            "completed": [
+              {
+                "duration_ms": 2933,
+                "exit": 0,
+                "pytest": true
+              }
+            ]
+          }
+        ],
+        "mixed_completion_intervals": 1,
+        "discovery_then_only_literal_reads": []
+      },
+      {
+        "arm": "2-base",
+        "events_sha256": "e2bd3ab7c0dbffa0563c10a1004e261d23c72fe50d4bcaf03e7795dbb817e4a4",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 8,
+            "provider_tokens": 128694
+          },
+          {
+            "stage": 2,
+            "requests": 5,
+            "provider_tokens": 125345
+          },
+          {
+            "stage": 3,
+            "requests": 5,
+            "provider_tokens": 166757
+          }
+        ],
+        "completion_only": [],
+        "mixed_completion_intervals": 0,
+        "discovery_then_only_literal_reads": []
+      },
+      {
+        "arm": "2-tuple",
+        "events_sha256": "2105827396d8d6bef72f78acc638aa79217de415be250b0455c0bffc75af3eb6",
+        "stages": [
+          {
+            "stage": 1,
+            "requests": 8,
+            "provider_tokens": 126130
+          },
+          {
+            "stage": 2,
+            "requests": 8,
+            "provider_tokens": 192673
+          },
+          {
+            "stage": 3,
+            "requests": 6,
+            "provider_tokens": 194350
+          }
+        ],
+        "completion_only": [],
+        "mixed_completion_intervals": 0,
+        "discovery_then_only_literal_reads": []
+      }
+    ]
+  },
+  "real_client_offline": {
+    "paid_calls": 0,
+    "rows": [
+      {
+        "environment": "shell",
+        "yield_time_ms": 1000,
+        "request_sequence": [
+          "exec_command",
+          "write_stdin",
+          "finish"
+        ],
+        "test_selection_sha256": "760b40aeb95f278635be47025fad9fa2a739b6c6a328913ab98dd7ced53c3c94",
+        "collected": 49,
+        "failed": 2,
+        "pytest_seconds": 5.719102909,
+        "exit": 1
+      },
+      {
+        "environment": "shell",
+        "yield_time_ms": 10000,
+        "request_sequence": [
+          "exec_command",
+          "finish"
+        ],
+        "test_selection_sha256": "760b40aeb95f278635be47025fad9fa2a739b6c6a328913ab98dd7ced53c3c94",
+        "collected": 49,
+        "failed": 2,
+        "pytest_seconds": 5.559883753,
+        "exit": 1
+      },
+      {
+        "environment": "cops",
+        "yield_time_ms": 10000,
+        "request_sequence": [
+          "exec_command",
+          "finish"
+        ],
+        "test_selection_sha256": "760b40aeb95f278635be47025fad9fa2a739b6c6a328913ab98dd7ced53c3c94",
+        "collected": 49,
+        "failed": 2,
+        "pytest_seconds": 5.598922567,
+        "exit": 1
+      },
+      {
+        "environment": "cops",
+        "yield_time_ms": 1000,
+        "request_sequence": [
+          "exec_command",
+          "write_stdin",
+          "finish"
+        ],
+        "test_selection_sha256": "760b40aeb95f278635be47025fad9fa2a739b6c6a328913ab98dd7ced53c3c94",
+        "collected": 49,
+        "failed": 2,
+        "pytest_seconds": 5.556738801,
+        "exit": 1
+      }
+    ]
+  },
+  "fixture_controls": {
+    "subsets": [
+      {
+        "arm": "1-shell",
+        "focused": 4,
+        "broad": 29,
+        "intersection": 4
+      },
+      {
+        "arm": "2-cops",
+        "focused": 4,
+        "broad": 49,
+        "intersection": 4
+      }
+    ],
+    "metadata_control": [
+      {
+        "generated_empty_metadata_dirs": 6,
+        "removed_in_disposable_copy": 0,
+        "exit": 1,
+        "passed": false
+      },
+      {
+        "generated_empty_metadata_dirs": 6,
+        "removed_in_disposable_copy": 6,
+        "exit": 0,
+        "passed": true
+      }
+    ]
+  }
+}
