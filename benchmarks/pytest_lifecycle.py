@@ -61,7 +61,7 @@ def preflight(work, private, context):
         p.unlink()
 
 
-def measure(name, args, plan, modules):
+def measure(name, args, plan, modules, setup=None):
     private = args.out/'submissions'/name
     private.mkdir()
     work = private/'work'
@@ -71,8 +71,11 @@ def measure(name, args, plan, modules):
         shutil.copytree(args.fixture, work, symlinks=True)
         if fixture_hash(work) != plan['fixture_sha256']:
             raise RuntimeError('starting workspace changed')
-        context = context_for(private, modules, name.endswith('-auto'))
-        preflight(work, private, context)
+        if setup is None:
+            context = context_for(private, modules, name.endswith('-auto'))
+            preflight(work, private, context)
+        else:
+            context = setup(work, private, modules, name)
         with session('control', work, private, plan['model'], plan['effort'], context=context) as (agent, startup):
             row.update(thread_id=agent.thread, startup_seconds=startup)
             seen = set()
