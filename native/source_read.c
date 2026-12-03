@@ -52,8 +52,26 @@ static bool number(const char **ptr, uint64_t *result) {
     return n != 0;
 }
 
+/* A batched stream normally needs no framing. Track offsets only in reference
+   mode so even a literal handle or a missing final LF remains unambiguous. */
+static bool track_batch;
+static uint64_t written, line_start;
+
 static bool output(const void *data, size_t n) {
-    return fwrite(data, 1, n, stdout) == n;
+    if (fwrite(data, 1, n, stdout) != n) return false;
+    if (track_batch && n) {
+        const char *bytes = data;
+        for (size_t i = n; i > 0; --i) {
+            if (bytes[i - 1] == '\n') { line_start = written + i; break; }
+        }
+        written += n;
+    }
+    return true;
+}
+
+static void raw_span(uint64_t start, uint64_t end) {
+    if (track_batch && end > start)
+        fprintf(stderr, "cops-read: raw bytes [%" PRIu64 ",%" PRIu64 ")\n", start, end);
 }
 
 static bool handle(const char *p, uint64_t *id, uint64_t *first, uint64_t *last) {
@@ -66,6 +84,7 @@ static bool handle(const char *p, uint64_t *id, uint64_t *first, uint64_t *last)
 
 /* Also handles pipes and files too large for the history, with bounded memory. */
 static int raw(FILE *file, uint64_t first, uint64_t last) {
+    uint64_t span = line_start;
     char buf[32768];
     uint64_t line = 1;
     size_t n;
@@ -83,6 +102,7 @@ static int raw(FILE *file, uint64_t first, uint64_t last) {
         }
         if (!output(buf + start, stop - start)) return 1;
     }
+    raw_span(span, written);
     return ferror(file) || fflush(stdout) ? 1 : 0;
 }
 
@@ -294,7 +314,10 @@ static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
     int status = 0;
     if (!count) goto done;
     bool literal = literal_handles(data + begin, end - begin);
-    if (literal) fputs("cops-read: literal handles; raw stdout\n", stderr);
+    if (literal) {
+        if (track_batch) raw_span(written, written + end - begin);
+        else fputs("cops-read: literal handles; raw stdout\n", stderr);
+    }
     struct stat named;
     if (count > LINE_LIMIT || !(path = realpath(name, NULL)) || strlen(path) > PATH_MAX ||
         stat(path, &named) || named.st_dev != st.st_dev || named.st_ino != st.st_ino ||
@@ -332,27 +355,72 @@ done:
     return status;
 }
 
-int main(int argc, char **argv) {
-    uint64_t first = 1, last = UINT64_MAX, id;
-    if (argc == 2) {
-        uint64_t begin, end;
-        if (handle(argv[1], &id, &begin, &end)) return recover(id, begin, end);
+struct operand {
+    const char *file;
+    uint64_t first, last, id;
+};
+
+static bool range_word(const char *s) {
+    return (*s >= '0' && *s <= '9') || (*s == '-' && strcmp(s, "--") != 0);
+}
+
+static int parse(int argc, char **argv, struct operand *items) {
+    int count = 0;
+    for (int i = 1; i < argc;) {
+        bool literal = !strcmp(argv[i], "--");
+        if (literal && ++i == argc) return 0;
+        const char *name = argv[i++];
+        struct operand *item = &items[count++];
+        if (!literal && handle(name, &item->id, &item->first, &item->last)) continue;
+        item->file = name;
+        item->first = 1;
+        item->last = UINT64_MAX;
+        if (i < argc && range_word(argv[i])) {
+            const char *p = argv[i++];
+            if (!number(&p, &item->first) || *p) return 0;
+            if (i < argc && range_word(argv[i])) {
+                p = argv[i++];
+                if (!number(&p, &item->last) || *p || item->last < item->first) return 0;
+            }
+        }
     }
-    if (argc < 2 || argc > 4) goto usage;
-    if (argc >= 3) {
-        const char *p = argv[2];
-        if (!number(&p, &first) || *p) goto usage;
+    return count;
+}
+
+static int read_operand(const struct operand *item) {
+    if (!item->file) {
+        uint64_t start = line_start;
+        int code = recover(item->id, item->first, item->last);
+        raw_span(start, written);
+        return code;
     }
-    if (argc == 4) {
-        const char *p = argv[3];
-        if (!number(&p, &last) || *p || first > last) goto usage;
-    }
-    FILE *file = fopen(argv[1], "rb");
-    if (!file) { perror(argv[1]); return 1; }
-    int status = source(file, argv[1], first, last);
+    FILE *file = fopen(item->file, "rb");
+    if (!file) { perror(item->file); return 1; }
+    /* Joining two files without an LF could form a literal handle. Preserve
+       the bytes on both sides and label the entire joined line as raw. */
+    int status = track_batch && line_start != written
+               ? raw(file, item->first, item->last)
+               : source(file, item->file, item->first, item->last);
     if (fclose(file)) status = 1;
     return status;
-usage:
-    fputs("usage: cops-read FILE [FIRST [LAST]] | cops-read @ID\n", stderr);
-    return 2;
+}
+
+int main(int argc, char **argv) {
+    struct operand *items = calloc((size_t)argc, sizeof(*items));
+    if (!items) { perror("cops-read"); return 1; }
+    int count = parse(argc, argv, items);
+    if (!count) {
+        fputs("usage: cops-read FILE [FIRST [LAST]] ... | cops-read @ID ...\n", stderr);
+        free(items);
+        return 2;
+    }
+    /* A recovery-only batch always writes literal bytes. */
+    if (count > 1 && getenv("COPS_READ_SESSION")) {
+        for (int i = 0; i < count; ++i)
+            if (items[i].file) track_batch = true;
+    }
+    int status = 0;
+    for (int i = 0; i < count && !status; ++i) status = read_operand(&items[i]);
+    free(items);
+    return status;
 }
