@@ -50,6 +50,14 @@ class ContextOutput(unittest.TestCase):
                 self.assertRegex(packed.stdout, rb'@@[2-9][0-9]*\t[^\n]+/\n')
                 decoded = self.run_tool(['--unpack'], packed.stdout)
                 self.assertEqual((decoded.returncode, decoded.stdout), (0, raw.stdout))
+            read_fd, write_fd = os.pipe()
+            os.close(read_fd)
+            try:
+                for cmd in (['rg', '--files'], [BINARY, '--paths']):
+                    result = subprocess.run(cmd, cwd=root, stdout=write_fd, stderr=subprocess.PIPE)
+                    self.assertEqual((result.returncode, result.stderr), (0, b''))
+            finally:
+                os.close(write_fd)
             error = subprocess.run(['rg', '--files', 'missing'], cwd=root, capture_output=True)
             failed = self.run_tool(['--paths', 'missing'], cwd=root)
             self.assertEqual((failed.returncode, failed.stderr), (error.returncode, error.stderr))

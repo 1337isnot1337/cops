@@ -52,8 +52,16 @@ static bool parse(struct row *r) {
     return false;
 }
 
+/* In --paths, let rg observe a closed reader and return its own exit status. */
+static volatile sig_atomic_t closed_pipe;
+
+static void path_pipe_closed(int signo) {
+    (void)signo;
+    closed_pipe = 1;
+}
+
 static void write_bytes(const char *p, size_t n) {
-    if (fwrite(p, 1, n, stdout) != n) exit(2);
+    if (!closed_pipe && fwrite(p, 1, n, stdout) != n && !closed_pipe) exit(2);
 }
 
 static void literal(const char *p, size_t n) {
@@ -159,7 +167,7 @@ static int pack_paths(FILE *input) {
     char *data = NULL;
     size_t capacity = 0;
     ssize_t count;
-    while ((count = getdelim(&data, &capacity, '\0', input)) >= 0) {
+    while (!closed_pipe && (count = getdelim(&data, &capacity, '\0', input)) >= 0) {
         size_t n = (size_t)count, prefix = 0;
         bool complete = n && data[n - 1] == '\0';
         if (complete) data[n - 1] = '\n';
@@ -184,7 +192,8 @@ static int pack_paths(FILE *input) {
     }
     free(data);
     flush_paths(&g);
-    return ferror(input) || fflush(stdout) ? 2 : 0;
+    int failed = ferror(input) || fflush(stdout);
+    return failed && !closed_pipe ? 2 : 0;
 }
 
 static int unpack_paths(FILE *input, unsigned count, const char *dir, size_t n) {
@@ -320,7 +329,8 @@ int main(int argc, char **argv) {
     FILE *in = fdopen(ends[0], "r");
     int rc = 2;
     if (in) {
-        rc = paths ? pack_paths(in) : pack(in);
+        if (!paths || signal(SIGPIPE, path_pipe_closed) != SIG_ERR)
+            rc = paths ? pack_paths(in) : pack(in);
         fclose(in);
     } else {
         close(ends[0]);
