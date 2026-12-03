@@ -79,3 +79,21 @@ python3 benchmarks/report_pytest_lifecycle.py --out /path/to/private-results \
 The reporter uses `tree-sitter` and `tree-sitter-bash` for written Bash command counts and the independent grader described above. Its summary includes model requests, provider token components, test invocations observed by the plugin, sessions selecting the compact reporter, output signatures observed in completed shell items, and stage correctness. The selected-reporter flag is recorded at session start. A session can still replay its ordinary output later. Ambiguous shell item outputs are counted separately. Completed pytest sessions that disable all plugins cannot emit observation receipts. A preflight is excluded from model timing and pytest counts.
 
 An optional `--panel uniform` on the reporting command evaluates the entire four-arm set again in `grades-uniform/` and `summary-uniform.json`. Both reports record grading times, priority and CPU affinity. Keep the original panel in the primary results.
+
+## Stateful source reads
+
+Two independent pairs receive the same three release briefs, checked-out files, pytest feedback, shell permissions, and short reader instructions. Each session starts cold. The ordinary reader returns raw text. The other mode can replace previously shown text with a reference and can recover the original bytes after edits. The experiment compares the output modes of the same native binary. Both arms can use their usual shell commands and batch reads. The enrolled order is raw, references, references, raw.
+
+Prepare the same pinned checkout and held-out grader as above, a native `cops-read` executable, a directory containing the stable pytest modules, and an unused private results directory. Keep the three source inputs fixed across enrollment. This runner uses the existing host-local Codex login and the isolation settings from the cold pytest experiment.
+
+```bash
+args=(--fixture /path/to/prepared-dotenv --candidate /path/to/pytest-modules
+      --reader /path/to/cops-read --out /path/to/private-results)
+python3 benchmarks/source_refs_lifecycle.py plan "${args[@]}"
+python3 benchmarks/source_refs_lifecycle.py preflight "${args[@]}"
+python3 benchmarks/source_refs_lifecycle.py run "${args[@]}"
+python3 benchmarks/report_source_refs.py --out /path/to/private-results \
+  --upstream /path/to/pristine-dotenv --deps /path/to/grader-deps --python-prefix /path/to/python
+```
+
+The preflight checks both pytest entry points, byte-exact first reads, and historical expansion of a repeated range. It clears its temporary source state before every model run. The reporter requires `tree-sitter`, `tree-sitter-bash`, and `tiktoken`. Run it after the sessions finish, at ordinary process priority. It scores all saved stages independently. A source marker must appear in completed shell output and resolve against retained state to count. Numbered marker lines have their own count. Only bare marker lines enter the reconstructed-output estimate. Provider usage comes from the app-server receipts. Raw stdout, model transcripts, saved source chunks and repository snapshots stay in the private results directory.

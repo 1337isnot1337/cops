@@ -87,6 +87,14 @@ def _namespace(arm, directory, private_directory, context=None):
         mail = _mail_settings(context)
     broker = None
     path = "/usr/bin:/bin"
+    if context and "source_reader" in context:
+        reader = str(Path(context["source_reader"]).resolve(strict=True))
+        state = str(Path(context["source_state"]).resolve(strict=True))
+        args.extend(["--dir", "/usr/local/bin", "--ro-bind", reader, "/usr/local/bin/r",
+                     "--bind", state, "/tmp/.reader-state"])
+        path = "/usr/local/bin:" + path
+        if context["source_references"]:
+            pytest_env["COPS_READ_SESSION"] = "/tmp/.reader-state"
     if arm == "treatment":
         source = Path(os.environ.get("COPS_BENCH_SOURCE", Path(__file__).resolve().parents[1])).resolve(strict=True)
         engine = (source / "build/cops").resolve(strict=True)
@@ -148,8 +156,9 @@ def _namespace(arm, directory, private_directory, context=None):
 
 def _shell_env(env):
     shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
-    if "PYTEST_PLUGINS" in env:
-        shell_env["PYTEST_PLUGINS"] = env["PYTEST_PLUGINS"]
+    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION"):
+        if key in env:
+            shell_env[key] = env[key]
     if "COPS_MAIL_URL" in env:
         shell_env.update({key: env[key] for key in ("COPS_MAIL_URL", "COPS_MAIL_AGENT", "COPS_MAIL_PROJECT")})
     return shell_env
