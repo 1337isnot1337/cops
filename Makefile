@@ -8,8 +8,11 @@ ifneq ($(shell pkg-config --atleast-version=2.14 jansson 2>/dev/null && echo yes
 NATIVE_CFLAGS += -DCOPS_JANSSON $(shell pkg-config --cflags jansson)
 NATIVE_LIBS += $(shell pkg-config --libs jansson)
 ifneq ($(shell pkg-config --atleast-version=7.63.0 libcurl 2>/dev/null && echo yes),)
-NATIVE_CFLAGS += -DCOPS_MAIL $(shell pkg-config --cflags libcurl)
-NATIVE_LIBS += $(shell pkg-config --libs libcurl)
+NATIVE_CFLAGS += -DCOPS_MAIL
+NATIVE_LIBS += -ldl
+MAIL_PLUGIN = build/mail_transport.so
+MAIL_CFLAGS = $(shell pkg-config --cflags jansson libcurl)
+MAIL_LIBS = $(shell pkg-config --libs jansson libcurl)
 endif
 endif
 ifneq ($(shell pkg-config --exists libcrypto 2>/dev/null && echo yes),)
@@ -24,7 +27,11 @@ build/commands.inc: native/generate.py $(wildcard cops*.py)
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/generate.py > "$$tmp"; mv "$$tmp" "$@"
 
-build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc
+build/mail_transport.so: native/mail_transport.c Makefile
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(MAIL_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(MAIL_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
+
+build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | $(MAIL_PLUGIN)
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
 install: build/cops

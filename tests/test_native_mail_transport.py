@@ -21,13 +21,20 @@ HARNESS = r'''
 static const char *mail_setting(const char *key) {
     return strcmp(key, "url") == 0 ? getenv("COPS_MAIL_URL") : NULL;
 }
-#include "mail_transport.inc"
+#include <jansson.h>
+#include <unistd.h>
+#include "mail_loader.inc"
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
     json_t *params = json_loads(argv[2], 0, NULL);
     if (!params) return 2;
     json_t *answer = mail_rpc(argv[1], params);
+    if (answer && argc == 4) {
+        json_decref(answer);
+        if (unlink(argv[3])) return 2;
+        answer = mail_rpc(argv[1], params);
+    }
     json_decref(params);
     if (!answer) return 2;
     json_dumpf(answer, stdout, JSON_COMPACT | JSON_ENCODE_ANY);
@@ -86,8 +93,13 @@ class MailTransportTests(unittest.TestCase):
         storage = tempfile.TemporaryDirectory()
         cls.addClassCleanup(storage.cleanup)
         cls.binary = Path(storage.name) / 'transport'
-        subprocess.run(['cc', '-std=c17', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'native'),
-                        '-x', 'c', '-', *shlex.split(flags.stdout), '-o', cls.binary],
+        cc = ['cc', '-std=c17', '-Wall', '-Wextra', '-Werror']
+        cls.plugin = cls.binary.with_name('mail_transport.so')
+        subprocess.run([*cc, '-fPIC', '-shared', ROOT / 'native/mail_transport.c',
+                        *shlex.split(flags.stdout), '-o', cls.plugin], check=True)
+        core_flags = subprocess.check_output(['pkg-config', '--libs', '--cflags', 'jansson'], text=True)
+        subprocess.run([*cc, '-I', str(ROOT / 'native'), '-x', 'c', '-',
+                        *shlex.split(core_flags), '-ldl', '-o', cls.binary],
                        input=HARNESS, text=True, check=True)
         cls.server = ThreadingHTTPServer(('127.0.0.1', 0), Fixture)
         cls.addClassCleanup(cls.server.server_close)
@@ -161,12 +173,56 @@ class MailTransportTests(unittest.TestCase):
                 self.assertNotIn(b'fixture-token', response.stderr)
                 self.assertEqual(len(self.server.requests) - before, 1)
 
+    def test_loader_uses_only_sibling_and_keeps_loaded_handle(self):
+        self.set_json({'structuredContent': {'agents': []}})
+        with tempfile.TemporaryDirectory() as d:
+            binary = Path(d) / 'probe'
+            plugin = Path(d) / 'mail_transport.so'
+            shutil.copy2(self.binary, binary)
+            env = {**os.environ, 'COPS_MAIL_URL': self.url, 'LD_LIBRARY_PATH': str(self.plugin.parent)}
+            cmd = [binary, 'tools/call', '{}', plugin]
+            missing = subprocess.run(cmd, capture_output=True, env=env, timeout=2)
+            self.assertEqual(missing.returncode, 2)
+            self.assertIn(b'could not load sibling', missing.stderr)
+            self.assertEqual(self.server.requests, [])
+            shutil.copy2(self.plugin, plugin)
+            found = subprocess.run(cmd, capture_output=True, env=env, timeout=2)
+            self.assertEqual((found.returncode, json.loads(found.stdout)), (0, {'agents': []}))
+            self.assertFalse(plugin.exists())
+            self.assertEqual(len(self.server.requests), 2)
+
+    @unittest.skipUnless(shutil.which('readelf'), 'requires readelf')
+    def test_core_omits_libcurl_on_an_unrelated_command(self):
+        core = ROOT / 'build/cops'
+        plugin = core.with_name('mail_transport.so')
+        if not core.is_file() or not plugin.is_file():
+            self.skipTest('requires a native mail build')
+        for binary, uses_curl in ((core, False), (plugin, True)):
+            dynamic = subprocess.check_output(['readelf', '-d', binary])
+            self.assertEqual(b'libcurl' in dynamic, uses_curl)
+        env = {**os.environ, 'LD_DEBUG': 'libs'}
+        result = subprocess.run([core, '124', ROOT / 'Makefile'], env=env, capture_output=True, check=True)
+        self.assertEqual(int(result.stdout), (ROOT / 'Makefile').stat().st_size)
+        self.assertNotIn(b'mail_transport.so', result.stderr)
+        self.assertNotIn(b'libcurl', result.stderr)
+
     def test_oversize_response_fails_without_a_second_request(self):
         self.server.reply = (200, 'application/json', b' ' * (8 * 1024 * 1024 + 1), {})
         response = self.invoke()
         self.assertEqual((response.returncode, response.stdout), (2, b''))
         self.assertIn(b'exceeds 8 MiB', response.stderr)
         self.assertEqual(len(self.server.requests), 1)
+
+    def test_remote_bearer_requires_tls_before_any_http_request(self):
+        # Any attempted cleartext POST would go through our loopback proxy fixture.
+        self.set_json({'structuredContent': {'accepted': True}})
+        env = {**os.environ, 'COPS_MAIL_URL': 'http://agent-mail.invalid/mcp',
+               'COPS_MAIL_TOKEN': 'fixture-token', 'http_proxy': self.url, 'NO_PROXY': '', 'no_proxy': ''}
+        response = subprocess.run([self.binary, 'tools/call', '{}'], env=env, capture_output=True, timeout=2)
+        self.assertEqual((response.returncode, response.stdout), (2, b''))
+        self.assertIn(b'requires HTTPS', response.stderr)
+        self.assertNotIn(b'fixture-token', response.stderr)
+        self.assertEqual(self.server.requests, [])
 
     def test_rejects_non_http_urls_embedded_credentials_and_header_injection(self):
         for url, token in (('file:///tmp/example', ''), (self.url.replace('127.', 'user:private@127.'), ''),

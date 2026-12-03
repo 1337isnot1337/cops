@@ -1,5 +1,10 @@
 /* One stateless Agent Mail JSON-RPC request. The caller owns the returned value
    and must not retry or defer after a failure (the service may have committed it). */
+#define _GNU_SOURCE
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <arpa/inet.h>
 #include <curl/curl.h>
 #include <jansson.h>
@@ -150,8 +155,8 @@ static json_t *mail_payload(json_t *env, const char *method) {
     return payload;
 }
 
-static json_t *mail_rpc(const char *method, json_t *params) {
-    const char *url = mail_setting("url"), *token = getenv("COPS_MAIL_TOKEN");
+json_t *cops_mail_rpc(const char *url, const char *method, json_t *params) {
+    const char *token = getenv("COPS_MAIL_TOKEN");
     if (!url || !*url) {
         fputs("cops: mail: configure the Agent Mail URL\n", stderr);
         return NULL;
@@ -190,6 +195,11 @@ static json_t *mail_rpc(const char *method, json_t *params) {
         error = "expected an HTTP(S) Agent Mail URL without embedded credentials";
         goto done;
     }
+    bool local = mail_loopback(host);
+    if (token && *token && !local && strcmp(scheme, "https")) {
+        error = "a bearer token requires HTTPS outside loopback";
+        goto done;
+    }
     if (!mail_header(&headers, "Content-Type: application/json") ||
         !mail_header(&headers, "Accept: application/json, text/event-stream") ||
         !mail_header(&headers, "Expect:")) goto done;
@@ -202,7 +212,7 @@ static json_t *mail_rpc(const char *method, json_t *params) {
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body) ||
         curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1) ||
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L) ||
-        (mail_loopback(host) && curl_easy_setopt(curl, CURLOPT_PROXY, "")) ||
+        (local && curl_easy_setopt(curl, CURLOPT_PROXY, "")) ||
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L) ||
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L) ||
         curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L) ||
