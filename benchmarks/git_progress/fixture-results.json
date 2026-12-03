@@ -1,0 +1,585 @@
+{
+  "git": "git version 2.56.1",
+  "fixture_head": "1fe8d3a6910e6e933f0bd6b063047a213198ee71",
+  "fixture_tree": "7dee0924c255580a304f671abc58163d12be135c",
+  "files": 16,
+  "seconds_per_file": {
+    "brief": 0.18,
+    "long": 0.8
+  },
+  "cases": [
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": null,
+      "stderr": "pty",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 12,
+      "progress_bytes": 340,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": true,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        95,
+        437
+      ],
+      "elapsed_seconds": 3.134
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": 10,
+      "stderr": "pty",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        95,
+        84
+      ],
+      "elapsed_seconds": 3.133
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": null,
+      "stderr": "pty",
+      "quiet": true,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [],
+      "non_progress_stderr": [
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        0,
+        42
+      ],
+      "elapsed_seconds": 3.139
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "long",
+      "delay": null,
+      "stderr": "pty",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 16,
+      "progress_bytes": 448,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": true,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        95,
+        549
+      ],
+      "elapsed_seconds": 13.055
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "long",
+      "delay": 10,
+      "stderr": "pty",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 5,
+      "progress_bytes": 147,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": true,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        95,
+        237
+      ],
+      "elapsed_seconds": 13.057
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "long",
+      "delay": null,
+      "stderr": "pty",
+      "quiet": true,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [],
+      "non_progress_stderr": [
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        0,
+        42
+      ],
+      "elapsed_seconds": 13.053
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": null,
+      "stderr": "pipe",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 12,
+      "progress_bytes": 340,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": true,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        95,
+        433
+      ],
+      "elapsed_seconds": 3.13
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": 10,
+      "stderr": "pipe",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        95,
+        81
+      ],
+      "elapsed_seconds": 3.152
+    },
+    {
+      "operation": "checkout --progress",
+      "duration_class": "brief",
+      "delay": null,
+      "stderr": "pipe",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 12,
+      "progress_bytes": 340,
+      "non_progress_stdout": [
+        "Your branch is up to date with 'main'."
+      ],
+      "non_progress_stderr": [
+        "Already on '<branch>'",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": true,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        39,
+        412
+      ],
+      "elapsed_seconds": 3.153
+    },
+    {
+      "operation": "checkout --progress",
+      "duration_class": "brief",
+      "delay": 10,
+      "stderr": "pipe",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [
+        "Your branch is up to date with 'main'."
+      ],
+      "non_progress_stderr": [
+        "Already on '<branch>'",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        39,
+        60
+      ],
+      "elapsed_seconds": 3.178
+    },
+    {
+      "operation": "checkout --progress",
+      "duration_class": "long",
+      "delay": 10,
+      "stderr": "pipe",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 5,
+      "progress_bytes": 147,
+      "non_progress_stdout": [
+        "Your branch is up to date with 'main'."
+      ],
+      "non_progress_stderr": [
+        "Already on '<branch>'",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": true,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        39,
+        213
+      ],
+      "elapsed_seconds": 13.07
+    },
+    {
+      "operation": "checkout",
+      "duration_class": "brief",
+      "delay": null,
+      "stderr": "pipe",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [
+        "Your branch is up to date with 'main'."
+      ],
+      "non_progress_stderr": [
+        "Already on '<branch>'",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        39,
+        61
+      ],
+      "elapsed_seconds": 3.128
+    },
+    {
+      "operation": "checkout",
+      "duration_class": "brief",
+      "delay": 10,
+      "stderr": "pipe",
+      "quiet": false,
+      "hook_status": 0,
+      "git_exit": 0,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [
+        "Your branch is up to date with 'main'."
+      ],
+      "non_progress_stderr": [
+        "Already on '<branch>'",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        39,
+        61
+      ],
+      "elapsed_seconds": 3.127
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": null,
+      "stderr": "pty",
+      "quiet": false,
+      "hook_status": 1,
+      "git_exit": 1,
+      "progress_records": 12,
+      "progress_bytes": 340,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": true,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        96,
+        438
+      ],
+      "elapsed_seconds": 3.132
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": 10,
+      "stderr": "pty",
+      "quiet": false,
+      "hook_status": 1,
+      "git_exit": 1,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [
+        "branch '<branch>' set up to track 'main'.",
+        "HEAD is now at 1fe8d3a Populate deterministic checkout"
+      ],
+      "non_progress_stderr": [
+        "Preparing worktree (new branch '<branch>')",
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": true,
+      "head_banner": true,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        96,
+        85
+      ],
+      "elapsed_seconds": 3.13
+    },
+    {
+      "operation": "worktree add",
+      "duration_class": "brief",
+      "delay": null,
+      "stderr": "pty",
+      "quiet": true,
+      "hook_status": 1,
+      "git_exit": 1,
+      "progress_records": 0,
+      "progress_bytes": 0,
+      "non_progress_stdout": [],
+      "non_progress_stderr": [
+        "fixture hook stdout",
+        "fixture hook stderr"
+      ],
+      "completed_meter": false,
+      "preparing_worktree": false,
+      "head_banner": false,
+      "hook_channels": {
+        "stdout_marker": "stderr",
+        "stderr_marker": "stderr"
+      },
+      "checked_out_files": 16,
+      "branch_tracking_and_registration": true,
+      "clean_index_and_payload": true,
+      "output_bytes": [
+        0,
+        42
+      ],
+      "elapsed_seconds": 3.139
+    }
+  ],
+  "duplicate_branch": [
+    {
+      "delay": null,
+      "quiet": false,
+      "stderr": "pty",
+      "exit": 255,
+      "diagnostic": "fatal: a branch named 'main' already exists"
+    },
+    {
+      "delay": 10,
+      "quiet": false,
+      "stderr": "pty",
+      "exit": 255,
+      "diagnostic": "fatal: a branch named 'main' already exists"
+    },
+    {
+      "delay": null,
+      "quiet": true,
+      "stderr": "pty",
+      "exit": 255,
+      "diagnostic": "fatal: a branch named 'main' already exists"
+    },
+    {
+      "delay": 10,
+      "quiet": false,
+      "stderr": "pipe",
+      "exit": 255,
+      "diagnostic": "fatal: a branch named 'main' already exists"
+    }
+  ]
+}
