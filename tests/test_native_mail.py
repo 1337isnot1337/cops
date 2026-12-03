@@ -1,0 +1,149 @@
+"""Run the native mail CLI against a loopback server with recorded requests."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import threading
+import unittest
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = ROOT / 'build/cops'
+PROJECT = '/tmp/Mail & fixtures'
+AGENT = 'CurrentAgent'
+IDENTITY = {'agent_name': AGENT, 'project_key': PROJECT}
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.server.calls.append(request)
+        if not self.server.replies:
+            self.send_error(500, 'unexpected extra request')
+            return
+        payload = self.server.replies.pop(0)
+        if payload is None:
+            self.send_error(503)
+            return
+        if request['method'] == 'tools/call':
+            payload = {'content': [{'type': 'text', 'text': json.dumps(payload)}]}
+        body = json.dumps({'jsonrpc': '2.0', 'id': request['id'], 'result': payload}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@unittest.skipUnless(BINARY.is_file(), 'build the native CLI with make')
+class NativeMailTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        ids = subprocess.check_output([BINARY, '--native-ids'], text=True).split()
+        if '170' not in ids:
+            raise unittest.SkipTest('native mail requires Jansson and libcurl')
+        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), Fixture)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.addClassCleanup(cls.server.server_close)
+        cls.addClassCleanup(cls.server.shutdown)
+
+    def invoke(self, *args, replies=(), status=0):
+        self.server.calls = []
+        self.server.replies = list(replies)
+        env = dict(os.environ, COPS_MAIL_URL=f'http://127.0.0.1:{self.server.server_port}/mcp',
+                   COPS_MAIL_PROJECT=PROJECT, COPS_MAIL_AGENT=AGENT, COPS_MAIL_TOKEN='')
+        result = subprocess.run([BINARY, *map(str, args)], env=env, capture_output=True, timeout=8)
+        self.assertEqual(result.returncode, status, result.stderr)
+        self.assertEqual(len(self.server.calls), len(replies), self.server.calls)
+        self.assertEqual(self.server.replies, [])
+        return result
+
+    def tool(self, index=-1):
+        call = self.server.calls[index]
+        self.assertEqual(call['method'], 'tools/call')
+        return call['params']['name'], call['params']['arguments']
+
+    def resource(self, message_id=17, recipients=None, body='body', returned_id=17):
+        uri = f'resource://message/{message_id}?project={quote(PROJECT, safe="")}'
+        message = {'id': returned_id, 'project_id': 9, 'from': 'Owner', 'subject': 'Subject', 'body_md': body,
+                   'to': [AGENT] if recipients is None else recipients, 'cc': [], 'bcc': []}
+        return {'contents': [{'uri': uri, 'mimeType': 'text/plain', 'text': json.dumps(message)}]}
+
+    def test_inbox_peek_agents_and_empty_text(self):
+        self.assertEqual(self.invoke(170, replies=[[]]).stdout, b'')
+        self.assertEqual(self.tool(), ('fetch_inbox', {**IDENTITY, 'mark_read': False,
+                         'include_bodies': False, 'unread_only': True, 'limit': 20}))
+        row = {'id': 17, 'from': 'Owner', 'subject': 'first\nline', 'ack_required': True,
+               'irrelevant': 'ignored'}
+        self.assertEqual(self.invoke('mail', 'inbox', 2, replies=[[row]]).stdout,
+                         b'17\tOwner\tfirst\\nline\tACK\n')
+        self.assertEqual(self.tool()[1]['limit'], 2)
+        self.assertEqual(json.loads(self.invoke(670, replies=[[row]]).stdout)[0]['subject'], 'first\nline')
+        self.assertEqual(self.invoke(177, replies=[[{'name': 'Owner'}]]).stdout, b'Owner\n')
+        self.assertEqual(self.tool(), ('list_agents', {'project_key': PROJECT}))
+
+    def test_exact_read_large_body_and_ack(self):
+        body = ('é' * 18000) + '\0'
+        resource = self.resource(body=body)
+        receipt = {'message_id': 17, 'read': True}
+        self.assertEqual(self.invoke(171, 17, replies=[resource, receipt]).stdout, body.encode() + b'\n')
+        self.assertEqual(self.server.calls[0]['params'], {'uri': resource['contents'][0]['uri']})
+        self.assertEqual(self.tool(), ('mark_message_read', {**IDENTITY, 'message_id': 17}))
+        self.assertEqual(json.loads(self.invoke(671, 17, replies=[resource, receipt]).stdout)['body_md'], body)
+        self.assertEqual(self.invoke(174, 17, replies=[{'acknowledged': True, 'message_id': 17}]).stdout,
+                         b'17\n')
+        self.assertEqual(self.tool(), ('acknowledge_message', {**IDENTITY, 'message_id': 17}))
+
+    def test_read_requires_verified_recipient_message_and_receipt(self):
+        for resource in [self.resource(recipients=['SomeoneElse']), self.resource(returned_id=18)]:
+            self.assertEqual(self.invoke(171, 17, replies=[resource], status=2).stdout, b'')
+        self.assertEqual(self.invoke(171, 17, replies=[self.resource(), {'message_id': 17, 'read': False}],
+                                     status=2).stdout, b'')
+        broadcast = self.resource(recipients=['project:fixture'])
+        delivery = {'message_id': 17, 'project_id': 9, 'project_mailbox': {'address': 'project:fixture',
+                                                                          'agents': []}}
+        self.assertEqual(self.invoke(171, 17, replies=[broadcast, delivery], status=2).stdout, b'')
+        self.assertEqual(self.tool(), ('get_message_delivery_receipt', {'message_id': 17, 'project_key': PROJECT}))
+        delivery['project_mailbox']['agents'].append({'agent': AGENT})
+        self.assertEqual(self.invoke(171, 17, replies=[broadcast, delivery, {'message_id': 17, 'read': True}])
+                         .stdout, b'body\n')
+
+    def test_send_reply_idempotency_and_failure_never_replay(self):
+        response = {'deliveries': [{'payload': {'id': 44}}]}
+        for replay in (False, True):
+            result = self.invoke(173, '--thread', 't', 'Peer', 'title', 'two\nlines', '--topic', 'cops',
+                                 '--key', 'once', replies=[{**response, 'idempotent_replay': replay}])
+            self.assertEqual(result.stdout, b'44\n')
+            self.assertEqual(self.tool(), ('send_message', {'project_key': PROJECT, 'sender_name': AGENT,
+                             'to': ['Peer'], 'subject': 'title', 'body_md': 'two\nlines', 'thread_id': 't',
+                             'topic': 'cops', 'idempotency_key': 'once'}))
+        for failure in [None, {'deliveries': []}, {'error': {'message': 'duplicate key conflict'}}]:
+            result = self.invoke(173, 'Peer', 'title', 'text', '--key', 'once', replies=[failure], status=2)
+            self.assertEqual(result.stdout, b'')
+            self.assertTrue(result.stderr)
+        self.assertEqual(self.invoke(672, 17, 'reply', '--key', 'k', replies=[{'id': 45}]).stdout,
+                         b'{"id":45}\n')
+        self.assertEqual(self.tool(), ('reply_message', {'project_key': PROJECT, 'sender_name': AGENT,
+                         'message_id': 17, 'body_md': 'reply', 'idempotency_key': 'k'}))
+        self.assertEqual(self.invoke(172, '--key', 'k', '--', 17, '--help', replies=[{'id': 46}]).stdout,
+                         b'46\n')
+
+    def test_reservations_keep_grant_ids_conflicts_and_explicit_releases(self):
+        conflict = {'path': 'shared', 'holders': [{'agent': 'Peer'}]}
+        response = {'granted': [{'id': 12, 'path_pattern': 'own'}], 'conflicts': [conflict]}
+        partial = self.invoke(175, 'own', 'shared', replies=[response], status=1)
+        self.assertEqual(partial.stdout, b'12\town\n')
+        self.assertIn(b'Peer', partial.stderr)
+        self.assertEqual(self.tool(), ('file_reservation_paths', {**IDENTITY, 'paths': ['own', 'shared'],
+                         'exclusive': True, 'ttl_seconds': 3600}))
+        self.assertEqual(json.loads(self.invoke(675, 'own', 'shared', replies=[response], status=1)
+                                    .stdout)['conflicts'], [conflict])
+        for invalid in [(), ('0',), ('12', 'not-an-id')]:
+            self.invoke(176, *invalid, status=2)
+        self.assertEqual(self.invoke(176, 12, 13, replies=[{'released': 1}]).stdout, b'1\n')
+        self.assertEqual(self.tool(), ('release_file_reservations', {**IDENTITY, 'file_reservation_ids': [12, 13]}))

@@ -1,0 +1,327 @@
+#ifdef COPS_MAIL
+#include <jansson.h>
+#include <strings.h>
+
+/* mail_rpc borrows params. Callers own each decoded response. */
+static json_t *mail_tool(const char *name, json_t *args) {
+    json_t *params = json_pack("{s:s,s:O}", "name", name, "arguments", args);
+    json_t *result = params ? mail_rpc("tools/call", params) : NULL;
+    json_decref(params);
+    return result;
+}
+
+static const char *mail_string(json_t *object, const char *key) {
+    json_t *value = json_object_get(object, key);
+    const char *s = json_string_value(value);
+    return s && strlen(s) == json_string_length(value) ? s : NULL;
+}
+
+static json_int_t mail_number(json_t *object, const char *key) {
+    json_t *value = json_object_get(object, key);
+    return json_is_integer(value) ? json_integer_value(value) : -1;
+}
+
+/* Percent-encode the project key as a single URI query parameter. */
+static char *mail_uri(long id, const char *project) {
+    size_t size = strlen(project);
+    if (size > (SIZE_MAX - 64) / 3) return NULL;
+    char *uri = malloc(64 + 3 * size);
+    if (!uri) return NULL;
+    char *p = uri + sprintf(uri, "resource://message/%ld?project=", id);
+    for (const unsigned char *s = (const unsigned char *)project; *s; ++s) {
+        if ((*s < 128 && isalnum(*s)) || strchr("-._~", *s))
+            *p++ = (char)*s;
+        else
+            p += sprintf(p, "%%%02X", *s);
+    }
+    *p = 0;
+    return uri;
+}
+
+/* A broadcast's virtual address alone does not prove this agent received it. */
+static int mail_membership(json_t *message, json_t *identity, const char *agent, long id) {
+    const char *fields[] = {"to", "cc", "bcc"};
+    const char *broadcast = NULL;
+    for (size_t f = 0; f < COUNT(fields); ++f) {
+        size_t i;
+        json_t *value;
+        json_array_foreach(json_object_get(message, fields[f]), i, value) {
+            const char *name = json_string_value(value);
+            if (!name || strlen(name) != json_string_length(value)) continue;
+            if (!strcasecmp(name, agent)) return 1;
+            if (!strncmp(name, "project:", 8)) broadcast = name;
+        }
+    }
+    if (!broadcast) return 0;
+    json_t *opts = json_pack("{s:O,s:I}", "project_key", json_object_get(identity, "project_key"),
+                             "message_id", (json_int_t)id);
+    json_t *receipt = opts ? mail_tool("get_message_delivery_receipt", opts) : NULL;
+    json_decref(opts);
+    if (!receipt) return -1;
+    json_t *box = json_object_get(receipt, "project_mailbox");
+    const char *address = mail_string(box, "address");
+    int member = 0;
+    if (address && !strcmp(broadcast, address) && mail_number(receipt, "message_id") == id &&
+        mail_number(message, "project_id") > 0 &&
+        mail_number(receipt, "project_id") == mail_number(message, "project_id")) {
+        size_t i;
+        json_t *row;
+        json_array_foreach(json_object_get(box, "agents"), i, row) {
+            const char *name = mail_string(row, "agent");
+            if (name && !strcasecmp(name, agent)) member = 1;
+        }
+    }
+    json_decref(receipt);
+    return member;
+}
+
+static json_t *mail_read(json_t *args, const char *project, const char *agent, long id) {
+    char *uri = mail_uri(id, project);
+    json_t *params = uri ? json_pack("{s:s}", "uri", uri) : NULL;
+    json_t *resource = params ? mail_rpc("resources/read", params) : NULL;
+    json_decref(params);
+    if (!resource) {
+        free(uri);
+        return NULL;
+    }
+    json_t *item = json_array_get(json_object_get(resource, "contents"), 0);
+    const char *location = mail_string(item, "uri"), *text = mail_string(item, "text");
+    json_t *message = location && !strcmp(uri, location) && text ?
+                      json_loads(text, JSON_REJECT_DUPLICATES | JSON_ALLOW_NUL, NULL) : NULL;
+    free(uri);
+    json_decref(resource);
+    json_t *result = NULL;
+    const char *from = mail_string(message, "from"), *subject = mail_string(message, "subject");
+    json_t *body = json_object_get(message, "body_md");
+    if (mail_number(message, "id") != id || !from || !subject || !json_is_string(body)) {
+        fputs("cops: unexpected message resource\n", stderr);
+    } else {
+        int member = mail_membership(message, args, agent, id);
+        if (member == 1) {
+            json_t *receipt = mail_tool("mark_message_read", args);
+            if (mail_number(receipt, "message_id") == id && json_is_true(json_object_get(receipt, "read")))
+                result = json_pack("{s:I,s:s,s:s,s:O}", "id", (json_int_t)id, "from", from,
+                                   "subject", subject, "body_md", body);
+            else if (receipt)
+                fputs("cops: read receipt did not confirm this message\n", stderr);
+            json_decref(receipt);
+        } else if (!member) {
+            fputs("cops: message is outside this agent's verified inbox\n", stderr);
+        }
+    }
+    json_decref(message);
+    return result;
+}
+
+static bool mail_send_options(int id, int argc, char **argv, json_t *args, long *number) {
+    int count = 0, needed = id == 173 ? 3 : 2;
+    const char *words[3];
+    bool literal = false;
+    for (int i = 0; i < argc; ++i) {
+        if (!literal && !strcmp(argv[i], "--")) {
+            literal = true;
+        } else if (!literal && argv[i][0] == '-' && argv[i][1]) {
+            const char *key = NULL;
+            if (!strcmp(argv[i], "--key")) key = "idempotency_key";
+            if (id == 173 && !strcmp(argv[i], "--thread")) key = "thread_id";
+            if (id == 173 && !strcmp(argv[i], "--topic")) key = "topic";
+            if (!key || ++i == argc || !*argv[i] || *argv[i] == '-' || json_object_get(args, key) ||
+                json_object_set_new(args, key, json_string(argv[i])))
+                return false;
+        } else {
+            if (count == needed) return false;
+            words[count++] = argv[i];
+        }
+    }
+    if (count != needed || json_object_set_new(args, "body_md", json_string(words[count - 1])))
+        return false;
+    if (id == 172)
+        return positive(words[0], number) && !json_object_set_new(args, "message_id", json_integer(*number));
+    return !json_object_set_new(args, "to", json_pack("[s]", words[0])) &&
+           !json_object_set_new(args, "subject", json_string(words[1]));
+}
+
+/* Check all operands before any RPC. Release always carries explicit numeric IDs. */
+static bool mail_options(int id, int argc, char **argv, json_t *args, long *number) {
+    if (id == 172 || id == 173) return mail_send_options(id, argc, argv, args, number);
+    bool literal = argc && !strcmp(argv[0], "--");
+    if (literal) {
+        --argc;
+        ++argv;
+    }
+    if (id == 170) {
+        *number = 20;
+        return argc <= 1 && (!argc || positive(argv[0], number)) &&
+               !json_object_set_new(args, "limit", json_integer(*number)) &&
+               !json_object_set_new(args, "unread_only", json_true()) &&
+               !json_object_set_new(args, "mark_read", json_false()) &&
+               !json_object_set_new(args, "include_bodies", json_false());
+    }
+    if (id == 177) return argc == 0;
+    if (id == 175 || id == 176) {
+        if (!argc) return false;
+        json_t *values = json_array();
+        if (json_object_set_new(args, id == 175 ? "paths" : "file_reservation_ids", values)) return false;
+        for (int i = 0; i < argc; ++i) {
+            if (!*argv[i] || (!literal && *argv[i] == '-')) return false;
+            if (id == 176 && !positive(argv[i], number)) return false;
+            if (json_array_append_new(values, id == 175 ? json_string(argv[i]) : json_integer(*number)))
+                return false;
+        }
+        return id == 176 || (!json_object_set_new(args, "ttl_seconds", json_integer(3600)) &&
+                             !json_object_set_new(args, "exclusive", json_true()));
+    }
+    return argc == 1 && positive(argv[0], number) &&
+           !json_object_set_new(args, "message_id", json_integer(*number));
+}
+
+static json_t *mail_rows(int id, json_t *rows) {
+    if (!json_is_array(rows)) return NULL;
+    json_t *result = json_array();
+    size_t i;
+    json_t *row;
+    json_array_foreach(rows, i, row) {
+        json_t *entry = NULL;
+        if (id == 170) {
+            json_int_t number = mail_number(row, "id");
+            const char *from = mail_string(row, "from"), *subject = mail_string(row, "subject");
+            json_t *ack = json_object_get(row, "ack_required");
+            if (number > 0 && from && subject && json_is_boolean(ack))
+                entry = json_pack("{s:I,s:s,s:s,s:O}", "id", number, "from", from, "subject", subject,
+                                  "ack_required", ack);
+        } else if (id == 175) {
+            json_int_t number = mail_number(row, "id");
+            const char *path = mail_string(row, "path_pattern");
+            if (number > 0 && path) entry = json_pack("{s:I,s:s}", "id", number, "path", path);
+        } else {
+            const char *name = mail_string(row, "name");
+            if (name) entry = json_string(name);
+        }
+        if (!entry || json_array_append_new(result, entry)) {
+            json_decref(result);
+            return NULL;
+        }
+    }
+    return result;
+}
+
+static json_t *mail_summary(int id, json_t *response, long requested) {
+    if (id == 170 || id == 177) return mail_rows(id, response);
+    if (id == 175) {
+        json_t *conflicts = json_object_get(response, "conflicts");
+        if (!json_is_array(conflicts)) return NULL;
+        json_t *grants = mail_rows(id, json_object_get(response, "granted"));
+        return grants ? json_pack("{s:o,s:O}", "granted", grants, "conflicts", conflicts) : NULL;
+    }
+    if (id == 176) {
+        json_int_t count = mail_number(response, "released");
+        return count < 0 ? NULL : json_pack("{s:I}", "released", count);
+    }
+    json_int_t number = mail_number(response, "id");
+    if (id == 173) {
+        json_t *deliveries = json_object_get(response, "deliveries");
+        if (json_array_size(deliveries) != 1) return NULL;
+        number = mail_number(json_object_get(json_array_get(deliveries, 0), "payload"), "id");
+    } else if (id == 174) {
+        number = mail_number(response, "message_id");
+        if (number != requested || !json_is_true(json_object_get(response, "acknowledged"))) return NULL;
+    }
+    return number > 0 ? json_pack("{s:I}", "id", number) : NULL;
+}
+
+/* Keep text rows one line even when the server returns tabs or line breaks. */
+static void mail_column(const char *s) {
+    for (; *s; ++s) {
+        switch (*s) {
+        case '\t': fputs("\\t", stdout); break;
+        case '\r': fputs("\\r", stdout); break;
+        case '\n': fputs("\\n", stdout); break;
+        case '\\': fputs("\\\\", stdout); break;
+        default:
+            if ((unsigned char)*s < 32 || *s == 127) printf("\\x%02x", (unsigned char)*s);
+            else putchar((unsigned char)*s);
+        }
+    }
+}
+
+static int mail_print(int id, json_t *value, bool json) {
+    json_t *rows = id == 175 ? json_object_get(value, "granted") : value;
+    json_t *conflicts = json_object_get(value, "conflicts");
+    size_t i;
+    json_t *row;
+    if (json) {
+        if (json_dumpf(value, stdout, JSON_COMPACT)) return 2;
+        putchar('\n');
+    } else if (json_is_array(rows)) {
+        json_array_foreach(rows, i, row) {
+            if (id == 177) {
+                mail_column(json_string_value(row));
+            } else {
+                printf("%" JSON_INTEGER_FORMAT "\t", mail_number(row, "id"));
+                if (id == 175)
+                    mail_column(mail_string(row, "path"));
+                else {
+                    mail_column(mail_string(row, "from"));
+                    putchar('\t');
+                    mail_column(mail_string(row, "subject"));
+                    if (json_is_true(json_object_get(row, "ack_required"))) fputs("\tACK", stdout);
+                }
+            }
+            putchar('\n');
+        }
+        json_array_foreach(conflicts, i, row) {
+            fputs("conflict ", stderr);
+            json_dumpf(row, stderr, JSON_COMPACT | JSON_ENCODE_ANY);
+            fputc('\n', stderr);
+        }
+    } else if (id == 171) {
+        json_t *body = json_object_get(value, "body_md");
+        const char *s = json_string_value(body);
+        size_t len = json_string_length(body);
+        fwrite(s, 1, len, stdout);
+        if (!len || s[len - 1] != '\n') putchar('\n');
+    } else {
+        printf("%" JSON_INTEGER_FORMAT "\n", mail_number(value, id == 176 ? "released" : "id"));
+    }
+    return json_array_size(conflicts) ? 1 : 0;
+}
+
+static int mail_command(int id, int argc, char **argv, bool json, struct output *out) {
+    (void)out; /* A buffer overflow in the outer dispatcher would retry a mutation. */
+    static const char *const tools[] = {"fetch_inbox", NULL, "reply_message", "send_message",
+                                        "acknowledge_message", "file_reservation_paths",
+                                        "release_file_reservations", "list_agents"};
+    if (id < 170 || id > 177) return DEFER;
+    for (int i = 0; i < argc && strcmp(argv[i], "--"); ++i)
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return DEFER;
+    const char *project = mail_setting("project"), *agent = mail_setting("agent");
+    if (!project || !agent) {
+        fputs("cops: set COPS_MAIL_PROJECT and COPS_MAIL_AGENT or use a bound session\n", stderr);
+        return 2;
+    }
+    json_t *args = json_pack("{s:s}", "project_key", project);
+    const char *who = id == 172 || id == 173 ? "sender_name" : "agent_name";
+    long number = 0;
+    if (!args || (id != 177 && json_object_set_new(args, who, json_string(agent))) ||
+        !mail_options(id, argc, argv, args, &number)) {
+        json_decref(args);
+        return DEFER;
+    }
+    json_t *result;
+    if (id == 171)
+        result = mail_read(args, project, agent, number);
+    else {
+        json_t *response = mail_tool(tools[id - 170], args);
+        result = response ? mail_summary(id, response, number) : NULL;
+        if (response && !result) fputs("cops: unexpected Agent Mail response\n", stderr);
+        json_decref(response);
+    }
+    json_decref(args);
+    if (!result) return 2;
+    signal(SIGPIPE, SIG_IGN);
+    int status = mail_print(id, result, json);
+    json_decref(result);
+    if (ferror(stdout) || fflush(stdout)) return errno == EPIPE ? 0 : 2;
+    return status;
+}
+#endif
