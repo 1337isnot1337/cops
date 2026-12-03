@@ -472,6 +472,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "mail_config.inc"
 #include "git.inc"
 #include "text.inc"
+#include "git_reads.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
 
@@ -501,6 +502,25 @@ static handler implementation(int id) {
     case 20:
     case 25:
         return traceback;
+    case 30:
+        return git_blob_lines;
+    case 31:
+    case 42:
+        return git_commits;
+    case 32:
+    case 39:
+    case 40:
+    case 43:
+    case 46:
+        return git_path_list;
+    case 41:
+        return git_divergence;
+    case 44:
+        return git_branch_refs;
+    case 45:
+        return git_tracked_count;
+    case 48:
+        return git_contains;
     case 33:
     case 34:
     case 35:
