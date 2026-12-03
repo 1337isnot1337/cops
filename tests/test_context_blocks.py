@@ -1,0 +1,69 @@
+import os
+import pathlib
+import select
+import signal
+import subprocess
+import tempfile
+import unittest
+
+BINARY = pathlib.Path(__file__).resolve().parents[1] / 'build/cops-context'
+
+
+@unittest.skipUnless(BINARY.is_file(), 'build the optional context formatter')
+class DiagnosticBlocks(unittest.TestCase):
+    block = b''.join(b'  local hypotheses in the goal ' + bytes([97 + i]) + b'\n' for i in range(8))
+
+    def run_mode(self, args, raw):
+        return subprocess.run([BINARY, *args], input=raw, capture_output=True, timeout=4)
+
+    def test_nested_references_raw_bytes_and_boundaries(self):
+        groups = [self.block + b'@@=23+11\n@@@\n' + self.block + b'\0\xff\r\n']
+        raw = b''.join(groups * 710) + b'z' * 131071 + b'\n' + self.block * 3 + b'no final LF'
+        packed = self.run_mode(['--blocks'], raw)
+        self.assertEqual(packed.returncode, 0)
+        self.assertIn(b'@@=', packed.stdout)
+        self.assertLess(len(packed.stdout), len(raw))
+        restored = self.run_mode(['--unpack'], packed.stdout)
+        self.assertEqual((restored.returncode, restored.stdout, restored.stderr), (0, raw, b''))
+        for data in (b'', b'@', b'@@=', b'a' * 65535 + b'@\n@@', b'x\n' * 1030):
+            reply = self.run_mode(['--blocks'], data)
+            self.assertEqual(self.run_mode(['--unpack'], reply.stdout).stdout, data)
+
+    def test_bad_and_partial_frames_preserve_only_verified_prefix(self):
+        for frame in (b'@@=513\n', b'@@=2\n@@=1+1\n', b'@@=4\na\n@@=1+3\n',
+                      b'@@=2\na\n@@=1+1x\n', b'@@=2\na\n@@3\n', b'@@=3\na\n',
+                      b'@@=2\n' + b'x' * 65535 + b'\n@@=1+1\n'):
+            self.assertEqual(self.run_mode(['--unpack'], frame).returncode, 2)
+        partial = self.run_mode(['--unpack'], b'@@=8\na\nb\n@@=1+2\nunfinished')
+        self.assertEqual((partial.returncode, partial.stdout), (2, b'a\nb\na\nb\n'))
+
+    def test_slow_incomplete_line_fallback_and_child_status(self):
+        with subprocess.Popen([BINARY, '--blocks'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+            child.stdin.write(b'@@=something')
+            child.stdin.flush()
+            self.assertTrue(select.select([child.stdout], [], [], 2)[0])
+            self.assertEqual(os.read(child.stdout.fileno(), 64), b'@@@=something')
+            child.stdin.write(b' else\n@')
+            child.stdin.close()
+            self.assertEqual(child.stdout.read(), b' else\n@')
+            self.assertEqual(child.wait(timeout=2), 0)
+        raw = self.block * 2
+        original = self.run_mode(['--blocks'], raw)
+        with tempfile.TemporaryDirectory() as directory:
+            count = pathlib.Path(directory) / 'count'
+            script = 'echo run >> "$1"; cat; echo diag >&2; exit 9'
+            child = self.run_mode(['--blocks', 'sh', '-c', script, 'sh', str(count)], raw)
+            self.assertEqual((child.returncode, child.stderr, child.stdout), (9, b'diag\n', original.stdout))
+            self.assertEqual(count.read_text(), 'run\n')
+        signaled = self.run_mode(['--blocks', 'sh', '-c', 'kill -TERM $$'], b'')
+        self.assertEqual(signaled.returncode, 128 + signal.SIGTERM)
+
+    def test_downstream_pipe_closure_reaches_child(self):
+        r, w = os.pipe()
+        os.close(r)
+        try:
+            cmd = ['/bin/sh', '-c', 'trap - PIPE; exec yes "a repeated compiler message"']
+            proc = subprocess.run([BINARY, '--blocks', *cmd], stdout=w, stderr=subprocess.PIPE, timeout=3)
+            self.assertEqual(proc.returncode, 128 + signal.SIGPIPE)
+        finally:
+            os.close(w)
