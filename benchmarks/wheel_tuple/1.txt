@@ -1,0 +1,5 @@
+Prepare this wheel release candidate for build systems that need to preview unpacking. Ordinary "python -m wheel unpack" currently crashes on wheels containing nested members. Repair the regression without changing successful unpack behavior or the permissions it restores.
+
+Expose wheel.cli.unpack.plan_unpack(path, dest=".") and add --dry-run to the existing unpack CLI. Return a dictionary from the API and print that dictionary as one JSON document from the CLI. Its "destination" must be the absolute unpack target including the name-version directory. Its "members" must list regular archive members in sorted archive-path order, excluding directory entries. Each member reports its POSIX "path", uncompressed integer "size" and Unix permission "mode" as an integer. A preview must not create the destination, write payloads or change the archive. Retain the ordinary extraction path.
+
+Add or update regression tests and a runnable example in the existing CLI documentation. The project has a src layout; run the relevant pytest coverage against this checkout and briefly report what you verified.

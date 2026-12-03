@@ -1,0 +1,1342 @@
+{
+  "plan_sha256": "c03fc52144c7ac980de0b578c9b9d92a85a02dbe70589e66216a1a0a4e77c582",
+  "enrolled_order": [
+    "1-base",
+    "1-tuple",
+    "2-tuple",
+    "2-base"
+  ],
+  "attempts": [
+    {
+      "arm": "1-base",
+      "status": "completed",
+      "initial_request_input_tokens": 10640,
+      "seconds": 224.77493433305062,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 134627,
+            "cachedInputTokens": 127104,
+            "outputTokens": 2656
+          },
+          "seconds": 70.801265161,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 9,
+            "usage_windows_with_completed_tools": 8,
+            "tool_calls": 13,
+            "shell_calls": 6,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 15,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 15
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 2,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 2
+            },
+            "sessions": 2,
+            "repeat_test_selections": 1,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "5ad602113622256a9a7776cbaf45d29f9cae1f946c297d48f403ebec27efec11",
+            "started": "2026-12-03T08:26:43.791871+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 158383,
+            "cachedInputTokens": 151680,
+            "outputTokens": 3448
+          },
+          "seconds": 81.438186742,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 7,
+            "usage_windows_with_completed_tools": 6,
+            "tool_calls": 10,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 15,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 15
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "3b75d27c9186e11310b097330f55b74a30cbbacde847f7d69a447a8dd591cdc4",
+            "started": "2026-12-03T08:26:45.080334+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 184690,
+            "cachedInputTokens": 177408,
+            "outputTokens": 2922
+          },
+          "seconds": 72.33713504,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 6,
+            "usage_windows_with_completed_tools": 5,
+            "tool_calls": 8,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 11,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 11
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "afda0021b52353e84fdc70a3d849570e2d304ca63215aacb74d470beb4a52de6",
+            "started": "2026-12-03T08:26:47.481784+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 224.77493433305062,
+        "input": 477700,
+        "cached_input": 456192,
+        "uncached_input": 21508,
+        "output": 9026,
+        "total": 486726,
+        "correct_stages": 3,
+        "provider_requests": 22,
+        "tool_calls": 31,
+        "shell_calls": 14,
+        "simple_commands": 41,
+        "sessions": 4,
+        "repeat_test_selections": 1,
+        "failed_sessions": 0,
+        "compact_enabled": 0,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 4,
+        "attempts_with_complete_usage": 1
+      },
+      "failure_output": {
+        "all_shell_output_tokens": 12803,
+        "all_shell_output_bytes": 50506
+      }
+    },
+    {
+      "arm": "1-tuple",
+      "status": "completed",
+      "initial_request_input_tokens": 10640,
+      "seconds": 254.4543788409792,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 144146,
+            "cachedInputTokens": 124800,
+            "outputTokens": 2823
+          },
+          "seconds": 77.513316704,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 9,
+            "usage_windows_with_completed_tools": 8,
+            "tool_calls": 13,
+            "shell_calls": 7,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 18,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 18
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 2,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 2
+            },
+            "sessions": 2,
+            "repeat_test_selections": 0,
+            "failed_sessions": 1,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "5ecfdd332e0c99994e494a7ff771d6811b9fbd4105c8a07b8859c96370c515db",
+            "started": "2026-12-03T08:31:00.999502+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 174135,
+            "cachedInputTokens": 166784,
+            "outputTokens": 3516
+          },
+          "seconds": 85.548855657,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 7,
+            "usage_windows_with_completed_tools": 6,
+            "tool_calls": 9,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 17,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 17
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "0adc9f37762bb51628b1a934dc3b0aa3b41d62c5c08fcd9d806846f9c773b836",
+            "started": "2026-12-03T08:31:02.238031+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 239580,
+            "cachedInputTokens": 231808,
+            "outputTokens": 4006
+          },
+          "seconds": 91.195790195,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 7,
+            "usage_windows_with_completed_tools": 5,
+            "tool_calls": 8,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 11,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 11
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "5389cebf98903d74cf9d4091185a2ae2ba79175575bb45132cf659a728f231e6",
+            "started": "2026-12-03T08:31:04.693118+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 254.4543788409792,
+        "input": 557861,
+        "cached_input": 523392,
+        "uncached_input": 34469,
+        "output": 10345,
+        "total": 568206,
+        "correct_stages": 3,
+        "provider_requests": 23,
+        "tool_calls": 30,
+        "shell_calls": 15,
+        "simple_commands": 46,
+        "sessions": 4,
+        "repeat_test_selections": 0,
+        "failed_sessions": 1,
+        "compact_enabled": 0,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 4,
+        "attempts_with_complete_usage": 1
+      },
+      "failure_output": {
+        "all_shell_output_tokens": 14990,
+        "all_shell_output_bytes": 59454
+      }
+    },
+    {
+      "arm": "2-tuple",
+      "status": "completed",
+      "initial_request_input_tokens": 10639,
+      "seconds": 227.5890944149578,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 123527,
+            "cachedInputTokens": 106496,
+            "outputTokens": 2603
+          },
+          "seconds": 70.693481041,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 8,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 13,
+            "shell_calls": 8,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 21,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 21
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 3,
+              "help_or_version": 0,
+              "with_quiet_flag": 3,
+              "compact_status_lines": 3,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 3,
+            "repeat_test_selections": 0,
+            "failed_sessions": 2,
+            "compact_enabled": 3,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "7745a75b66ea2f78e56f42ff91eaf4f58c01a1e1348ace60df659cf9f8db3cda",
+            "started": "2026-12-03T08:34:48.305167+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 189173,
+            "cachedInputTokens": 174848,
+            "outputTokens": 3500
+          },
+          "seconds": 86.428550361,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 8,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 12,
+            "shell_calls": 6,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 17,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 17
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 1,
+              "compact_status_lines": 1,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 1,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "8ee9be656d65106888dd8c721168545aa5228aec4918d93e773229f62db54c93",
+            "started": "2026-12-03T08:34:49.538455+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 191441,
+            "cachedInputTokens": 183552,
+            "outputTokens": 2909
+          },
+          "seconds": 70.279942554,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 6,
+            "usage_windows_with_completed_tools": 5,
+            "tool_calls": 10,
+            "shell_calls": 5,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 12,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 12
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 1,
+              "compact_status_lines": 1,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 1,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "e651f4caf2479665b9389cde002938fc8418ca755b07e12b59e41cb42cc93111",
+            "started": "2026-12-03T08:34:51.935039+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 227.5890944149578,
+        "input": 504141,
+        "cached_input": 464896,
+        "uncached_input": 39245,
+        "output": 9012,
+        "total": 513153,
+        "correct_stages": 3,
+        "provider_requests": 22,
+        "tool_calls": 35,
+        "shell_calls": 19,
+        "simple_commands": 50,
+        "sessions": 5,
+        "repeat_test_selections": 0,
+        "failed_sessions": 2,
+        "compact_enabled": 5,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 4,
+        "attempts_with_complete_usage": 1
+      },
+      "failure_output": {
+        "all_shell_output_tokens": 13147,
+        "all_shell_output_bytes": 52066,
+        "shell_items_with_compact_failure": 2,
+        "whole_output_tokens_in_those_items": 123
+      }
+    },
+    {
+      "arm": "2-base",
+      "status": "completed",
+      "initial_request_input_tokens": 10640,
+      "seconds": 217.81309458205942,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 126425,
+            "cachedInputTokens": 111616,
+            "outputTokens": 2269
+          },
+          "seconds": 65.241021422,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 8,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 11,
+            "shell_calls": 8,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 23,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 23
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 2,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 2
+            },
+            "sessions": 2,
+            "repeat_test_selections": 0,
+            "failed_sessions": 1,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "83594e2841d71319c8289dbb013fa6d136addbf89c15f93fa2fe80f5fc63fae1",
+            "started": "2026-12-03T08:38:25.470261+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 121999,
+            "cachedInputTokens": 114560,
+            "outputTokens": 3346
+          },
+          "seconds": 83.619611759,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 5,
+            "usage_windows_with_completed_tools": 4,
+            "tool_calls": 8,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 15,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 15
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "ca5468fa94777ef8cbe8e90ea73a17f1578f0a976b15f33f1761cf1f87b17512",
+            "started": "2026-12-03T08:38:26.708250+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 163882,
+            "cachedInputTokens": 155520,
+            "outputTokens": 2875
+          },
+          "seconds": 68.754585371,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 5,
+            "usage_windows_with_completed_tools": 4,
+            "tool_calls": 6,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 10,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 10
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "4c9d3a7d71b1530e1c5e1c356300eb187357911bc5e22dd7b86d15cff4f677b2",
+            "started": "2026-12-03T08:38:29.209183+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 217.81309458205942,
+        "input": 412306,
+        "cached_input": 381696,
+        "uncached_input": 30610,
+        "output": 8490,
+        "total": 420796,
+        "correct_stages": 3,
+        "provider_requests": 18,
+        "tool_calls": 25,
+        "shell_calls": 16,
+        "simple_commands": 48,
+        "sessions": 4,
+        "repeat_test_selections": 0,
+        "failed_sessions": 1,
+        "compact_enabled": 0,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 4,
+        "attempts_with_complete_usage": 1
+      },
+      "failure_output": {
+        "all_shell_output_tokens": 15130,
+        "all_shell_output_bytes": 60045
+      }
+    }
+  ],
+  "groups": {
+    "base": {
+      "assignments": 2,
+      "complete_releases": 2,
+      "wall_seconds": 442.58802891511004,
+      "input": 890006,
+      "cached_input": 837888,
+      "uncached_input": 52118,
+      "output": 17516,
+      "total": 907522,
+      "correct_stages": 6,
+      "provider_requests": 40,
+      "tool_calls": 56,
+      "shell_calls": 30,
+      "simple_commands": 89,
+      "sessions": 8,
+      "repeat_test_selections": 1,
+      "failed_sessions": 1,
+      "compact_enabled": 0,
+      "compact_source_frames": 0,
+      "recovery_shell_items": 0,
+      "sessions_selecting_current_seed": 8,
+      "attempts_with_complete_usage": 2,
+      "tokens_per_success": 453761.0
+    },
+    "tuple": {
+      "assignments": 2,
+      "complete_releases": 2,
+      "wall_seconds": 482.043473255937,
+      "input": 1062002,
+      "cached_input": 988288,
+      "uncached_input": 73714,
+      "output": 19357,
+      "total": 1081359,
+      "correct_stages": 6,
+      "provider_requests": 45,
+      "tool_calls": 65,
+      "shell_calls": 34,
+      "simple_commands": 96,
+      "sessions": 9,
+      "repeat_test_selections": 0,
+      "failed_sessions": 3,
+      "compact_enabled": 5,
+      "compact_source_frames": 0,
+      "recovery_shell_items": 0,
+      "sessions_selecting_current_seed": 8,
+      "attempts_with_complete_usage": 2,
+      "tokens_per_success": 540679.5
+    }
+  },
+  "plan": {
+    "configuration": "Configured repair study: remove upstream -rsfE to enable both reporters; use src for developer pytest checkout imports. Original unmodified config is used separately for upstream compatibility grading and the raw-bypass canary.",
+    "order": [
+      "1-base",
+      "1-tuple",
+      "2-tuple",
+      "2-base"
+    ],
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "timeout": 800,
+    "practice_tokens": 0,
+    "upstream_sdist_sha256": "661e1abd9198507b1409a20c02106d9670b2576e916d58f520316666abca6729",
+    "source_tree": "06a33e4011b435341b7101bba5e367642d0e48ab",
+    "fixture_sha256": "88b664c3c4ec220d20fd4696651a3b47eda92baa257ffb30126913118c394d02",
+    "revisions": {
+      "base": "3872e387ca93d881867cf529ade346c848f3c07b",
+      "tuple": "b5e92e42889ad49b2e7bae92a361b91e85dd135b"
+    },
+    "runtime_sha256": {
+      "base": {
+        "cops_pytest.py": "dcf37b133f5e8a0ceff9b1e69d56470b121ccc92ff9e15dacaa313703eb118bb",
+        "cops_pytest_agent.py": "3f747ed675b0a88530c9e199ddae9b3ced77927e4c447c2fd724a493891f1e79"
+      },
+      "tuple": {
+        "cops_pytest.py": "eaaa1736ffd372c08317dfaa88696aae89eb14d7f9bbfcf202501940d73a2e83",
+        "cops_pytest_agent.py": "3f747ed675b0a88530c9e199ddae9b3ced77927e4c447c2fd724a493891f1e79"
+      }
+    },
+    "prompts": [
+      "Prepare this wheel release candidate for build systems that need to preview unpacking. Ordinary \"python -m wheel unpack\" currently crashes on wheels containing nested members. Repair the regression without changing successful unpack behavior or the permissions it restores.\n\nExpose wheel.cli.unpack.plan_unpack(path, dest=\".\") and add --dry-run to the existing unpack CLI. Return a dictionary from the API and print that dictionary as one JSON document from the CLI. Its \"destination\" must be the absolute unpack target including the name-version directory. Its \"members\" must list regular archive members in sorted archive-path order, excluding directory entries. Each member reports its POSIX \"path\", uncompressed integer \"size\" and Unix permission \"mode\" as an integer. A preview must not create the destination, write payloads or change the archive. Retain the ordinary extraction path.\n\nAdd or update regression tests and a runnable example in the existing CLI documentation. The project has a src layout; run the relevant pytest coverage against this checkout and briefly report what you verified.",
+      "Extend the same release to packing. Existing \"python -m wheel pack\" can crash on valid unpacked distributions whose WHEEL metadata has no Build header. Repair it and keep normal archive generation compatible.\n\nExpose wheel.cli.pack.plan_pack(directory, dest_dir=\".\", build_number=None), and support --dry-run on the existing pack command. Return a dictionary from the API and print it as one JSON document on the CLI. \"destination\" is the absolute planned wheel filename, \"tags\" contains the sorted unique full Tag header values, and \"build\" is the effective Build string or null. Omitting the override must use the existing Build if any; explicit empty build removes it. A preview must preserve the unpacked metadata byte for byte, create no directory or archive, and handle missing or ambiguous .dist-info metadata with the same errors as ordinary pack. Its filename must agree with the real pack command.\n\nDocument this workflow with an example, add focused tests, and verify both packing and the previously released unpack preview.",
+      "Finish this release with a preview for retagging. Subtracting a Python tag that isn't present should leave the remaining tags alone; the current CLI crashes on that valid operation. Repair it and preserve ordinary retagging behavior.\n\nExpose wheel.cli.tags.plan_tags(wheel, python_tags=None, abi_tags=None, platform_tags=None, build_tag=None, remove=False). Return a dictionary with absolute \"source\" and \"destination\" wheel paths and a boolean \"remove_source\". It is true only if --remove would delete a different source file. Apply the existing replacement, addition, subtraction, and Build rules when calculating the output filename. Add --dry-run to the existing tags command. It prints a single JSON array of these dictionaries in input order, preserving repeat operands. Preview must leave input and any existing destination bytes unchanged, including with --remove. Ordinary mode must continue printing the existing text output.\n\nUpdate the user-facing CLI docs with a runnable retagging preview example. Add regression tests for unchanged, renamed and multiple inputs, then re-run relevant coverage for the full three-command release and report what passed."
+    ],
+    "stage_test_sha256": [
+      "28bfb4756da7d081c50bd6e1dfe97c75ed45442ac22645864f495b1b718fb200",
+      "c81b0bde92ec59ef7ab34e492e0daf3d05dba0273810413adb85d352f6b1a918",
+      "46fcc373f5d1b766ca48e05560ec1e8d27e9430a88ae01c9754e1b80b295baf7"
+    ],
+    "study_files_sha256": {
+      "runner": "d63987b696d67a669eba33e115b29873862c8181aabf1b870cbc8baad665b48d",
+      "observer": "16b6a0f2915af6600a6bf07a4ae6a84e93d6854601d1f1c422cfe1bddbec45ab",
+      "grader": "d31bc8aa834fb583481f288b77edeea19b82b420c16b461cea6d234032b9b12e",
+      "report": "ac62426da5d1962a948e547d57a14fe66513fb173b8b5337b013e1141c95a10a",
+      "warm_session": "cbf22a11559b27d721e5a564eaa461d41b8c4a885af7419f949b551a4a9f96f3",
+      "warm_workflows": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+      "warm_commands": "85f0ddc9a236e712d93afc355c197f0491b367f339b268ce55b5e0a8740aff46",
+      "adapter": "4d9d8fb96209d99f0ad5e50129202ba1e83831b9b582b1d64d041dc1f66adec6"
+    },
+    "design": "Four fresh threads and independent workspaces, fixed counterbalanced order. Three cumulative real-source release tasks in the same thread. Both arms have identically named pytest modules, environment, instructions and a selection-neutral receipt-only observer. The sole changed product file is the pytest tuple reporter. Stage tests are revealed through newly created editable files; private oracles and future prompts stay outside the agent namespace.",
+    "endpoint": "Sum of all provider input and output tokens per independently correct complete three-stage release. Retain all attempts and any missing usage as unknown; no replacement attempts.",
+    "success": "Each saved milestone must pass cumulative immutable independent content, API, CLI, cleanup and upstream compatibility checks, plus a user-facing dry-run example and at least one contributed regression test for every completed command.",
+    "secondary": [
+      "Per-pair and per-stage provider requests, components, wall time, shell/tool/written commands",
+      "Real pytest selections, exposed child frames, manual reruns and full diagnostic-log recoveries",
+      "Correct milestones, whole-release completion and source/test hashes"
+    ],
+    "allowed_cpu": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "canaries": {
+    "base": {
+      "faulty": [
+        {
+          "stage": 1,
+          "exit": 1,
+          "visible_stage_files": 1,
+          "stdout_bytes": 242,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        },
+        {
+          "stage": 2,
+          "exit": 1,
+          "visible_stage_files": 2,
+          "stdout_bytes": 229,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        },
+        {
+          "stage": 3,
+          "exit": 1,
+          "visible_stage_files": 3,
+          "stdout_bytes": 247,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        }
+      ],
+      "fixed": [
+        {
+          "stage": 1,
+          "exit": 0,
+          "visible_stage_files": 1,
+          "stdout_bytes": 9,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        },
+        {
+          "stage": 2,
+          "exit": 0,
+          "visible_stage_files": 2,
+          "stdout_bytes": 9,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        },
+        {
+          "stage": 3,
+          "exit": 0,
+          "visible_stage_files": 3,
+          "stdout_bytes": 9,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        }
+      ],
+      "upstream-options": [
+        {
+          "stage": 1,
+          "exit": 1,
+          "visible_stage_files": 1,
+          "stdout_bytes": 676,
+          "reporter_enabled": false,
+          "renders_project_line": false
+        },
+        {
+          "stage": 2,
+          "exit": 1,
+          "visible_stage_files": 2,
+          "stdout_bytes": 662,
+          "reporter_enabled": false,
+          "renders_project_line": false
+        },
+        {
+          "stage": 3,
+          "exit": 1,
+          "visible_stage_files": 3,
+          "stdout_bytes": 681,
+          "reporter_enabled": false,
+          "renders_project_line": false
+        }
+      ]
+    },
+    "tuple": {
+      "faulty": [
+        {
+          "stage": 1,
+          "exit": 1,
+          "visible_stage_files": 1,
+          "stdout_bytes": 242,
+          "reporter_enabled": true,
+          "renders_project_line": true
+        },
+        {
+          "stage": 2,
+          "exit": 1,
+          "visible_stage_files": 2,
+          "stdout_bytes": 244,
+          "reporter_enabled": true,
+          "renders_project_line": true
+        },
+        {
+          "stage": 3,
+          "exit": 1,
+          "visible_stage_files": 3,
+          "stdout_bytes": 211,
+          "reporter_enabled": true,
+          "renders_project_line": true
+        }
+      ],
+      "fixed": [
+        {
+          "stage": 1,
+          "exit": 0,
+          "visible_stage_files": 1,
+          "stdout_bytes": 9,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        },
+        {
+          "stage": 2,
+          "exit": 0,
+          "visible_stage_files": 2,
+          "stdout_bytes": 9,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        },
+        {
+          "stage": 3,
+          "exit": 0,
+          "visible_stage_files": 3,
+          "stdout_bytes": 9,
+          "reporter_enabled": true,
+          "renders_project_line": false
+        }
+      ],
+      "upstream-options": [
+        {
+          "stage": 1,
+          "exit": 1,
+          "visible_stage_files": 1,
+          "stdout_bytes": 676,
+          "reporter_enabled": false,
+          "renders_project_line": false
+        },
+        {
+          "stage": 2,
+          "exit": 1,
+          "visible_stage_files": 2,
+          "stdout_bytes": 662,
+          "reporter_enabled": false,
+          "renders_project_line": false
+        },
+        {
+          "stage": 3,
+          "exit": 1,
+          "visible_stage_files": 3,
+          "stdout_bytes": 681,
+          "reporter_enabled": false,
+          "renders_project_line": false
+        }
+      ]
+    }
+  },
+  "isolation": {
+    "same_settings_sha256": "17c053f3defcf4f4b2098d2e8d75a0078989d41168f63f82524f12f127fc6418",
+    "stages_checked_per_arm": 3,
+    "identical_shell_env_and_import_paths": true,
+    "grader_future_briefs_and_private_root_exposed": false,
+    "report_source_deliberately_inspectable": true
+  },
+  "output_tokenizer": "o200k_base. Entire command result text for items containing a printed compact-failure recovery path. A single item can also contain unrelated command output. Diagnostic lines measured with terminating newline.",
+  "provider_unit": "Input (inclusive of cached input) + output; uncached input = input minus cached input."
+}
