@@ -45,7 +45,7 @@ MUTANTS = {
 }
 
 
-def prepare(archive, dest):
+def prepare(archive, dest, *, upstream_options=False):
     if file_sha(archive) != UPSTREAM_SHA:
         raise ValueError('wheel 0.45.1 sdist SHA mismatch')
     dest.mkdir(parents=True)
@@ -53,8 +53,9 @@ def prepare(archive, dest):
         with tarfile.open(archive) as source:
             source.extractall(td, filter='data')
         shutil.copytree(Path(td) / 'wheel-0.45.1', dest, dirs_exist_ok=True)
-    config = dest / 'pyproject.toml'
-    config.write_text(config.read_text().replace('addopts = ["-rsfE",', 'pythonpath = ["src"]\naddopts = ['))
+    if not upstream_options:
+        config = dest / 'pyproject.toml'
+        config.write_text(config.read_text().replace('addopts = ["-rsfE",', 'pythonpath = ["src"]\naddopts = ['))
     for name, (old, new) in MUTANTS.items():
         p = dest / 'src/wheel/cli' / name
         s = p.read_text()
@@ -143,7 +144,7 @@ def reveal(work, stage):
         f.write((SPEC / f'stage_{stage}_case.py').read_bytes())
 
 
-def arm(name, out, fixture, reg):
+def arm(name, out, fixture, reg, *, session_context=None):
     private = out / 'submissions' / name
     private.mkdir()
     start = time.monotonic()
@@ -153,7 +154,8 @@ def arm(name, out, fixture, reg):
         shutil.copytree(fixture, work, symlinks=True)
         if fixture_hash(work) != reg['fixture_sha256']:
             raise ValueError('workspace differs at enrollment')
-        ctx = context_for(private, out / 'runtime' / name.split('-')[1], True)
+        make_context = session_context or context_for
+        ctx = make_context(private, out / 'runtime' / name.split('-')[1], True)
         seen = set()
         with session('control', work, private, reg['model'], reg['effort'], context=ctx) as (agent, seconds):
             row.update(thread_id=agent.thread, startup_seconds=seconds)

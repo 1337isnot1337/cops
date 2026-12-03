@@ -80,8 +80,14 @@ def _namespace(arm, directory, private_directory, context=None):
         receipts = str(Path(context["receipts"]).resolve(strict=True))
         args.extend(["--bind", receipts, "/tmp/.run-receipts",
                      "--overlay-src", site, "--overlay-src", overlay, "--ro-overlay", site])
-        names = "_run_observer" + (",cops_pytest_agent" if context["enabled"] else "")
-        pytest_env["PYTEST_PLUGINS"] = names
+        if context.get("installed_pytest_entrypoint"):
+            pytest_env["PYTEST_PLUGINS"] = "_run_observer"
+            pytest_env["PYTHONPATH"] = "/work/src"
+            if context["enabled"]:
+                pytest_env["COPS_PYTEST"] = "1"
+        else:
+            names = "_run_observer" + (",cops_pytest_agent" if context["enabled"] else "")
+            pytest_env["PYTEST_PLUGINS"] = names
         mail = {}
     else:
         mail = _mail_settings(context)
@@ -156,7 +162,7 @@ def _namespace(arm, directory, private_directory, context=None):
 
 def _shell_env(env):
     shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
-    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION"):
+    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION", "PYTHONPATH", "COPS_PYTEST"):
         if key in env:
             shell_env[key] = env[key]
     if "COPS_MAIL_URL" in env:
