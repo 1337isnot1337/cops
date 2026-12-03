@@ -24,7 +24,7 @@ HASH_CFLAGS = $(shell pkg-config --cflags libcrypto)
 HASH_LIBS = $(shell pkg-config --libs libcrypto)
 endif
 
-.PHONY: all install install-reader install-edit-hook
+.PHONY: all install install-reader install-context install-edit-hook
 all: build/cops build/cops-read $(EDIT_HOOK)
 
 build/commands.inc: native/generate.py $(wildcard cops*.py)
@@ -59,10 +59,14 @@ install: build/cops build/cops-read $(EDIT_HOOK)
 	./cops.py link "$(BINDIR)" --native
 	@test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)" || ln -sT -- "$$(realpath build/cops-read)" "$(BINDIR)/cops-read"
 
+install-reader: shortcut := r
 install-reader: build/cops-read
-	@test "$(origin BINDIR)" != file && test -n "$(BINDIR)" || { echo 'specify BINDIR for the agent command r' >&2; exit 2; }
+install-context: shortcut := g
+install-context: build/cops-context
+install-reader install-context:
+	@test "$(origin BINDIR)" != file && test -n "$(BINDIR)" || { echo 'specify BINDIR for the agent command $(shortcut)' >&2; exit 2; }
 	@mkdir -p -- "$(BINDIR)"
-	@target="$$(realpath build/cops-read)"; link="$(BINDIR)/r"; \
+	@target="$$(realpath $<)"; link="$(BINDIR)/$(shortcut)"; \
 	ln -sT -- "$$target" "$$link" 2>/dev/null || \
 	{ test -L "$$link" && test "$$(readlink -e -- "$$link")" = "$$target"; } || \
 	{ echo "command name already in use: $$link" >&2; exit 1; }
