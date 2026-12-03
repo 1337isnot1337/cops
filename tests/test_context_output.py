@@ -64,6 +64,17 @@ class ContextOutput(unittest.TestCase):
             for invalid in (['--json'], ['--null'], ['-g'], ['--sort']):
                 self.assertEqual(self.run_tool(['--paths', *invalid], cwd=root).returncode, 2)
 
+    def test_exec_retains_shell_fallback_and_error_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = pathlib.Path(tmp) / 'fixture'
+            script.write_text('printf "%s" "$1"; exit 7\n')
+            script.chmod(0o700)
+            result = self.run_tool(['--exec', str(script), 'value'])
+            self.assertEqual((result.stdout, result.stderr, result.returncode), (b'value', b'', 7))
+            script.chmod(0o600)
+            self.assertEqual(self.run_tool(['--exec', str(script)]).returncode, 126)
+            self.assertEqual(self.run_tool(['--exec', str(script) + '-missing']).returncode, 127)
+
     def test_bad_or_truncated_headers_return_error(self):
         for data in (b'@@3-2:3\tx\n', b'@@3-5:9\tx\n', b'@@3-5:3\tx\nonly one\n',
                      b'@@2\tdir/\nonly-one\n', b'@@2\tdir\na\nb\n',
