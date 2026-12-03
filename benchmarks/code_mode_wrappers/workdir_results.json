@@ -1,0 +1,1160 @@
+{
+  "dev": {
+    "default_control": {
+      "counts": {
+        "cells_with_omission": 53,
+        "code_mode_calls": 12297,
+        "completed_cells": 3022,
+        "completed_fields": 3584,
+        "confirmed_cells": 2447,
+        "confirmed_fields": 2890,
+        "confirmed_nonzero_exits": 199,
+        "confirmed_session_ids": 40,
+        "distinct_from_default_fields": 2031,
+        "distinct_session_ids": 80,
+        "earlier_witness_cells": 1322,
+        "earlier_witness_omission_savings_cl100k_base": 355,
+        "earlier_witness_omission_savings_o200k_base": 314,
+        "earlier_witness_omitting_sessions": 5,
+        "earlier_witness_other_fields": 1384,
+        "earlier_witness_same_fields": 44,
+        "files": 80,
+        "omission_savings_cl100k_base": 449,
+        "omission_savings_o200k_base": 402,
+        "omitting_sessions": 9,
+        "original_verified_field_tokens_cl100k_base": 694824,
+        "original_verified_field_tokens_o200k_base": 696207,
+        "priced_verified_cells": 1808,
+        "same_as_default_fields": 55,
+        "single_tool_provider_receipts_linked_to_confirmed_cells": 2443,
+        "submitted_cells": 3065,
+        "submitted_fields": 3631,
+        "unknown_default_cells": 639,
+        "unknown_default_fields": 804,
+        "validated_provider_receipts": 13602
+      },
+      "encodings": {
+        "cl100k_base": {
+          "first_long_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 5140,
+                "rewritten_occurrences": 455
+              },
+              "literal_tokens_12+": {
+                "net": 5963,
+                "rewritten_occurrences": 540
+              },
+              "unverified_or_other_directory": {
+                "net": 823,
+                "rewritten_occurrences": 85
+              }
+            },
+            "counts": {
+              "changed_fields": 540,
+              "later_cells": 490,
+              "later_net": 6128,
+              "losing_threads": 4,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -165,
+              "registrations": 24,
+              "saved": 5963,
+              "submitted_tokens": 694375,
+              "tied_threads": 16,
+              "transformed_tokens": 688412,
+              "winning_threads": 20
+            }
+          },
+          "first_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 3397,
+                "rewritten_occurrences": 295
+              },
+              "literal_tokens_12+": {
+                "net": 3444,
+                "rewritten_occurrences": 301
+              },
+              "literal_tokens_6-11": {
+                "net": 933,
+                "rewritten_occurrences": 190
+              },
+              "unverified_or_other_directory": {
+                "net": 980,
+                "rewritten_occurrences": 196
+              }
+            },
+            "counts": {
+              "changed_fields": 491,
+              "later_cells": 417,
+              "later_net": 4585,
+              "losing_threads": 8,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -208,
+              "registrations": 32,
+              "saved": 4377,
+              "submitted_tokens": 694375,
+              "tied_threads": 8,
+              "transformed_tokens": 689998,
+              "winning_threads": 24
+            }
+          },
+          "guide_cost": {
+            "omit_known_default": {
+              "intrinsic_saving": 449,
+              "once_per_logged": -671,
+              "once_per_provider_receipt": -189979,
+              "once_per_selected": 323,
+              "selected_threads": 9,
+              "text": "Omit workdir when it matches the shell default for this turn.",
+              "tokens": 14
+            },
+            "repo_root_lookup": {
+              "net_once_per_selected": 4739,
+              "response_text_tokens": 29,
+              "source": "text((await tools.exec_command({cmd:\"cat benchmarks/code_mode_wrappers/workdir.tip\"})).output)",
+              "source_tokens": 22,
+              "tokens": 51
+            },
+            "selected_long_nondefault_field": {
+              "intrinsic_saving": 5963,
+              "once_per_logged": 3643,
+              "once_per_provider_receipt": -388495,
+              "once_per_selected": 5267,
+              "selected_threads": 24,
+              "text": "For a repeated nondefault workdir, store(\"d\",PATH) once and use workdir:load(\"d\") for that exact path.",
+              "tokens": 29
+            }
+          }
+        },
+        "o200k_base": {
+          "first_long_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 4692,
+                "rewritten_occurrences": 455
+              },
+              "literal_tokens_12+": {
+                "net": 5492,
+                "rewritten_occurrences": 540
+              },
+              "unverified_or_other_directory": {
+                "net": 800,
+                "rewritten_occurrences": 85
+              }
+            },
+            "counts": {
+              "changed_fields": 540,
+              "later_cells": 490,
+              "later_net": 5660,
+              "losing_threads": 4,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -168,
+              "registrations": 24,
+              "saved": 5492,
+              "submitted_tokens": 695805,
+              "tied_threads": 16,
+              "transformed_tokens": 690313,
+              "winning_threads": 20
+            }
+          },
+          "first_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 3102,
+                "rewritten_occurrences": 295
+              },
+              "literal_tokens_12+": {
+                "net": 3149,
+                "rewritten_occurrences": 301
+              },
+              "literal_tokens_6-11": {
+                "net": 903,
+                "rewritten_occurrences": 190
+              },
+              "unverified_or_other_directory": {
+                "net": 950,
+                "rewritten_occurrences": 196
+              }
+            },
+            "counts": {
+              "changed_fields": 491,
+              "later_cells": 417,
+              "later_net": 4265,
+              "losing_threads": 8,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -213,
+              "registrations": 32,
+              "saved": 4052,
+              "submitted_tokens": 695805,
+              "tied_threads": 8,
+              "transformed_tokens": 691753,
+              "winning_threads": 24
+            }
+          },
+          "guide_cost": {
+            "omit_known_default": {
+              "intrinsic_saving": 402,
+              "once_per_logged": -718,
+              "once_per_provider_receipt": -190026,
+              "once_per_selected": 276,
+              "selected_threads": 9,
+              "text": "Omit workdir when it matches the shell default for this turn.",
+              "tokens": 14
+            },
+            "repo_root_lookup": {
+              "net_once_per_selected": 4268,
+              "response_text_tokens": 29,
+              "source": "text((await tools.exec_command({cmd:\"cat benchmarks/code_mode_wrappers/workdir.tip\"})).output)",
+              "source_tokens": 22,
+              "tokens": 51
+            },
+            "selected_long_nondefault_field": {
+              "intrinsic_saving": 5492,
+              "once_per_logged": 3172,
+              "once_per_provider_receipt": -388966,
+              "once_per_selected": 4796,
+              "selected_threads": 24,
+              "text": "For a repeated nondefault workdir, store(\"d\",PATH) once and use workdir:load(\"d\") for that exact path.",
+              "tokens": 29
+            }
+          }
+        }
+      },
+      "evidence": {
+        "scopes_with_concordant_default": 158,
+        "scopes_with_omitted_command_witness": 158,
+        "scopes_with_turn_context_cwd": 244
+      }
+    },
+    "matched_fixed": {
+      "cells": 1120,
+      "encodings": {
+        "cl100k_base": {
+          "fixed_options": {
+            "changed_fields": 13,
+            "later_cells": 9,
+            "later_net": 198,
+            "losing_threads": 3,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -60,
+            "registrations": 4,
+            "saved": 138,
+            "submitted_tokens": 533930,
+            "tied_threads": 32,
+            "transformed_tokens": 533792,
+            "winning_threads": 1
+          },
+          "workdir": {
+            "changed_fields": 405,
+            "later_cells": 379,
+            "later_net": 3868,
+            "losing_threads": 5,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -211,
+            "registrations": 26,
+            "saved": 3657,
+            "submitted_tokens": 533930,
+            "tied_threads": 10,
+            "transformed_tokens": 530273,
+            "winning_threads": 21
+          }
+        },
+        "o200k_base": {
+          "fixed_options": {
+            "changed_fields": 13,
+            "later_cells": 9,
+            "later_net": 189,
+            "losing_threads": 3,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -60,
+            "registrations": 4,
+            "saved": 129,
+            "submitted_tokens": 536026,
+            "tied_threads": 32,
+            "transformed_tokens": 535897,
+            "winning_threads": 1
+          },
+          "workdir": {
+            "changed_fields": 405,
+            "later_cells": 379,
+            "later_net": 3592,
+            "losing_threads": 5,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -211,
+            "registrations": 26,
+            "saved": 3381,
+            "submitted_tokens": 536026,
+            "tied_threads": 10,
+            "transformed_tokens": 532645,
+            "winning_threads": 21
+          }
+        }
+      },
+      "threads": 36
+    },
+    "primary": {
+      "counts": {
+        "code_mode_calls": 12297,
+        "completed_cells": 3022,
+        "completed_fields": 3584,
+        "confirmed_cells": 2447,
+        "confirmed_fields": 2890,
+        "confirmed_nonzero_exits": 199,
+        "confirmed_session_ids": 44,
+        "distinct_session_ids": 80,
+        "files": 80,
+        "single_tool_provider_receipts_linked_to_confirmed_cells": 2443,
+        "submitted_cells": 3065,
+        "submitted_fields": 3631,
+        "validated_provider_receipts": 13602
+      },
+      "encodings": {
+        "cl100k_base": {
+          "first": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 6654,
+                "rewritten_occurrences": 531
+              },
+              "literal_tokens_1-5": {
+                "net": -11,
+                "rewritten_occurrences": 6
+              },
+              "literal_tokens_12+": {
+                "net": 6645,
+                "rewritten_occurrences": 532
+              },
+              "literal_tokens_6-11": {
+                "net": 1066,
+                "rewritten_occurrences": 211
+              },
+              "unverified_or_other_directory": {
+                "net": 1046,
+                "rewritten_occurrences": 218
+              }
+            },
+            "counts": {
+              "changed_fields": 749,
+              "later_cells": 639,
+              "later_net": 7938,
+              "losing_threads": 9,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "registration_net": -238,
+              "registrations": 34,
+              "saved": 7700,
+              "submitted_tokens": 958604,
+              "tied_threads": 10,
+              "transformed_tokens": 950904,
+              "winning_threads": 25
+            }
+          },
+          "per_turn": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 6612,
+                "rewritten_occurrences": 575
+              },
+              "literal_tokens_1-5": {
+                "net": 17,
+                "rewritten_occurrences": 44
+              },
+              "literal_tokens_12+": {
+                "net": 7875,
+                "rewritten_occurrences": 706
+              },
+              "literal_tokens_6-11": {
+                "net": 1525,
+                "rewritten_occurrences": 322
+              },
+              "unverified_or_other_directory": {
+                "net": 2805,
+                "rewritten_occurrences": 497
+              }
+            },
+            "counts": {
+              "changed_fields": 1072,
+              "later_cells": 882,
+              "later_net": 9890,
+              "losing_threads": 7,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "registration_net": -473,
+              "registrations": 77,
+              "saved": 9417,
+              "submitted_tokens": 958604,
+              "tied_threads": 10,
+              "transformed_tokens": 949187,
+              "winning_threads": 27
+            }
+          },
+          "second": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 6546,
+                "rewritten_occurrences": 519
+              },
+              "literal_tokens_1-5": {
+                "net": -6,
+                "rewritten_occurrences": 2
+              },
+              "literal_tokens_12+": {
+                "net": 6546,
+                "rewritten_occurrences": 519
+              },
+              "literal_tokens_6-11": {
+                "net": 941,
+                "rewritten_occurrences": 184
+              },
+              "unverified_or_other_directory": {
+                "net": 935,
+                "rewritten_occurrences": 186
+              }
+            },
+            "counts": {
+              "changed_fields": 705,
+              "later_cells": 611,
+              "later_net": 7676,
+              "losing_threads": 4,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "registration_net": -195,
+              "registrations": 28,
+              "saved": 7481,
+              "submitted_tokens": 958604,
+              "tied_threads": 17,
+              "transformed_tokens": 951123,
+              "winning_threads": 23
+            }
+          },
+          "teaching": {
+            "pointer": {
+              "net_once_per_confirmed_session": 7084,
+              "net_once_per_logged_session": 6580,
+              "net_once_per_validated_provider_receipt": -182728,
+              "text": "Repeated workdir in Code Mode? See the workdir field benchmark.",
+              "tokens": 14
+            },
+            "recipe": {
+              "net_once_per_confirmed_session": 6292,
+              "net_once_per_logged_session": 5140,
+              "net_once_per_validated_provider_receipt": -427564,
+              "text": "For a repeated workdir, store(\"d\",PATH) once then use workdir:load(\"d\") for that exact directory. Keep other directories literal.",
+              "tokens": 32
+            }
+          }
+        },
+        "o200k_base": {
+          "first": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 5980,
+                "rewritten_occurrences": 531
+              },
+              "literal_tokens_1-5": {
+                "net": -15,
+                "rewritten_occurrences": 6
+              },
+              "literal_tokens_12+": {
+                "net": 5971,
+                "rewritten_occurrences": 532
+              },
+              "literal_tokens_6-11": {
+                "net": 1036,
+                "rewritten_occurrences": 211
+              },
+              "unverified_or_other_directory": {
+                "net": 1012,
+                "rewritten_occurrences": 218
+              }
+            },
+            "counts": {
+              "changed_fields": 749,
+              "later_cells": 639,
+              "later_net": 7235,
+              "losing_threads": 9,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "registration_net": -243,
+              "registrations": 34,
+              "saved": 6992,
+              "submitted_tokens": 959593,
+              "tied_threads": 10,
+              "transformed_tokens": 952601,
+              "winning_threads": 25
+            }
+          },
+          "per_turn": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 5950,
+                "rewritten_occurrences": 575
+              },
+              "literal_tokens_1-5": {
+                "net": -24,
+                "rewritten_occurrences": 44
+              },
+              "literal_tokens_12+": {
+                "net": 7077,
+                "rewritten_occurrences": 706
+              },
+              "literal_tokens_6-11": {
+                "net": 1400,
+                "rewritten_occurrences": 322
+              },
+              "unverified_or_other_directory": {
+                "net": 2503,
+                "rewritten_occurrences": 497
+              }
+            },
+            "counts": {
+              "changed_fields": 1072,
+              "later_cells": 882,
+              "later_net": 8942,
+              "losing_threads": 8,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -489,
+              "registrations": 77,
+              "saved": 8453,
+              "submitted_tokens": 959593,
+              "tied_threads": 10,
+              "transformed_tokens": 951140,
+              "winning_threads": 26
+            }
+          },
+          "second": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 5884,
+                "rewritten_occurrences": 519
+              },
+              "literal_tokens_1-5": {
+                "net": -7,
+                "rewritten_occurrences": 2
+              },
+              "literal_tokens_12+": {
+                "net": 5884,
+                "rewritten_occurrences": 519
+              },
+              "literal_tokens_6-11": {
+                "net": 919,
+                "rewritten_occurrences": 184
+              },
+              "unverified_or_other_directory": {
+                "net": 912,
+                "rewritten_occurrences": 186
+              }
+            },
+            "counts": {
+              "changed_fields": 705,
+              "later_cells": 611,
+              "later_net": 6996,
+              "losing_threads": 6,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -200,
+              "registrations": 28,
+              "saved": 6796,
+              "submitted_tokens": 959593,
+              "tied_threads": 16,
+              "transformed_tokens": 952797,
+              "winning_threads": 22
+            }
+          },
+          "teaching": {
+            "pointer": {
+              "net_once_per_confirmed_session": 6376,
+              "net_once_per_logged_session": 5872,
+              "net_once_per_validated_provider_receipt": -183436,
+              "text": "Repeated workdir in Code Mode? See the workdir field benchmark.",
+              "tokens": 14
+            },
+            "recipe": {
+              "net_once_per_confirmed_session": 5584,
+              "net_once_per_logged_session": 4432,
+              "net_once_per_validated_provider_receipt": -428272,
+              "text": "For a repeated workdir, store(\"d\",PATH) once then use workdir:load(\"d\") for that exact directory. Keep other directories literal.",
+              "tokens": 32
+            }
+          }
+        }
+      }
+    }
+  },
+  "holdout": {
+    "default_control": {
+      "counts": {
+        "cells_with_omission": 2863,
+        "code_mode_calls": 81755,
+        "completed_cells": 39973,
+        "completed_fields": 50194,
+        "confirmed_cells": 33619,
+        "confirmed_fields": 41885,
+        "confirmed_nonzero_exits": 2590,
+        "confirmed_session_ids": 177,
+        "distinct_from_default_fields": 17868,
+        "distinct_session_ids": 639,
+        "earlier_witness_cells": 13941,
+        "earlier_witness_omission_savings_cl100k_base": 27331,
+        "earlier_witness_omission_savings_o200k_base": 25949,
+        "earlier_witness_omitting_sessions": 39,
+        "earlier_witness_other_fields": 14996,
+        "earlier_witness_same_fields": 2137,
+        "files": 633,
+        "omission_savings_cl100k_base": 42405,
+        "omission_savings_o200k_base": 40105,
+        "omitting_sessions": 56,
+        "original_verified_field_tokens_cl100k_base": 4977494,
+        "original_verified_field_tokens_o200k_base": 4989068,
+        "priced_verified_cells": 17199,
+        "same_as_default_fields": 3358,
+        "single_tool_provider_receipts_linked_to_confirmed_cells": 33427,
+        "submitted_cells": 40311,
+        "submitted_fields": 50622,
+        "unknown_default_cells": 16420,
+        "unknown_default_fields": 20659,
+        "validated_provider_receipts": 88046
+      },
+      "encodings": {
+        "cl100k_base": {
+          "first_long_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 4394,
+                "rewritten_occurrences": 395
+              },
+              "literal_tokens_12+": {
+                "net": 31015,
+                "rewritten_occurrences": 2758
+              },
+              "unverified_or_other_directory": {
+                "net": 26621,
+                "rewritten_occurrences": 2363
+              }
+            },
+            "counts": {
+              "changed_fields": 2758,
+              "later_cells": 2327,
+              "later_net": 31638,
+              "losing_threads": 16,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -623,
+              "registrations": 110,
+              "saved": 31015,
+              "submitted_tokens": 4935089,
+              "tied_threads": 71,
+              "transformed_tokens": 4904074,
+              "winning_threads": 90
+            }
+          },
+          "first_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 2802,
+                "rewritten_occurrences": 252
+              },
+              "literal_tokens_12+": {
+                "net": 21611,
+                "rewritten_occurrences": 1891
+              },
+              "literal_tokens_6-11": {
+                "net": 6086,
+                "rewritten_occurrences": 1137
+              },
+              "unverified_or_other_directory": {
+                "net": 24895,
+                "rewritten_occurrences": 2776
+              }
+            },
+            "counts": {
+              "changed_fields": 3028,
+              "later_cells": 2544,
+              "later_net": 28413,
+              "losing_threads": 23,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "registration_net": -716,
+              "registrations": 126,
+              "saved": 27697,
+              "submitted_tokens": 4935089,
+              "tied_threads": 55,
+              "transformed_tokens": 4907392,
+              "winning_threads": 99
+            }
+          },
+          "guide_cost": {
+            "omit_known_default": {
+              "intrinsic_saving": 42405,
+              "once_per_logged": 33459,
+              "once_per_provider_receipt": -1190239,
+              "once_per_selected": 41621,
+              "selected_threads": 56,
+              "text": "Omit workdir when it matches the shell default for this turn.",
+              "tokens": 14
+            },
+            "repo_root_lookup": {
+              "net_once_per_selected": 25405,
+              "response_text_tokens": 29,
+              "source": "text((await tools.exec_command({cmd:\"cat benchmarks/code_mode_wrappers/workdir.tip\"})).output)",
+              "source_tokens": 22,
+              "tokens": 51
+            },
+            "selected_long_nondefault_field": {
+              "intrinsic_saving": 31015,
+              "once_per_logged": 12484,
+              "once_per_provider_receipt": -2522319,
+              "once_per_selected": 27825,
+              "selected_threads": 110,
+              "text": "For a repeated nondefault workdir, store(\"d\",PATH) once and use workdir:load(\"d\") for that exact path.",
+              "tokens": 29
+            }
+          }
+        },
+        "o200k_base": {
+          "first_long_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 4011,
+                "rewritten_occurrences": 395
+              },
+              "literal_tokens_12+": {
+                "net": 28646,
+                "rewritten_occurrences": 2758
+              },
+              "unverified_or_other_directory": {
+                "net": 24635,
+                "rewritten_occurrences": 2363
+              }
+            },
+            "counts": {
+              "changed_fields": 2758,
+              "later_cells": 2327,
+              "later_net": 29289,
+              "losing_threads": 18,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "registration_net": -643,
+              "registrations": 110,
+              "saved": 28646,
+              "submitted_tokens": 4948963,
+              "tied_threads": 70,
+              "transformed_tokens": 4920317,
+              "winning_threads": 89
+            }
+          },
+          "first_nondefault": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 2558,
+                "rewritten_occurrences": 252
+              },
+              "literal_tokens_12+": {
+                "net": 19745,
+                "rewritten_occurrences": 1891
+              },
+              "literal_tokens_6-11": {
+                "net": 5703,
+                "rewritten_occurrences": 1137
+              },
+              "unverified_or_other_directory": {
+                "net": 22890,
+                "rewritten_occurrences": 2776
+              }
+            },
+            "counts": {
+              "changed_fields": 3028,
+              "later_cells": 2544,
+              "later_net": 26186,
+              "losing_threads": 26,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "registration_net": -738,
+              "registrations": 126,
+              "saved": 25448,
+              "submitted_tokens": 4948963,
+              "tied_threads": 54,
+              "transformed_tokens": 4923515,
+              "winning_threads": 97
+            }
+          },
+          "guide_cost": {
+            "omit_known_default": {
+              "intrinsic_saving": 40105,
+              "once_per_logged": 31159,
+              "once_per_provider_receipt": -1192539,
+              "once_per_selected": 39321,
+              "selected_threads": 56,
+              "text": "Omit workdir when it matches the shell default for this turn.",
+              "tokens": 14
+            },
+            "repo_root_lookup": {
+              "net_once_per_selected": 23036,
+              "response_text_tokens": 29,
+              "source": "text((await tools.exec_command({cmd:\"cat benchmarks/code_mode_wrappers/workdir.tip\"})).output)",
+              "source_tokens": 22,
+              "tokens": 51
+            },
+            "selected_long_nondefault_field": {
+              "intrinsic_saving": 28646,
+              "once_per_logged": 10115,
+              "once_per_provider_receipt": -2524688,
+              "once_per_selected": 25456,
+              "selected_threads": 110,
+              "text": "For a repeated nondefault workdir, store(\"d\",PATH) once and use workdir:load(\"d\") for that exact path.",
+              "tokens": 29
+            }
+          }
+        }
+      },
+      "evidence": {
+        "scopes_with_concordant_default": 896,
+        "scopes_with_omitted_command_witness": 896,
+        "scopes_with_turn_context_cwd": 1945
+      }
+    },
+    "matched_fixed": {
+      "cells": 8652,
+      "encodings": {
+        "cl100k_base": {
+          "fixed_options": {
+            "changed_fields": 35,
+            "later_cells": 15,
+            "later_net": 479,
+            "losing_threads": 11,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -287,
+            "registrations": 20,
+            "saved": 192,
+            "submitted_tokens": 2416920,
+            "tied_threads": 120,
+            "transformed_tokens": 2416728,
+            "winning_threads": 9
+          },
+          "workdir": {
+            "changed_fields": 1622,
+            "later_cells": 1527,
+            "later_net": 15329,
+            "losing_threads": 20,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -793,
+            "registrations": 95,
+            "saved": 14536,
+            "submitted_tokens": 2416920,
+            "tied_threads": 45,
+            "transformed_tokens": 2402384,
+            "winning_threads": 75
+          }
+        },
+        "o200k_base": {
+          "fixed_options": {
+            "changed_fields": 35,
+            "later_cells": 15,
+            "later_net": 469,
+            "losing_threads": 11,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -281,
+            "registrations": 20,
+            "saved": 188,
+            "submitted_tokens": 2427371,
+            "tied_threads": 120,
+            "transformed_tokens": 2427183,
+            "winning_threads": 9
+          },
+          "workdir": {
+            "changed_fields": 1622,
+            "later_cells": 1527,
+            "later_net": 14275,
+            "losing_threads": 20,
+            "median_first_positive_changed_cell_in_winning_threads": 2,
+            "registration_net": -790,
+            "registrations": 95,
+            "saved": 13485,
+            "submitted_tokens": 2427371,
+            "tied_threads": 45,
+            "transformed_tokens": 2413886,
+            "winning_threads": 75
+          }
+        }
+      },
+      "threads": 140
+    },
+    "primary": {
+      "counts": {
+        "code_mode_calls": 81755,
+        "completed_cells": 39973,
+        "completed_fields": 50194,
+        "confirmed_cells": 33619,
+        "confirmed_fields": 41885,
+        "confirmed_nonzero_exits": 2590,
+        "confirmed_session_ids": 339,
+        "distinct_session_ids": 639,
+        "files": 633,
+        "single_tool_provider_receipts_linked_to_confirmed_cells": 33427,
+        "submitted_cells": 40311,
+        "submitted_fields": 50622,
+        "validated_provider_receipts": 88046
+      },
+      "encodings": {
+        "cl100k_base": {
+          "first": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 5311,
+                "rewritten_occurrences": 535
+              },
+              "literal_tokens_1-5": {
+                "net": 691,
+                "rewritten_occurrences": 718
+              },
+              "literal_tokens_12+": {
+                "net": 95512,
+                "rewritten_occurrences": 5368
+              },
+              "literal_tokens_6-11": {
+                "net": 38439,
+                "rewritten_occurrences": 11266
+              },
+              "unverified_or_other_directory": {
+                "net": 129331,
+                "rewritten_occurrences": 16817
+              }
+            },
+            "counts": {
+              "changed_fields": 17352,
+              "later_cells": 13836,
+              "later_net": 136173,
+              "losing_threads": 44,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -1531,
+              "registrations": 304,
+              "saved": 134642,
+              "submitted_tokens": 8645828,
+              "tied_threads": 39,
+              "transformed_tokens": 8511186,
+              "winning_threads": 256
+            }
+          },
+          "per_turn": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 7548,
+                "rewritten_occurrences": 833
+              },
+              "literal_tokens_1-5": {
+                "net": 523,
+                "rewritten_occurrences": 834
+              },
+              "literal_tokens_12+": {
+                "net": 116216,
+                "rewritten_occurrences": 7603
+              },
+              "literal_tokens_6-11": {
+                "net": 40378,
+                "rewritten_occurrences": 13054
+              },
+              "unverified_or_other_directory": {
+                "net": 149569,
+                "rewritten_occurrences": 20658
+              }
+            },
+            "counts": {
+              "changed_fields": 21491,
+              "later_cells": 16836,
+              "later_net": 160983,
+              "losing_threads": 36,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -3866,
+              "registrations": 822,
+              "saved": 157117,
+              "submitted_tokens": 8645828,
+              "tied_threads": 35,
+              "transformed_tokens": 8488711,
+              "winning_threads": 268
+            }
+          },
+          "second": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 4924,
+                "rewritten_occurrences": 498
+              },
+              "literal_tokens_1-5": {
+                "net": 699,
+                "rewritten_occurrences": 669
+              },
+              "literal_tokens_12+": {
+                "net": 92719,
+                "rewritten_occurrences": 5183
+              },
+              "literal_tokens_6-11": {
+                "net": 37601,
+                "rewritten_occurrences": 11048
+              },
+              "unverified_or_other_directory": {
+                "net": 126095,
+                "rewritten_occurrences": 16402
+              }
+            },
+            "counts": {
+              "changed_fields": 16900,
+              "later_cells": 13552,
+              "later_net": 131593,
+              "losing_threads": 35,
+              "median_first_positive_changed_cell_in_winning_threads": 2,
+              "overlapping_or_tied_cells_left_literal": 3,
+              "registration_net": -574,
+              "registrations": 281,
+              "saved": 131019,
+              "submitted_tokens": 8645828,
+              "tied_threads": 65,
+              "transformed_tokens": 8514809,
+              "winning_threads": 239
+            }
+          },
+          "teaching": {
+            "pointer": {
+              "net_once_per_confirmed_session": 129896,
+              "net_once_per_logged_session": 125696,
+              "net_once_per_validated_provider_receipt": -1098002,
+              "text": "Repeated workdir in Code Mode? See the workdir field benchmark.",
+              "tokens": 14
+            },
+            "recipe": {
+              "net_once_per_confirmed_session": 123794,
+              "net_once_per_logged_session": 114194,
+              "net_once_per_validated_provider_receipt": -2682830,
+              "text": "For a repeated workdir, store(\"d\",PATH) once then use workdir:load(\"d\") for that exact directory. Keep other directories literal.",
+              "tokens": 32
+            }
+          }
+        },
+        "o200k_base": {
+          "first": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 4748,
+                "rewritten_occurrences": 535
+              },
+              "literal_tokens_1-5": {
+                "net": 5,
+                "rewritten_occurrences": 718
+              },
+              "literal_tokens_12+": {
+                "net": 90164,
+                "rewritten_occurrences": 5368
+              },
+              "literal_tokens_6-11": {
+                "net": 28046,
+                "rewritten_occurrences": 11266
+              },
+              "unverified_or_other_directory": {
+                "net": 113467,
+                "rewritten_occurrences": 16817
+              }
+            },
+            "counts": {
+              "changed_fields": 17352,
+              "later_cells": 13836,
+              "later_net": 119884,
+              "losing_threads": 59,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -1669,
+              "registrations": 304,
+              "saved": 118215,
+              "submitted_tokens": 8671905,
+              "tied_threads": 40,
+              "transformed_tokens": 8553690,
+              "winning_threads": 240
+            }
+          },
+          "per_turn": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 6715,
+                "rewritten_occurrences": 833
+              },
+              "literal_tokens_1-5": {
+                "net": -242,
+                "rewritten_occurrences": 834
+              },
+              "literal_tokens_12+": {
+                "net": 109334,
+                "rewritten_occurrences": 7603
+              },
+              "literal_tokens_6-11": {
+                "net": 28444,
+                "rewritten_occurrences": 13054
+              },
+              "unverified_or_other_directory": {
+                "net": 130821,
+                "rewritten_occurrences": 20658
+              }
+            },
+            "counts": {
+              "changed_fields": 21491,
+              "later_cells": 16836,
+              "later_net": 141724,
+              "losing_threads": 49,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "registration_net": -4188,
+              "registrations": 822,
+              "saved": 137536,
+              "submitted_tokens": 8671905,
+              "tied_threads": 38,
+              "transformed_tokens": 8534369,
+              "winning_threads": 252
+            }
+          },
+          "second": {
+            "cohorts": {
+              "currently_verified_linked_worktree": {
+                "net": 4408,
+                "rewritten_occurrences": 498
+              },
+              "literal_tokens_1-5": {
+                "net": 54,
+                "rewritten_occurrences": 669
+              },
+              "literal_tokens_12+": {
+                "net": 87546,
+                "rewritten_occurrences": 5183
+              },
+              "literal_tokens_6-11": {
+                "net": 27388,
+                "rewritten_occurrences": 11048
+              },
+              "unverified_or_other_directory": {
+                "net": 110580,
+                "rewritten_occurrences": 16402
+              }
+            },
+            "counts": {
+              "changed_fields": 16900,
+              "later_cells": 13552,
+              "later_net": 115739,
+              "losing_threads": 50,
+              "median_first_positive_changed_cell_in_winning_threads": 2.0,
+              "overlapping_or_tied_cells_left_literal": 3,
+              "registration_net": -751,
+              "registrations": 281,
+              "saved": 114988,
+              "submitted_tokens": 8671905,
+              "tied_threads": 65,
+              "transformed_tokens": 8556917,
+              "winning_threads": 224
+            }
+          },
+          "teaching": {
+            "pointer": {
+              "net_once_per_confirmed_session": 113469,
+              "net_once_per_logged_session": 109269,
+              "net_once_per_validated_provider_receipt": -1114429,
+              "text": "Repeated workdir in Code Mode? See the workdir field benchmark.",
+              "tokens": 14
+            },
+            "recipe": {
+              "net_once_per_confirmed_session": 107367,
+              "net_once_per_logged_session": 97767,
+              "net_once_per_validated_provider_receipt": -2699257,
+              "text": "For a repeated workdir, store(\"d\",PATH) once then use workdir:load(\"d\") for that exact directory. Keep other directories literal.",
+              "tokens": 32
+            }
+          }
+        }
+      }
+    }
+  }
+}

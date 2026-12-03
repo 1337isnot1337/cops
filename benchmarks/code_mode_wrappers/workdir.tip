@@ -1,0 +1,1 @@
+For a repeated nondefault workdir, store("d",PATH) once and use workdir:load("d") for that exact path.
