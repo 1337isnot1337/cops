@@ -12,6 +12,28 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ChildStatusPair(unittest.TestCase):
+    def test_tuple_diagnosis_does_not_compare_or_format_user_values(self):
+        import pytest
+        from cops_pytest import child_trace_plugin
+
+        class Meta(type):
+            def __eq__(self, other):
+                raise AssertionError('compared a user-defined type')
+
+        class Channel(str, metaclass=Meta):
+            def __bool__(self):
+                raise AssertionError('inspected channel truth')
+
+            def __repr__(self):
+                raise AssertionError('formatted channel')
+
+        reporter = child_trace_plugin(pytest)
+        value = Channel('payload')
+        reporter.pytest_assertrepr_compare('==', (1, value), (0, ''))
+        reporter.pytest_assertrepr_compare('==', (value, ''), (0, ''))
+        reporter.pytest_assertrepr_compare('==', value, '')
+        self.assertIsNone(reporter.matched)
+
     def test_only_attributable_compared_channel_receives_child_diagnosis(self):
         module = r"""
         import pytest
