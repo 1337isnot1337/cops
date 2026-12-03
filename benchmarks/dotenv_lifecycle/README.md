@@ -16,6 +16,17 @@ Report each phase's provider tokens, cache split, elapsed time, model tool calls
 
 Run from the benchmark checkout with the same isolated shell prerequisites as [the warm tests](../WARM_WORKFLOWS.md). The prepared upstream tree includes its pinned offline sh wheel and test configuration. COPS_BENCH_SOURCE points to a built v0.4.0 tree. The private output path must be new.
 
+To prepare an equivalent fixture from a local upstream clone, export commit `d6c0b9638349a7dd605d60ee555ff60421c1a594` with `git archive` into an empty directory. Put the wheel `sh-2.2.2-py3-none-any.whl` in `.bench/` (SHA-256 `e0b15b4ae8ffcd399bc8ffddcbd770a43c7a70a24b16773fbb34c001ad5d52af`). Write the following `pytest.ini` and commit the fixture to a fresh local Git repository before handing it to the runner.
+
+```ini
+[pytest]
+testpaths = tests
+pythonpath = src .bench/sh-2.2.2-py3-none-any.whl
+```
+
+The plan hashes the entire fixture, including local Git metadata. Make every arm copy the same prepared directory. Two independently prepared repositories can have different plan hashes.
+
+
 ```bash
 python3 benchmarks/dotenv_lifecycle.py --fixture /path/to/prepared-dotenv --seed 5301 --out /path/to/new/private-results
 ```
