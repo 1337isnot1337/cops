@@ -6,7 +6,9 @@ The primary metric is total provider input plus output per three-stage release p
 
 ## Reproduction
 
-Use the previously documented pristine fixture and independent grader dependencies. The enrollment uses Linux, Bubblewrap, a working Codex device login on its own host and a built reader with the registered SHA-256. Private histories, traces and submitted work stay outside the repository. [Fixture preparation and grader setup](../dotenv_lifecycle/README.md)
+The original provider sessions used harness revision `a58ab97`. A new trial records the hashes of the runner and grader used for that trial. [Original enrollment source](https://github.com/1337isnot1337/cops/tree/a58ab97/benchmarks/source_package)
+
+Use the previously documented pristine fixture and independent grader dependencies. The enrollment uses Linux, Bubblewrap, a working Codex device login on its own host and a built reader with the registered SHA-256. Private histories, traces and submitted work stay outside the repository. [Fixture preparation and grader setup](../dotenv_lifecycle/README.md) · [Registered Linux x86-64 binary](https://github.com/1337isnot1337/cops/releases/download/v0.7.0/cops-read-linux-x86_64)
 
 ```bash
 args=(--candidate /path/to/v0.6.0 --reader /path/to/frozen/cops-read
