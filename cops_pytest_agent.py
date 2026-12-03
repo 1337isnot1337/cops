@@ -1,6 +1,7 @@
-"""Opt-in compact terminal output for ordinary, piped pytest -q runs."""
+"""Opt-in compact terminal output for ordinary, piped pytest runs."""
 import os
 import re
+import shlex
 import shutil
 import stat
 import tempfile
@@ -8,18 +9,22 @@ import tempfile
 import pytest
 from _pytest.terminal import TerminalReporter
 
-from cops_pytest import Reports, child_trace_plugin, failure_lines
+from cops_pytest import Reports, child_trace_plugin, failure_lines, full_report_requested
 
 
 def _custom_reporter(config):
-    for hook in (config.hook.pytest_terminal_summary, config.hook.pytest_report_teststatus):
+    relay = config.pluginmanager.hook
+    hooks = [relay.pytest_terminal_summary, relay.pytest_report_teststatus]
+    if config.option.verbose == 0:
+        hooks.extend((relay.pytest_report_header, relay.pytest_report_collectionfinish))
+    for hook in hooks:
         if any(not impl.function.__module__.startswith('_pytest.') for impl in hook.get_hookimpls()):
             return True
     return False
 
 
-def _quiet_pipe(config, terminal):
-    if (type(terminal) is not TerminalReporter or config.option.verbose != -1
+def _ordinary_pipe(config, terminal):
+    if (type(terminal) is not TerminalReporter or config.option.verbose not in (-1, 0)
             or not callable(getattr(terminal, 'build_summary_stats_line', None))):
         return False
     writer = getattr(terminal, '_tw', None)
@@ -32,9 +37,15 @@ def _quiet_pipe(config, terminal):
         # This includes a terminal, deliberate file redirection and ID 26's full log.
         return False
     opt = config.option
-    report = Reports()
-    report.pytest_configure(config)
-    if report.keep_output or opt.tbstyle not in ('auto', 'short') or opt.color == 'yes':
+    allowed = ('', 'fE')
+    # A project may request ordinary failure/error summaries plus skip reasons.
+    # Keep its original output whenever a skip actually occurs. An explicit
+    # command-line or environment reporting request always takes precedence.
+    if set(opt.reportchars or '') == set('sfE'):
+        words = (*config.invocation_params.args, *shlex.split(os.environ.get('PYTEST_ADDOPTS', '')))
+        if not any(str(word).startswith('-r') for word in words):
+            allowed += (opt.reportchars,)
+    if full_report_requested(opt, allowed) or opt.tbstyle not in ('auto', 'short') or opt.color == 'yes':
         return False
     explicit = ('help', 'version', 'usepdb', 'trace', 'debug', 'fulltrace', 'showlocals',
                 'no_summary', 'xfail_tb', 'pastebin', 'log_cli_level', 'xmlpath')
@@ -49,7 +60,7 @@ def _quiet_pipe(config, terminal):
 def pytest_sessionstart(session):
     config = session.config
     terminal = config.pluginmanager.getplugin('terminalreporter')
-    if not _quiet_pipe(config, terminal):
+    if not _ordinary_pipe(config, terminal):
         return
     try:
         log = tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8', errors='backslashreplace',
@@ -77,6 +88,42 @@ def pytest_sessionstart(session):
     config._cops_agent_output = (terminal, stream, log)
 
 
+def _ordinary_pass(log, session, terminal, summary):
+    normal = session.config.option.verbose == 0
+    # The built-in reporter supplies the actual root, config, testpaths and
+    # installed-plugin lines. Unrecognized project messages restore full stdout.
+    headers = set(terminal.pytest_report_header(session.config)) if normal else set()
+    if any('WARNING:' in line for line in headers):
+        return False
+    paths = ({os.path.relpath(path, terminal.startpath) for path in {item.path for item in session.items}}
+             if normal else set())
+    progress = re.compile(r'[.sxXPu]*(?:\s*\[\s*\d+%\])?')
+    subtests = len(terminal.stats.get('subtests passed', ()))
+    log.seek(0)
+    for line in log:
+        text = line.strip()
+        if normal:
+            if text in headers:
+                headers.remove(text)
+                continue
+            if re.fullmatch(r'=+ test session starts =+', text):
+                continue
+            if text.startswith('=') and text.endswith('=') and text.strip('= ').startswith(summary + ' in '):
+                continue
+            if (re.fullmatch(r'platform \S+ -- Python [^, ]+, pytest-[^, ]+, pluggy-\S+', text)
+                    or re.fullmatch(r'collected \d+ items?(?: / \d+ (?:deselected|selected))*', text)):
+                continue
+            named = re.fullmatch(r'(.+) ([.sxXPu]+(?: +\[ *\d+%\])?)', text)
+            if named and named[1] in paths:
+                text = named[2]
+        if text.startswith(summary + ' in '):
+            continue
+        subtests -= text.count('u')
+        if subtests < 0 or not progress.fullmatch(text):
+            return False
+    return True
+
+
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_sessionfinish(session):
     outcome = yield
@@ -101,21 +148,11 @@ def pytest_sessionfinish(session):
     if not summary:
         return
     warnings = bool(terminal.stats.get('warnings'))
-    if not status and not warnings:
-        # Preserve unrecognized output from custom session hooks even on success.
-        progress = re.compile(r'[.sxXPu]*(?:\s*\[\s*\d+%\])?')
-        # Pytest 9 writes one 'u' per passing unittest subtest. A project
-        # writing extra 'u' lines still receives the complete original report.
-        subtests_left = len(terminal.stats.get('subtests passed', ()))
-        log.seek(0)
-        for line in log:
-            text = line.strip()
-            if text.startswith(summary + ' in '):
-                continue
-            subtests_left -= text.count('u')
-            if subtests_left < 0 or not progress.fullmatch(text):
-                log.seek(0, os.SEEK_END)
-                return
+    if 's' in (session.config.option.reportchars or '') and terminal.stats.get('skipped'):
+        return
+    if not status and not warnings and not _ordinary_pass(log, session, terminal, summary):
+        log.seek(0, os.SEEK_END)
+        return
     terminal._tw._file = stream
     log.close()
     for line in failure_lines(reports.failures):

@@ -115,6 +115,17 @@ def failure_lines(failures):
     return lines
 
 
+def full_report_requested(opt, reportchars=('', 'fE')):
+    reports = ('collectonly', 'markers', 'showfixtures', 'show_fixtures_per_test',
+               'setupplan', 'setuponly', 'setupshow', 'traceconfig')
+    return (any(getattr(opt, name, False) for name in reports)
+            or getattr(opt, 'durations', None) is not None
+            or getattr(opt, 'cacheshow', None) is not None
+            or getattr(opt, 'capture', 'fd') in ('no', 'tee-sys')
+            or getattr(opt, 'verbose', 0) > 0
+            or getattr(opt, 'reportchars', 'fE') not in reportchars)
+
+
 class Reports:
     def __init__(self, *, group_diagnostics=False):
         self.groups = {} if group_diagnostics else None
@@ -124,15 +135,7 @@ class Reports:
         self.keep_output = False
 
     def pytest_configure(self, config):
-        opt = config.option
-        reports = ('collectonly', 'markers', 'showfixtures', 'show_fixtures_per_test',
-                   'setupplan', 'setuponly', 'setupshow', 'traceconfig')
-        self.keep_output = (any(getattr(opt, name, False) for name in reports)
-                            or getattr(opt, 'durations', None) is not None
-                            or getattr(opt, 'cacheshow', None) is not None
-                            or getattr(opt, 'capture', 'fd') in ('no', 'tee-sys')
-                            or getattr(opt, 'verbose', 0) > 0
-                            or getattr(opt, 'reportchars', 'fE') not in ('', 'fE'))
+        self.keep_output = full_report_requested(config.option)
 
     def _record(self, report):
         self.failed_reports += 1
