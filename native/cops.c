@@ -473,6 +473,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "fs_scan.inc"
 #ifdef COPS_MAIL
 #include "mail_loader.inc"
+#include "mail.inc"
 #endif
 #include "git.inc"
 #include "text.inc"
@@ -483,6 +484,17 @@ typedef int (*handler)(int, int, char **, bool, struct output *);
 
 static handler implementation(int id) {
     switch (id) {
+#ifdef COPS_MAIL
+    case 170:
+    case 171:
+    case 172:
+    case 173:
+    case 174:
+    case 175:
+    case 176:
+    case 177:
+        return mail_command;
+#endif
 #ifdef COPS_JANSSON
     case 1:
     case 2:
@@ -626,7 +638,8 @@ int main(int argc, char **argv) {
         if (argc < 4 || !positive(argv[2], &id) || id < 170 || id > 178 ||
             (strcmp(argv[3], "json") && strcmp(argv[3], "text"))) return 2;
         struct output out = {0};
-        int code = mail_command((int)id, argc - 4, argv + 4, !strcmp(argv[3], "json"), &out);
+        handler fn = implementation((int)id);
+        int code = fn ? fn((int)id, argc - 4, argv + 4, !strcmp(argv[3], "json"), &out) : DEFER;
         if (code == DEFER || out.overflow) {
             fputs("cops: invalid mail arguments\n", stderr);
             return 2;
