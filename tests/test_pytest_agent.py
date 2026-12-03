@@ -64,6 +64,11 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertIn('recover-7-' + 'a' * 20000, log.read_text())
         self.assertIn('test_error[7]', log.read_text())
 
+    def test_disabled_logging_plugin_preserves_success(self):
+        (self.root / 'test_example.py').write_text('def test_one(): pass\n')
+        result = self.invoke('-q', '-p', 'no:logging')
+        self.assertEqual((result.returncode, result.stdout), (0, '1 passed\n'), result.stderr)
+
     def test_explicit_modes_and_file_redirection(self):
         for flags, pattern in [
             (['--collect-only'], 'test_example.py::test_ok'),

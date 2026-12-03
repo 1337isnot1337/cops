@@ -19,7 +19,8 @@ def _custom_reporter(config):
 
 
 def _quiet_pipe(config, terminal):
-    if type(terminal) is not TerminalReporter or config.option.verbose != -1:
+    if (type(terminal) is not TerminalReporter or config.option.verbose != -1
+            or not callable(getattr(terminal, 'build_summary_stats_line', None))):
         return False
     writer = getattr(terminal, '_tw', None)
     stream = getattr(writer, '_file', None)
@@ -37,7 +38,9 @@ def _quiet_pipe(config, terminal):
         return False
     explicit = ('help', 'version', 'usepdb', 'trace', 'debug', 'fulltrace', 'showlocals',
                 'no_summary', 'xfail_tb', 'pastebin', 'log_cli_level', 'xmlpath')
-    if any(getattr(opt, name, None) for name in explicit) or config.getini('log_cli'):
+    if any(getattr(opt, name, None) for name in explicit):
+        return False
+    if config.pluginmanager.hasplugin('logging') and config.getini('log_cli'):
         return False
     return not _custom_reporter(config)
 
