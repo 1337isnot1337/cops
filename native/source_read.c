@@ -25,10 +25,15 @@ struct header {
     uint32_t magic, first, count, path_size, data_size;
 };
 #define RECORD_MAGIC UINT32_C(0x43535231)
+#define INDEXED_MAGIC UINT32_C(0x43535232)
+#define SHIFT_LINES 8
+#define SHIFT_BYTES 256
+#define SHIFT_BUDGET (2 * SOURCE_LIMIT)
 
 struct record {
     struct header h;
     const char *path, *data;
+    const unsigned char *unique;
 };
 
 struct history {
@@ -131,7 +136,8 @@ static bool load_history(struct history *s, bool create) {
         struct record *r = &s->records[s->count];
         memcpy(&r->h, s->map + offset, sizeof(r->h));
         offset += sizeof(r->h);
-        if (r->h.magic != RECORD_MAGIC || !r->h.count || r->h.count > LINE_LIMIT ||
+        if ((r->h.magic != RECORD_MAGIC && r->h.magic != INDEXED_MAGIC) ||
+            !r->h.count || r->h.count > LINE_LIMIT ||
             !r->h.first || (uint64_t)r->h.first + r->h.count > SOURCE_LIMIT + 2 ||
             !r->h.data_size || r->h.data_size > SOURCE_LIMIT || !r->h.path_size ||
             r->h.path_size > PATH_MAX || s->bytes - offset < (size_t)r->h.path_size + r->h.data_size)
@@ -139,6 +145,12 @@ static bool load_history(struct history *s, bool create) {
         r->path = s->map + offset;
         r->data = r->path + r->h.path_size;
         offset += (size_t)r->h.path_size + r->h.data_size;
+        if (r->h.magic == INDEXED_MAGIC) {
+            size_t bytes = (r->h.count + 7) / 8;
+            if (s->bytes - offset < bytes) return false;
+            r->unique = (const unsigned char *)s->map + offset;
+            offset += bytes;
+        }
         ++s->count;
     }
     return true;
@@ -213,8 +225,13 @@ static bool worthwhile(const char *p, size_t n, size_t marker) {
     return false;
 }
 
+struct origin {
+    int id;
+    unsigned line;
+};
+
 static void match(const struct record *r, int id, unsigned first, size_t count,
-                  const char *data, const size_t *lines, int *owners) {
+                  const char *data, const size_t *lines, struct origin *owners) {
     size_t at = 0;
     for (unsigned j = 0; j < r->h.count; ++j) {
         unsigned line = r->h.first + j;
@@ -222,29 +239,120 @@ static void match(const struct record *r, int id, unsigned first, size_t count,
         size_t next = next_line(r->data, at, r->h.data_size);
         if (line >= first) {
             size_t i = line - first, n = lines[i + 1] - lines[i];
-            if (!owners[i])
-                owners[i] = n == next - at && !memcmp(data + lines[i], r->data + at, n) ? id : -1;
+            if (!owners[i].id) {
+                owners[i].id = n == next - at && !memcmp(data + lines[i], r->data + at, n) ? id : -1;
+                owners[i].line = line;
+            }
         }
         at = next;
     }
 }
 
-static bool projection(const struct history *s, unsigned first, size_t count,
-                       const char *data, const size_t *lines, const int *owners) {
+struct anchor {
+    uint64_t hash;
+    unsigned line; /* 0 = empty; UINT_MAX = repeated somewhere in the file. */
+};
+
+struct index {
+    struct anchor *slots;
+    size_t mask;
+};
+
+/* Hashes locate candidates; every referenced byte is checked before emission. */
+static struct anchor *slot(const struct index *index, const char *data, size_t n) {
+    uint64_t h = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < n; ++i) h = (h ^ (unsigned char)data[i]) * UINT64_C(1099511628211);
+    for (unsigned i = 0; i < 32; ++i) {
+        struct anchor *a = &index->slots[(h + i) & index->mask];
+        if (!a->line || a->hash == h) {
+            if (!a->line) a->hash = h;
+            return a;
+        }
+    }
+    return NULL;
+}
+
+static bool index_source(struct index *index, const char *data, size_t n) {
+    size_t count = 0;
+    for (size_t i = 0; i < n; i = next_line(data, i, n))
+        if (++count > LINE_LIMIT) return false;
+    size_t cap = 16;
+    while (cap < count * 4) cap *= 2;
+    index->mask = cap - 1;
+    index->slots = calloc(cap, sizeof(*index->slots));
+    if (!index->slots) return false;
+    unsigned line = 1;
+    for (size_t i = 0; i < n; ++line) {
+        size_t end = next_line(data, i, n);
+        struct anchor *a = slot(index, data + i, end - i);
+        if (!a) return false;
+        a->line = a->line ? UINT_MAX : line;
+        i = end;
+    }
+    return true;
+}
+
+static bool same_line(const struct record *r, const size_t *past, size_t j,
+                      const char *data, const size_t *lines, size_t i) {
+    size_t n = lines[i + 1] - lines[i];
+    return past[j + 1] - past[j] == n && !memcmp(r->data + past[j], data + lines[i], n);
+}
+
+/* A shifted run needs a unique line in both whole-file versions. Extend contiguously
+   inside the prior delivered extent, visiting each old line at most a few times. */
+static void shifted(const struct record *r, int id, unsigned first, size_t count,
+                    const char *data, const size_t *lines, const struct index *index,
+                    struct origin *owners) {
+    size_t *past = malloc(((size_t)r->h.count + 1) * sizeof(*past));
+    if (!past) return;
+    past[0] = 0;
+    for (size_t j = 0; j < r->h.count; ++j)
+        past[j + 1] = next_line(r->data, past[j], r->h.data_size);
+    size_t floor = 0;
+    for (size_t j = 0; j < r->h.count; ++j) {
+        if (!(r->unique[j / 8] & (1u << (j % 8)))) continue;
+        struct anchor *a = slot(index, r->data + past[j], past[j + 1] - past[j]);
+        if (!a || a->line < first || a->line >= first + count || a->line == r->h.first + j) continue;
+        size_t i = a->line - first;
+        if ((owners[i].id > 0 && owners[i].line != a->line) ||
+            !same_line(r, past, j, data, lines, i)) continue;
+        size_t left = j, dest = i;
+        while (left > floor && dest && same_line(r, past, left - 1, data, lines, dest - 1)) {
+            --left;
+            --dest;
+        }
+        size_t right = j + 1, end = i + 1;
+        while (right < r->h.count && end < count && same_line(r, past, right, data, lines, end)) {
+            ++right;
+            ++end;
+        }
+        if (right - left >= SHIFT_LINES && lines[end] - lines[dest] >= SHIFT_BYTES) {
+            for (size_t k = 0; k < right - left; ++k)
+                owners[dest + k] = (struct origin){id, (unsigned)(r->h.first + left + k)};
+        }
+        floor = right;
+        j = right - 1;
+    }
+    free(past);
+}
+
+static bool projection(const struct history *s, size_t count, const char *data,
+                       const size_t *lines, const struct origin *owners) {
     size_t i = 0;
     while (i < count) {
-        int id = owners[i];
+        int id = owners[i].id;
+        unsigned old = owners[i].line;
         size_t j = i + 1;
-        while (j < count && owners[j] == id) ++j;
+        while (j < count && owners[j].id == id && (id <= 0 || owners[j].line == old + j - i)) ++j;
         size_t n = lines[j] - lines[i];
         char marker[80];
         if (id > 0) {
             const struct header *h = &s->records[id - 1].h;
             size_t len;
-            if (first + i == h->first && j - i == h->count)
+            if (old == h->first && j - i == h->count)
                 len = (size_t)snprintf(marker, sizeof(marker), "@%d\n", id);
             else
-                len = (size_t)snprintf(marker, sizeof(marker), "@%d:%zu-%zu\n", id, first + i, first + j - 1);
+                len = (size_t)snprintf(marker, sizeof(marker), "@%d:%u-%zu\n", id, old, old + j - i - 1);
             if (worthwhile(data + lines[i], n, len)) {
                 if (!output(marker, len)) return false;
                 i = j;
@@ -260,13 +368,14 @@ static bool projection(const struct history *s, unsigned first, size_t count,
 /* Add a record only after stdout succeeds. A torn final write blocks future compression;
    all previously published immutable records remain recoverable. */
 static void remember(struct history *s, const struct stat *st, const char *path, unsigned first,
-                     unsigned count, const char *data, size_t size) {
-    struct header h = {.device = st->st_dev, .inode = st->st_ino, .magic = RECORD_MAGIC,
+                     unsigned count, const char *data, size_t size, unsigned char *unique) {
+    struct header h = {.device = st->st_dev, .inode = st->st_ino, .magic = unique ? INDEXED_MAGIC : RECORD_MAGIC,
                        .first = first, .count = count, .path_size = (uint32_t)strlen(path),
                        .data_size = (uint32_t)size};
-    struct iovec vec[] = {{&h, sizeof(h)}, {(void *)path, h.path_size}, {(void *)data, size}};
+    struct iovec vec[] = {{&h, sizeof(h)}, {(void *)path, h.path_size}, {(void *)data, size},
+                          {unique, (count + 7) / 8}};
     if (lseek(s->fd, 0, SEEK_END) < 0) return;
-    while (writev(s->fd, vec, 3) < 0 && errno == EINTR) {}
+    while (writev(s->fd, vec, unique ? 4 : 3) < 0 && errno == EINTR) {}
 }
 
 static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
@@ -288,7 +397,9 @@ static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
     size_t count = 0;
     while (end < size && line <= last) { end = next_line(data, end, size); ++line; ++count; }
     size_t *lines = NULL;
-    int *owners = NULL;
+    struct origin *owners = NULL;
+    struct index index = {0};
+    unsigned char *unique = NULL;
     char *path = NULL;
     struct history s = {.fd = -1};
     int status = 0;
@@ -299,7 +410,7 @@ static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
     if (count > LINE_LIMIT || !(path = realpath(name, NULL)) || strlen(path) > PATH_MAX ||
         stat(path, &named) || named.st_dev != st.st_dev || named.st_ino != st.st_ino ||
         !load_history(&s, true) || s.count >= RECORD_LIMIT ||
-        s.bytes > HISTORY_LIMIT - SOURCE_LIMIT - PATH_MAX - sizeof(struct header) ||
+        s.bytes > HISTORY_LIMIT - SOURCE_LIMIT - LINE_LIMIT / 8 - PATH_MAX - sizeof(struct header) ||
         !(lines = malloc((count + 1) * sizeof(*lines))) || !(owners = calloc(count, sizeof(*owners)))) {
         status = !output(data + begin, end - begin) || fflush(stdout);
         goto done;
@@ -312,19 +423,36 @@ static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
             r->h.path_size == strlen(path) && !memcmp(path, r->path, r->h.path_size))
             match(r, (int)k, (unsigned)first, count, data, lines, owners);
     }
+    bool fresh = false;
+    for (size_t i = 0; i < count && !fresh; ++i) fresh = owners[i].id <= 0;
+    if (fresh && !literal && count >= SHIFT_LINES && end - begin >= SHIFT_BYTES &&
+        index_source(&index, data, size)) {
+        unique = calloc((count + 7) / 8, 1);
+        if (unique) {
+            for (size_t i = 0; i < count; ++i) {
+                struct anchor *a = slot(&index, data + lines[i], lines[i + 1] - lines[i]);
+                if (a && a->line == first + i) unique[i / 8] |= 1u << (i % 8);
+            }
+        }
+        size_t budget = SHIFT_BUDGET;
+        for (size_t k = s.count; k > 0; --k) {
+            struct record *r = &s.records[k - 1];
+            if (!r->unique || r->h.path_size != strlen(path) || memcmp(path, r->path, r->h.path_size)) continue;
+            if (r->h.data_size > budget) break;
+            budget -= r->h.data_size;
+            shifted(r, (int)k, (unsigned)first, count, data, lines, &index, owners);
+        }
+    }
     if (literal)
         status = !output(data + begin, end - begin) || fflush(stdout);
     else
-        status = !projection(&s, (unsigned)first, count, data, lines, owners);
-    if (status) goto done;
-    for (size_t i = 0; i < count; ++i) {
-        if (owners[i] <= 0) {
-            remember(&s, &st, path, (unsigned)first, (unsigned)count, data + begin, end - begin);
-            break;
-        }
-    }
+        status = !projection(&s, count, data, lines, owners);
+    if (!status && fresh)
+        remember(&s, &st, path, (unsigned)first, (unsigned)count, data + begin, end - begin, unique);
 done:
     close_history(&s);
+    free(index.slots);
+    free(unique);
     free(path);
     free(lines);
     free(owners);
