@@ -26,14 +26,89 @@ static bool git_argument(const char *arg) {
     return *arg && *arg != '-' && valid_utf8(arg);
 }
 
+/* Advance through complete LF-delimited lines, retaining an unfinished line's count
+   across reads. The caller writes the original bytes, including CR and NUL. */
+static char *git_skip_lines(char *start, char *end, long *remaining) {
+    while (start < end && *remaining) {
+        char *lf = memchr(start, '\n', (size_t)(end - start));
+        if (!lf) return end;
+        start = lf + 1;
+        --*remaining;
+    }
+    return start;
+}
+
+static int git_raw_lines(const char *blob, long first, long last) {
+    int ends[2];
+    if (pipe2(ends, O_CLOEXEC)) {
+        perror("cops: pipe");
+        return 2;
+    }
+    pid_t child = fork();
+    if (child == 0) {
+        close(ends[0]);
+        if (dup2(ends[1], STDOUT_FILENO) < 0) _exit(126);
+        close(ends[1]);
+        signal(SIGPIPE, SIG_DFL);
+        execlp("git", "git", "cat-file", "blob", blob, (char *)NULL);
+        perror("cops: git");
+        _exit(127);
+    }
+    close(ends[1]);
+    if (child < 0) {
+        perror("cops: fork");
+        close(ends[0]);
+        return 2;
+    }
+    signal(SIGPIPE, SIG_IGN);
+    char buf[32768];
+    long skip = first - 1, keep = last - first + 1;
+    int error = 0;
+    while (keep && !error) {
+        ssize_t bytes = read(ends[0], buf, sizeof(buf));
+        if (bytes < 0 && errno == EINTR) continue;
+        if (bytes <= 0) {
+            if (bytes < 0) error = errno;
+            break;
+        }
+        char *start = git_skip_lines(buf, buf + bytes, &skip);
+        char *end = git_skip_lines(start, buf + bytes, &keep);
+        while (start < end) {
+            ssize_t written = write(STDOUT_FILENO, start, (size_t)(end - start));
+            if (written < 0 && errno == EINTR) continue;
+            if (written <= 0) {
+                error = written < 0 ? errno : EIO;
+                break;
+            }
+            start += written;
+        }
+    }
+    close(ends[0]);
+    int status;
+    pid_t ended;
+    do ended = waitpid(child, &status, 0); while (ended < 0 && errno == EINTR);
+    if (ended < 0) {
+        perror("cops: waitpid");
+        return 2;
+    }
+    if (error && error != EPIPE) {
+        fprintf(stderr, "cops: raw Git lines: %s\n", strerror(error));
+        return 2;
+    }
+    if ((!keep || error == EPIPE) && WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE) return 0;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 2;
+}
+
 static int git_blob_lines(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     const char *words[3];
     int count = 0;
-    bool numbered = false;
+    bool numbered = false, raw = false;
     for (int i = 0; i < argc; ++i) {
         if (!strcmp(argv[i], "-n") || !strcmp(argv[i], "--number"))
             numbered = true;
+        else if (!strcmp(argv[i], "-r") || !strcmp(argv[i], "--raw"))
+            raw = true;
         else if (count == 3 || !git_argument(argv[i]))
             return DEFER;
         else
@@ -43,6 +118,13 @@ static int git_blob_lines(int id, int argc, char **argv, bool json, struct outpu
     if (count != 3 || !strchr(words[0], ':') || !positive(words[1], &first) ||
         !positive(words[2], &last) || first > last)
         return DEFER;
+    if (raw) {
+        if (numbered || json) {
+            fputs("cops: raw Git lines cannot be numbered or rendered as JSON\n", stderr);
+            return 2;
+        }
+        return git_raw_lines(words[0], first, last);
+    }
 
     /* Avoid capturing a whole large blob for a short slice. The backend streams those. */
     struct git_bytes data;

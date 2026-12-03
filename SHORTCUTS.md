@@ -60,7 +60,7 @@ Run these from the checkout. Paths in results containing control characters are 
 | `44` | Local branch names and full object IDs. |
 | `45` | Count of index entries below the current directory. Unmerged paths can have multiple stages. |
 | `38 [REV or RANGE]` | Number of reachable commits. For example, `38 main..topic` counts commits unique to topic relative to main. |
-| `30 REV:PATH FIRST LAST [-n]` | Inclusive physical lines from a committed text file. Use `-n` to add line numbers. |
+| `30 REV:PATH FIRST LAST [-n]` · `30 -r REV:PATH FIRST LAST` | Inclusive physical lines from a Git blob. `-n` adds line numbers. `-r` streams the original bytes and delimiters, including long ranges and unterminated lines. [Measured costs](benchmarks/git_blob_raw.md). |
 | `46` | All registered worktree paths, including linked worktrees. |
 
 ## Source and filesystem

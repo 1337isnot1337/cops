@@ -1,0 +1,23 @@
+{
+  "encoding": "o200k_base",
+  "cases": {
+    "long_range": {
+      "bytes": 11035,
+      "stdout_tokens": 2370,
+      "git_command_tokens": 15,
+      "raw_command_tokens": 11
+    },
+    "tail_without_lf": {
+      "bytes": 164,
+      "stdout_tokens": 35,
+      "git_command_tokens": 15,
+      "raw_command_tokens": 11
+    },
+    "prefix": {
+      "bytes": 451,
+      "stdout_tokens": 100,
+      "git_command_tokens": 12,
+      "raw_command_tokens": 11
+    }
+  }
+}

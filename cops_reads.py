@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import tempfile
 
 from cops import CopsError, emit, emit_search, output_flags, positive_float, positive_int, run
@@ -54,6 +55,8 @@ def add_repo_reads(sub):
     p = sub.add_parser('lines', help='read an inclusive line range directly from a Git blob')
     p.add_argument('blob', metavar='REV:PATH')
     line_options(p)
+    p.add_argument('-r', '--raw', action='store_true',
+                   help='write exact bytes including original line endings, without a preview limit')
     p.set_defaults(handler=blob_lines)
     p = sub.add_parser('last', help='commit hash and subject for a revision')
     p.add_argument('ref', nargs='?', default='HEAD')
@@ -149,17 +152,29 @@ def fold_lines(args):
 def blob_lines(args):
     if ':' not in args.blob or args.blob.startswith('-'):
         raise CopsError('expected REV:PATH')
+    if args.raw and (args.number or getattr(args, 'json', False) or getattr(args, 'save', None) is not None):
+        raise CopsError('raw Git lines cannot be numbered, saved or rendered as JSON')
+    if args.first > args.last_line:
+        raise CopsError('first line must be at most the last line')
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
         ['git', 'cat-file', 'blob', args.blob], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
     ) as proc:
         with proc.stdout:
-            lines = slice_lines(args, proc.stdout)
+            if args.raw:
+                count = 0
+                for line in islice(proc.stdout, args.first - 1, args.last_line):
+                    sys.stdout.buffer.write(line)
+                    count += 1
+                sys.stdout.buffer.flush()
+            else:
+                lines = slice_lines(args, proc.stdout)
+                count = len(lines)
         code = proc.wait()
-        if code and not (code == -signal.SIGPIPE and len(lines) == args.last_line - args.first + 1):
+        if code and not (code == -signal.SIGPIPE and count == args.last_line - args.first + 1):
             errors.seek(0)
             raise CopsError(errors.read(1200).decode(errors='replace').strip() or f'git exited {code}')
-    return emit_lines(args, lines, blob=args.blob)
+    return 0 if args.raw else emit_lines(args, lines, blob=args.blob)
 
 
 def rg_text(field):
