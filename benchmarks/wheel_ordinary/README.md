@@ -65,6 +65,14 @@ With two pairs and opposite signs, the pooled number describes this workload;
 it cannot establish the long-run size or direction of an end-to-end effect.
 [Per-stage provider, test and grade receipts](results.json)
 
+### Where the requests went
+
+In pair two, both additional COPS requests occurred during unpacking. One received the result of a 4.8-second test without starting a new command or edit. A no-provider replay with the real client changed the initial wait from one second to ten and eliminated one request while returning the same tests and failures. [Request-by-request audit](../wheel_request_review/README.md)
+
+Replaying the exact commands under both reporters gives different estimates depending on how long the tool output stays in the conversation. Counting each smaller result once saves 2,976 tokens on the stock trajectories or 1,614 on the COPS trajectories. Counting it at every later model request gives 34,289 or 16,534 respectively. The provider receipts establish the observed 22,456-token saving across both pairs. [Retention assumptions and command receipts](../wheel_payload/README.md)
+
+Reads of source or tests accounted for 47,043 of 55,517 shell-output tokens, including other outputs in the same calls. Replaying those commands with the existing source reader saved 5,702 command-and-output tokens. Retrieving every omitted span instead cost 249 extra. None of the agents invoked the reader during the task. [Read and recovery measurements](../WHEEL_SOURCE_READS.md)
+
 ## Reproduction
 
 Use the wheel sdist and requirements from the [wheel trial](../wheel_tuple/README.md).
