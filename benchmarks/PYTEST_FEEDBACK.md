@@ -48,6 +48,10 @@ Across the four cold sessions, 18 recorded shell results longer than 2,000 bytes
 
 An offline replay kept fresh lines and replaced repeated spans with prior output line references. The selected outputs fell from 43,250 to 39,658 estimated `o200k_base` tokens (8.3%). One 175-line read fell from 1,568 to 710. The replay uses recorded shell output, which may exceed what the provider delivered after truncation. It excludes the cost of retrieving a referenced block and any resulting model requests. A live trial has yet to establish the cost or correctness of this approach.
 
+## A three-stage wheel release with counted exposure
+
+Four fresh agents completed unpack, pack and retag maintenance releases on wheel 0.45.1. Each release took 41–50 shell commands. The v0.7.1 sessions used 453,761 provider tokens per correct release and the status-and-stderr tuple candidate used 540,679.5. Five extra model requests accounted for much of the difference in context traffic. The two groups returned 27,933 and 28,137 shell-output tokens, respectively. Twelve of 17 pytest invocations omitted `-q`. The five compact invocations produced zero new tuple diagnoses, so the 19.16% provider-token difference cannot be attributed to this feature. The configured study and an unmodified-upstream negative control are documented alongside each stage’s grade and usage. [Study, time and token breakdown](wheel_tuple/README.md)
+
 ## Seeing different failures in one test run
 
 Version 0.7.1 groups text diagnostics with the same failure phase and displayed exception and location. A child-process traceback supplies its own location. Up to five distinct diagnostics fit in the report. A count gives the number of reports represented by each example. This can reveal a second bug before the agent has fixed the first. The structured `526` operation still returns individual failed reports.
