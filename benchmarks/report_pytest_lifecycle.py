@@ -68,6 +68,20 @@ def summarize(args, name, parser):
     return result
 
 
+def arm_totals(arms):
+    groups = {}
+    for arm in ('plain', 'auto'):
+        rows = [row for name,row in arms.items() if name.endswith('-' + arm)]
+        completed = sum(bool(row.get('all_milestones_correct')) for row in rows)
+        # An interrupted provider stream can lack a final usage receipt. Leave
+        # the complete-arm cost undefined rather than charging the missing run zero.
+        accounted = all('total' in row and row['status'] == 'completed' for row in rows)
+        tokens = sum(row['total']['provider_tokens'] for row in rows) if accounted else None
+        groups[arm] = dict(attempts=len(rows), correct=completed, accounted_provider_tokens=tokens,
+                           tokens_per_correct=tokens / completed if completed and tokens is not None else None)
+    return groups
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('out', 'upstream', 'deps', 'python-prefix'):
@@ -85,6 +99,7 @@ def main():
                        order=plan['order'], fixture_sha256=plan['fixture_sha256'], module_sha256=plan['module_sha256'],
                        grader_sha256=file_sha(HERE/'dotenv_lifecycle/verify.py'),
                        arms={name:summarize(args, name, parser) for name in plan['order']})
+        summary['groups'] = arm_totals(summary['arms'])
         output = args.out/'summary.json'
         save_json(output, summary)
         print(output)
