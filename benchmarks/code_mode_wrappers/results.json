@@ -1,0 +1,434 @@
+{
+  "dev": {
+    "counts": {
+      "code_mode_calls": 12297,
+      "code_mode_calls_calling_exec_command": 8591,
+      "distinct_session_ids": 80,
+      "eligible_completed_calls": 3895,
+      "eligible_session_ids": 73,
+      "files": 80,
+      "matched_sources": 3956,
+      "validated_provider_receipts": 13602,
+      "validated_receipts_in_eligible_sessions": 13597
+    },
+    "encodings": {
+      "cl100k_base": {
+        "all": {
+          "calls": 3895,
+          "inline": 1460113,
+          "key_conflict_calls": 191,
+          "losing_threads": 58,
+          "median_first_positive_call_in_winning_threads": 22,
+          "registrations": 101,
+          "saved_vs_inline": -2574,
+          "stored": 1462687,
+          "submitted": 1461657,
+          "threads_with_shape": 73,
+          "tied_threads": 6,
+          "winning_threads": 9
+        },
+        "full": {
+          "calls": 3188,
+          "inline": 1358981,
+          "key_conflict_calls": 168,
+          "losing_threads": 61,
+          "median_first_positive_call_in_winning_threads": null,
+          "registrations": 61,
+          "saved_vs_inline": -3875,
+          "stored": 1362856,
+          "submitted": 1359831,
+          "threads_with_shape": 67,
+          "tied_threads": 12
+        },
+        "stdout": {
+          "calls": 680,
+          "inline": 96292,
+          "key_conflict_calls": 23,
+          "losing_threads": 15,
+          "median_first_positive_call_in_winning_threads": 7,
+          "registrations": 39,
+          "saved_vs_inline": 1264,
+          "stored": 95028,
+          "submitted": 96878,
+          "threads_with_shape": 42,
+          "tied_threads": 35,
+          "winning_threads": 23
+        },
+        "stdout_per_turn": {
+          "calls": 680,
+          "inline": 96292,
+          "key_conflict_calls": 23,
+          "losing_threads": 23,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 72,
+          "saved_vs_inline": 670,
+          "stored": 95622,
+          "submitted": 96878,
+          "threads_with_shape": 42,
+          "tied_threads": 36,
+          "winning_threads": 14
+        },
+        "stringify": {
+          "calls": 27,
+          "inline": 4840,
+          "median_first_positive_call_in_winning_threads": 9,
+          "registrations": 1,
+          "saved_vs_inline": 37,
+          "stored": 4803,
+          "submitted": 4948,
+          "threads_with_shape": 1,
+          "tied_threads": 72,
+          "winning_threads": 1
+        },
+        "teaching": {
+          "pointer": {
+            "net_by_exposure_scope": {
+              "all_sessions": 144,
+              "all_validated_provider_receipts": -189164,
+              "eligible_stdout_calls": -8256,
+              "sessions_with_stdout_shape": 676
+            },
+            "text": "For repeated stdout-only shell calls, see benchmarks/code_mode_wrappers.",
+            "tokens": 14
+          },
+          "recipe": {
+            "net_by_exposure_scope": {
+              "all_sessions": -2016,
+              "all_validated_provider_receipts": -556418,
+              "eligible_stdout_calls": -26616,
+              "sessions_with_stdout_shape": -458
+            },
+            "text": "For repeated stdout-only calls, store(\"y\",\"async a=>text((await tools.exec_command(a)).output)\"); then await eval(load(\"y\"))(ARGS). Use the full result when needed.",
+            "tokens": 41
+          }
+        }
+      },
+      "o200k_base": {
+        "all": {
+          "calls": 3895,
+          "inline": 1465168,
+          "key_conflict_calls": 191,
+          "losing_threads": 58,
+          "median_first_positive_call_in_winning_threads": 22,
+          "registrations": 101,
+          "saved_vs_inline": -2574,
+          "stored": 1467742,
+          "submitted": 1466712,
+          "threads_with_shape": 73,
+          "tied_threads": 6,
+          "winning_threads": 9
+        },
+        "full": {
+          "calls": 3188,
+          "inline": 1363629,
+          "key_conflict_calls": 168,
+          "losing_threads": 61,
+          "median_first_positive_call_in_winning_threads": null,
+          "registrations": 61,
+          "saved_vs_inline": -3875,
+          "stored": 1367504,
+          "submitted": 1364479,
+          "threads_with_shape": 67,
+          "tied_threads": 12
+        },
+        "stdout": {
+          "calls": 680,
+          "inline": 96608,
+          "key_conflict_calls": 23,
+          "losing_threads": 15,
+          "median_first_positive_call_in_winning_threads": 7,
+          "registrations": 39,
+          "saved_vs_inline": 1264,
+          "stored": 95344,
+          "submitted": 97194,
+          "threads_with_shape": 42,
+          "tied_threads": 35,
+          "winning_threads": 23
+        },
+        "stdout_per_turn": {
+          "calls": 680,
+          "inline": 96608,
+          "key_conflict_calls": 23,
+          "losing_threads": 23,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 72,
+          "saved_vs_inline": 670,
+          "stored": 95938,
+          "submitted": 97194,
+          "threads_with_shape": 42,
+          "tied_threads": 36,
+          "winning_threads": 14
+        },
+        "stringify": {
+          "calls": 27,
+          "inline": 4931,
+          "median_first_positive_call_in_winning_threads": 9,
+          "registrations": 1,
+          "saved_vs_inline": 37,
+          "stored": 4894,
+          "submitted": 5039,
+          "threads_with_shape": 1,
+          "tied_threads": 72,
+          "winning_threads": 1
+        },
+        "teaching": {
+          "pointer": {
+            "net_by_exposure_scope": {
+              "all_sessions": 144,
+              "all_validated_provider_receipts": -189164,
+              "eligible_stdout_calls": -8256,
+              "sessions_with_stdout_shape": 676
+            },
+            "text": "For repeated stdout-only shell calls, see benchmarks/code_mode_wrappers.",
+            "tokens": 14
+          },
+          "recipe": {
+            "net_by_exposure_scope": {
+              "all_sessions": -2016,
+              "all_validated_provider_receipts": -556418,
+              "eligible_stdout_calls": -26616,
+              "sessions_with_stdout_shape": -458
+            },
+            "text": "For repeated stdout-only calls, store(\"y\",\"async a=>text((await tools.exec_command(a)).output)\"); then await eval(load(\"y\"))(ARGS). Use the full result when needed.",
+            "tokens": 41
+          }
+        }
+      }
+    },
+    "prior_storage_calls": {
+      "loads_after_different_turn_id": 8,
+      "subsequent_loads": 2640
+    },
+    "result_checks": {
+      "exit_nonzero_different_or_clipped": 7,
+      "exit_nonzero_identical_stdout": 30,
+      "exit_zero_different_or_clipped": 178,
+      "exit_zero_identical_stdout": 457,
+      "full_exit_nonzero": 159,
+      "full_exit_zero": 2355,
+      "full_ongoing": 674,
+      "no_unique_completed_command": 8,
+      "stringify_exit_nonzero": 3,
+      "stringify_exit_zero": 8,
+      "stringify_ongoing": 16
+    }
+  },
+  "holdout": {
+    "counts": {
+      "code_mode_calls": 81755,
+      "code_mode_calls_calling_exec_command": 63053,
+      "distinct_session_ids": 639,
+      "eligible_completed_calls": 35602,
+      "eligible_session_ids": 481,
+      "files": 633,
+      "matched_sources": 35744,
+      "validated_provider_receipts": 88046,
+      "validated_receipts_in_eligible_sessions": 87321
+    },
+    "encodings": {
+      "cl100k_base": {
+        "all": {
+          "calls": 35602,
+          "inline": 9063729,
+          "key_conflict_calls": 2524,
+          "losing_threads": 248,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 607,
+          "saved_vs_inline": 53348,
+          "stored": 9010381,
+          "submitted": 9123541,
+          "threads_with_shape": 481,
+          "tied_threads": 53,
+          "winning_threads": 180
+        },
+        "full": {
+          "calls": 9987,
+          "inline": 4234313,
+          "key_conflict_calls": 1848,
+          "losing_threads": 256,
+          "median_first_positive_call_in_winning_threads": null,
+          "registrations": 256,
+          "saved_vs_inline": -11907,
+          "stored": 4246220,
+          "submitted": 4239798,
+          "threads_with_shape": 303,
+          "tied_threads": 225
+        },
+        "stdout": {
+          "calls": 22302,
+          "inline": 4002837,
+          "key_conflict_calls": 676,
+          "losing_threads": 56,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 260,
+          "saved_vs_inline": 60176,
+          "stored": 3942661,
+          "submitted": 4043909,
+          "threads_with_shape": 289,
+          "tied_threads": 225,
+          "winning_threads": 200
+        },
+        "stdout_per_turn": {
+          "calls": 22302,
+          "inline": 4002837,
+          "key_conflict_calls": 676,
+          "losing_threads": 76,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 604,
+          "saved_vs_inline": 53984,
+          "stored": 3948853,
+          "submitted": 4043909,
+          "threads_with_shape": 289,
+          "tied_threads": 225,
+          "winning_threads": 180
+        },
+        "stringify": {
+          "calls": 3313,
+          "inline": 826579,
+          "losing_threads": 53,
+          "median_first_positive_call_in_winning_threads": 9.0,
+          "registrations": 91,
+          "saved_vs_inline": 5079,
+          "stored": 821500,
+          "submitted": 839834,
+          "threads_with_shape": 91,
+          "tied_threads": 390,
+          "winning_threads": 38
+        },
+        "teaching": {
+          "pointer": {
+            "net_by_exposure_scope": {
+              "all_sessions": 51230,
+              "all_validated_provider_receipts": -1172468,
+              "eligible_stdout_calls": -252052,
+              "sessions_with_stdout_shape": 56130
+            },
+            "text": "For repeated stdout-only shell calls, see benchmarks/code_mode_wrappers.",
+            "tokens": 14
+          },
+          "recipe": {
+            "net_by_exposure_scope": {
+              "all_sessions": 33977,
+              "all_validated_provider_receipts": -3549710,
+              "eligible_stdout_calls": -854206,
+              "sessions_with_stdout_shape": 48327
+            },
+            "text": "For repeated stdout-only calls, store(\"y\",\"async a=>text((await tools.exec_command(a)).output)\"); then await eval(load(\"y\"))(ARGS). Use the full result when needed.",
+            "tokens": 41
+          }
+        }
+      },
+      "o200k_base": {
+        "all": {
+          "calls": 35602,
+          "inline": 9117019,
+          "key_conflict_calls": 2524,
+          "losing_threads": 248,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 607,
+          "saved_vs_inline": 53348,
+          "stored": 9063671,
+          "submitted": 9176831,
+          "threads_with_shape": 481,
+          "tied_threads": 53,
+          "winning_threads": 180
+        },
+        "full": {
+          "calls": 9987,
+          "inline": 4266880,
+          "key_conflict_calls": 1848,
+          "losing_threads": 256,
+          "median_first_positive_call_in_winning_threads": null,
+          "registrations": 256,
+          "saved_vs_inline": -11907,
+          "stored": 4278787,
+          "submitted": 4272365,
+          "threads_with_shape": 303,
+          "tied_threads": 225
+        },
+        "stdout": {
+          "calls": 22302,
+          "inline": 4018433,
+          "key_conflict_calls": 676,
+          "losing_threads": 56,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 260,
+          "saved_vs_inline": 60176,
+          "stored": 3958257,
+          "submitted": 4059505,
+          "threads_with_shape": 289,
+          "tied_threads": 225,
+          "winning_threads": 200
+        },
+        "stdout_per_turn": {
+          "calls": 22302,
+          "inline": 4018433,
+          "key_conflict_calls": 676,
+          "losing_threads": 76,
+          "median_first_positive_call_in_winning_threads": 7.0,
+          "registrations": 604,
+          "saved_vs_inline": 53984,
+          "stored": 3964449,
+          "submitted": 4059505,
+          "threads_with_shape": 289,
+          "tied_threads": 225,
+          "winning_threads": 180
+        },
+        "stringify": {
+          "calls": 3313,
+          "inline": 831706,
+          "losing_threads": 53,
+          "median_first_positive_call_in_winning_threads": 9.0,
+          "registrations": 91,
+          "saved_vs_inline": 5079,
+          "stored": 826627,
+          "submitted": 844961,
+          "threads_with_shape": 91,
+          "tied_threads": 390,
+          "winning_threads": 38
+        },
+        "teaching": {
+          "pointer": {
+            "net_by_exposure_scope": {
+              "all_sessions": 51230,
+              "all_validated_provider_receipts": -1172468,
+              "eligible_stdout_calls": -252052,
+              "sessions_with_stdout_shape": 56130
+            },
+            "text": "For repeated stdout-only shell calls, see benchmarks/code_mode_wrappers.",
+            "tokens": 14
+          },
+          "recipe": {
+            "net_by_exposure_scope": {
+              "all_sessions": 33977,
+              "all_validated_provider_receipts": -3549710,
+              "eligible_stdout_calls": -854206,
+              "sessions_with_stdout_shape": 48327
+            },
+            "text": "For repeated stdout-only calls, store(\"y\",\"async a=>text((await tools.exec_command(a)).output)\"); then await eval(load(\"y\"))(ARGS). Use the full result when needed.",
+            "tokens": 41
+          }
+        }
+      }
+    },
+    "prior_storage_calls": {
+      "loads_after_different_turn_id": 576,
+      "subsequent_loads": 3742
+    },
+    "result_checks": {
+      "exit_nonzero_different_or_clipped": 88,
+      "exit_nonzero_identical_stdout": 1085,
+      "exit_zero_different_or_clipped": 3271,
+      "exit_zero_identical_stdout": 17637,
+      "full_exit_nonzero": 480,
+      "full_exit_zero": 6279,
+      "full_ongoing": 3218,
+      "full_unknown": 10,
+      "no_unique_completed_command": 221,
+      "stringify_exit_nonzero": 225,
+      "stringify_exit_zero": 1558,
+      "stringify_ongoing": 1529,
+      "stringify_unknown": 1
+    }
+  }
+}
