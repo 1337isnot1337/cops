@@ -2,12 +2,15 @@
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+extern char **environ;
 
 /* Contiguous numbered output, as emitted by rg -n with context. A header
  * describes exactly how many following lines are literal source bytes. */
@@ -287,6 +290,40 @@ static bool path_args(int argc, char **argv) {
     return true;
 }
 
+/* posix_spawnp avoids copying the formatter's address space just to run rg.
+ * execvp also accepts executable text files without a shebang. Preserve that
+ * behavior for a shell wrapper on PATH or an explicit --exec command. */
+static int start_child(char **cmd, const int ends[2], pid_t *child) {
+    posix_spawn_file_actions_t io;
+    if (posix_spawn_file_actions_init(&io)) return 2;
+    int err = posix_spawn_file_actions_addclose(&io, ends[0]);
+    if (!err) err = posix_spawn_file_actions_adddup2(&io, ends[1], STDOUT_FILENO);
+    if (!err && ends[1] != STDOUT_FILENO) err = posix_spawn_file_actions_addclose(&io, ends[1]);
+    if (err) {
+        posix_spawn_file_actions_destroy(&io);
+        return 2;
+    }
+    err = posix_spawnp(child, cmd[0], &io, NULL, cmd, environ);
+    posix_spawn_file_actions_destroy(&io);
+    if (!err) return 0;
+    if (err != ENOEXEC) {
+        errno = err;
+        perror(cmd[0]);
+        return err == ENOENT ? 127 : 126;
+    }
+    *child = fork();
+    if (!*child) {
+        close(ends[0]);
+        if (dup2(ends[1], STDOUT_FILENO) < 0) _exit(2);
+        if (ends[1] != STDOUT_FILENO) close(ends[1]);
+        execvp(cmd[0], cmd);
+        int code = errno == ENOENT ? 127 : 126;
+        perror(cmd[0]);
+        _exit(code);
+    }
+    return *child < 0 ? 2 : 0;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--pack")) return pack(stdin);
     if (argc == 2 && !strcmp(argv[1], "--unpack")) return unpack(stdin);
@@ -313,19 +350,11 @@ int main(int argc, char **argv) {
     }
     int ends[2];
     if (pipe(ends)) return 2;
-    pid_t child = fork();
-    if (!child) {
-        close(ends[0]);
-        if (dup2(ends[1], STDOUT_FILENO) < 0) _exit(2);
-        if (ends[1] != STDOUT_FILENO) close(ends[1]);
-        execvp(cmd[0], cmd);
-        int code = errno == ENOENT ? 127 : 126;
-        perror(cmd[0]);
-        _exit(code);
-    }
+    pid_t child;
+    int started = start_child(cmd, ends, &child);
     if (paths) free(cmd);
     close(ends[1]);
-    if (child < 0) { close(ends[0]); return 2; }
+    if (started) { close(ends[0]); return started; }
     FILE *in = fdopen(ends[0], "r");
     int rc = 2;
     if (in) {
