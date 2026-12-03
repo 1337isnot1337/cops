@@ -19,3 +19,16 @@ Run from the benchmark checkout with the same isolated shell prerequisites as [t
 ```bash
 python3 benchmarks/dotenv_lifecycle.py --fixture /path/to/prepared-dotenv --seed 5301 --out /path/to/new/private-results
 ```
+
+## Replaying the grader
+
+The model run used runner revision `044bfb9`. The standalone verifier replays the original checks against a saved snapshot. Supply an untouched v1.0.1 repository for the upstream tests and a Python prefix containing `bin/python3`. The independent grading host used CPython 3.11.17, pytest 8.4.2, Click 8.1.8 and sh 2.4.0. Install these plus their dependencies into a separate local directory for the read-only dependency mount. The model's coding fixture used sh 2.2.2.
+
+```bash
+python3 benchmarks/dotenv_lifecycle/verify.py \
+    --snapshot /path/to/sealed/control/milestone-3 --stage 3 \
+    --upstream /path/to/python-dotenv-v1.0.1 --deps /path/to/test-dependencies \
+    --python-prefix /path/to/cpython-3.11 --out /path/to/new/grade-receipts
+```
+
+The verifier saves individual JUnit receipts and full failure details. Inspect the added repository tests and documentation separately. Resolve new candidate test modules against the submission, then against pristine upstream in the same isolated environment to check which cases distinguish the change.
