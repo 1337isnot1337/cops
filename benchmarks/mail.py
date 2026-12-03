@@ -33,9 +33,8 @@ BINDING = {'url': 'http://127.0.0.1:8765/mcp', 'project': PROJECT, 'agent': WORK
 
 PRIMERS = {
     'mcp': f'Use Agent Mail project {PROJECT} and agent {WORKER}. Read explicit IDs through resources, then mark them read.',
-    'numeric': ('Agent Mail uses the configured project and agent. '
-                '170 inbox, 171 ID read, 172 ID BODY reply, 173 TO SUBJECT BODY send, '
-                '175 PATH reserve, 176 ID release, 178 consume one unread message.'),
+    'numeric': ('Mail 170 [N] peek,171 ID read,172 ID BODY reply,173 TO SUBJECT BODY send,174 ID ack,'
+                '175 PATH... reserve,176 ID... release,177 agents,178 [N] consume'),
 }
 
 TASKS = {
@@ -156,7 +155,7 @@ def text_result(value):
 
 
 def terminated(text):
-    return text if not text or text.endswith('\n') else text + '\n'
+    return text if text.endswith('\n') else text + '\n'
 
 
 def numeric_text(code, value):
@@ -329,6 +328,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         reply = {'jsonrpc': '2.0', 'id': request['id']}
         try:
+            assert request['jsonrpc'] == '2.0'
             method, args = request['method'], request['params']
             if method == 'resources/read':
                 result = resource_result(args, self.server.fixture.call(method, args))
