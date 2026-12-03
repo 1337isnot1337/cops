@@ -1,6 +1,4 @@
 """On-demand Codex Code Mode recipes. Shell output stays data."""
-import json
-
 # The wire probe reads this fixed expression as data from a source checkout.
 HELPER = r'async a=>{const r=await tools.exec_command(a),{output,...m}=r;text(typeof output=="string"?JSON.stringify(m)+"\n"+output:r)}'
 POSITIONAL_HELPER = (
@@ -12,15 +10,19 @@ POSITIONAL_HELPER = (
 )
 
 
-def _guide(setup):
-    return (f'For repeated full shell results with unused slot x, register once using {setup} '
-            'Then await eval(load("x"))(ARGS) with the original shell argument object. '
-            'Unclipped replies give one metadata JSON line then exact output.')
+def _setup(helper):
+    return 'store("x",String(' + helper + '));'
 
 
-SETUP = 'store("x",' + json.dumps(HELPER) + ');'
-GUIDE = _guide(SETUP)
-POSITIONAL_GUIDE = (_guide('store("x",' + json.dumps(POSITIONAL_HELPER) + ');')
-                    + ' Array header [chunk_id,wall_time_seconds,exit_code,original_token_count].'
-                    ' Double brackets mean session_id replaces exit_code. Objects keep names.'
-                    ' After first LF is output.')
+def _guide(setup, legend):
+    return ('Once if x unused: ' + setup + '\nThen await eval(load("x"))(ARGS) with original shell args. '
+            + legend)
+
+
+SETUP = _setup(HELPER)
+GUIDE = _guide(SETUP, 'Unclipped: JSON metadata (exit_code/session_id) LF exact output.')
+POSITIONAL_GUIDE = _guide(
+    _setup(POSITIONAL_HELPER),
+    'Unclipped: [chunk_id,wall_time_seconds,exit_code,original_token_count] LF exact output. '
+    '[[...]] substitutes session_id for exit_code. Object keeps names.',
+)

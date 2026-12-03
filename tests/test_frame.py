@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -13,6 +14,12 @@ NATIVE = ROOT / 'build/cops'
 
 
 class ShellFrameGuide(unittest.TestCase):
+    def test_guide_bytes_match_the_measured_compact_recipes(self):
+        named = hashlib.sha256((GUIDE + '\n').encode()).hexdigest()
+        positional = hashlib.sha256(POSITIONAL).hexdigest()
+        self.assertEqual(named, 'e97819e2a1238e7ba8bb2013f7695c58097b0c5336d409eaf00967ac12da300a')
+        self.assertEqual(positional, '86d560a4d6a24768e75f14f1b852a33aae97ac6a941873abbe026a0919d298b2')
+
     def check_commands(self, cli):
         for args, expected in [([], GUIDE.encode() + b'\n'), (['p'], POSITIONAL)]:
             with self.subTest(cli=cli, args=args), tempfile.TemporaryDirectory() as directory:
