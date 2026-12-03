@@ -133,3 +133,18 @@ With the private run directory and accounting helper from the scoring procedure,
 ```sh
 python -B diagnostics.py --run "$run" --usage-helper "$state/attempt_usage.py"
 ```
+
+## Prospective documentation fixture
+
+Three of the four enrolled agents ran Sphinx in stage one. Their commands exited before testing an example because the base environment lacked a documentation extension declared in upstream `docs/requirements.txt`. Two agents invoked the standard-library doctest runner in their next request. The third combined dependency inspection with other work. One of these agents also attempted Ruff in the same request as Sphinx. [Replay results](docs-runtime.json)
+
+For a new study on the same Linux/Python 3.14 system fixture, populate a local wheelhouse and add `--docs-wheels "$state/doc-wheels"` to the preflight command above. Use a new `--out` directory and register its manifest before enrollment. The 15-wheel supplement assumes the measured system stack, including Sphinx 9.1.0 and Furo 2025.12.19. The offline installer verifies every supplied wheel hash, installs identical doc dependencies in both overlays, and gives each session a fresh writable cache in its private temporary filesystem. The original enrolled fixture used the base environment.
+
+```sh
+python -m pip download --only-binary=:all: --no-deps --require-hashes \
+  -r docs-requirements.txt -d "$state/doc-wheels"
+```
+
+Preflight runs the real Sphinx doctest builder against pristine upstream and a separate copy containing a deliberately incorrect example. In replays on the three submitted stage-one snapshots, the prospective fixture ran 232, 233 and 232 examples. All three incorrect-example controls returned status 1. The agent commands allowed warnings and returned 0 after two remote inventory warnings. Upstream nox also passes `-W`. Adding that flag to the replayed command returned 1 for the inventory warnings even though every example passed.
+
+Running the full Sphinx checks increased command output to 883 tokens per call, versus 298–299 tokens for the recorded extension error. These are diagnostic and coverage improvements. The provider-token cost of a fresh agent using this fixture remains unmeasured.

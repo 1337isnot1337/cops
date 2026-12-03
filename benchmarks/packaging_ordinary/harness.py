@@ -9,10 +9,9 @@ import shutil
 import time
 import traceback
 
-from preflight import BASE, COPS, SPEC, sha
+from preflight import BASE, COPS, SPEC, packaging_context, sha
 from agents import fixture_hash, save_json
 from warm_workflows import record_turn
-from wheel_ordinary import installed_context
 from budget import BudgetSession, ReceiptLimit
 from warm_session import Session
 
@@ -71,7 +70,7 @@ def run_arm(prepared, destination, name, registration, session_factory):
         shutil.copytree(prepared / "pristine", work, symlinks=True)
         if fixture_hash(work) != registration["fixture"]:
             raise ValueError("workspace differs from registration")
-        ctx = installed_context(destination, prepared / "runtime" / name.split("-",1)[1], True)
+        ctx = packaging_context(destination, prepared / "runtime" / name.split("-",1)[1])
         ctx["durable_events"] = True
         seen = set()
         with session_factory("control", work, destination, registration["model"], registration["effort"],

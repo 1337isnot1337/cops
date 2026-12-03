@@ -10,11 +10,10 @@ import shutil
 from threading import Thread
 from unittest.mock import patch
 
-from preflight import SPEC
+from preflight import SPEC, packaging_context
 import tiktoken
 from edit_feedback_smoke import Model
 from warm_session import session
-from wheel_ordinary import installed_context
 
 
 def main():
@@ -33,7 +32,7 @@ def main():
             private.mkdir()
             work = private / "work"
             shutil.copytree(opts.prepared.resolve() / "pristine", work, symlinks=True)
-            ctx = installed_context(private, opts.prepared.resolve() / "runtime" / arm, True)
+            ctx = packaging_context(private, opts.prepared.resolve() / "runtime" / arm)
             ctx["durable_events"] = True
             with HTTPServer(("127.0.0.1", 0), Model) as server:
                 server.stage = 1

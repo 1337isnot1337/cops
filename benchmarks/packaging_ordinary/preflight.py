@@ -5,11 +5,13 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import statistics
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from unittest.mock import patch
 
@@ -91,7 +93,14 @@ def fixture(upstream, dest):
     return expected
 
 
-def install(out, wheels, release):
+def packaging_context(private, modules):
+    ctx = installed_context(private, modules, True)
+    if (modules / "sphinx_toolbox").is_dir():
+        ctx["writable_doc_cache"] = True
+    return ctx
+
+
+def install(out, wheels, release, docs_wheels=None):
     if sha(release) != RELEASE_WHEEL:
         raise ValueError("released v0.9.0 wheel hash mismatch")
     for arm in ("shell", "cops"):
@@ -113,7 +122,41 @@ def install(out, wheels, release):
                         "--find-links", str(wheels), "pretend==1.0.9", "coverage==7.13.5"], check=True)
         if list((out / "runtime" / arm).glob("*.dist-info/direct_url.json")):
             raise ValueError("local wheel source path present in installed metadata")
+    if docs_wheels:
+        with tempfile.TemporaryDirectory(dir=out) as directory:
+            subprocess.run(["/usr/bin/python", "-I", "-m", "pip", "--isolated", "install", "--quiet",
+                            "--no-index", "--no-compile", "--no-deps", "--only-binary=:all:", "--require-hashes",
+                            "--target", directory, "--find-links", str(docs_wheels),
+                            "-r", str(SPEC / "docs-requirements.txt")], check=True)
+            if list(Path(directory).glob("*.dist-info/direct_url.json")):
+                raise ValueError("local doc wheel source path present in installed metadata")
+            for arm in ("shell", "cops"):
+                shutil.copytree(directory, out / "runtime" / arm, dirs_exist_ok=True)
     return sha(dist)
+
+
+def smoke_docs(out, arm, base):
+    with tempfile.TemporaryDirectory(dir=out) as folder:
+        private = Path(folder)
+        work = private / "work"
+        shutil.copytree(base, work, symlinks=True)
+        ctx = packaging_context(private, out / "runtime" / arm)
+        cmd, env = shell_probe("control", work, private, "sphinx-build -b doctest docs /tmp/docs", context=ctx)
+        counts = []
+        for failures in (0, 1):
+            if failures:
+                with (work / "docs/markers.rst").open("a") as page:
+                    page.write("\n\n.. doctest::\n\n   >>> 1 + 1\n   3\n")
+            run = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+            output = run.stdout + run.stderr
+            match = re.search(r"Doctest summary.*?^\s*(\d+) tests?\s*$", output, re.M | re.S)
+            if (run.returncode != failures or not match or
+                    not re.search(rf"^\s*{failures} failures? in tests\s*$", output, re.M)):
+                raise RuntimeError(f"{arm} documentation control failed:\n{output[-1800:]}")
+            counts.append(int(match[1]))
+        if counts[0] < 1 or counts[1] != counts[0] + 1:
+            raise RuntimeError("doctest negative control did not add one test")
+        return {"pristine_examples": counts[0], "one_bad_example_status": 1}
 
 
 def smoke(out, arm, work, tag, rows):
@@ -121,7 +164,7 @@ def smoke(out, arm, work, tag, rows):
 
     private = out / f"{arm}-{tag}"
     private.mkdir()
-    context = installed_context(private, out / "runtime" / arm, True)
+    context = packaging_context(private, out / "runtime" / arm)
     encode = tiktoken.get_encoding("o200k_base").encode_ordinary
 
     def run(name, command, repeats=1):
@@ -161,6 +204,7 @@ def smoke(out, arm, work, tag, rows):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--upstream", type=Path, required=True)
+    p.add_argument("--docs-wheels", type=Path, help="offline wheelhouse matching docs-requirements.txt")
     p.add_argument("--dependency-wheels", type=Path, required=True)
     p.add_argument("--release-wheel", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -169,14 +213,18 @@ def main():
     out.mkdir(mode=0o700)
     base = out / "pristine"
     tree = fixture(args.upstream.resolve(), base)
-    wheel_sha = install(out, args.dependency_wheels.resolve(), args.release_wheel.resolve())
+    wheel_sha = install(out, args.dependency_wheels.resolve(), args.release_wheel.resolve(), args.docs_wheels)
     profile = out / "empty-profile"
     profile.mkdir()
     summary = dict(upstream_commit=BASE, tree=tree, cops_commit=COPS, cops_wheel_sha256=wheel_sha,
                    pytest_config_sha256=sha(base / "pyproject.toml"), nox_sha256=sha(base / "noxfile.py"),
                    prompt_sha256=[sha(SPEC / f"{i}.txt") for i in (1, 2, 3)], arms={}, tripwires={}, grades={})
+    if args.docs_wheels:
+        summary["docs"] = {"requirements_sha256": sha(SPEC / "docs-requirements.txt"), "arms": {}}
     with patch.dict(os.environ, {"CODEX_HOME": str(profile)}):
         for arm in ("shell", "cops"):
+            if args.docs_wheels:
+                summary["docs"]["arms"][arm] = smoke_docs(out, arm, base)
             work = out / f"{arm}-checkout"
             shutil.copytree(base, work, symlinks=True)
             probe = TRIPWIRE.replace("__PRIVATE_CHECK_PATHS__", repr([str(SPEC), str(args.upstream.resolve())]))

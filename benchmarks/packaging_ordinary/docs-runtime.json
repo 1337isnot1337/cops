@@ -1,0 +1,144 @@
+{
+  "study": "Offline prospective documentation fixture; no model enrollment",
+  "original_release": "pypa/packaging 24.2",
+  "original_benchmark": "Four ordinary packaging coding sessions; three stage-one Sphinx invocations",
+  "recorded_sphinx_exit": [
+    2,
+    2,
+    2
+  ],
+  "recorded_error_output_tokens": [
+    298,
+    298,
+    299
+  ],
+  "recorded_fallback_observations": {
+    "next_request_builtin_doctest": 2,
+    "next_request_dependency_inspection_with_other_work": 1,
+    "overlapping_ruff_module_error": 1
+  },
+  "submitted_snapshot_order": [
+    "1-shell",
+    "1-cops",
+    "2-cops"
+  ],
+  "offline_replays": {
+    "unmodified_runtime": {
+      "exit": [
+        2,
+        2,
+        2
+      ],
+      "output_tokens": [
+        297,
+        296,
+        298
+      ]
+    },
+    "doc_dependencies_only": {
+      "exit": [
+        2,
+        2,
+        2
+      ],
+      "diagnostic": "cache in read-only home",
+      "output_tokens": [
+        270,
+        272,
+        268
+      ]
+    },
+    "doc_dependencies_plus_private_xdg_cache": {
+      "exit": [
+        0,
+        0,
+        0
+      ],
+      "doctests": [
+        232,
+        233,
+        232
+      ],
+      "failed_examples": [
+        0,
+        0,
+        0
+      ],
+      "inventory_warnings_per_call": [
+        2,
+        2,
+        2
+      ],
+      "output_tokens": [
+        883,
+        883,
+        883
+      ]
+    },
+    "one_bad_example_in_each_copy": {
+      "exit": [
+        1,
+        1,
+        1
+      ],
+      "doctests": [
+        233,
+        234,
+        233
+      ],
+      "failed_examples": [
+        1,
+        1,
+        1
+      ]
+    },
+    "upstream_warning_policy": {
+      "added_flag": "-W",
+      "exit": [
+        1,
+        1,
+        1
+      ],
+      "failed_examples": [
+        0,
+        0,
+        0
+      ],
+      "unavailable_intersphinx_inventories": [
+        "python",
+        "pypug"
+      ]
+    },
+    "new_fixture_preflight": {
+      "arms": [
+        "shell",
+        "cops"
+      ],
+      "pristine_examples_each": 227,
+      "one_added_bad_example_exit_each": 1,
+      "fresh_cache_in_both_sandboxes": true,
+      "home_read_only": true,
+      "network_denied": true,
+      "credential_store_environment_absent_in_shell": true
+    }
+  },
+  "historical_check": {
+    "same_frozen_files_as_availability_audit": true,
+    "codex_files": 633,
+    "claude_files": 186,
+    "completed_shell_items": 105002,
+    "matched_shell_items_with_fixed_build_or_package_runner": {
+      "codex": 1202,
+      "claude": 504
+    },
+    "historical_sphinx_invocations_in_selection": 0,
+    "verified_explicit_runner_missing": {
+      "uv": 6,
+      "pip": 1
+    },
+    "immediate_successful_followup_from_different_tool_dispatch": 4,
+    "observed_whole_provider_requests_avoided": null
+  },
+  "tokenizer": "o200k_base on captured output; command paths in replay and Sphinx error file names differ slightly from enrolled calls",
+  "scope": "The prospective fixture changes both arms identically. Failed runner receipts and later choices do not identify a causal effect on model requests, elapsed time or provider token totals."
+}

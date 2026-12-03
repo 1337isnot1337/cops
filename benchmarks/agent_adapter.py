@@ -80,6 +80,9 @@ def _namespace(arm, directory, private_directory, context=None):
         receipts = str(Path(context["receipts"]).resolve(strict=True))
         args.extend(["--bind", receipts, "/tmp/.run-receipts",
                      "--overlay-src", site, "--overlay-src", overlay, "--ro-overlay", site])
+        if context.get("writable_doc_cache"):
+            # Every arm has a new private tmpfs. Keep HOME and host caches outside the workspace.
+            pytest_env["XDG_CACHE_HOME"] = "/tmp/bench-cache"
         if context.get("installed_pytest_entrypoint"):
             pytest_env["PYTEST_PLUGINS"] = "_run_observer"
             pytest_env["PYTHONPATH"] = "/work/src"
@@ -172,7 +175,7 @@ def _namespace(arm, directory, private_directory, context=None):
 
 def _shell_env(env):
     shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
-    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION", "PYTHONPATH", "COPS_PYTEST"):
+    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION", "PYTHONPATH", "COPS_PYTEST", "XDG_CACHE_HOME"):
         if key in env:
             shell_env[key] = env[key]
     if "COPS_MAIL_URL" in env:
