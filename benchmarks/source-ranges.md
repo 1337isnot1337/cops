@@ -14,6 +14,12 @@ Each column prices the full recorded shell command with the original neighboring
 
 The scanner accepts literal single-file `sed -n` expressions in successful recorded shells, either alone or as members of top-level lists. It excludes pipes, redirected reads, overlapping ranges, dynamic operands and quoted scripts embedded in other commands. GNU sed visits disjoint ranges in file order, including when clauses appear out of order. The scanner sorts those ranges before pricing them. A successful compound shell can contain an unexecuted or failed member. The pricing is conditional on a readable file and an agent shell with the optional reader installed. The original client captures stay private.
 
+## Replaying delivered source reads
+
+A separate replay retained the original JavaScript and returned text for 54 calls in the four TOMLKit sessions. Across 115 eligible source reads (151 spans), ordinary commands and replies cost 118,995 tokens. The previous reader with session references cost 114,003. The same reader with grouped ranges cost **113,824**, saving **5,171 tokens (4.35%)** overall. Grouping the path accounts for 179 of that saving. Each of the 25 references expanded to the original bytes, including 20 retrieved after the file changed. Fetching the first reference once per attempt left 4,531 tokens saved. Fetching every reference in batches cost 162 more than ordinary shell reads.
+
+The replay credited only source actually displayed to the model, restored the sequence of tracked edits, and preserved the surrounding shell output. It held the call sequence and client metadata fixed. The enrolled agents used their ordinary source tools. The live study records provider usage for those agents. Additional provider requests for recovery remain unmeasured. [Live task outcomes](tomlkit-frame.md)
+
 ## Bytes, exit codes and time
 
 Three real selections on pinned public TOMLKit files cost 58 command tokens with GNU sed, 57 when repeating the file path in `r`, and 43 with the new syntax. Each returned identical bytes and status zero. Individual warm-cache medians ranged from 1.74–1.87 ms for sed, 1.42–1.60 ms for repeated-path reads and 1.38–1.54 ms for same-file reads (64 balanced launches per method). Source size and the location of the final range matter.
