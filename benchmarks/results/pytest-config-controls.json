@@ -1,0 +1,351 @@
+{
+  "release": "v0.8.0",
+  "fixture": {
+    "upstream": "PyPA wheel 0.45.1 sdist",
+    "pytest": "9.2.0",
+    "python": "3.14",
+    "encoding": "o200k_base",
+    "description": "Original pyproject.toml reporting/strict/warning settings, including -rsfE; injected release-stage unpack defect and test, one marked skip. Results ordered as passing upstream metadata tests, seeded failure and marked skip. Every cell captures complete combined stdout/stderr from a real child process under the indicated configuration. Temp paths and elapsed-time text can change exact token counts. An observation hook verified effective reportchars, verbosity and actual reporter activation."
+  },
+  "output_controls": {
+    "project": {
+      "plain": {
+        "tokens": [
+          93,
+          222,
+          124
+        ],
+        "verbose": 0,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      },
+      "quiet": {
+        "tokens": [
+          15,
+          142,
+          43
+        ],
+        "verbose": -1,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      }
+    },
+    "project_reporter": {
+      "plain": {
+        "tokens": [
+          93,
+          222,
+          124
+        ],
+        "verbose": 0,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      },
+      "quiet": {
+        "tokens": [
+          15,
+          142,
+          43
+        ],
+        "verbose": -1,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      }
+    },
+    "no_header": {
+      "plain": {
+        "tokens": [
+          37,
+          166,
+          68
+        ],
+        "verbose": 0,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      },
+      "quiet": {
+        "tokens": [
+          15,
+          142,
+          43
+        ],
+        "verbose": -1,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      }
+    },
+    "quiet": {
+      "plain": {
+        "tokens": [
+          15,
+          142,
+          43
+        ],
+        "verbose": -1,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      },
+      "quiet": {
+        "tokens": [
+          6,
+          133,
+          34
+        ],
+        "verbose": -2,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      }
+    },
+    "quiet_reporter": {
+      "plain": {
+        "tokens": [
+          15,
+          142,
+          43
+        ],
+        "verbose": -1,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      },
+      "quiet": {
+        "tokens": [
+          6,
+          133,
+          34
+        ],
+        "verbose": -2,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": true,
+        "inline_child": false
+      }
+    },
+    "quiet_default_summary": {
+      "plain": {
+        "tokens": [
+          15,
+          142,
+          15
+        ],
+        "verbose": -1,
+        "reportchars": "fE",
+        "auto_active": false,
+        "inline_skip": false,
+        "inline_child": false
+      },
+      "quiet": {
+        "tokens": [
+          6,
+          133,
+          6
+        ],
+        "verbose": -2,
+        "reportchars": "fE",
+        "auto_active": false,
+        "inline_skip": false,
+        "inline_child": false
+      }
+    },
+    "quiet_default_summary_reporter": {
+      "plain": {
+        "tokens": [
+          3,
+          70,
+          3
+        ],
+        "verbose": -1,
+        "reportchars": "fE",
+        "auto_active": true,
+        "inline_skip": false,
+        "inline_child": true
+      },
+      "quiet": {
+        "tokens": [
+          6,
+          133,
+          6
+        ],
+        "verbose": -2,
+        "reportchars": "fE",
+        "auto_active": false,
+        "inline_skip": false,
+        "inline_child": false
+      }
+    },
+    "default_summary_reporter": {
+      "plain": {
+        "tokens": [
+          93,
+          222,
+          96
+        ],
+        "verbose": 0,
+        "reportchars": "fE",
+        "auto_active": false,
+        "inline_skip": false,
+        "inline_child": false
+      },
+      "quiet": {
+        "tokens": [
+          3,
+          71,
+          3
+        ],
+        "verbose": -1,
+        "reportchars": "fE",
+        "auto_active": true,
+        "inline_skip": false,
+        "inline_child": true
+      }
+    },
+    "operation26": {
+      "plain": {
+        "tokens": [
+          22,
+          71,
+          21
+        ],
+        "verbose": 0,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": false,
+        "inline_child": true,
+        "full_log_skip": true
+      },
+      "quiet": {
+        "tokens": [
+          22,
+          70,
+          22
+        ],
+        "verbose": -1,
+        "reportchars": "sfE",
+        "auto_active": false,
+        "inline_skip": false,
+        "inline_child": true,
+        "full_log_skip": true
+      }
+    }
+  },
+  "operator_alternative": {
+    "options": "--no-header -o console_output_style=classic",
+    "token_unit": "pass/fail/skip in a separate run on the same fixture",
+    "plain": [
+      32,
+      162,
+      64
+    ],
+    "quiet": [
+      10,
+      138,
+      39
+    ]
+  },
+  "usage_census": {
+    "scope": "90 days through 2026-12-03 07:37:20 UTC, local session files at least 8 KiB and idle 30 minutes. All three Codex profiles and one Claude profile. Main and worker populations separated. Counts cover recognized local completed shell records and literal pytest or python -m pytest argument vectors, including common wrappers. An embedded test runner can escape recognition. Project configuration and profile flags cannot generally be recovered from command text. Logs may retain only part of the tool result. Outputs selected for token-size estimates required an isolated command, numeric completion footer or compact outcome and no explicit truncation marker. P75/P90 nearest rank. Shell signatures are a separate check of conventional progress/banner and footer patterns across retained completed shell outputs and may include replayed logs.",
+    "main": {
+      "codex": {
+        "sessions": 605,
+        "sessions_with_pytest": 4,
+        "calls": 42,
+        "shell_items_with_pytest": 42,
+        "quiet": 41,
+        "quiet_explicit": 4,
+        "explicit_rsfE": 0,
+        "isolated": 21,
+        "retained": 18,
+        "retained_quiet": 18,
+        "retained_header": 0,
+        "retained_report_section": 5,
+        "retained_skip_reasons": 0,
+        "retained_skip_and_success": 0,
+        "double_quiet": 1,
+        "double_quiet_explicit": 0
+      },
+      "claude": {
+        "sessions": 76,
+        "sessions_with_pytest": 0
+      }
+    },
+    "workers": {
+      "codex": {
+        "sessions": 108,
+        "sessions_with_pytest": 2,
+        "calls": 2,
+        "shell_items_with_pytest": 2,
+        "ordinary": 2,
+        "ordinary_explicit": 2,
+        "explicit_rsfE": 0
+      },
+      "claude": {
+        "sessions": 142,
+        "sessions_with_pytest": 0
+      }
+    },
+    "costs": {
+      "all": {
+        "n": 18,
+        "tokens": 2532,
+        "p50": 16.5,
+        "p75": 109,
+        "p90": 740,
+        "max": 978
+      },
+      "pass": {
+        "n": 13,
+        "tokens": 385,
+        "p50": 15,
+        "p75": 17,
+        "p90": 106,
+        "max": 109
+      },
+      "fail": {
+        "n": 5,
+        "tokens": 2147,
+        "p50": 233,
+        "p75": 740,
+        "p90": 978,
+        "max": 978
+      }
+    },
+    "worker_costs": {},
+    "signature_check": {
+      "codex_main": {
+        "shell": 98825,
+        "mentions_pytest": 128,
+        "quiet_signatures": 35,
+        "ordinary_signatures": 1
+      },
+      "codex_worker": {
+        "shell": 9610,
+        "mentions_pytest": 72
+      },
+      "claude_main": {
+        "shell": 5688,
+        "mentions_pytest": 1
+      },
+      "claude_worker": {
+        "shell": 6169,
+        "mentions_pytest": 0
+      }
+    }
+  }
+}
