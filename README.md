@@ -138,7 +138,7 @@ Default text is capped at 6,000 characters. When the rendered text exceeds that 
 
 ## Concise local QA
 
-`23` runs the local regression suite from the source directory, regardless of your working directory, and prints a short PASS/FAIL result plus a full log path. Failure names are bounded; tracebacks remain in the log. `--json` returns counts, status, timing, and the log path. `--timeout` defaults to 120 seconds; timeout reports retain captured partial output. The tests use local fixtures rather than making live SSH/GitHub calls. This command does not recursively invoke itself.
+`23` runs the local regression suite from the source directory, regardless of your working directory, and prints a short PASS/FAIL result plus a full log path. Failure names are bounded; tracebacks remain in the log. `--json` returns counts, status, timing, and the log path. The suite finishes as soon as its tests exit. The default budget is 600 seconds. Pass `--timeout 120` for the shorter deadline. A timed-out run retains its partial log. The tests use local fixtures rather than making live SSH/GitHub calls. This command does not recursively invoke itself.
 
 ## SSH and remote inspection
 

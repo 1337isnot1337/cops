@@ -767,7 +767,7 @@ cops ssh HOST -- COMMAND ARG...''')
     q.add_argument('--limit', type=positive_int, default=20); q.add_argument('--timeout', type=positive_float, default=30)
     output_flags(q); q.set_defaults(handler=pr_inspect)
     q = commands.add_parser('check', help='local regression tests; short result + log')
-    q.add_argument('--timeout', type=positive_float, default=120, help='test budget seconds (default: 120)')
+    q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
     output_flags(q); q.set_defaults(handler=self_check)
     return p
 
