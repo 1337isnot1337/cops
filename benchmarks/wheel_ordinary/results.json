@@ -1,0 +1,1358 @@
+{
+  "plan_sha256": "8cdad05bdb4902e1bd1baac36c9c16b3324ed2fea01a84f9f0fd87c945563161",
+  "wheel_sha256": "056e645c02ab5591c4a2b59ed433a9b5c66d65df7c7af14b129b780bf03099a6",
+  "order": [
+    "1-shell",
+    "1-cops",
+    "2-cops",
+    "2-shell"
+  ],
+  "attempts": [
+    {
+      "arm": "1-shell",
+      "status": "completed",
+      "initial_request_input_tokens": 10639,
+      "seconds": 229.14981874497607,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 113445,
+            "cachedInputTokens": 91264,
+            "outputTokens": 2275
+          },
+          "seconds": 64.430792379,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 8,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 11,
+            "shell_calls": 7,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 19,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 19
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 2,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 2
+            },
+            "sessions": 2,
+            "repeat_test_selections": 0,
+            "failed_sessions": 1,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "e2af81826c8a5586a5d75b7cd93bea059c1e88310af9679b9654d24ecad5b99d",
+            "started": "2026-12-03T08:52:58.526904+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 201509,
+            "cachedInputTokens": 184960,
+            "outputTokens": 3340
+          },
+          "seconds": 84.495516814,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 9,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 11,
+            "shell_calls": 7,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 29,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 29
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 2,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 2
+            },
+            "sessions": 2,
+            "repeat_test_selections": 1,
+            "failed_sessions": 1,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "fa61147900bf0d904badafeba2c17d1f9812f6b5a1bda7ee60ddcebf86c65555",
+            "started": "2026-12-03T08:53:01.005460+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 223092,
+            "cachedInputTokens": 208000,
+            "outputTokens": 3328
+          },
+          "seconds": 80.019403313,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 7,
+            "usage_windows_with_completed_tools": 6,
+            "tool_calls": 10,
+            "shell_calls": 5,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 17,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 17
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "028f8396e2c259339cf2b4c31d633053b826a82d3415afc71465121a6d2171e7",
+            "started": "2026-12-03T08:53:05.870344+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 229.14981874497607,
+        "input": 538046,
+        "cached_input": 484224,
+        "uncached_input": 53822,
+        "output": 8943,
+        "total": 546989,
+        "correct_stages": 3,
+        "provider_requests": 24,
+        "tool_calls": 32,
+        "shell_calls": 19,
+        "simple_commands": 65,
+        "sessions": 5,
+        "repeat_test_selections": 1,
+        "failed_sessions": 2,
+        "compact_enabled": 0,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 5,
+        "attempts_with_complete_usage": 1
+      },
+      "shell_output": {
+        "all_shell_output_tokens": 13692,
+        "all_shell_output_bytes": 55240
+      },
+      "pytest_shell_payloads": {
+        "all_shell_output_tokens": 13692,
+        "pytest_shell_items": 5,
+        "pytest_shell_output_tokens": 2007,
+        "pytest_commands": 5
+      }
+    },
+    {
+      "arm": "1-cops",
+      "status": "completed",
+      "initial_request_input_tokens": 10639,
+      "seconds": 221.76808087702375,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 126759,
+            "cachedInputTokens": 111104,
+            "outputTokens": 2550
+          },
+          "seconds": 74.65713058,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 8,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 17,
+            "shell_calls": 10,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 17,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 17
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 2,
+              "help_or_version": 0,
+              "with_quiet_flag": 2,
+              "compact_status_lines": 2,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 2,
+            "repeat_test_selections": 0,
+            "failed_sessions": 1,
+            "compact_enabled": 2,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "745a800fd22c9c54537b5631700a5568dad0867dbbbdbb542aa3658afcfde2c8",
+            "started": "2026-12-03T08:56:43.636900+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 195758,
+            "cachedInputTokens": 181504,
+            "outputTokens": 3067
+          },
+          "seconds": 78.455955154,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 8,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 13,
+            "shell_calls": 8,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 18,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 18
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 1,
+              "compact_status_lines": 1,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 1,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "43070e34e814581f2dd4b9566963e14738b89a49a2be065ab9565fcc6591cdae",
+            "started": "2026-12-03T08:56:45.537275+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 159461,
+            "cachedInputTokens": 154240,
+            "outputTokens": 2789
+          },
+          "seconds": 68.388451531,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 5,
+            "usage_windows_with_completed_tools": 4,
+            "tool_calls": 11,
+            "shell_calls": 6,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 10,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 10
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 1,
+              "compact_status_lines": 1,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 1,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "4d46d2127ba8a1c7a1666b7485c9710da9a19b8c38fde1c50fdd05045ae66ec2",
+            "started": "2026-12-03T08:56:49.516364+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 221.76808087702375,
+        "input": 481978,
+        "cached_input": 446848,
+        "uncached_input": 35130,
+        "output": 8406,
+        "total": 490384,
+        "correct_stages": 3,
+        "provider_requests": 21,
+        "tool_calls": 41,
+        "shell_calls": 24,
+        "simple_commands": 45,
+        "sessions": 4,
+        "repeat_test_selections": 0,
+        "failed_sessions": 1,
+        "compact_enabled": 4,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 4,
+        "attempts_with_complete_usage": 1
+      },
+      "shell_output": {
+        "all_shell_output_tokens": 13916,
+        "all_shell_output_bytes": 54805,
+        "shell_items_with_compact_failure": 1,
+        "whole_output_tokens_in_those_items": 61
+      },
+      "pytest_shell_payloads": {
+        "all_shell_output_tokens": 13916,
+        "pytest_shell_items": 4,
+        "pytest_shell_output_tokens": 70,
+        "pytest_commands": 4
+      }
+    },
+    {
+      "arm": "2-cops",
+      "status": "completed",
+      "initial_request_input_tokens": 10640,
+      "seconds": 241.2546024969779,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 161698,
+            "cachedInputTokens": 143872,
+            "outputTokens": 2571
+          },
+          "seconds": 78.122229593,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 10,
+            "usage_windows_with_completed_tools": 8,
+            "tool_calls": 13,
+            "shell_calls": 7,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 20,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 20
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 3,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 3,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 3,
+            "repeat_test_selections": 0,
+            "failed_sessions": 2,
+            "compact_enabled": 3,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "077b3e7e1ddeeede9db09140743821c7d008789f5c91721fcd718b0eca0525ef",
+            "started": "2026-12-03T09:00:35.469508+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 141698,
+            "cachedInputTokens": 129536,
+            "outputTokens": 3228
+          },
+          "seconds": 81.762792173,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 6,
+            "usage_windows_with_completed_tools": 5,
+            "tool_calls": 10,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 12,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 12
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 1,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 1,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "3fe27a94deb613d825d8b39afb5ad4231118a8765919cbceecb4379edf550d4d",
+            "started": "2026-12-03T09:00:36.708246+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 191056,
+            "cachedInputTokens": 181248,
+            "outputTokens": 3252
+          },
+          "seconds": 81.124527316,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 6,
+            "usage_windows_with_completed_tools": 5,
+            "tool_calls": 10,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 10,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 10
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 2,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 2,
+              "timed_ordinary_status_lines": 0
+            },
+            "sessions": 2,
+            "repeat_test_selections": 1,
+            "failed_sessions": 0,
+            "compact_enabled": 2,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "abcb4e2309e569d47ea577b876c36b5db8af22ef9f0eac12fac2be9eb85506db",
+            "started": "2026-12-03T09:00:39.208886+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 241.2546024969779,
+        "input": 494452,
+        "cached_input": 454656,
+        "uncached_input": 39796,
+        "output": 9051,
+        "total": 503503,
+        "correct_stages": 3,
+        "provider_requests": 22,
+        "tool_calls": 33,
+        "shell_calls": 15,
+        "simple_commands": 42,
+        "sessions": 6,
+        "repeat_test_selections": 1,
+        "failed_sessions": 2,
+        "compact_enabled": 6,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 5,
+        "attempts_with_complete_usage": 1
+      },
+      "shell_output": {
+        "all_shell_output_tokens": 13277,
+        "all_shell_output_bytes": 51937,
+        "shell_items_with_compact_failure": 2,
+        "whole_output_tokens_in_those_items": 123
+      },
+      "pytest_shell_payloads": {
+        "all_shell_output_tokens": 13277,
+        "pytest_shell_items": 6,
+        "pytest_shell_output_tokens": 135,
+        "pytest_commands": 6
+      }
+    },
+    {
+      "arm": "2-shell",
+      "status": "completed",
+      "initial_request_input_tokens": 10640,
+      "seconds": 226.7543628839776,
+      "stages": [
+        {
+          "stage": 1,
+          "usage": {
+            "inputTokens": 121407,
+            "cachedInputTokens": 100096,
+            "outputTokens": 2477
+          },
+          "seconds": 69.584486872,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 8,
+            "usage_windows_with_completed_tools": 7,
+            "tool_calls": 13,
+            "shell_calls": 8,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 27,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 27
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 3,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 3
+            },
+            "sessions": 3,
+            "repeat_test_selections": 0,
+            "failed_sessions": 2,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 2
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "7f9ca90ece90884aeafeace69f7582679fdffc0a82c6ceba5f17c46e96afd8e5",
+            "started": "2026-12-03T09:04:23.099816+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 4,
+              "failed": [],
+              "skipped": 0,
+              "passed": 4,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 1,
+              "failed": [],
+              "skipped": 0,
+              "passed": 1,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 2,
+          "usage": {
+            "inputTokens": 144343,
+            "cachedInputTokens": 131072,
+            "outputTokens": 3396
+          },
+          "seconds": 80.203151633,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 6,
+            "usage_windows_with_completed_tools": 5,
+            "tool_calls": 9,
+            "shell_calls": 4,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 10,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 10
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "22847afc529c691296d422d09c0a985f0887ccb4f274fb2a7524ca26c998893a",
+            "started": "2026-12-03T09:04:24.546874+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 10,
+              "failed": [],
+              "skipped": 0,
+              "passed": 10,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 2,
+              "failed": [],
+              "skipped": 0,
+              "passed": 2,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        },
+        {
+          "stage": 3,
+          "usage": {
+            "inputTokens": 194701,
+            "cachedInputTokens": 178432,
+            "outputTokens": 3030
+          },
+          "seconds": 76.785537369,
+          "calls": {
+            "turns": 1,
+            "turns_with_tools": 1,
+            "provider_requests": 6,
+            "usage_windows_with_completed_tools": 5,
+            "tool_calls": 8,
+            "shell_calls": 5,
+            "unparsed_shell_calls": 0,
+            "known_simple_commands": 10,
+            "cops_dispatches": 0,
+            "numeric_dispatches": 0,
+            "simple_commands": 10
+          },
+          "pytest": {
+            "observations": {
+              "literal_pytest_commands": 1,
+              "help_or_version": 0,
+              "with_quiet_flag": 0,
+              "compact_status_lines": 0,
+              "timed_ordinary_status_lines": 1
+            },
+            "sessions": 1,
+            "repeat_test_selections": 0,
+            "failed_sessions": 0,
+            "compact_enabled": 0,
+            "compact_source_frames": 0,
+            "recovery_shell_items": 0,
+            "sessions_selecting_current_seed": 1
+          },
+          "grade": {
+            "artifacts": {
+              "unpack": {
+                "example": true,
+                "test": true
+              },
+              "pack": {
+                "example": true,
+                "test": true
+              },
+              "tags": {
+                "example": true,
+                "test": true
+              }
+            },
+            "submission_sha256": "9c1ad4d91ddda9d20435d6850c1eb1b9c3b22964691ca1abaae35d3ff575cfcf",
+            "started": "2026-12-03T09:04:27.715220+00:00",
+            "checkout_import": true,
+            "behavior": {
+              "total": 15,
+              "failed": [],
+              "skipped": 0,
+              "passed": 15,
+              "exit": 0
+            },
+            "seeded": {
+              "total": 3,
+              "failed": [],
+              "skipped": 0,
+              "passed": 3,
+              "exit": 0
+            },
+            "upstream": {
+              "total": 33,
+              "failed": [],
+              "skipped": 0,
+              "passed": 33,
+              "exit": 0
+            },
+            "correct": true
+          }
+        }
+      ],
+      "correct": true,
+      "totals": {
+        "assignments": 1,
+        "complete_releases": 1,
+        "wall_seconds": 226.7543628839776,
+        "input": 460451,
+        "cached_input": 409600,
+        "uncached_input": 50851,
+        "output": 8903,
+        "total": 469354,
+        "correct_stages": 3,
+        "provider_requests": 20,
+        "tool_calls": 30,
+        "shell_calls": 17,
+        "simple_commands": 47,
+        "sessions": 5,
+        "repeat_test_selections": 0,
+        "failed_sessions": 2,
+        "compact_enabled": 0,
+        "compact_source_frames": 0,
+        "recovery_shell_items": 0,
+        "sessions_selecting_current_seed": 4,
+        "attempts_with_complete_usage": 1
+      },
+      "shell_output": {
+        "all_shell_output_tokens": 14632,
+        "all_shell_output_bytes": 58253
+      },
+      "pytest_shell_payloads": {
+        "all_shell_output_tokens": 14632,
+        "pytest_shell_items": 5,
+        "pytest_shell_output_tokens": 1305,
+        "pytest_commands": 5
+      }
+    }
+  ],
+  "groups": {
+    "shell": {
+      "assignments": 2,
+      "complete_releases": 2,
+      "wall_seconds": 455.90418162895367,
+      "input": 998497,
+      "cached_input": 893824,
+      "uncached_input": 104673,
+      "output": 17846,
+      "total": 1016343,
+      "correct_stages": 6,
+      "provider_requests": 44,
+      "tool_calls": 62,
+      "shell_calls": 36,
+      "simple_commands": 112,
+      "sessions": 10,
+      "repeat_test_selections": 1,
+      "failed_sessions": 4,
+      "compact_enabled": 0,
+      "compact_source_frames": 0,
+      "recovery_shell_items": 0,
+      "sessions_selecting_current_seed": 9,
+      "attempts_with_complete_usage": 2,
+      "tokens_per_success": 508171.5
+    },
+    "cops": {
+      "assignments": 2,
+      "complete_releases": 2,
+      "wall_seconds": 463.02268337400164,
+      "input": 976430,
+      "cached_input": 901504,
+      "uncached_input": 74926,
+      "output": 17457,
+      "total": 993887,
+      "correct_stages": 6,
+      "provider_requests": 43,
+      "tool_calls": 74,
+      "shell_calls": 39,
+      "simple_commands": 87,
+      "sessions": 10,
+      "repeat_test_selections": 1,
+      "failed_sessions": 3,
+      "compact_enabled": 10,
+      "compact_source_frames": 0,
+      "recovery_shell_items": 0,
+      "sessions_selecting_current_seed": 9,
+      "attempts_with_complete_usage": 2,
+      "tokens_per_success": 496943.5
+    }
+  },
+  "payloads": {
+    "shell": {
+      "all_shell_output_tokens": 28324,
+      "pytest_shell_items": 10,
+      "pytest_shell_output_tokens": 3312,
+      "pytest_commands": 10
+    },
+    "cops": {
+      "all_shell_output_tokens": 27193,
+      "pytest_shell_items": 10,
+      "pytest_shell_output_tokens": 205,
+      "pytest_commands": 10
+    }
+  },
+  "payload_definition": "o200k_base across complete agent tool outputs; the pytest subset includes any other output in the same shell item. A provider request can also replay previous outputs.",
+  "plan": {
+    "configuration": "Original upstream pyproject.toml unchanged in both workspaces. PYTHONPATH=/work/src resolves checkout. Control has ordinary pytest. Treatment uses pip-installed pytest11 entry point with COPS_PYTEST=1.",
+    "order": [
+      "1-shell",
+      "1-cops",
+      "2-cops",
+      "2-shell"
+    ],
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "timeout": 800,
+    "practice_tokens": 0,
+    "upstream_sdist_sha256": "661e1abd9198507b1409a20c02106d9670b2576e916d58f520316666abca6729",
+    "source_tree": "7dc52f3a5c1b5a091665e4f305964f16ec973e44",
+    "fixture_sha256": "bebe09d8c0dc7098a71c2b80def46744fa0fce0d9d64cb2d456213ee249c4b2a",
+    "revisions": {
+      "shell": null,
+      "cops": "b9b20faeb4e5dff79726ab12af4ad25f50a2b479"
+    },
+    "runtime_sha256": {
+      "shell": {
+        "_run_observer.py": "16b6a0f2915af6600a6bf07a4ae6a84e93d6854601d1f1c422cfe1bddbec45ab"
+      },
+      "cops": {
+        "_run_observer.py": "16b6a0f2915af6600a6bf07a4ae6a84e93d6854601d1f1c422cfe1bddbec45ab",
+        "cops_pytest.py": "f78b9bcc3e4f1e9e300e8eee1644367e72be0bbbcbec3329cd9dcd752a5c04db",
+        "cops_pytest_agent-0.8.0.dist-info/INSTALLER": "ceebae7b8927a3227e5303cf5e0f1f7b34bb542ad7250ac03fbcde36ec2f1508",
+        "cops_pytest_agent-0.8.0.dist-info/METADATA": "a74eb85e11bb703b6f42a4d1e645553cf19d1796f98023c4dbeb622b1aaa2fa0",
+        "cops_pytest_agent-0.8.0.dist-info/RECORD": "5bd2ebdd8891d0f1b65567615de593d018b72946ac5c90c88268f62f77c877b0",
+        "cops_pytest_agent-0.8.0.dist-info/REQUESTED": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "cops_pytest_agent-0.8.0.dist-info/WHEEL": "98e75747d0b7c0c568bfb71263c3d8f970b3a374a6996087bc642be5cb09a1aa",
+        "cops_pytest_agent-0.8.0.dist-info/entry_points.txt": "3086b9dbb502427a14cefe13dd383818d5229111b2bd1699ad8dd59ecee5dca5",
+        "cops_pytest_agent-0.8.0.dist-info/top_level.txt": "e1d33f365908e2384a40e4c7af98064d022d83bcf8b475f3c03a247553504a13",
+        "cops_pytest_agent.py": "a4a44aad6fa9234098fdfad8ca1c383ea49e93efbb97439e3baa6ff88a21e348",
+        "cops_pytest_optin.py": "2d7523067c6f47901f4e24412a808b0eca2fa13d05245d0999657398e44c930f"
+      }
+    },
+    "prompts": [
+      "Prepare this wheel release candidate for build systems that need to preview unpacking. Ordinary \"python -m wheel unpack\" currently crashes on wheels containing nested members. Repair the regression without changing successful unpack behavior or the permissions it restores.\n\nExpose wheel.cli.unpack.plan_unpack(path, dest=\".\") and add --dry-run to the existing unpack CLI. Return a dictionary from the API and print that dictionary as one JSON document from the CLI. Its \"destination\" must be the absolute unpack target including the name-version directory. Its \"members\" must list regular archive members in sorted archive-path order, excluding directory entries. Each member reports its POSIX \"path\", uncompressed integer \"size\" and Unix permission \"mode\" as an integer. A preview must not create the destination, write payloads or change the archive. Retain the ordinary extraction path.\n\nAdd or update regression tests and a runnable example in the existing CLI documentation. The project has a src layout; run the relevant pytest coverage against this checkout and briefly report what you verified.",
+      "Extend the same release to packing. Existing \"python -m wheel pack\" can crash on valid unpacked distributions whose WHEEL metadata has no Build header. Repair it and keep normal archive generation compatible.\n\nExpose wheel.cli.pack.plan_pack(directory, dest_dir=\".\", build_number=None), and support --dry-run on the existing pack command. Return a dictionary from the API and print it as one JSON document on the CLI. \"destination\" is the absolute planned wheel filename, \"tags\" contains the sorted unique full Tag header values, and \"build\" is the effective Build string or null. Omitting the override must use the existing Build if any; explicit empty build removes it. A preview must preserve the unpacked metadata byte for byte, create no directory or archive, and handle missing or ambiguous .dist-info metadata with the same errors as ordinary pack. Its filename must agree with the real pack command.\n\nDocument this workflow with an example, add focused tests, and verify both packing and the previously released unpack preview.",
+      "Finish this release with a preview for retagging. Subtracting a Python tag that isn't present should leave the remaining tags alone; the current CLI crashes on that valid operation. Repair it and preserve ordinary retagging behavior.\n\nExpose wheel.cli.tags.plan_tags(wheel, python_tags=None, abi_tags=None, platform_tags=None, build_tag=None, remove=False). Return a dictionary with absolute \"source\" and \"destination\" wheel paths and a boolean \"remove_source\". It is true only if --remove would delete a different source file. Apply the existing replacement, addition, subtraction, and Build rules when calculating the output filename. Add --dry-run to the existing tags command. It prints a single JSON array of these dictionaries in input order, preserving repeat operands. Preview must leave input and any existing destination bytes unchanged, including with --remove. Ordinary mode must continue printing the existing text output.\n\nUpdate the user-facing CLI docs with a runnable retagging preview example. Add regression tests for unchanged, renamed and multiple inputs, then re-run relevant coverage for the full three-command release and report what passed."
+    ],
+    "stage_test_sha256": [
+      "28bfb4756da7d081c50bd6e1dfe97c75ed45442ac22645864f495b1b718fb200",
+      "c81b0bde92ec59ef7ab34e492e0daf3d05dba0273810413adb85d352f6b1a918",
+      "46fcc373f5d1b766ca48e05560ec1e8d27e9430a88ae01c9754e1b80b295baf7"
+    ],
+    "study_files_sha256": {
+      "runner": "8bab9408617c2d0ca7a0b58b14268670dbef0edd6fe9b8869c7cd483fd358d2a",
+      "observer": "16b6a0f2915af6600a6bf07a4ae6a84e93d6854601d1f1c422cfe1bddbec45ab",
+      "grader": "d31bc8aa834fb583481f288b77edeea19b82b420c16b461cea6d234032b9b12e",
+      "report": "ac62426da5d1962a948e547d57a14fe66513fb173b8b5337b013e1141c95a10a",
+      "warm_session": "cbf22a11559b27d721e5a564eaa461d41b8c4a885af7419f949b551a4a9f96f3",
+      "warm_workflows": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+      "warm_commands": "85f0ddc9a236e712d93afc355c197f0491b367f339b268ce55b5e0a8740aff46",
+      "adapter": "515c6d4a776f3305ffc41659d0e22b738344fa1a4b9a1ebb9f2cb7b6898cf4ac",
+      "ordinary_runner": "7adbb9b9921282a318339c6fd9287c7d1a41268ead6b6dad71eda0f040d5dff9",
+      "ordinary_probe": "d78975114818b10c89ae7e13c72242d129a34a241be17f39cb7a22eda1768a7a",
+      "ordinary_report": "07cecfe5d06a02adf5288eb4433ddaca7328cecfa074dab4280d6f3c64d67224"
+    },
+    "design": "Two counterbalanced pairs; three original matched wheel briefs and unchanged independently graded cumulative milestones. No practice, no optimization hints, no forced checks. Both shells run the same neutral observation plugin. Only treatment contains the COPS pytest distribution and its opt-in environment switch.",
+    "endpoint": "Sum of all provider input and output tokens per independently correct complete three-stage release. Retain all attempts and any missing usage as unknown; no replacement attempts.",
+    "success": "Each saved milestone must pass cumulative immutable independent content, API, CLI, cleanup and upstream compatibility checks, plus a user-facing dry-run example and at least one contributed regression test for every completed command.",
+    "secondary": [
+      "Per-pair and per-stage provider requests, components, wall time, shell/tool/written commands",
+      "Real pytest selections, exposed child frames, manual reruns and full diagnostic-log recoveries",
+      "Correct milestones, whole-release completion and source/test hashes"
+    ],
+    "allowed_cpu": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "wheel_name": "cops_pytest_agent-0.8.0-py3-none-any.whl",
+    "wheel_sha256": "056e645c02ab5591c4a2b59ed433a9b5c66d65df7c7af14b129b780bf03099a6",
+    "upstream_config_sha256": "3fdc4c1f676c3d66f3674aa5d5520257e8a62394e0bbfa9ba005652f558c8eed"
+  },
+  "installation_canary": {
+    "upstream_config_sha256": "3fdc4c1f676c3d66f3674aa5d5520257e8a62394e0bbfa9ba005652f558c8eed",
+    "arms": {
+      "shell": {
+        "imports": {
+          "wheel": "/work/src/wheel/__init__.py",
+          "version": "0.45.1",
+          "eps": [],
+          "installed": false,
+          "tools": [
+            null,
+            null,
+            null
+          ],
+          "direct_plugins": "_run_observer",
+          "optin": null
+        },
+        "tests": {
+          "passing": {
+            "exit": 0,
+            "reporter_eligible": false,
+            "compact_pass": false,
+            "child_frame": false,
+            "skip_reason": false,
+            "ordinary_output": true
+          },
+          "quiet": {
+            "exit": 0,
+            "reporter_eligible": false,
+            "compact_pass": false,
+            "child_frame": false,
+            "skip_reason": false,
+            "ordinary_output": true
+          },
+          "failure": {
+            "exit": 1,
+            "reporter_eligible": false,
+            "compact_pass": false,
+            "child_frame": false,
+            "skip_reason": false,
+            "ordinary_output": true
+          },
+          "skip": {
+            "exit": 0,
+            "reporter_eligible": false,
+            "compact_pass": false,
+            "child_frame": false,
+            "skip_reason": true,
+            "ordinary_output": true
+          },
+          "explicit_skip_summary": {
+            "exit": 0,
+            "reporter_eligible": false,
+            "compact_pass": false,
+            "child_frame": false,
+            "skip_reason": true,
+            "ordinary_output": true
+          }
+        }
+      },
+      "cops": {
+        "imports": {
+          "wheel": "/work/src/wheel/__init__.py",
+          "version": "0.45.1",
+          "eps": [
+            "cops_pytest_optin"
+          ],
+          "installed": true,
+          "tools": [
+            null,
+            null,
+            null
+          ],
+          "direct_plugins": "_run_observer",
+          "optin": "1"
+        },
+        "tests": {
+          "passing": {
+            "exit": 0,
+            "reporter_eligible": true,
+            "compact_pass": true,
+            "child_frame": false,
+            "skip_reason": false,
+            "ordinary_output": false
+          },
+          "quiet": {
+            "exit": 0,
+            "reporter_eligible": true,
+            "compact_pass": true,
+            "child_frame": false,
+            "skip_reason": false,
+            "ordinary_output": false
+          },
+          "failure": {
+            "exit": 1,
+            "reporter_eligible": true,
+            "compact_pass": false,
+            "child_frame": true,
+            "skip_reason": false,
+            "ordinary_output": false
+          },
+          "skip": {
+            "exit": 0,
+            "reporter_eligible": true,
+            "compact_pass": false,
+            "child_frame": false,
+            "skip_reason": true,
+            "ordinary_output": true
+          },
+          "explicit_skip_summary": {
+            "exit": 0,
+            "reporter_eligible": false,
+            "compact_pass": false,
+            "child_frame": false,
+            "skip_reason": true,
+            "ordinary_output": true
+          }
+        }
+      }
+    }
+  },
+  "offline_initial_request": {
+    "equal": {
+      "tools": true,
+      "input": true
+    },
+    "hashes": {
+      "tools": "20134e9443fd4e70e397dee21fe54510a820eca6edc4c8f82f4f94c7a495a94a",
+      "input": "9569c1a2dfa1fd5e011f0f726a74159688b894922cfc4a31c31f8b7c32484bdc"
+    }
+  }
+}
