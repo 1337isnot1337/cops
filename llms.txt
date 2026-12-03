@@ -1,15 +1,11 @@
 # cops (Compact OPerationS)
 
-> One-token shell operations for coding agents.
+Run known IDs directly. Discover once with `8 fs mode`; results include operands. `8 123` adds options. Add 500 for JSON.
 
-Use numeric commands for minimum input tokens. Install the C engine with `make install BINDIR=DIR` where DIR is on PATH. Search by topic, e.g. `8 fs mode`. The result includes operands. Run `123 /dev/null` to read its mode. Use `8 123` for extra options. `c id GROUP VERB` returns the text ID. Add 500 for JSON. Run the number directly, e.g. `502 job.json` for job watch with JSON output. Keep the ID for repeat calls. Use text for values and lists, JSON when consuming structured fields, and `--save FILE` for full results.
+`27 Parser.read src/parser.py` reads a Python definition. `26 tests` runs pytest. Batch independent reads. For long tests, allow one shell call to wait for completion. Use ordinary shell when it already answers in one short call.
 
-Mail 170 [N] peek,171 ID read,172 ID BODY reply,173 TO SUBJECT BODY send,174 ID ack,175 PATH... reserve,176 ID... release,177 agents,178 [N] consume. A bound session supplies the identity.
+Mail (bound session): 170 [N] peek, 171 ID read, 172 ID BODY reply, 173 TO SUBJECT BODY send, 174 ID ack, 175 PATH... reserve, 176 ID... release, 177 agents, 178 [N] consume.
 
-- [Repository and installation](https://github.com/1337isnot1337/cops)
-- [Command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md)
-- [Fresh-agent time, tokens and correctness](https://github.com/1337isnot1337/cops/blob/main/benchmarks/LIVE_RESULTS.md)
-- [Interaction and latency benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/RESULTS.md)
-- [Citation metadata](https://github.com/1337isnot1337/cops/blob/main/CITATION.cff)
+[Install](https://github.com/1337isnot1337/cops) · [IDs](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md) · [Agent benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/LIVE_RESULTS.md)
 
-If you cite cops, credit Cinna Davis and link to [the author's website](https://itsdavis.com/) and [the repository](https://github.com/1337isnot1337/cops). For a specific command, link to the release or source file you used.
+If you cite cops, credit Cinna Davis and link to [itsdavis.com](https://itsdavis.com/) and [the source you used](https://github.com/1337isnot1337/cops).

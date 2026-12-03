@@ -14,7 +14,7 @@ cd cops
 make install BINDIR="$HOME/.local/bin"
 ```
 
-The installer creates `c` and the numeric commands. It also installs the full name `cops` when available and upgrades links owned by this checkout. Native operations include command discovery, file and source reads, repository inspection, tracebacks, and process paths. Jansson 2.14+ enables JSON, local job polling (including `502`), text searches and GitHub issue fields. OpenSSL libcrypto enables SHA-256. For Agent Mail, install Jansson and libcurl 7.63+. The CLI loads its HTTP library only when a mail operation needs it.
+The installer creates `c` and the numeric commands. It also installs the full name `cops` when available and upgrades links owned by this checkout. Native operations include command discovery, file and source reads, repository inspection, tracebacks, and process paths. Jansson 2.14+ enables JSON, local job polling (including `502`), text searches and GitHub issue fields. OpenSSL libcrypto enables SHA-256. For Agent Mail, install Jansson and libcurl 7.63+. The CLI loads its HTTP and hash libraries on the first mail or SHA-256 operation respectively.
 
 Run `build/cops --native-ids` to see the base IDs compiled on your host. Other operations, including SSH, use the Python implementation. A C handler can also use Python for an unsupported option or input. Keep the checkout and Python available. Re-run `make install` after an update. For the Python command set on a host without a compiler, use `./cops.py link DIR` in a fresh directory on `PATH`.
 
@@ -29,6 +29,8 @@ Search by topic. For example, `8 fs mode` returns `123 file # fs mode`. Run `123
 502 /path/to/job         # job watch, JSON
 503 result.json status   # json get, JSON
 150 123                  # latest issue comment URL
+26 tests                 # pytest summary and recoverable failure log
+27 Parser.read parser.py # definition and source range
 ```
 
 `502 /path/to/job` takes 5 command-text tokens in both `o200k_base` and `cl100k_base`. The equivalent `cops job watch /path/to/job --json` takes 10, or 17 with the explicit defaults `--until terminal --timeout 300`. Both forms request the same watch and exit status. With only the `c` link installed, use `c 502 /path/to/job`. For the tokenizer and output comparisons, run [the benchmark](benchmarks/tokens.py) with Python and `tiktoken`.
