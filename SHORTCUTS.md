@@ -2,6 +2,8 @@
 
 Run a known number directly. For a topic lookup, `8 fs mode` returns `123 file # fs mode`. Use `123 /dev/null` for the answer, or `8 123` for extra options. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
 
+In Codex Code Mode, `9` returns a one-time recipe for compact full shell results, including exit codes and live session IDs. [Costs and clipping limits](benchmarks/code_mode_wrappers/frames.md).
+
 The first column gives the complete agent invocation. Run a command with `--help` for its options.
 
 ## Agent Mail

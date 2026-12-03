@@ -128,7 +128,7 @@ def collect(manifest, encodings, on_result=None):
                         if not parts or not isinstance(parts[0], str) or not parts[0].startswith('Script completed'):
                             continue
                         if on_result is not None:
-                            on_result(sid, stamp, shape, source, args, parts)
+                            on_result(sid, stamp, shape, source, args, parts, results)
                         forms = [source, *alternatives(shape, args)]
                         prices = [[len(enc.encode_ordinary(code)) for code in forms] for enc in encodings]
                         rows[sid].append((stamp, tid, shape, prices))

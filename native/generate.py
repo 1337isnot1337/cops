@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cops import parser, root_help
+from cops_frame import GUIDE
 from cops_codes import command_metadata, signature, JSON_OFFSET
 
 def literal(s):
@@ -25,6 +26,7 @@ if __name__ == '__main__':
             start = None
     print('};')
     print('static const int json_offset =', JSON_OFFSET, ';')
+    print('static const char frame_guide[] =', literal(GUIDE), ';')
     print('static const char root_help[] =', literal(root_help(menu.choices)), ';')
     print('static const char groups[] =', literal(' '.join(menu.choices)), ';')
     print('static const struct menu menus[] = {')

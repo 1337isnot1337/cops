@@ -172,6 +172,11 @@ def pytest_command(args):
     return run(args.pytest_args, getattr(args, 'json', False))
 
 
+def shell_frame(args):
+    from cops_frame import GUIDE
+    emit(args, {'guide': GUIDE}, [GUIDE])
+
+
 def self_check(args):
     directory = Path(__file__).resolve().parent
     if not (directory / 'tests').is_dir():
@@ -646,6 +651,8 @@ cops ssh HOST -- COMMAND ARG...''')
     add_code_parsers(commands)
     add_mail_parsers(commands)
     add_file_shortcuts(commands)
+    q = commands.add_parser('frame', description='Codex Code Mode recipe for compact full shell results')
+    output_flags(q); q.set_defaults(handler=shell_frame)
     q = commands.add_parser('files', help='first matching paths from rg --files')
     search_scope_options(q)
     q.add_argument('pattern', nargs='?', help='path regex, optional for glob or hidden traversal')

@@ -170,6 +170,20 @@ static int priority(const void *ap, const void *bp) {
     return a->rank == b->rank ? a->entry->id - b->entry->id : a->rank - b->rank;
 }
 
+static int shell_frame(int id, int argc, char **argv, bool json, struct output *out) {
+    (void)id;
+    (void)argv;
+    if (argc) return DEFER;
+    if (json) {
+        append(out, "{\"guide\":");
+        write_json_string(out, frame_guide);
+        append(out, "}\n");
+    } else {
+        append(out, "%s\n", frame_guide);
+    }
+    return 0;
+}
+
 static int query(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     struct output terms = {0};
@@ -537,6 +551,8 @@ static handler implementation(int id) {
 #endif
     case 8:
         return query;
+    case 9:
+        return shell_frame;
     case 26:
         return pytest_run;
     case 21:

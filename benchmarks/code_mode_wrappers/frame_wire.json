@@ -1,0 +1,569 @@
+{
+  "clients": [
+    "0.172.0",
+    "0.173.0"
+  ],
+  "recipe_sha256": "a08d59d39ed1fcec35bf0d13bd4e681fd12ba7497b85b1e443043fa78a85aa69",
+  "modes": [
+    "ordinary",
+    "raw",
+    "split"
+  ],
+  "cases": [
+    {
+      "case": "empty",
+      "shell_output_bytes": 0,
+      "shell_cap": null,
+      "outer_cap": null,
+      "status": 0,
+      "roundtrip": [
+        true,
+        true,
+        false
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        2
+      ],
+      "o200k_payload": [
+        33,
+        29,
+        29
+      ],
+      "cl100k_payload": [
+        32,
+        29,
+        29
+      ]
+    },
+    {
+      "case": "unicode_nonzero",
+      "shell_output_bytes": 35,
+      "shell_cap": null,
+      "outer_cap": null,
+      "status": 7,
+      "roundtrip": [
+        true,
+        true,
+        true
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        55,
+        46,
+        46
+      ],
+      "cl100k_payload": [
+        54,
+        47,
+        47
+      ]
+    },
+    {
+      "case": "running",
+      "shell_output_bytes": 5,
+      "shell_cap": null,
+      "outer_cap": null,
+      "status": "live",
+      "roundtrip": [
+        true,
+        true,
+        true
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        35,
+        32,
+        32
+      ],
+      "cl100k_payload": [
+        35,
+        32,
+        32
+      ]
+    },
+    {
+      "case": "quoted_default_small",
+      "shell_output_bytes": 5600,
+      "shell_cap": 30000,
+      "outer_cap": null,
+      "status": 0,
+      "roundtrip": [
+        true,
+        true,
+        true
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        3033,
+        2630,
+        2630
+      ],
+      "cl100k_payload": [
+        2833,
+        2630,
+        2630
+      ]
+    },
+    {
+      "case": "quoted_default_medium",
+      "shell_output_bytes": 33600,
+      "shell_cap": 30000,
+      "outer_cap": null,
+      "status": 0,
+      "roundtrip": [
+        true,
+        true,
+        true
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        18033,
+        15630,
+        15630
+      ],
+      "cl100k_payload": [
+        16833,
+        15630,
+        15630
+      ]
+    },
+    {
+      "case": "quoted_between",
+      "shell_output_bytes": 36400,
+      "shell_cap": 30000,
+      "outer_cap": null,
+      "status": 0,
+      "roundtrip": [
+        false,
+        true,
+        true
+      ],
+      "meta_exact": [
+        false,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        18190,
+        16929,
+        16929
+      ],
+      "cl100k_payload": [
+        16981,
+        16929,
+        16929
+      ]
+    },
+    {
+      "case": "quoted_near_upper",
+      "shell_output_bytes": 39480,
+      "shell_cap": 30000,
+      "outer_cap": null,
+      "status": 0,
+      "roundtrip": [
+        false,
+        true,
+        true
+      ],
+      "meta_exact": [
+        false,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        18194,
+        18362,
+        18362
+      ],
+      "cl100k_payload": [
+        16985,
+        18362,
+        18362
+      ]
+    },
+    {
+      "case": "quoted_default_large",
+      "shell_output_bytes": 67200,
+      "shell_cap": 30000,
+      "outer_cap": null,
+      "status": 0,
+      "roundtrip": [
+        false,
+        false,
+        false
+      ],
+      "meta_exact": [
+        false,
+        false,
+        false
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        2
+      ],
+      "o200k_payload": [
+        18191,
+        18583,
+        18583
+      ],
+      "cl100k_payload": [
+        16982,
+        18583,
+        18583
+      ]
+    },
+    {
+      "case": "small_outer",
+      "shell_output_bytes": 2520,
+      "shell_cap": 30000,
+      "outer_cap": 64,
+      "status": 0,
+      "roundtrip": [
+        false,
+        false,
+        false
+      ],
+      "meta_exact": [
+        false,
+        false,
+        false
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        2
+      ],
+      "o200k_payload": [
+        127,
+        127,
+        127
+      ],
+      "cl100k_payload": [
+        122,
+        127,
+        127
+      ]
+    },
+    {
+      "case": "small_outer_header",
+      "shell_output_bytes": 336,
+      "shell_cap": 30000,
+      "outer_cap": 8,
+      "status": 0,
+      "roundtrip": [
+        false,
+        false,
+        false
+      ],
+      "meta_exact": [
+        false,
+        false,
+        false
+      ],
+      "status_field_visible": [
+        false,
+        false,
+        false
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        2
+      ],
+      "o200k_payload": [
+        38,
+        38,
+        38
+      ],
+      "cl100k_payload": [
+        38,
+        38,
+        38
+      ]
+    },
+    {
+      "case": "live_large",
+      "shell_output_bytes": 67200,
+      "shell_cap": 30000,
+      "outer_cap": null,
+      "status": "live",
+      "roundtrip": [
+        false,
+        false,
+        false
+      ],
+      "meta_exact": [
+        false,
+        false,
+        false
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        2
+      ],
+      "o200k_payload": [
+        18192,
+        18585,
+        18585
+      ],
+      "cl100k_payload": [
+        16983,
+        18585,
+        18585
+      ]
+    },
+    {
+      "case": "live_tiny_outer",
+      "shell_output_bytes": 560,
+      "shell_cap": 30000,
+      "outer_cap": 8,
+      "status": "live",
+      "roundtrip": [
+        false,
+        false,
+        false
+      ],
+      "meta_exact": [
+        false,
+        false,
+        false
+      ],
+      "status_field_visible": [
+        false,
+        false,
+        false
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        2
+      ],
+      "o200k_payload": [
+        36,
+        36,
+        36
+      ],
+      "cl100k_payload": [
+        36,
+        36,
+        36
+      ]
+    },
+    {
+      "case": "inner_cap",
+      "shell_output_bytes": 622,
+      "shell_cap": 128,
+      "outer_cap": null,
+      "status": 0,
+      "roundtrip": [
+        true,
+        true,
+        true
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        338,
+        297,
+        297
+      ],
+      "cl100k_payload": [
+        321,
+        298,
+        298
+      ]
+    },
+    {
+      "case": "larger_outer",
+      "shell_output_bytes": 67200,
+      "shell_cap": 30000,
+      "outer_cap": 60000,
+      "status": 0,
+      "roundtrip": [
+        false,
+        false,
+        false
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        21786,
+        22257,
+        22257
+      ],
+      "cl100k_payload": [
+        20337,
+        22257,
+        22257
+      ]
+    },
+    {
+      "case": "split_boundary",
+      "shell_output_bytes": 47600,
+      "shell_cap": 30000,
+      "outer_cap": 60000,
+      "status": 0,
+      "roundtrip": [
+        false,
+        true,
+        true
+      ],
+      "meta_exact": [
+        true,
+        true,
+        true
+      ],
+      "status_field_visible": [
+        true,
+        true,
+        true
+      ],
+      "blocks_including_header": [
+        2,
+        2,
+        3
+      ],
+      "o200k_payload": [
+        21785,
+        22131,
+        22131
+      ],
+      "cl100k_payload": [
+        20336,
+        22131,
+        22131
+      ]
+    }
+  ]
+}

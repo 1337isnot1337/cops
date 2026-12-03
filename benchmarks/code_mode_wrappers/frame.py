@@ -3,18 +3,19 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import re
 import subprocess
+import sys
 
 import tiktoken
 
 from measure import collect, command
 
-HELPER = r'async a=>{const r=await tools.exec_command(a),{output,...m}=r;text(typeof output=="string"?JSON.stringify(m)+"\n"+output:r)}'
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from cops_frame import GUIDE, HELPER, SETUP
+
 POINTER = 'For repeated full shell results, load the raw-output recipe once.'
-SETUP = 'store("x",' + json.dumps(HELPER) + ');'
-GUIDE = (f'For repeated full shell results with unused slot x, register once using {SETUP} '
-         'Then await eval(load("x"))(ARGS) with the original shell argument object. '
-         'Unclipped replies give one metadata JSON line then exact output.')
+CLIP = re.compile(r'\btruncat(?:ed|ion)\b|<persisted-output\b|\boutput omitted\b', re.I)
 
 
 def frame(record):
@@ -44,7 +45,7 @@ def study(manifest):
     sessions = defaultdict(list)
     coverage = Counter()
 
-    def observe(sid, stamp, shape, source, args, parts):
+    def observe(sid, stamp, shape, source, args, parts, results):
         if shape not in ('full', 'stringify'):
             return
         coverage['full_inputs'] += 1
@@ -55,6 +56,10 @@ def study(manifest):
         if decoded is None:
             return
         packed, metadata, output = decoded
+        coverage['parseable'] += 1
+        if any(CLIP.search(part) for part in parts):
+            coverage['clip_or_mention'] += 1
+            return
         coverage['matched'] += 1
         state = ('running' if metadata.get('session_id') is not None else
                  'success' if metadata.get('exit_code') == 0 else 'error')
@@ -62,7 +67,9 @@ def study(manifest):
         reuse = f'await eval(load("x"))({args})'
         fields = [record, packed, source, command(shape, args), reuse, SETUP + reuse]
         prices = [[len(enc.encode_ordinary(s)) for s in fields] for enc in encodings]
-        sessions[sid].append((stamp, state, lines, prices))
+        witnessed = (len(results) == 1 and state != 'running'
+                     and results[0] == (metadata.get('exit_code'), output))
+        sessions[sid].append((stamp, state, lines, witnessed, prices))
 
     counts, _, slots, _, _ = collect(manifest, [], on_result=observe)
     result = {}
@@ -72,7 +79,7 @@ def study(manifest):
         for sid, events in sessions.items():
             conflict = bool({'x', '*'} & slots[sid])
             thread_gain = 0
-            for index, (_, state, lines, prices) in enumerate(sorted(events)):
+            for index, (_, state, lines, witnessed, prices) in enumerate(sorted(events)):
                 original, packed, source, direct, reuse, first = prices[i]
                 base = direct + original
                 price = base if conflict else packed + (reuse if index else first)
@@ -84,6 +91,8 @@ def study(manifest):
                               losses=int(gain < 0), ties=int(gain == 0))
                 for key in (state, lines):
                     types[key].update(calls=1, gain=gain)
+                if witnessed:
+                    types['independent_exit_and_output'].update(calls=1, gain=gain)
             winning_threads += thread_gain > 0
         hint = len(enc.encode_ordinary(POINTER))
         guide = len(enc.encode_ordinary(GUIDE))

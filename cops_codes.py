@@ -17,6 +17,7 @@ GROUPS = (
     (6, 'http', 'status'),
     (7, 'disk', 'inspect'),
     (8, '', 'q'),
+    (9, '', 'frame'),
     (24, '', 'fold'),
     (26, '', 'pytest symbol'),
     (10, '', 'match lines paths tree checks steps workflows body where at tb files ssh check'),

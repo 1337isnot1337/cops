@@ -2,6 +2,8 @@
 
 A stored helper starts to pay on the **seventh typical call that already returns stdout alone**. The full-result wrapper failed to break even in every observed thread. These are costs of the JavaScript input field for a fixed command sequence. Agent adoption, total provider tokens and elapsed time were not measured.
 
+For full results, `9` supplies a recipe that also changes the returned representation. Pricing input and output together saved 248,929 o200k tokens across 12,091 held-out calls after checking for clipping. [Raw shell results and actual client limits](frames.md)
+
 Repeated working directories accounted for another measurable cost. Omitting verified defaults and storing one reused directory saved 65,553 tokens on the matched input fields. A separate client test found that dropping an explicit output cap could enlarge the returned text. [Working directories](workdir.md) · [Wait and output defaults](defaults.md)
 
 ## Replay
