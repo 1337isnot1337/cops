@@ -1,0 +1,117 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class AutomaticPytestTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.test = self.root / 'test_example.py'
+        self.test.write_text('def test_ok(): pass\n')
+        self.logs = self.root / 'logs'
+        self.logs.mkdir()
+        self.env = {**os.environ, 'PYTHONPATH': str(ROOT), 'PYTEST_PLUGINS': 'cops_pytest_agent',
+                    'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1', 'TMPDIR': str(self.logs)}
+        self.env.pop('PYTEST_ADDOPTS', None)
+        self.env.pop('PYTEST_CURRENT_TEST', None)
+
+    def invoke(self, *args, command=None, stdout=subprocess.PIPE):
+        return subprocess.run([*(command or [sys.executable, '-m', 'pytest']), *args],
+                              cwd=self.root, env=self.env, stdout=stdout, stderr=subprocess.PIPE,
+                              text=True, stdin=subprocess.DEVNULL, timeout=30)
+
+    def test_ordinary_pytest_entrypoints_and_warning_recovery(self):
+        commands = [[sys.executable, '-m', 'pytest']]
+        if shutil.which('pytest'):
+            commands.append(['pytest'])
+        for command in commands:
+            p = self.invoke('-q', command=command)
+            self.assertEqual((p.returncode, p.stdout, p.stderr), (0, '1 passed\n', ''))
+        self.assertFalse(list(self.logs.glob('cops-pytest-*')))
+        self.test.write_text('def test_warning():\n    import warnings\n    warnings.warn("detail")\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        summary, location = p.stdout.splitlines()
+        self.assertEqual(summary, '1 passed, 1 warning')
+        log = Path(location.removeprefix('log '))
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        self.assertIn('UserWarning: detail', log.read_text())
+
+    def test_many_failures_execute_once_and_recover_full_report(self):
+        self.test.write_text(
+            'from pathlib import Path\nimport pytest\n'
+            '@pytest.mark.parametrize("n",range(8))\ndef test_error(n):\n'
+            '    with Path("counter").open("a") as f: f.write(".")\n'
+            '    print("recover-" + str(n) + "-" + "a"*20000)\n'
+            '    assert n < 0, "meaningful reason"\n'
+        )
+        p = self.invoke('-q', '--tb=short')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual((self.root / 'counter').read_text(), '.' * 8)
+        self.assertIn('test_example.py::test_error[0] test_example.py:7 AssertionError: meaningful reason', p.stdout)
+        self.assertIn('+3 more failed reports\n8 failed\n', p.stdout)
+        self.assertLess(len(p.stdout), 1600)
+        log = Path(p.stdout.splitlines()[-1].removeprefix('log '))
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        self.assertIn('recover-7-' + 'a' * 20000, log.read_text())
+        self.assertIn('test_error[7]', log.read_text())
+
+    def test_explicit_modes_and_file_redirection(self):
+        for flags, pattern in [
+            (['--collect-only'], 'test_example.py::test_ok'),
+            (['--durations=1'], 'slowest'),
+            (['--tb=long'], '100%'),
+            (['-s'], '1 passed in'),
+            (['-p', 'no:cops_pytest_agent'], '100%'),
+        ]:
+            with self.subTest(flags=flags):
+                p = self.invoke('-q', *flags)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertIn(pattern, p.stdout)
+        with (self.root / 'actual.log').open('w') as stream:
+            p = self.invoke('-q', stdout=stream)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('100%', (self.root / 'actual.log').read_text())
+        self.assertFalse(list(self.logs.glob('cops-pytest-*')))
+
+    def test_custom_reporters_and_ordinary_non_test_errors(self):
+        (self.root / 'conftest.py').write_text(
+            'def pytest_terminal_summary(terminalreporter): terminalreporter.write_line("CUSTOM DETAILS")\n'
+        )
+        p = self.invoke('-q')
+        self.assertIn('CUSTOM DETAILS', p.stdout)
+        self.assertIn('100%', p.stdout)
+        (self.root / 'conftest.py').write_text(
+            'def pytest_sessionstart(session):\n'
+            '    session.config.pluginmanager.getplugin("terminalreporter").write_line("SETUP DETAILS")\n'
+        )
+        p = self.invoke('-q')
+        self.assertIn('SETUP DETAILS', p.stdout)
+        (self.root / 'conftest.py').unlink()
+        p = self.invoke('-q', '-k', 'nothing')
+        self.assertEqual(p.returncode, 5)
+        self.assertIn('1 deselected', p.stdout)
+        p = self.invoke('-q', '--not-a-real-option')
+        self.assertEqual(p.returncode, 4)
+        self.assertIn('--not-a-real-option', p.stderr)
+        self.assertFalse(list(self.logs.glob('cops-pytest-*')))
+
+    def test_explicit_numeric_cops_wrapper_preserves_its_own_log(self):
+        self.test.write_text('def test_fail():\n    print("raw sentinel")\n    assert False\n')
+        p = self.invoke('526', '-q', command=[sys.executable, str(ROOT / 'cops.py')])
+        self.assertEqual(p.returncode, 1, p.stderr)
+        import json
+        result = json.loads(p.stdout)
+        log = Path(result['log'])
+        self.addCleanup(log.unlink, missing_ok=True)
+        self.assertIn('raw sentinel', log.read_text())
+        self.assertIn('100%', log.read_text())
+        self.assertEqual(len(result['failures']), 1)
