@@ -75,11 +75,21 @@ class NativeJobTests(unittest.TestCase):
                 result = self.compare(*args)
                 self.assertEqual(result.returncode, 3)
                 self.assertEqual(result.snapshot['event'], 'initial')
+        shortcut = self.no_python / '502'
+        shortcut.symlink_to(BINARY)
+        result = subprocess.run([shortcut, self.job], env={**os.environ, 'PATH': str(self.no_python)},
+                                capture_output=True, text=True, timeout=4)
+        self.assertEqual((result.returncode, result.stderr), (3, ''))
+        self.assertEqual(json.loads(result.stdout)['event'], 'initial')
 
     def test_text_status(self):
         self.write({'status': 'Completed', 'message': 'café'})
+        future = int(time.time()) + 3600
+        os.utime(self.source, (future, future))
         result = self.invoke(1, self.source)
         self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(result.stdout, self.invoke(1, self.source, python=True).stdout)
+        self.assertIn(' (0s ago)\n', result.stdout)
         self.assertEqual(result.stdout.splitlines()[2:], [
             'Summary: {"status": "Completed", "message": "café"}',
             'Process: not checked; pass --pid PID',

@@ -147,7 +147,10 @@ static bool job_observe(const struct output *input, struct job_snapshot *sample)
         clock_gettime(CLOCK_REALTIME, &now);
         double stamp = (double)modified.tv_sec + (double)modified.tv_nsec * 1e-9;
         double age = ((double)now.tv_sec + (double)now.tv_nsec * 1e-9) - stamp;
-        snprintf(sample->age, sizeof(sample->age), "%.1f", age < 0 ? 0.0 : age);
+        if (age > 0)
+            snprintf(sample->age, sizeof(sample->age), "%.1f", age);
+        else
+            strcpy(sample->age, "0");
         double fraction = (stamp - (double)modified.tv_sec) * 1e6;
         long micros = (long)fraction;
         if (fraction - (double)micros > .5 ||
