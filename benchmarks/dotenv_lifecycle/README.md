@@ -97,3 +97,13 @@ python3 benchmarks/report_source_refs.py --out /path/to/private-results \
 ```
 
 The preflight checks both pytest entry points, byte-exact first reads, and historical expansion of a repeated range. It clears its temporary source state before every model run. The reporter requires `tree-sitter`, `tree-sitter-bash`, and `tiktoken`. Run it after the sessions finish, at ordinary process priority. It scores all saved stages independently. A source marker must appear in completed shell output and resolve against retained state to count. Numbered marker lines have their own count. Only bare marker lines enter the reconstructed-output estimate. Provider usage comes from the app-server receipts. Raw stdout, model transcripts, saved source chunks and repository snapshots stay in the private results directory.
+
+For long enrollments, start the runner under a persistent user service and give it the existing host-local account and executable paths. On a systemd host with the variables above configured in the calling shell:
+
+```bash
+systemd-run --user --collect --unit=cops-source-trial --working-directory="$PWD" \
+  --setenv="CODEX_HOME=$CODEX_HOME" --setenv="COPS_BENCH_CODEX=$COPS_BENCH_CODEX" \
+  /usr/bin/python3 -u benchmarks/source_refs_lifecycle.py run "${args[@]}"
+```
+
+`run --arm 1-plain` launches just the next registered slot. On restart the runner checks the frozen artifacts and continues with the first unstarted directory, preserving every interrupted enrollment. The reporter grades any durable snapshots of interrupted sessions and records the last cumulative usage receipt as a lower bound. An absent usage receipt leaves total cost unknown.

@@ -172,7 +172,12 @@ def session(arm, work, private, model, effort, options=(), *, context=None):
             try:
                 for line in proc.stdout:
                     raw.write(line)
-                    queue.put(json.loads(line))
+                    event = json.loads(line)
+                    if 'result' in event or event.get('method') in {
+                        'turn/started', 'turn/completed', 'item/completed', 'thread/tokenUsage/updated'
+                    }:
+                        raw.flush()
+                    queue.put(event)
             finally:
                 queue.put(None)
 

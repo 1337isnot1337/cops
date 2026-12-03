@@ -1,6 +1,7 @@
 """Count source reads and replay visible source references from saved cold traces."""
 
 import argparse
+import fcntl
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import json
@@ -14,7 +15,7 @@ from tree_sitter import Language, Parser
 import tree_sitter_bash
 from agent_commands import literal, unwrapped
 from agents import save_json
-from report_pytest_lifecycle import arm_totals, summarize
+from report_pytest_lifecycle import arm_totals, grade, summarize
 from warm_workflows import file_sha
 
 REFERENCE = r"@[1-9][0-9]*(?::[1-9][0-9]*-[1-9][0-9]*)?"
@@ -157,6 +158,53 @@ def observe(private, reader, parser, enc):
     return results
 
 
+def interrupted(args, name, private, run=None):
+    """Keep completed snapshots and the last durable usage without pricing a missing tail."""
+    snapshots = []
+    progress = private / "progress.json"
+    if run is None:
+        run = json.loads(progress.read_text()) if progress.is_file() else {}
+    for index, phase in enumerate(run.get("turns", []), 1):
+        digest = phase.get("submission_sha256")
+        if digest:
+            snapshots.append(
+                dict(
+                    stage=phase["stage"],
+                    submission_sha256=digest,
+                    tests=grade(args, private, name, index, digest),
+                )
+            )
+    receipt = None
+    updates = 0
+    trace = private / "events.jsonl"
+    if trace.is_file():
+        with trace.open("rb") as stream:
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    break  # An interrupted append can end inside JSON.
+                event = json.loads(line)
+                if event.get("method") == "thread/tokenUsage/updated":
+                    usage = event["params"]["tokenUsage"]["total"]
+                    receipt = dict(
+                        input_tokens=usage["inputTokens"],
+                        cached_input=usage["cachedInputTokens"],
+                        output_tokens=usage["outputTokens"],
+                        provider_tokens=usage["inputTokens"] + usage["outputTokens"],
+                    )
+                    updates += 1
+    correct = len(snapshots) == 3 and all(
+        all(t["total"] == t["passed"] for t in s["tests"].values()) for s in snapshots
+    )
+    return dict(
+        status="interrupted_without_final_row",
+        stages=snapshots,
+        all_milestones_correct=correct,
+        usage_updates=updates,
+        last_recorded_usage=receipt,
+        final_usage_known=False,
+    )
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("out", "upstream", "deps", "python-prefix"):
@@ -164,6 +212,7 @@ def main():
     args = p.parse_args()
     args.out = args.out.resolve()
     args.grade_dir = args.out / "grades"
+    lock = None
     try:
         if os.getpriority(os.PRIO_PROCESS, 0) != 0:
             raise ValueError("primary panel requires ordinary process priority")
@@ -171,15 +220,34 @@ def main():
         reader = args.out / "reader"
         if file_sha(reader) != plan["source_reader_sha256"]:
             raise ValueError("saved source reader differs from registered version")
+        lock = (args.out / "enrollment.lock").open("a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("enrollment is still running") from None
+        if not all(
+            (args.out / "submissions" / name).is_dir() for name in plan["order"]
+        ):
+            raise ValueError("some enrolled arms have not started")
         args.grade_dir.mkdir()
         parser = Parser(Language(tree_sitter_bash.language()))
         enc = tiktoken.get_encoding("o200k_base")
         started = datetime.now(timezone.utc).isoformat()
         arms = {}
         for name in plan["order"]:
-            arm = arms[name] = summarize(args, name, parser)
             private = args.out / "submissions" / name
+            if not (private / "row.json").exists():
+                arms[name] = interrupted(args, name, private)
+                continue
             run = json.loads((private / "row.json").read_text())
+            if run["status"] != "completed":
+                partial = interrupted(args, name, private, run)
+                partial.update(
+                    status=run["status"], process_seconds=run.get("process_seconds")
+                )
+                arms[name] = partial
+                continue
+            arm = arms[name] = summarize(args, name, parser)
             obs = observe(private, reader, parser, enc)
             arm["process_seconds"] = run["process_seconds"]
             total = Counter()
@@ -229,6 +297,9 @@ def main():
         print(args.out / "summary.json")
     except (OSError, ValueError) as error:
         p.exit(2, f"{p.prog}: {error}\n")
+    finally:
+        if lock is not None:
+            lock.close()
 
 
 if __name__ == "__main__":
