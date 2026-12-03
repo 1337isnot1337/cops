@@ -1,0 +1,121 @@
+{
+  "population": {
+    "exec_inputs": 22378,
+    "shell_inputs": 15940,
+    "pattern_inputs": 7600,
+    "active_sessions": 146
+  },
+  "classification": {
+    "other_source": 1047,
+    "matched": 6409,
+    "outer_envelope": 140,
+    "invalid_js": 4
+  },
+  "totals": {
+    "raw_input": 2794492,
+    "compact_input": 2909837,
+    "raw_result": 2195016,
+    "compact_result": 2032339,
+    "drop_only_savings": -8183
+  },
+  "buckets": {
+    "completed_ok": {
+      "calls": 4564,
+      "savings": 54153,
+      "wins": 1484,
+      "ties": 82
+    },
+    "contains_truncation_marker": {
+      "calls": 994,
+      "savings": 40802,
+      "wins": 794,
+      "ties": 21
+    },
+    "explicit_yield_le_1s": {
+      "calls": 1751,
+      "savings": -7497,
+      "wins": 80,
+      "ties": 12
+    },
+    "failed": {
+      "calls": 293,
+      "savings": 1917,
+      "wins": 104,
+      "ties": 9
+    },
+    "no_truncation_marker": {
+      "calls": 5415,
+      "savings": 6530,
+      "wins": 822,
+      "ties": 80
+    },
+    "ordinary_yield": {
+      "calls": 4658,
+      "savings": 54829,
+      "wins": 1536,
+      "ties": 89
+    },
+    "running": {
+      "calls": 1552,
+      "savings": -8738,
+      "wins": 28,
+      "ties": 10
+    },
+    "stdout_tokens_0": {
+      "calls": 1311,
+      "savings": -8261,
+      "wins": 0,
+      "ties": 0
+    },
+    "stdout_tokens_128_511": {
+      "calls": 1468,
+      "savings": 5539,
+      "wins": 654,
+      "ties": 63
+    },
+    "stdout_tokens_1_31": {
+      "calls": 1036,
+      "savings": -7000,
+      "wins": 0,
+      "ties": 1
+    },
+    "stdout_tokens_2048_plus": {
+      "calls": 154,
+      "savings": 21452,
+      "wins": 154,
+      "ties": 0
+    },
+    "stdout_tokens_32_127": {
+      "calls": 1639,
+      "savings": -8222,
+      "wins": 72,
+      "ties": 30
+    },
+    "stdout_tokens_512_2047": {
+      "calls": 801,
+      "savings": 43824,
+      "wins": 736,
+      "ties": 7
+    }
+  },
+  "input_overhead_distribution": {
+    "17": 17,
+    "18": 6392
+  },
+  "net": 47332,
+  "median_net_per_call": -5,
+  "wins_ties_losses": [
+    1616,
+    101,
+    4692
+  ],
+  "matched_sessions": 128,
+  "guide_tokens": 39,
+  "after_guide_matched_sessions": 42340,
+  "sessions_recouping_guide": 73,
+  "after_guide_all_active_sessions": 41638,
+  "ordinary_yield_sessions": 125,
+  "yield_guide_tokens": 41,
+  "ordinary_after_guide_participating_sessions": 49704,
+  "ordinary_after_guide_all_active_sessions": 48843
+}
