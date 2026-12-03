@@ -28,8 +28,38 @@ class ContextOutput(unittest.TestCase):
         result = self.run_tool(['--unpack'], compact.stdout)
         self.assertEqual((result.returncode, result.stdout), (0, source))
 
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_direct_paths_preserve_names_filters_and_gitignore(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            directory = root / 'deeply-shared-directory'
+            directory.mkdir()
+            for name in (b' alpha.py', b'@@header.py', b'normal.py', b'.hidden.py',
+                         b'raw-\xff.py', b'two\n@@physical.py', b'tab\tname.py', b'other.txt'):
+                (directory / os.fsdecode(name)).touch()
+            (root / '@@literal.py').touch()
+            (root / '.ignore').write_text('ignored.py\n')
+            (directory / 'ignored.py').touch()
+            for filters in (['-g', '*.py'], ['--hidden', '--glob=*.py'], []):
+                args = ['--sort', 'path', *filters, '--', '.']
+                raw = subprocess.run(['rg', '--files', '--color=never', *args], cwd=root,
+                                     capture_output=True, check=True)
+                packed = self.run_tool(['--paths', *args], cwd=root)
+                self.assertEqual((packed.returncode, packed.stderr), (0, raw.stderr))
+                self.assertRegex(packed.stdout, rb'@@[2-9][0-9]*\t[^\n]+/\n')
+                decoded = self.run_tool(['--unpack'], packed.stdout)
+                self.assertEqual((decoded.returncode, decoded.stdout), (0, raw.stdout))
+            error = subprocess.run(['rg', '--files', 'missing'], cwd=root, capture_output=True)
+            failed = self.run_tool(['--paths', 'missing'], cwd=root)
+            self.assertEqual((failed.returncode, failed.stderr), (error.returncode, error.stderr))
+            for invalid in (['--json'], ['--null'], ['-g'], ['--sort']):
+                self.assertEqual(self.run_tool(['--paths', *invalid], cwd=root).returncode, 2)
+
     def test_bad_or_truncated_headers_return_error(self):
-        for data in (b'@@3-2:3\tx\n', b'@@3-5:9\tx\n', b'@@3-5:3\tx\nonly one\n'):
+        for data in (b'@@3-2:3\tx\n', b'@@3-5:9\tx\n', b'@@3-5:3\tx\nonly one\n',
+                     b'@@2\tdir/\nonly-one\n', b'@@2\tdir\na\nb\n',
+                     b'@@2\tdir/\na/b\nc\n', b'@@2\tdir/\na\nb', b'@@65\tdir/\n'):
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
 
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
