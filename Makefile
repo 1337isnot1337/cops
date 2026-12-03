@@ -23,7 +23,7 @@ HASH_CFLAGS = $(shell pkg-config --cflags libcrypto)
 HASH_LIBS = $(shell pkg-config --libs libcrypto)
 endif
 
-.PHONY: all install
+.PHONY: all install install-reader
 all: build/cops build/cops-read
 
 build/commands.inc: native/generate.py $(wildcard cops*.py)
@@ -46,6 +46,14 @@ build/cops-read: native/source_read.c Makefile
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
 install: build/cops build/cops-read
-	@test ! -e "$(BINDIR)/cops-read" || test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)"
+	@test ! -e "$(BINDIR)/cops-read" && test ! -L "$(BINDIR)/cops-read" || test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)"
 	./cops.py link "$(BINDIR)" --native
-	@test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)" || ln -s "$$(realpath build/cops-read)" "$(BINDIR)/cops-read"
+	@test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)" || ln -sT -- "$$(realpath build/cops-read)" "$(BINDIR)/cops-read"
+
+install-reader: build/cops-read
+	@test "$(origin BINDIR)" != file && test -n "$(BINDIR)" || { echo 'specify BINDIR for the agent command r' >&2; exit 2; }
+	@mkdir -p -- "$(BINDIR)"
+	@target="$$(realpath build/cops-read)"; link="$(BINDIR)/r"; \
+	ln -sT -- "$$target" "$$link" 2>/dev/null || \
+	{ test -L "$$link" && test "$$(readlink -e -- "$$link")" = "$$target"; } || \
+	{ echo "command name already in use: $$link" >&2; exit 1; }

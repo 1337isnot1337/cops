@@ -52,6 +52,22 @@ class SourceReads(unittest.TestCase):
         self.assertNotEqual(self.invoke(self.root / "missing", check=False).returncode, 0)
         self.assertFalse(list(self.session.iterdir()))
 
+    def test_agent_alias_is_explicit_and_preserves_existing_names(self):
+        bindir = self.root / "agent bin"
+        command = ["make", "-s", "install-reader", f"BINDIR={bindir}"]
+        for _ in range(2):
+            subprocess.run(command, cwd=ROOT, capture_output=True, check=True)
+        alias = bindir / "r"
+        self.assertEqual(alias.resolve(), READER)
+        alias.unlink()
+        alias.symlink_to(self.root / "absent")
+        self.assertNotEqual(subprocess.run(command, cwd=ROOT, capture_output=True).returncode, 0)
+        self.assertEqual(alias.readlink(), self.root / "absent")
+        alias.unlink()
+        alias.write_bytes(b"unrelated")
+        self.assertNotEqual(subprocess.run(command, cwd=ROOT, capture_output=True).returncode, 0)
+        self.assertEqual(alias.read_bytes(), b"unrelated")
+
     def test_roundtrip_same_size_changes_and_reverts(self):
         before = self.file.read_bytes()
         self.assertEqual(self.read(self.file), before)
@@ -90,6 +106,33 @@ class SourceReads(unittest.TestCase):
         self.session = self.root / "new-session"
         self.session.mkdir(mode=0o700)
         self.assertEqual(self.read(self.file), self.file.read_bytes())
+
+    def test_same_path_atomic_replacement_and_new_line(self):
+        self.read(self.file)
+        old = self.file.read_bytes()
+        self.lines[4] = b"new source\n"
+        new = self.root / "editor-temp"
+        new.write_bytes(b"".join(self.lines))
+        new.replace(self.file)
+        projected = self.read(self.file)
+        self.assertIn(b"@1:1-4\nnew source\n@1:6-20\n", projected)
+        self.assertEqual(self.expand(projected), self.file.read_bytes())
+        self.assertEqual(self.read("@1"), old)
+
+    def test_literal_handles_stay_raw_and_preserve_latest_change(self):
+        before = self.file.read_bytes()
+        self.read(self.file)
+        for literal in (b"@1\n", b"@1:3-7\r\n", b"@2"):
+            self.lines[-1] = literal
+            self.file.write_bytes(b"".join(self.lines))
+            result = self.invoke(self.file)
+            self.assertEqual(result.stdout, self.file.read_bytes())
+            self.assertIn(b"raw stdout", result.stderr)
+        self.file.write_bytes(before)
+        rendered = self.invoke(self.file)
+        self.assertEqual(rendered.stderr, b"")
+        self.assertIn(before.splitlines(keepends=True)[-1], rendered.stdout)
+        self.assertEqual(self.expand(rendered.stdout), before)
 
     def test_private_cache_and_fail_open(self):
         self.session.chmod(0o750)

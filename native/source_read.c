@@ -56,12 +56,24 @@ static bool output(const void *data, size_t n) {
     return fwrite(data, 1, n, stdout) == n;
 }
 
+static bool handle(const char *p, uint64_t *id, uint64_t *first, uint64_t *last) {
+    if (*p++ != '@' || !number(&p, id)) return false;
+    *first = *last = 0;
+    if (!*p) return true;
+    return *p++ == ':' && number(&p, first) && *p++ == '-' && number(&p, last) &&
+           !*p && *first <= *last;
+}
+
 /* Also handles pipes and files too large for the history, with bounded memory. */
 static int raw(FILE *file, uint64_t first, uint64_t last) {
     char buf[32768];
     uint64_t line = 1;
     size_t n;
     while (line <= last && (n = fread(buf, 1, sizeof(buf), file))) {
+        if (first == 1 && last == UINT64_MAX) {
+            if (!output(buf, n)) return 1;
+            continue;
+        }
         size_t start = 0, stop = 0;
         while (stop < n && line <= last) {
             const char *nl = memchr(buf + stop, '\n', n - stop);
@@ -166,6 +178,27 @@ static int recover(uint64_t id, uint64_t first, uint64_t last) {
     return status;
 }
 
+/* If a source line looks like a handle, leave the entire projection literal. */
+static bool literal_handles(const char *data, size_t n) {
+    const char *p = data, *end = data + n;
+    while ((p = memchr(p, '@', (size_t)(end - p)))) {
+        if (p == data || p[-1] == '\n') {
+            const char *nl = memchr(p, '\n', (size_t)(end - p));
+            size_t len = (size_t)((nl ? nl : end) - p);
+            if (len && p[len - 1] == '\r') --len;
+            char token[80];
+            if (len < sizeof(token)) {
+                uint64_t id, first, last;
+                memcpy(token, p, len);
+                token[len] = 0;
+                if (handle(token, &id, &first, &last)) return true;
+            }
+        }
+        ++p;
+    }
+    return false;
+}
+
 /* A conservative byte/word floor avoids replacing cheap whitespace or small snippets. */
 static bool worthwhile(const char *p, size_t n, size_t marker) {
     if (n < 48 || n <= marker) return false;
@@ -232,12 +265,8 @@ static void remember(struct history *s, const struct stat *st, const char *path,
                        .first = first, .count = count, .path_size = (uint32_t)strlen(path),
                        .data_size = (uint32_t)size};
     struct iovec vec[] = {{&h, sizeof(h)}, {(void *)path, h.path_size}, {(void *)data, size}};
-    if (lseek(s->fd, 0, SEEK_END) >= 0) {
-        ssize_t n = writev(s->fd, vec, 3);
-        if (n >= 0 && (size_t)n != sizeof(h) + h.path_size + size) {
-            /* Leave a partial record as a stop marker, keeping prior IDs readable. */
-        }
-    }
+    if (lseek(s->fd, 0, SEEK_END) < 0) return;
+    while (writev(s->fd, vec, 3) < 0 && errno == EINTR) {}
 }
 
 static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
@@ -264,7 +293,11 @@ static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
     struct history s = {.fd = -1};
     int status = 0;
     if (!count) goto done;
+    bool literal = literal_handles(data + begin, end - begin);
+    if (literal) fputs("cops-read: literal handles; raw stdout\n", stderr);
+    struct stat named;
     if (count > LINE_LIMIT || !(path = realpath(name, NULL)) || strlen(path) > PATH_MAX ||
+        stat(path, &named) || named.st_dev != st.st_dev || named.st_ino != st.st_ino ||
         !load_history(&s, true) || s.count >= RECORD_LIMIT ||
         s.bytes > HISTORY_LIMIT - SOURCE_LIMIT - PATH_MAX - sizeof(struct header) ||
         !(lines = malloc((count + 1) * sizeof(*lines))) || !(owners = calloc(count, sizeof(*owners)))) {
@@ -275,12 +308,15 @@ static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
     for (size_t i = 0; i < count; ++i) lines[i + 1] = next_line(data, lines[i], end);
     for (size_t k = s.count; k > 0; --k) {
         struct record *r = &s.records[k - 1];
-        if (r->h.device == (uint64_t)st.st_dev && r->h.inode == (uint64_t)st.st_ino &&
-            first < (uint64_t)r->h.first + r->h.count && first + count > r->h.first &&
+        if (first < (uint64_t)r->h.first + r->h.count && first + count > r->h.first &&
             r->h.path_size == strlen(path) && !memcmp(path, r->path, r->h.path_size))
             match(r, (int)k, (unsigned)first, count, data, lines, owners);
     }
-    if (!projection(&s, (unsigned)first, count, data, lines, owners)) { status = 1; goto done; }
+    if (literal)
+        status = !output(data + begin, end - begin) || fflush(stdout);
+    else
+        status = !projection(&s, (unsigned)first, count, data, lines, owners);
+    if (status) goto done;
     for (size_t i = 0; i < count; ++i) {
         if (owners[i] <= 0) {
             remember(&s, &st, path, (unsigned)first, (unsigned)count, data + begin, end - begin);
@@ -298,15 +334,9 @@ done:
 
 int main(int argc, char **argv) {
     uint64_t first = 1, last = UINT64_MAX, id;
-    if (argc == 2 && argv[1][0] == '@') {
-        const char *p = argv[1] + 1;
-        if (number(&p, &id)) {
-            if (!*p) return recover(id, 0, 0);
-            if (*p++ == ':' && number(&p, &first) && *p++ == '-' && number(&p, &last) &&
-                !*p && first <= last) return recover(id, first, last);
-        }
-        first = 1;
-        last = UINT64_MAX;
+    if (argc == 2) {
+        uint64_t begin, end;
+        if (handle(argv[1], &id, &begin, &end)) return recover(id, begin, end);
     }
     if (argc < 2 || argc > 4) goto usage;
     if (argc >= 3) {
