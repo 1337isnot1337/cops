@@ -474,6 +474,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #ifdef COPS_MAIL
 #include "mail_loader.inc"
 #include "mail.inc"
+#include "mail_next.inc"
 #endif
 #include "git.inc"
 #include "text.inc"
@@ -494,6 +495,8 @@ static handler implementation(int id) {
     case 176:
     case 177:
         return mail_command;
+    case 178:
+        return mail_next;
 #endif
 #ifdef COPS_JANSSON
     case 1:
