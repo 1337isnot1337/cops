@@ -79,7 +79,7 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
         if (input < 0 || dup2(input, STDIN_FILENO) < 0 ||
             dup2(ends[1], STDOUT_FILENO) < 0 || dup2(errors, STDERR_FILENO) < 0)
             _exit(127);
-        execvp(cmd[0], (char *const *)cmd);
+        capture_exec(cmd);
         _exit(127);
     }
     close(ends[1]);
