@@ -16,8 +16,11 @@ MAIL_LIBS = $(shell pkg-config --libs jansson libcurl)
 endif
 endif
 ifneq ($(shell pkg-config --exists libcrypto 2>/dev/null && echo yes),)
-NATIVE_CFLAGS += -DCOPS_CRYPTO $(shell pkg-config --cflags libcrypto)
-NATIVE_LIBS += $(shell pkg-config --libs libcrypto)
+NATIVE_CFLAGS += -DCOPS_CRYPTO
+NATIVE_LIBS += -ldl
+HASH_PLUGIN = build/hash.so
+HASH_CFLAGS = $(shell pkg-config --cflags libcrypto)
+HASH_LIBS = $(shell pkg-config --libs libcrypto)
 endif
 
 .PHONY: all install
@@ -31,7 +34,11 @@ build/mail_transport.so: native/mail_transport.c Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(MAIL_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(MAIL_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
-build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | $(MAIL_PLUGIN)
+build/hash.so: native/hash.c Makefile
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(HASH_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(HASH_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
+
+build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | $(MAIL_PLUGIN) $(HASH_PLUGIN)
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
 install: build/cops

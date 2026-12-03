@@ -1,23 +1,20 @@
 #ifdef COPS_CRYPTO
-#include <openssl/evp.h>
+
 static int file_hash(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     if (argc != 1 || !simple_path(argv[0])) return DEFER;
     FILE *f = open_regular(argv[0]);
     if (!f) return DEFER;
-    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-    bool ok = ctx && EVP_DigestInit_ex(ctx, EVP_sha256(), NULL);
-    unsigned char block[64 * 1024], digest[EVP_MAX_MD_SIZE];
-    size_t n;
-    while (ok && (n = fread(block, 1, sizeof(block), f)) != 0)
-        ok = EVP_DigestUpdate(ctx, block, n) != 0;
-    unsigned length = 0;
-    ok = ok && !ferror(f) && EVP_DigestFinal_ex(ctx, digest, &length) && length == 32;
-    EVP_MD_CTX_free(ctx);
+    bool (*hash)(FILE *, unsigned char *) = NULL;
+    void *symbol = sibling_symbol("hash.so", "cops_sha256");
+    _Static_assert(sizeof(hash) == sizeof(symbol), "dlopen function pointer size");
+    memcpy(&hash, &symbol, sizeof(hash));
+    unsigned char digest[32];
+    bool ok = hash && hash(f, digest);
     fclose(f);
     if (!ok) return DEFER;
     if (json) append(out, "{\"hash\":\"");
-    for (unsigned i = 0; i < length; ++i)
+    for (unsigned i = 0; i < sizeof(digest); ++i)
         append(out, "%02x", digest[i]);
     if (json) {
         append(out, "\",\"file\":");

@@ -464,6 +464,9 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
     return status;
 }
 
+#if defined(COPS_MAIL) || defined(COPS_CRYPTO)
+#include "plugin.inc"
+#endif
 #include "files.inc"
 #include "json.inc"
 #include "jobs.inc"

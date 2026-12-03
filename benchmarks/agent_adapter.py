@@ -80,9 +80,10 @@ def _namespace(arm, directory, private_directory, context=None):
         args.extend(["--ro-bind", str(engine), "/opt/cops/build/cops"])
         for src in sorted(source.glob("cops*.py")):
             args.extend(["--ro-bind", str(src), f"/opt/cops/{src.name}"])
-        plugin = source / "build/mail_transport.so"
-        if plugin.is_file():
-            args.extend(["--ro-bind", str(plugin), "/opt/cops/build/mail_transport.so"])
+        for name in ("mail_transport.so", "hash.so"):
+            plugin = source / "build" / name
+            if plugin.is_file():
+                args.extend(["--ro-bind", str(plugin), f"/opt/cops/build/{name}"])
         private = Path(private_directory).resolve()
         meter_dir = private / "dispatch-meter"
         meter_dir.mkdir(mode=0o700, exist_ok=True)
