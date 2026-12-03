@@ -1,0 +1,21 @@
+# A trained, paired python-dotenv release lifecycle
+
+One pair starts from python-dotenv 1.0.1 at `d6c0b9638349a7dd605d60ee555ff60421c1a594`. The installed cops runtime is v0.3.0. A single ephemeral gpt-6.2-sol conversation, low effort, carries the work across practice and all three requests in each arm. The control runs first. The practice fixture seed is 5301. Each scored request has a 900-second timeout. Timing excludes grading and the separate copies saved for verification.
+
+Both agents practice the same source-reading question on separate files before seeing the repository. The control demonstrates ordinary shell reads and the treatment demonstrates cops operations 11, 111 and 19. Correct practice requires the seeded answer and a successful shell call. The treatment also has to execute each practiced operation successfully. A second practice try is allowed. Scored briefs are identical across arms, including the request to use the practiced source reads where they fit. Both can batch operations, write scripts and use ordinary development tools. There is no command quota.
+
+1. Implement and document atomic batch renaming in the public API and CLI.
+2. Add a read-only planner with physical source-line evidence for CI review.
+3. Build a multi-file CI command that consumes that plan and reports clean, pending and invalid migrations.
+
+The driver installs the same byte-checked fixture after practice. It reveals the next maintenance request only after the previous turn is finished, keeping all prior code and conversation. Immutable snapshots are graded separately. The hidden checks exercise duplicate bindings, quote and whitespace preservation, simultaneous rename validation, line accounting, schema validation, ordered partial success, relative-path resolution and process exit codes.
+
+Before model launch, the pristine upstream failed all 38 rename, 14 planner and 20 CI checks and passed the 149 original compatibility tests. A separate private reference implementation passed the three contract suites. For milestone checks use the 38 rename cases at every stage, add 14 planner cases from stage two onward, and add 20 integration cases at stage three. Run the same 149 immutable upstream tests at every stage. Report individual failures, added tests and docs separately. A full-workflow pass requires that all applicable feature and compatibility cases pass at all stages.
+
+Report each phase's provider tokens, cache split, elapsed time, model tool calls, shell calls, and nested cops invocations. Count distinct written Bash commands separately when the trace analyzer is available. Keep practice and CLI startup costs explicit, and report the full training-inclusive totals. This is one matched comparison with control first. It was designed after the shorter pilot results.
+
+Run from the benchmark checkout with the same isolated shell prerequisites as [the warm tests](../WARM_WORKFLOWS.md). The prepared upstream tree includes its pinned offline sh wheel and test configuration. COPS_BENCH_SOURCE points to a built v0.3.0 tree. The private output path must be new.
+
+```bash
+python3 benchmarks/dotenv_lifecycle.py --fixture /path/to/prepared-dotenv --seed 5301 --out /path/to/new/private-results
+```
