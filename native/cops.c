@@ -620,7 +620,7 @@ int main(int argc, char **argv) {
         !isdigit((unsigned char)(slash ? slash[1] : argv[0][0]))) {
 #ifdef COPS_MAIL
         long id;
-        if (argc < 4 || !positive(argv[2], &id) || id < 170 || id > 177 ||
+        if (argc < 4 || !positive(argv[2], &id) || id < 170 || id > 178 ||
             (strcmp(argv[3], "json") && strcmp(argv[3], "text"))) return 2;
         struct output out = {0};
         int code = mail_command((int)id, argc - 4, argv + 4, !strcmp(argv[3], "json"), &out);

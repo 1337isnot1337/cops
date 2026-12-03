@@ -18,6 +18,7 @@ def add_mail_parsers(commands):
         ('reserve', 'reserve paths for this agent', ('PATH+',)),
         ('release', 'release reservations by ID', ('ID+',)),
         ('agents', 'list project agents', ()),
+        ('next', 'take unread messages with a bounded body preview', ('N?',)),
     )
     for number, (name, help_text, fields) in enumerate(definitions, 170):
         leaf = verbs.add_parser(name, help=help_text)
