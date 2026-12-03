@@ -65,7 +65,7 @@ Run these from the checkout. Paths in results containing control characters are 
 
 ## Source and filesystem
 
-For a final LF-delimited filename display, append `| g --pack-paths`. Use `g --pack-paths COMMAND ARG...` to keep the child exit status. `g --unpack` recovers the exact stream. [Pipeline and recovery costs](benchmarks/rg_file_lists/matching.md).
+For a final LF-delimited filename display, append `| g ---`. Use `g --- COMMAND ARG...` to keep the child exit status. `g --unpack` recovers the exact stream. [Pipeline and recovery costs](benchmarks/rg_file_lists/matching.md).
 
 The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines across all paths. Add `-n N` to change that limit. Each search matches declarations starting in column one.
 

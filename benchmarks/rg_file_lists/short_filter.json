@@ -1,0 +1,386 @@
+{
+  "o200k_base": {
+    "cohorts": {
+      "direct": {
+        "calls": 11,
+        "sessions": 10,
+        "complete_invocations": 11,
+        "complete_returns": 11,
+        "serialized_return_saved": 395,
+        "runnable_forms": {
+          "pipe_long": {
+            "shell_added": 66,
+            "recorded_args_added": 66,
+            "net_saved": 329,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 66
+          },
+          "pipe_short": {
+            "shell_added": 33,
+            "recorded_args_added": 33,
+            "net_saved": 362,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 33
+          },
+          "status_long": {
+            "shell_added": 55,
+            "recorded_args_added": 55,
+            "net_saved": 340,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 55
+          },
+          "status_short": {
+            "shell_added": 22,
+            "recorded_args_added": 22,
+            "net_saved": 373,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 22
+          },
+          "decode_long": {
+            "shell_added": 121,
+            "recorded_args_added": 121,
+            "net_saved": -121,
+            "wins_ties_losses": [
+              0,
+              0,
+              11
+            ],
+            "bash_json_added": 121
+          },
+          "decode_short": {
+            "shell_added": 88,
+            "recorded_args_added": 88,
+            "net_saved": -88,
+            "wins_ties_losses": [
+              0,
+              0,
+              11
+            ],
+            "bash_json_added": 88
+          }
+        },
+        "candidate_pipe_added": {
+          "--pack-paths": 66,
+          "--list": 44,
+          "-=": 41,
+          "---": 33
+        },
+        "historical_recovery_control": {
+          "changed_bodies": 8,
+          "rerun_original_commands": 429,
+          "rerun_original_source_output": 1708
+        }
+      },
+      "pipeline": {
+        "calls": 46,
+        "sessions": 28,
+        "complete_invocations": 46,
+        "complete_returns": 46,
+        "serialized_return_saved": 8364,
+        "runnable_forms": {
+          "pipe_long": {
+            "shell_added": 276,
+            "recorded_args_added": 278,
+            "net_saved": 8086,
+            "wins_ties_losses": [
+              31,
+              0,
+              15
+            ],
+            "bash_json_added": 276
+          },
+          "pipe_short": {
+            "shell_added": 138,
+            "recorded_args_added": 140,
+            "net_saved": 8224,
+            "wins_ties_losses": [
+              31,
+              0,
+              15
+            ],
+            "bash_json_added": 138
+          },
+          "status_long": {
+            "shell_added": 722,
+            "recorded_args_added": 910,
+            "net_saved": 7454,
+            "wins_ties_losses": [
+              29,
+              0,
+              17
+            ],
+            "bash_json_added": 963
+          },
+          "status_short": {
+            "shell_added": 584,
+            "recorded_args_added": 772,
+            "net_saved": 7592,
+            "wins_ties_losses": [
+              29,
+              0,
+              17
+            ],
+            "bash_json_added": 825
+          },
+          "decode_long": {
+            "shell_added": 506,
+            "recorded_args_added": 508,
+            "net_saved": -508,
+            "wins_ties_losses": [
+              0,
+              0,
+              46
+            ],
+            "bash_json_added": 506
+          },
+          "decode_short": {
+            "shell_added": 368,
+            "recorded_args_added": 370,
+            "net_saved": -370,
+            "wins_ties_losses": [
+              0,
+              0,
+              46
+            ],
+            "bash_json_added": 368
+          }
+        },
+        "candidate_pipe_added": {
+          "--pack-paths": 278,
+          "--list": 186,
+          "-=": 153,
+          "---": 140
+        },
+        "historical_recovery_control": {
+          "changed_bodies": 33,
+          "rerun_original_commands": 1691,
+          "rerun_original_source_output": 37244
+        }
+      }
+    },
+    "teaching": {
+      "alternative_guide": "For final filename lists append | g ---; g --unpack restores.",
+      "tokens": 15,
+      "existing_reference_before": 48,
+      "existing_reference_after": 42
+    },
+    "joint_sensitivity": {
+      "distinct_sessions": 37,
+      "observed_increasing_usage_steps": 21636,
+      "guide_tokens_once_per_distinct_session": 555,
+      "guide_tokens_per_observed_step": 324540,
+      "fixed_trajectory_marginal_alias_saving_through_next_compaction": 9561
+    }
+  },
+  "cl100k_base": {
+    "cohorts": {
+      "direct": {
+        "calls": 11,
+        "sessions": 10,
+        "complete_invocations": 11,
+        "complete_returns": 11,
+        "serialized_return_saved": 394,
+        "runnable_forms": {
+          "pipe_long": {
+            "shell_added": 66,
+            "recorded_args_added": 66,
+            "net_saved": 328,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 66
+          },
+          "pipe_short": {
+            "shell_added": 33,
+            "recorded_args_added": 33,
+            "net_saved": 361,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 33
+          },
+          "status_long": {
+            "shell_added": 55,
+            "recorded_args_added": 55,
+            "net_saved": 339,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 55
+          },
+          "status_short": {
+            "shell_added": 22,
+            "recorded_args_added": 22,
+            "net_saved": 372,
+            "wins_ties_losses": [
+              8,
+              0,
+              3
+            ],
+            "bash_json_added": 22
+          },
+          "decode_long": {
+            "shell_added": 110,
+            "recorded_args_added": 110,
+            "net_saved": -110,
+            "wins_ties_losses": [
+              0,
+              0,
+              11
+            ],
+            "bash_json_added": 110
+          },
+          "decode_short": {
+            "shell_added": 77,
+            "recorded_args_added": 77,
+            "net_saved": -77,
+            "wins_ties_losses": [
+              0,
+              0,
+              11
+            ],
+            "bash_json_added": 77
+          }
+        },
+        "candidate_pipe_added": {
+          "--pack-paths": 66,
+          "--list": 44,
+          "-=": 41,
+          "---": 33
+        },
+        "historical_recovery_control": {
+          "changed_bodies": 8,
+          "rerun_original_commands": 432,
+          "rerun_original_source_output": 1723
+        }
+      },
+      "pipeline": {
+        "calls": 46,
+        "sessions": 28,
+        "complete_invocations": 46,
+        "complete_returns": 46,
+        "serialized_return_saved": 7048,
+        "runnable_forms": {
+          "pipe_long": {
+            "shell_added": 276,
+            "recorded_args_added": 278,
+            "net_saved": 6770,
+            "wins_ties_losses": [
+              31,
+              0,
+              15
+            ],
+            "bash_json_added": 276
+          },
+          "pipe_short": {
+            "shell_added": 138,
+            "recorded_args_added": 140,
+            "net_saved": 6908,
+            "wins_ties_losses": [
+              31,
+              0,
+              15
+            ],
+            "bash_json_added": 138
+          },
+          "status_long": {
+            "shell_added": 724,
+            "recorded_args_added": 856,
+            "net_saved": 6192,
+            "wins_ties_losses": [
+              27,
+              0,
+              19
+            ],
+            "bash_json_added": 903
+          },
+          "status_short": {
+            "shell_added": 586,
+            "recorded_args_added": 718,
+            "net_saved": 6330,
+            "wins_ties_losses": [
+              28,
+              0,
+              18
+            ],
+            "bash_json_added": 765
+          },
+          "decode_long": {
+            "shell_added": 460,
+            "recorded_args_added": 462,
+            "net_saved": -462,
+            "wins_ties_losses": [
+              0,
+              0,
+              46
+            ],
+            "bash_json_added": 460
+          },
+          "decode_short": {
+            "shell_added": 322,
+            "recorded_args_added": 324,
+            "net_saved": -324,
+            "wins_ties_losses": [
+              0,
+              0,
+              46
+            ],
+            "bash_json_added": 322
+          }
+        },
+        "candidate_pipe_added": {
+          "--pack-paths": 278,
+          "--list": 186,
+          "-=": 154,
+          "---": 140
+        },
+        "historical_recovery_control": {
+          "changed_bodies": 33,
+          "rerun_original_commands": 1681,
+          "rerun_original_source_output": 35544
+        }
+      }
+    },
+    "teaching": {
+      "alternative_guide": "For final filename lists append | g ---; g --unpack restores.",
+      "tokens": 14,
+      "existing_reference_before": 47,
+      "existing_reference_after": 41
+    },
+    "joint_sensitivity": {
+      "distinct_sessions": 37,
+      "observed_increasing_usage_steps": 21636,
+      "guide_tokens_once_per_distinct_session": 518,
+      "guide_tokens_per_observed_step": 302904,
+      "fixed_trajectory_marginal_alias_saving_through_next_compaction": 9561
+    }
+  },
+  "fixture_timing": {
+    "timed_processes_per_form": 41,
+    "alternating": true,
+    "long_median_ms": 3.624,
+    "short_median_ms": 3.649
+  }
+}

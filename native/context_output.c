@@ -382,7 +382,7 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--pack")) return pack(stdin);
     if (argc == 2 && !strcmp(argv[1], "--unpack")) return unpack(stdin);
     bool paths = argc >= 2 && !strcmp(argv[1], "--paths");
-    bool line_mode = argc >= 2 && !strcmp(argv[1], "--pack-paths");
+    bool line_mode = argc >= 2 && (!strcmp(argv[1], "---") || !strcmp(argv[1], "--pack-paths"));
     if (line_mode && argc == 2)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_paths(stdin, true);
     char **cmd;

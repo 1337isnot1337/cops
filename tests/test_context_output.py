@@ -71,13 +71,32 @@ class ContextOutput(unittest.TestCase):
         packed = self.run_tool(['--pack-paths'], raw)
         self.assertEqual((packed.returncode, packed.stderr), (0, b''))
         self.assertLess(len(packed.stdout), len(raw))
-        self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
+        short = self.run_tool(['---'], raw)
+        self.assertEqual((short.returncode, short.stderr, short.stdout), (0, b'', packed.stdout))
+        self.assertEqual(self.run_tool(['--unpack'], short.stdout).stdout, raw)
         for last in [b'', b'\n', b'@', b'@@', b'@@@', b'a' * 65536, b'\x00' * 131072 + b'\n']:
             result = self.run_tool(['--pack-paths'], last)
             restored = self.run_tool(['--unpack'], result.stdout)
             self.assertEqual((result.returncode, restored.returncode, restored.stdout), (0, 0, last))
-        child = self.run_tool(['--pack-paths', 'sh', '-c', 'cat; echo diagnostic >&2; exit 7'], raw)
-        self.assertEqual((child.returncode, child.stderr, child.stdout), (7, b'diagnostic\n', packed.stdout))
+        for spelling in ('---', '--pack-paths'):
+            child = self.run_tool([spelling, 'sh', '-c', 'cat; echo diagnostic >&2; exit 7'], raw)
+            self.assertEqual((child.returncode, child.stderr, child.stdout), (7, b'diagnostic\n', packed.stdout))
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_short_path_form_respects_forwarded_options_and_literal_patterns(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            config = pathlib.Path(tmp) / 'config'
+            config.write_text('--fixed-strings\n')
+            env = dict(os.environ, RIPGREP_CONFIG_PATH=str(config))
+            for args in ([], ['--'], ['--', '---'], ['-e', '---'], ['-p', '--', '---'],
+                         ['--help'], ['--not-a-real-rg-option']):
+                opts = dict(input=b'one\n---\n', capture_output=True, cwd=tmp, env=env)
+                old = subprocess.run(['rg', *args], **opts)
+                new = subprocess.run([BINARY, *args], **opts)
+                decoded = self.run_tool(['--unpack'], new.stdout)
+                self.assertEqual((decoded.returncode, new.returncode, new.stderr, decoded.stdout),
+                                 (0, old.returncode, old.stderr, old.stdout), args)
 
     def test_exec_retains_shell_fallback_and_error_status(self):
         with tempfile.TemporaryDirectory() as tmp:
