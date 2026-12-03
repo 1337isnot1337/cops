@@ -66,7 +66,25 @@ def _namespace(arm, directory, private_directory, context=None):
         src = account / name
         if src.is_dir():
             args.extend(["--tmpfs", str(src)])
-    mail = _mail_settings(context)
+    # A cold pytest comparison keeps the ordinary shell and its tool schemas in
+    # both arms. An observation-only plugin records completed tests in /tmp.
+    pytest_env = {}
+    if context and context.get("kind") == "pytest-output":
+        if arm != "control":
+            raise ValueError("pytest output trials require the ordinary shell")
+        site = subprocess.check_output(
+            ["/usr/bin/python3", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+            text=True,
+        ).strip()
+        overlay = str(Path(context["overlay"]).resolve(strict=True))
+        receipts = str(Path(context["receipts"]).resolve(strict=True))
+        args.extend(["--bind", receipts, "/tmp/.run-receipts",
+                     "--overlay-src", site, "--overlay-src", overlay, "--ro-overlay", site])
+        names = "_run_observer" + (",cops_pytest_agent" if context["enabled"] else "")
+        pytest_env["PYTEST_PLUGINS"] = names
+        mail = {}
+    else:
+        mail = _mail_settings(context)
     broker = None
     path = "/usr/bin:/bin"
     if arm == "treatment":
@@ -121,7 +139,7 @@ def _namespace(arm, directory, private_directory, context=None):
     args.extend(["--chdir", "/work", "--", "/opt/codex/bin/codex"])
     env = {"HOME": "/bench-home", "CODEX_HOME": str(account), "PATH": path,
            "SHELL": "/bin/bash", "LANG": "C.UTF-8", "TERM": "dumb",
-           "SSL_CERT_FILE": str(cert), "CODEX_SQLITE_HOME": "/runner-state/sqlite", **mail}
+           "SSL_CERT_FILE": str(cert), "CODEX_SQLITE_HOME": "/runner-state/sqlite", **mail, **pytest_env}
     if broker:
         helper = Path(__file__).with_name("agent_mail_broker.py")
         args = [sys.executable, "-I", str(helper), str(broker), str(engine), *args]
@@ -130,6 +148,8 @@ def _namespace(arm, directory, private_directory, context=None):
 
 def _shell_env(env):
     shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
+    if "PYTEST_PLUGINS" in env:
+        shell_env["PYTEST_PLUGINS"] = env["PYTEST_PLUGINS"]
     if "COPS_MAIL_URL" in env:
         shell_env.update({key: env[key] for key in ("COPS_MAIL_URL", "COPS_MAIL_AGENT", "COPS_MAIL_PROJECT")})
     return shell_env
