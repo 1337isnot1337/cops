@@ -26,9 +26,14 @@ class Provider(BaseHTTPRequestHandler):
         n = len(self.server.requests)
         if n == 1:
             # The first lookup uses the default tool shell; the second opens a login shell.
-            command = LOOKUP + "; /bin/bash -lc " + shlex.quote(LOOKUP) + "; cat datum"
-            item = dict(type="function_call", id="fc_1", call_id="call_1", name="exec_command",
-                        arguments=json.dumps({"cmd": command}))
+            command = LOOKUP + "; /bin/bash -lc " + shlex.quote(LOOKUP) + "; if command -v 124 >/dev/null; then 124 datum; fi; cat datum"
+            payload = json.loads(request)
+            if any(x.get("type") == "additional_tools" for x in payload.get("input", [])):
+                item = dict(type="custom_tool_call", id="ct_1", call_id="call_1", namespace="functions", name="exec",
+                            input="text(await tools.exec_command(" + json.dumps({"cmd": command}) + "))")
+            else:
+                item = dict(type="function_call", id="fc_1", call_id="call_1", name="exec_command",
+                            arguments=json.dumps({"cmd": command}))
         else:
             item = dict(type="message", id="msg_2", role="assistant", status="completed",
                         content=[dict(type="output_text", text="fixture-ok", annotations=[])])
@@ -84,7 +89,10 @@ def check_arm(arm, root, server):
     trace.write_text(proc.stdout)
     events = [json.loads(line) for line in proc.stdout.splitlines()]
     commands = [e["item"] for e in events if e["type"] == "item.completed" and e["item"]["type"] == "command_execution"]
-    expected = ([f"/bench-bin/{a}" for a in ALIASES] * 2 if arm == "treatment" else []) + ["fixture-ok"]
+    expected = []
+    if arm == "treatment":
+        expected = [f"/bench-bin/{a}" for a in ALIASES] * 2 + ["11"]
+    expected.append("fixture-ok")
     if len(commands) != 1 or commands[0]["exit_code"] != 0 or commands[0]["aggregated_output"].splitlines() != expected:
         raise RuntimeError(f"{arm} command resolution failed: {commands}")
     usages = [e["usage"] for e in events if e["type"] == "turn.completed"]
@@ -94,6 +102,8 @@ def check_arm(arm, root, server):
     measured = parse(private, trace)
     if [measured[k] for k in token_fields] != [369, 69, 39] or measured["command_count"] != 1:
         raise RuntimeError(f"{arm} measured usage or command count differs from fixture")
+    if measured["cops_commands"] != int(arm == "treatment"):
+        raise RuntimeError(f"{arm} dispatch count differs from fixture")
     print(f"{arm} passed prompt isolation, command resolution and token accounting")
     payload = json.loads(server.requests[0])
     schemas = list(payload.get("tools", []))
