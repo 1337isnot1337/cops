@@ -473,6 +473,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "git.inc"
 #include "text.inc"
 #include "git_reads.inc"
+#include "lookup.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
 
@@ -499,6 +500,9 @@ static handler implementation(int id) {
     case 11:
     case 24:
         return file_lines;
+    case 18:
+    case 19:
+        return source_lookup;
     case 20:
     case 25:
         return traceback;
