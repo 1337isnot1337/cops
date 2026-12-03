@@ -101,13 +101,14 @@ class SourceReferenceReport(unittest.TestCase):
             usage = dict(inputTokens=100, cachedInputTokens=90, outputTokens=7)
             message = dict(
                 method="thread/tokenUsage/updated",
-                params=dict(tokenUsage=dict(total=usage)),
+                params=dict(threadId="thread", turnId="turn", tokenUsage=dict(total=usage)),
             )
             (folder / "events.jsonl").write_bytes(
                 (json.dumps(message) + "\n{").encode()
             )
             partial = self.report.interrupted(None, "1-plain", folder)
             self.assertEqual(partial["last_recorded_usage"]["provider_tokens"], 107)
+            self.assertTrue(partial["provider_usage"]["torn_tail"])
             self.assertFalse(partial["final_usage_known"])
             (folder / "events.jsonl").write_bytes(b"")
             self.assertIsNone(
