@@ -5,14 +5,12 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 
 import tiktoken
 
 from measure import collect, command
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from cops_frame import GUIDE, HELPER, SETUP
+from onboarding_recipes import GUIDE, HELPER, SETUP
 
 POINTER = 'For repeated full shell results, load the raw-output recipe once.'
 CLIP = re.compile(r'\btruncat(?:ed|ion)\b|<persisted-output\b|\boutput omitted\b', re.I)

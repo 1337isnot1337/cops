@@ -348,6 +348,6 @@ if __name__ == "__main__":
     else:
         p = argparse.ArgumentParser(description=__doc__)
         p.add_argument("release", type=Path)
-        p.add_argument("--recipe", type=Path, default=HERE.parents[1] / "cops_frame.py")
+        p.add_argument("--recipe", type=Path, default=HERE / "onboarding_recipes.py")
         a = p.parse_args()
         print(json.dumps(capture(a.release, a.recipe), indent=2))

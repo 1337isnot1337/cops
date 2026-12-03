@@ -26,12 +26,10 @@ def compact(value):
 
 
 def guide_and_setup(arm):
-    from cops_frame import GUIDE, SETUP, POSITIONAL_GUIDE, POSITIONAL_HELPER
+    from onboarding_recipes import guide_and_setup as frozen_guide
     if arm == 'stock':
         return '', ''
-    if arm == 'frame':
-        return GUIDE, SETUP
-    return POSITIONAL_GUIDE, 'store("x",' + json.dumps(POSITIONAL_HELPER) + ');'
+    return frozen_guide(arm, 'original')
 
 
 def call_source(regime, arm, path, index, setup):
@@ -172,7 +170,7 @@ def capture(release, regime, arm):
             dest.write_bytes(subprocess.check_output(['git', '-C', REPO, 'show', PIN + ':' + name]))
         (root / 'trusted/files').write_text(compact(files))
         sources = {'frame_chain.py': Path(__file__), 'probe.py': HERE.parent/'dispatcher_cost/probe.py',
-                   'envelopes.py': REPO/'tests/test_edit_feedback_clients.py', 'cops_frame.py': REPO/'cops_frame.py'}
+                   'envelopes.py': REPO/'tests/test_edit_feedback_clients.py', 'onboarding_recipes.py': HERE/'onboarding_recipes.py'}
         for name, source in sources.items():
             shutil.copyfile(source, root/'trusted'/name)
         cmd = isolated_command(release, root, 'frame_chain.py', regime, arm)
