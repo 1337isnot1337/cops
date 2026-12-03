@@ -95,6 +95,15 @@ def _namespace(arm, directory, private_directory, context=None):
         path = "/usr/local/bin:" + path
         if context["source_references"]:
             pytest_env["COPS_READ_SESSION"] = "/tmp/.reader-state"
+    if context and "edit_feedback" in context:
+        settings = context["edit_feedback"]
+        assets = str(Path(settings["assets"]).resolve(strict=True))
+        requirements = str(Path(settings["requirements"]).resolve(strict=True))
+        args.extend(["--ro-bind", assets, "/usr/local/lib/agent-check",
+                     "--dir", "/usr/local/bin", "--symlink", "/usr/local/lib/agent-check/atomic_check.py",
+                     "/usr/local/bin/atomic-check", "--ro-bind", requirements, "/etc/codex/requirements.toml"])
+        path = "/usr/local/bin:" + path
+        pytest_env.update(COPS_BENCH_EDIT_HOOKS="1", PYTHONPATH="/work/src")
     if arm == "treatment":
         source = Path(os.environ.get("COPS_BENCH_SOURCE", Path(__file__).resolve().parents[1])).resolve(strict=True)
         engine = (source / "build/cops").resolve(strict=True)
@@ -156,7 +165,7 @@ def _namespace(arm, directory, private_directory, context=None):
 
 def _shell_env(env):
     shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
-    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION"):
+    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION", "PYTHONPATH"):
         if key in env:
             shell_env[key] = env[key]
     if "COPS_MAIL_URL" in env:
@@ -189,7 +198,8 @@ def _settings(arm, env):
                "skills.include_instructions=false", "skills.bundled.enabled=false", 'web_search="disabled"']
     options = ["--enable", "skip_host_skill_discovery"]
     for name in ("apps", "plugins", "memories", "hooks", "multi_agent", "multi_agent_v2", "shell_snapshot", "skill_search"):
-        options.extend(["--disable", name])
+        active = name == "hooks" and env.get("COPS_BENCH_EDIT_HOOKS") == "1"
+        options.extend(["--enable" if active else "--disable", name])
     for value in configs:
         options.extend(["-c", value])
     return options
