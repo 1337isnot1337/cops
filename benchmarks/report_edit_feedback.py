@@ -11,6 +11,7 @@ import subprocess
 import sys
 from xml.etree import ElementTree
 from agents import fixture_hash, save_json
+from attempt_usage import attempt_record, recover_usage
 from warm_commands import measure_arm, render
 from warm_workflows import file_sha
 from edit_feedback_trial import HERE, ORDER
@@ -330,12 +331,10 @@ def main():
     for name in plan['order']:
         src = r / 'submissions' / name
         res = r / 'grades' / name
-        if not (src / 'row.json').exists():
-            data['arms'][name] = dict(status='interrupted', final_usage_known=False)
-            continue
-        row = json.loads((src / 'row.json').read_text())
+        row = attempt_record(src)
+        receipt = recover_usage(src, row)
         g = data['arms'][name] = dict(
-            status=row['status'], process_seconds=row['process_seconds']
+            status=row['status'], process_seconds=row.get('process_seconds'), provider_usage=receipt
         )
         if row['status'] != 'completed':
             continue
@@ -350,28 +349,27 @@ def main():
             and tests['upstream']['passed'] >= 739
             and tests['focused']['passed'] == 28
         )
-        counts = render(
-            measure_arm(src, row['turns'], parser, row['thread_id'])['scored']
-        )
+        intact = (src / 'events.jsonl').is_file() and not receipt['malformed_records'] and not receipt['invalid_usage_records']
+        counts = render(measure_arm(src, row['turns'], parser, row['thread_id'])['scored']) if intact else {}
         g.update(
             provider_tokens=turn['inputTokens'] + turn['outputTokens'],
             cached_input=turn['cachedInputTokens'],
             uncached_input=turn['inputTokens'] - turn['cachedInputTokens'],
             output_tokens=turn['outputTokens'],
             seconds=turn['seconds'],
-            requests=counts['provider_requests'],
-            tool_calls=counts['tool_calls'],
-            shell_calls=counts['shell_calls'],
-            written_commands=counts['simple_commands'],
+            requests=counts.get('provider_requests'),
+            tool_calls=counts.get('tool_calls'),
+            shell_calls=counts.get('shell_calls'),
+            written_commands=counts.get('simple_commands'),
             submission_sha256=turn['submission_sha256'],
-            trace=audit_trace(src, row['thread_id']),
+            trace=audit_trace(src, row['thread_id']) if intact else None,
             validation=observations(src),
         )
     for group in ('plain', 'hook'):
         rows = [a for n, a in data['arms'].items() if n.endswith(group)]
-        known = sum(a.get('provider_tokens', 0) for a in rows)
+        known = sum(a['provider_usage']['known']['total_tokens'] for a in rows if a['provider_usage']['known'] is not None)
         num = sum(a.get('correct', False) for a in rows)
-        miss = sum('provider_tokens' not in a for a in rows)
+        miss = sum(not a['provider_usage']['exact'] for a in rows)
         data['groups'][group] = dict(
             attempts=len(rows),
             correct=num,

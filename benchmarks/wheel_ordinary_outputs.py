@@ -7,13 +7,13 @@ from pathlib import Path
 
 from agent_commands import unwrapped
 from agents import save_json
+from attempt_usage import event_records
 from report_pytest_lifecycle import pytest_args
 
 
 def measure(events, parser, tokenizer):
     stats = Counter()
-    for line in events.open():
-        event = json.loads(line)
+    for event in event_records(events):
         item = event.get('params', {}).get('item', {})
         if event.get('method') != 'item/completed' or item.get('type') != 'commandExecution':
             continue

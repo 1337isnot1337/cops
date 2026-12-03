@@ -109,6 +109,8 @@ def plan(fixture):
                 ('observer', SPEC / 'observer.py'),
                 ('grader', SPEC / 'oracle.py'),
                 ('report', HERE / 'report_wheel_tuple.py'),
+                ('attempt_usage', HERE / 'attempt_usage.py'),
+                ('summary', HERE / 'wheel_tuple_summary.py'),
                 ('warm_session', HERE / 'warm_session.py'),
                 ('warm_workflows', HERE / 'warm_workflows.py'),
                 ('warm_commands', HERE / 'warm_commands.py'),
@@ -156,9 +158,11 @@ def arm(name, out, fixture, reg, *, session_context=None):
             raise ValueError('workspace differs at enrollment')
         make_context = session_context or context_for
         ctx = make_context(private, out / 'runtime' / name.split('-')[1], True)
+        ctx['durable_events'] = True
         seen = set()
         with session('control', work, private, reg['model'], reg['effort'], context=ctx) as (agent, seconds):
             row.update(thread_id=agent.thread, startup_seconds=seconds)
+            save_json(private / 'progress.json', row)
             for i, prompt in enumerate(reg['prompts'], 1):
                 reveal(work, i)
                 phase, _ = record_turn(agent, prompt, f'scored{i}', 'control', row, private, reg['timeout'])
@@ -179,8 +183,8 @@ def arm(name, out, fixture, reg, *, session_context=None):
                 save_json(private / 'progress.json', row)
             else:
                 row['status'] = 'completed'
-    except Exception:
-        row['status'] = 'infrastructure_error'
+    except Exception as error:
+        row['status'] = 'timeout' if isinstance(error, TimeoutError) else 'infrastructure_error'
         (private / 'error.log').write_text(traceback.format_exc())
     finally:
         row['process_seconds'] = time.monotonic() - start

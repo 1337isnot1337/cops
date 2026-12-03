@@ -10,6 +10,7 @@ from threading import Thread
 import time
 
 import agent_adapter
+from agents import save_json
 
 
 class Session:
@@ -192,11 +193,14 @@ def session(arm, work, private, model, effort, options=(), *, context=None):
             active.start(model, effort)
             yield active, time.monotonic() - start
         finally:
+            cleanup_requested = proc.poll() is None
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            proc.wait()
+            exit_code = proc.wait()
+            if context and context.get('durable_events'):
+                save_json(private / 'process-exit.json', dict(exit_code=exit_code, cleanup_requested=cleanup_requested))
             reader.join()
             proc.stdout.close()
             proc.stdin.close()
