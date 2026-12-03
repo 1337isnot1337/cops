@@ -1,4 +1,5 @@
 #ifdef COPS_JANSSON
+#include <sys/select.h>
 #include <time.h>
 
 struct job_options {
@@ -178,16 +179,148 @@ static bool job_render(struct output *out, const struct job_snapshot *sample, bo
     return !out->overflow;
 }
 
+static void job_ascii_json(struct output *out, const char *text) {
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p && !out->overflow) {
+        unsigned codepoint = *p++;
+        if (codepoint < 127) {
+            append(out, "%c", codepoint);
+            continue;
+        }
+        if (codepoint > 127) {
+            unsigned extra = codepoint >= 0xf0 ? 3 : codepoint >= 0xe0 ? 2 : 1;
+            codepoint &= 0x7f >> (extra + 1);
+            while (extra--) codepoint = (codepoint << 6) | (*p++ & 0x3f);
+        }
+        if (codepoint >= 0x10000) {
+            codepoint -= 0x10000;
+            append(out, "\\u%04x", 0xd800 | (codepoint >> 10));
+            codepoint = 0xdc00 | (codepoint & 0x3ff);
+        }
+        append(out, "\\u%04x", codepoint);
+    }
+}
+
+static bool job_timeout(struct output *out, const struct output *input, const struct job_snapshot *latest,
+                        bool json, double timeout) {
+    if (!json) {
+        struct output summary = {0};
+        if (latest) {
+            if (!render_value(&summary, latest->summary, false, 0)) return false;
+        } else {
+            append(&summary, "{}");
+        }
+        append(out, "Timed out after %gs; latest summary: ", timeout);
+        job_ascii_json(out, summary.bytes);
+        append(out, "\n");
+    } else if (latest) {
+        return job_render(out, latest, true, "timeout");
+    } else {
+        append(out, "{\"file\":");
+        write_json_string(out, input->bytes);
+        append(out, ",\"summary\":{},\"terminal\":false,\"failed\":false,\"process\":null,\"event\":\"timeout\"}\n");
+    }
+    return !out->overflow;
+}
+
+static volatile sig_atomic_t job_interrupted;
+
+static void job_interrupt(int signal_number) {
+    (void)signal_number;
+    job_interrupted = 1;
+}
+
+static void job_sleep(double until) {
+    sigset_t interrupt, original;
+    sigemptyset(&interrupt);
+    sigaddset(&interrupt, SIGINT);
+    if (sigprocmask(SIG_BLOCK, &interrupt, &original)) return;
+    while (!job_interrupted) {
+        double delay = until - job_monotonic();
+        if (delay <= 0) break;
+        time_t seconds = (time_t)delay;
+        struct timespec ts = {seconds, (long)((delay - (double)seconds) * 1e9)};
+        if (pselect(0, NULL, NULL, NULL, &ts, &original) >= 0 || errno != EINTR) break;
+    }
+    sigprocmask(SIG_SETMASK, &original, NULL);
+}
+
+static int job_stream(const struct job_options *options, const struct output *input, bool json, struct output *out) {
+    double deadline = job_monotonic() + options->timeout;
+    struct sigaction interrupt = {.sa_handler = job_interrupt};
+    sigemptyset(&interrupt.sa_mask);
+    struct sigaction inherited;
+    if (sigaction(SIGINT, NULL, &inherited) ||
+        (inherited.sa_handler != SIG_IGN && sigaction(SIGINT, &interrupt, NULL))) return DEFER;
+    signal(SIGPIPE, SIG_IGN);
+
+    struct job_snapshot latest = {0};
+    struct output resume = {0};
+    int code = DEFER;
+    while (!job_interrupted && job_monotonic() < deadline) {
+        struct job_snapshot sample = {0};
+        struct output state = {0}, line = {0};
+        if (!job_observe(input, &sample)) {
+            json_decref(sample.summary);
+            goto done;
+        }
+        bool changed = !latest.summary || !json_equal(sample.summary, latest.summary);
+
+        /* Keep a serializable checkpoint before publishing the next snapshot. */
+        append(&state, "[%.17g,", deadline);
+        if (!job_render(&state, &sample, true, NULL)) {
+            json_decref(sample.summary);
+            goto done;
+        }
+        append(&state, "]");
+        if (state.overflow || (changed && !job_render(&line, &sample, json,
+                                                     latest.summary ? "change" : "initial"))) {
+            json_decref(sample.summary);
+            goto done;
+        }
+
+        bool observed = latest.summary != NULL;
+        json_decref(latest.summary);
+        latest = sample;
+        resume = state;
+        if (job_interrupted || job_monotonic() >= deadline) break;
+        if (changed && (fwrite(line.bytes, 1, line.size, stdout) != line.size || fflush(stdout))) {
+            code = errno == EPIPE ? 0 : 2;
+            goto done;
+        }
+        if (sample.terminal || (options->until_change && observed && changed)) {
+            code = sample.failed ? 3 : 0;
+            goto done;
+        }
+        double next = job_monotonic() + options->interval;
+        job_sleep(next < deadline ? next : deadline);
+    }
+
+    if (!job_interrupted && job_timeout(out, input, latest.summary ? &latest : NULL, json, options->timeout))
+        code = 124;
+
+done:
+    json_decref(latest.summary);
+    if (job_interrupted) {
+        *out = (struct output){0};
+        return 130;
+    }
+    if (code == DEFER && resume.size) {
+        *out = resume;
+        return RESUME_JOB_WATCH;
+    }
+    return code;
+}
+
 static int job_read(int id, int argc, char **argv, bool json, struct output *out) {
     struct job_options options;
     struct output input = {0};
     if (!job_options(&options, id, argc, argv) || !job_path(&input, options.path)) return DEFER;
+    if (options.watch) return job_stream(&options, &input, json, out);
 
-    double deadline = job_monotonic() + options.timeout;
     struct job_snapshot sample = {0};
     int code = DEFER;
-    if (job_observe(&input, &sample) && (!options.watch || (sample.terminal && job_monotonic() < deadline)) &&
-        job_render(out, &sample, json, options.watch ? "initial" : NULL))
+    if (job_observe(&input, &sample) && job_render(out, &sample, json, NULL))
         code = sample.failed ? 3 : 0;
     json_decref(sample.summary);
     return code;
