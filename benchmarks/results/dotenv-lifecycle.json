@@ -1,0 +1,337 @@
+{
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "source_sha256": {
+    "dotenv_lifecycle.py": "0f40f431b0f38a75ff91cd6e633e5cbafdcdd91ee70f0df2e64a6063323f0f00",
+    "warm_session.py": "27646964d2690ba49865f5ff2340fa62aa4f97eea4033d64351f9adf667b2a39",
+    "warm_workflows.py": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+    "warm_tasks.py": "b532931347a76d8990e51d0eb6452d31620d1f9b006b4f5130e01bafa9a13558",
+    "agent_adapter.py": "8185e558324b5c30eddb179d85fd111c24051e72c06681900905ac59d7bdf161",
+    "agents.py": "5868480a2b5f4c40000c8cfe6324db3e31a68dc1330e629858e04003a0ae915d",
+    "ci_cases.py": "08fbc9105feba557f62e9378b2493a074a05b615328f48be9c5e167c02eaa166",
+    "rename_cases.py": "db14f8364060c53a0ed36d85d1b6309cef5a6c40e38cac67d448cda2c91e4f13",
+    "planner_cases.py": "6786f14fcd4c09c4dfc9b2537e269207deb1fd4047234e685fa8af7a8aab1df4"
+  },
+  "fixture_sha256": "8b2d8a9d845ac854ad49bc2b19fa44e45a3e959973f4b69214b6ef145d4577a3",
+  "runtime_sha256": "c3815c6a0e1773ba2475f3dc7424a82df1e11414fd90c48f38e422fd5c6f842a",
+  "plan_sha256": "a779d96db2219477d10a1dc0a33c3e2c9cda986bb2f0ce5e21fbdc03f74402db",
+  "arms": [
+    {
+      "arm": "control",
+      "practice_passed": true,
+      "startup_seconds": 1.3084463860141113,
+      "process_seconds": 426.5999925920041,
+      "phases": [
+        {
+          "stage": "practice1",
+          "seconds": 5.490690774,
+          "shell_calls": 1,
+          "tool_calls": 1,
+          "dispatches": 0,
+          "operations": {},
+          "inputTokens": 21301,
+          "cachedInputTokens": 8960,
+          "outputTokens": 90,
+          "total_tokens": 21391,
+          "provider_requests": 2,
+          "usage_windows_with_completed_tools": 1,
+          "simple_commands": 3,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 0
+        },
+        {
+          "stage": "scored1",
+          "seconds": 181.742252493,
+          "shell_calls": 8,
+          "tool_calls": 13,
+          "dispatches": 0,
+          "operations": {},
+          "inputTokens": 230977,
+          "cachedInputTokens": 199424,
+          "outputTokens": 7457,
+          "total_tokens": 238434,
+          "provider_requests": 10,
+          "usage_windows_with_completed_tools": 9,
+          "simple_commands": 27,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 0,
+          "snapshot_sha256": "890068a6645caf56dc36223068dcb57d01324102d929f7cd9bce225175ed93eb",
+          "grades": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failures": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failures": []
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 103.247640377,
+          "shell_calls": 4,
+          "tool_calls": 7,
+          "dispatches": 0,
+          "operations": {},
+          "inputTokens": 215880,
+          "cachedInputTokens": 193536,
+          "outputTokens": 4405,
+          "total_tokens": 220285,
+          "provider_requests": 6,
+          "usage_windows_with_completed_tools": 5,
+          "simple_commands": 12,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 0,
+          "snapshot_sha256": "5337e6f9618d5b48665b9bf1c60d3755e7ac163900e7a35be9ff598a98c3422f",
+          "grades": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failures": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failures": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failures": []
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 134.560194007,
+          "shell_calls": 7,
+          "tool_calls": 12,
+          "dispatches": 0,
+          "operations": {},
+          "inputTokens": 388602,
+          "cachedInputTokens": 365824,
+          "outputTokens": 5518,
+          "total_tokens": 394120,
+          "provider_requests": 8,
+          "usage_windows_with_completed_tools": 7,
+          "simple_commands": 18,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 0,
+          "snapshot_sha256": "6526dded0514e023f01ed88b6189cc37952124f88c5a206c9792f28118ed96b3",
+          "grades": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failures": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failures": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failures": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failures": []
+            }
+          }
+        }
+      ],
+      "documentation_checks": "README preview and manifest examples exercised at exit codes 0, 1 and 2.",
+      "contributed_tests": {
+        "changed_modules": [
+          "test_cli.py",
+          "test_main.py"
+        ],
+        "removed_modules": [],
+        "submitted": {
+          "new_tests_executed": 56,
+          "passed": 56,
+          "failed": 0,
+          "collection_or_runner_failures": []
+        },
+        "pristine": {
+          "new_tests_executed": 56,
+          "passed": 5,
+          "failed": 51,
+          "collection_or_runner_failures": []
+        }
+      }
+    },
+    {
+      "arm": "treatment",
+      "practice_passed": true,
+      "startup_seconds": 0.9442964949412271,
+      "process_seconds": 393.93418848200236,
+      "phases": [
+        {
+          "stage": "practice1",
+          "seconds": 6.505692924,
+          "shell_calls": 1,
+          "tool_calls": 1,
+          "dispatches": 3,
+          "operations": {
+            "11": 1,
+            "111": 1,
+            "19": 1
+          },
+          "inputTokens": 21415,
+          "cachedInputTokens": 20480,
+          "outputTokens": 90,
+          "total_tokens": 21505,
+          "provider_requests": 2,
+          "usage_windows_with_completed_tools": 1,
+          "simple_commands": 3,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 3
+        },
+        {
+          "stage": "scored1",
+          "seconds": 160.137966973,
+          "shell_calls": 8,
+          "tool_calls": 16,
+          "dispatches": 14,
+          "operations": {
+            "111": 5,
+            "11": 8,
+            "19": 1
+          },
+          "inputTokens": 287001,
+          "cachedInputTokens": 253312,
+          "outputTokens": 5917,
+          "total_tokens": 292918,
+          "provider_requests": 13,
+          "usage_windows_with_completed_tools": 12,
+          "simple_commands": 27,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 14,
+          "snapshot_sha256": "699575c47e60caa556bd3745ce3549ea4ed8f875c706bbe94f8f9d86c7e81da9",
+          "grades": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failures": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failures": []
+            }
+          }
+        },
+        {
+          "stage": "scored2",
+          "seconds": 82.252531524,
+          "shell_calls": 3,
+          "tool_calls": 7,
+          "dispatches": 7,
+          "operations": {
+            "111": 1,
+            "19": 2,
+            "11": 4
+          },
+          "inputTokens": 171897,
+          "cachedInputTokens": 158080,
+          "outputTokens": 3602,
+          "total_tokens": 175499,
+          "provider_requests": 5,
+          "usage_windows_with_completed_tools": 4,
+          "simple_commands": 11,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 7,
+          "snapshot_sha256": "3274ce54ddce51c26e1ec5a951b1079e42f44e9378e5db1eb2baeef285f56b79",
+          "grades": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failures": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failures": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failures": []
+            }
+          }
+        },
+        {
+          "stage": "scored3",
+          "seconds": 143.708122063,
+          "shell_calls": 6,
+          "tool_calls": 11,
+          "dispatches": 6,
+          "operations": {
+            "111": 3,
+            "11": 3
+          },
+          "inputTokens": 484158,
+          "cachedInputTokens": 476800,
+          "outputTokens": 4699,
+          "total_tokens": 488857,
+          "provider_requests": 11,
+          "usage_windows_with_completed_tools": 8,
+          "simple_commands": 15,
+          "unparsed_shell_calls": 0,
+          "numeric_dispatches": 6,
+          "snapshot_sha256": "058c6153691853d660ac694e803fcc663b9d89e16a52fb41685e712c6e646cb4",
+          "grades": {
+            "rename": {
+              "passed": 38,
+              "total": 38,
+              "failures": []
+            },
+            "upstream": {
+              "passed": 149,
+              "total": 149,
+              "failures": []
+            },
+            "planner": {
+              "passed": 14,
+              "total": 14,
+              "failures": []
+            },
+            "ci": {
+              "passed": 20,
+              "total": 20,
+              "failures": []
+            }
+          }
+        }
+      ],
+      "documentation_checks": "README preview and manifest examples exercised at exit codes 0, 1 and 2.",
+      "contributed_tests": {
+        "changed_modules": [
+          "test_cli.py",
+          "test_main.py"
+        ],
+        "removed_modules": [],
+        "submitted": {
+          "new_tests_executed": 52,
+          "passed": 52,
+          "failed": 0,
+          "collection_or_runner_failures": []
+        },
+        "pristine": {
+          "new_tests_executed": 35,
+          "passed": 3,
+          "failed": 32,
+          "collection_or_runner_failures": [
+            "test_main.py"
+          ]
+        }
+      }
+    }
+  ]
+}
