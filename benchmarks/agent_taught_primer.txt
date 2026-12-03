@@ -1,0 +1,1 @@
+Shell has cops, a collection of compact shell operations. Run 8 KEYWORDS to find an operation for the work you need to do. Run 8 ID for its operands. When a matching operation applies, run its numeric ID with those operands. For example, 11 FILE FIRST LAST reads lines and 124 FILE reports byte size. Ordinary shell tools are also available.

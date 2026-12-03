@@ -94,9 +94,15 @@ def make_plan(args, tasks):
             which = (len(pairs) + first) % 2
             pairs.append(dict(pair=len(pairs) + 1, task=task, seed=seed,
                               arms=[ARMS[which], ARMS[1 - which]]))
+    primer_bytes = (args.treatment_primer_file.read_bytes() if args.treatment_primer_file is not None
+                   else PRIMER.encode('utf-8'))
+    primer = primer_bytes.decode('utf-8')
+    if not primer.strip() or '\0' in primer:
+        raise ValueError('treatment primer must contain nonempty UTF-8 prompt text without NUL')
     files = dict(runner=Path(__file__), tasks=args.tasks_module, adapter=args.adapter)
     return dict(format=1, model=args.model, effort=args.effort, timeout=args.timeout,
-                order_seed=args.order_seed, primer=PRIMER, pairs=pairs,
+                order_seed=args.order_seed, primer=primer, primer_sha256=hashlib.sha256(primer_bytes).hexdigest(),
+                primer_bytes=len(primer_bytes), pairs=pairs,
                 source_sha256={k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in files.items()})
 
 
@@ -139,14 +145,14 @@ def set_metrics(row, parsed):
     row['usage_complete'] = None not in (input_tokens, cached, output)
 
 
-def attempt(row, pairdir, private, tasks, adapter, args, prompt):
+def attempt(row, pairdir, private, tasks, adapter, args, prompt, primer):
     which, task, seed = row['arm'], row['task'], row['seed']
     work = private / 'work'
     shutil.copytree(pairdir / 'fixture', work, symlinks=True)
     if fixture_hash(work) != row['fixture_sha256']:
         raise ValueError('working copy differs from the original fixture')
     if which == 'treatment':
-        prompt = PRIMER + '\n\n' + prompt
+        prompt = primer + '\n\n' + prompt
     stateful = hasattr(tasks, 'attempt')
     manager = tasks.attempt(task, which, work, private, seed) if stateful else nullcontext()
     with manager as context:
@@ -241,7 +247,7 @@ def run(args, plan, tasks, adapter):
                 private.mkdir()
                 row['launched'] = False
                 try:
-                    attempt(row, pairdir, private, tasks, adapter, args, prompt)
+                    attempt(row, pairdir, private, tasks, adapter, args, prompt, plan['primer'])
                 except Exception:
                     (private / 'runner-error.txt').write_text(traceback.format_exc(), encoding='utf-8')
                     row['launched'] = row['launched'] or (private / 'started.json').is_file()
@@ -264,6 +270,7 @@ def main():
     parser.add_argument('--tasks-module', type=Path, default=HERE / 'agent_tasks.py')
     parser.add_argument('--adapter', type=Path, default=HERE / 'agent_adapter.py')
     parser.add_argument('--tasks', nargs='+', help='default: all task IDs in the fixture module')
+    parser.add_argument('--treatment-primer-file', type=Path, help='exact UTF-8 text prepended in the treatment arm')
     parser.add_argument('--seeds', type=int, nargs='+', required=True)
     parser.add_argument('--order-seed', type=int, default=0)
     parser.add_argument('--model', required=True)
