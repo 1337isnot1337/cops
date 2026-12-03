@@ -33,6 +33,7 @@ The runner saves a snapshot and usage deltas at each milestone. It flushes raw e
 python3 benchmarks/report_source_refs.py --out /path/to/new-private-results \
     --upstream /path/to/pristine-upstream --deps /path/to/grade-dependencies \
     --python-prefix /path/to/grading-python
+python3 benchmarks/source_package/export.py /path/to/new-private-results new-aggregate.json
 ```
 
 Provider receipts measure actual interaction costs, including the first-turn guide. Marker expansion estimates measure the visible text of saved tool outputs using `o200k_base`. Report those metrics separately. One pair cannot establish an average saving across tasks or models.

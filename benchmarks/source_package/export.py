@@ -38,8 +38,9 @@ def aggregate(root):
     digest = hashlib.sha256((root / 'plan.json').read_bytes()).hexdigest()
     if result['plan_sha256'] != digest:
         raise ValueError('wrong grading plan')
-    docs = json.loads((root / 'checked-docs.json').read_text())
-    contrib = json.loads((root / 'checked-contributed.json').read_text())
+    docs_path, contrib_path = root / 'checked-docs.json', root / 'checked-contributed.json'
+    docs = json.loads(docs_path.read_text()) if docs_path.is_file() else {}
+    contrib = json.loads(contrib_path.read_text()) if contrib_path.is_file() else {}
     arms = {}
     for name in plan['order']:
         scored_arm = result['arms'][name]
