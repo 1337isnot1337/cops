@@ -7,6 +7,10 @@ BINDIR ?= $(HOME)/.local/bin
 ifneq ($(shell pkg-config --atleast-version=2.14 jansson 2>/dev/null && echo yes),)
 NATIVE_CFLAGS += -DCOPS_JANSSON $(shell pkg-config --cflags jansson)
 NATIVE_LIBS += $(shell pkg-config --libs jansson)
+ifneq ($(shell pkg-config --atleast-version=7.63.0 libcurl 2>/dev/null && echo yes),)
+NATIVE_CFLAGS += -DCOPS_MAIL $(shell pkg-config --cflags libcurl)
+NATIVE_LIBS += $(shell pkg-config --libs libcurl)
+endif
 endif
 ifneq ($(shell pkg-config --exists libcrypto 2>/dev/null && echo yes),)
 NATIVE_CFLAGS += -DCOPS_CRYPTO $(shell pkg-config --cflags libcrypto)

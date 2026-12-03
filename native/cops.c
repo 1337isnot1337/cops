@@ -470,6 +470,9 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "trace.inc"
 #include "capture.inc"
 #include "mail_config.inc"
+#ifdef COPS_MAIL
+#include "mail_transport.inc"
+#endif
 #include "git.inc"
 #include "text.inc"
 #include "git_reads.inc"
