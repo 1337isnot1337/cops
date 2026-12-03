@@ -13,6 +13,73 @@ static void capture_close(struct capture *c) {
     c->out_fd = c->err_fd = -1;
 }
 
+static bool py_printable_point(unsigned point) {
+    size_t lo = 0, hi = COUNT(printable_ranges);
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (point < printable_ranges[mid][0]) hi = mid;
+        else if (point > printable_ranges[mid][1]) lo = mid + 1;
+        else return true;
+    }
+    return false;
+}
+
+/* Decode a filesystem argument with surrogateescape, as Python does on Linux. */
+static unsigned path_point(const unsigned char **cursor) {
+    const unsigned char *s = *cursor;
+    unsigned first = *s++, point;
+    *cursor = s;
+    if (first < 128) return first;
+    unsigned length = first >= 0xf0 ? 3 : first >= 0xe0 ? 2 : 1;
+    point = first & (0x7f >> (length + 1));
+    if (first < 0xc2 || first > 0xf4) return 0xdc00 + first;
+    for (unsigned i = 0; i < length; ++i) {
+        if ((s[i] & 0xc0) != 0x80) return 0xdc00 + first;
+        point = (point << 6) | (s[i] & 0x3f);
+    }
+    if ((length == 2 && point < 0x800) || (length == 3 && point < 0x10000) ||
+        (point >= 0xd800 && point <= 0xdfff) || point > 0x10ffff)
+        return 0xdc00 + first;
+    *cursor = s + length;
+    return point;
+}
+
+static inline bool py_printable(const char *text) {
+    const unsigned char *s = (const unsigned char *)text;
+    while (*s)
+        if (!py_printable_point(path_point(&s))) return false;
+    return true;
+}
+
+static int capture_timeout(const char *const argv[], int seconds) {
+    fputs("cops: Command '[", stderr);
+    for (size_t i = 0; argv[i]; ++i) {
+        const unsigned char *s = (const unsigned char *)argv[i];
+        int quote = strchr(argv[i], 39) && !strchr(argv[i], 34) ? 34 : 39;
+        if (i) fputs(", ", stderr);
+        fputc(quote, stderr);
+        while (*s) {
+            const unsigned char *start = s;
+            unsigned point = path_point(&s);
+            if (point == (unsigned)quote || point == 92) {
+                fputc(92, stderr);
+                fputc((int)point, stderr);
+            } else if (point == 9 || point == 10 || point == 13) {
+                fputc(92, stderr);
+                fputc(point == 9 ? 't' : point == 10 ? 'n' : 'r', stderr);
+            } else if (py_printable_point(point)) {
+                fwrite(start, 1, (size_t)(s - start), stderr);
+            } else {
+                fputc(92, stderr);
+                fprintf(stderr, point < 256 ? "x%02x" : point < 65536 ? "u%04x" : "U%08x", point);
+            }
+        }
+        fputc(quote, stderr);
+    }
+    fprintf(stderr, "]' timed out after %d seconds\n", seconds);
+    return 124;
+}
+
 static int64_t clock_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -87,13 +154,13 @@ static int capture_argv(const char *const argv[], const char *cwd, bool git_no_l
         }
         if (reaped && pipes[0][0] < 0 && pipes[1][0] < 0) break;
         int64_t left = deadline - clock_ms();
-        if (left <= 0) {
+        if (timeout_ms >= 0 && left <= 0) {
             result = 124;
             goto done;
         }
         struct pollfd fds[] = {{pipes[0][0], POLLIN, 0}, {pipes[1][0], POLLIN, 0},
                                {reaped ? -1 : pidfd, POLLIN, 0}};
-        int delay = (pidfd < 0 && pipes[0][0] < 0 && pipes[1][0] < 0) ? 1 : (int)left;
+        int delay = (pidfd < 0 && pipes[0][0] < 0 && pipes[1][0] < 0) ? 1 : timeout_ms < 0 ? -1 : (int)left;
         if (poll(fds, COUNT(fds), delay) < 0) {
             if (errno == EINTR) continue;
             goto done;

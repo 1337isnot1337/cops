@@ -542,7 +542,10 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
         argc -= used;
         argv += used;
     }
-    if (argc && !strcmp(argv[argc - 1], "--json")) {
+    bool separator = false;
+    for (int i = 0; i < argc; ++i)
+        if (!strcmp(argv[i], "--")) separator = true;
+    if (!separator && argc && !strcmp(argv[argc - 1], "--json")) {
         json = true;
         --argc;
     }

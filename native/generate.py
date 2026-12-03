@@ -13,6 +13,17 @@ def literal(s):
 
 if __name__ == '__main__':
     menu = next(a for a in parser()._actions if isinstance(a, argparse._SubParsersAction))
+    # Match the build interpreter's Unicode printability, including unassigned characters.
+    print('static const unsigned printable_ranges[][2] = {')
+    start = None
+    for point in range(0x110001):
+        printable = point < 0x110000 and chr(point).isprintable()
+        if printable and start is None:
+            start = point
+        elif not printable and start is not None:
+            print(f'    {{{start}, {point - 1}}},')
+            start = None
+    print('};')
     print('static const int json_offset =', JSON_OFFSET, ';')
     print('static const char groups[] =', literal(' '.join(menu.choices)), ';')
     print('static const struct menu menus[] = {')

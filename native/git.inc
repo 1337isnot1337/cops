@@ -46,12 +46,7 @@ static int git_scalar(int id, int argc, char **argv, bool json, struct output *o
     }
     struct capture cap;
     int result = capture_argv(cmd, NULL, true, 30000, &cap);
-    if (result == 124) {
-        fputs("cops: Command '[", stderr);
-        for (size_t i = 0; cmd[i]; ++i)
-            fprintf(stderr, "%s'%s'", i ? ", " : "", cmd[i]);
-        fputs("]' timed out after 30 seconds\n", stderr);
-    }
+    if (result == 124) return capture_timeout(cmd, 30);
     if (result) return result;
     result = DEFER;
     if (cap.status < 0) goto done;
