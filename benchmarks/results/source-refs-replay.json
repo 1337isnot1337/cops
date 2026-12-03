@@ -1,0 +1,177 @@
+{
+  "encoding": "o200k_base",
+  "historical_shell_items": 74,
+  "historical_shell_output_bytes": 205181,
+  "selected_items": 18,
+  "selected_recorded_bytes": 177205,
+  "paired_repetitions_per_arm": 15,
+  "reproducing_observed_byte_order_with_serial_rg": 15,
+  "reproducing_observed_lines_and_status": 18,
+  "arms": ["1-plain", "1-auto", "2-auto", "2-plain"],
+  "columns": ["arm", "items", "shell_command", "reader_command", "shell_output", "reader_output", "references", "recover_all_individual_tokens", "recover_all_by_item_tokens", "shell_ms", "reader_ms"],
+  "versions": {
+    "same_inode": {
+      "commit": "aa7f210",
+      "binary_sha256": "946bc2cbf3f896dcecd44fafaf57d20d0544392d8e8734aef4e4adc87744cb83",
+      "style": "long",
+      "inplace": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 11601, 4, 465, null, 31.829, 34.0],
+          ["1-auto", 3, 144, 156, 9763, 9666, 1, 113, null, 28.621, 31.419],
+          ["2-auto", 4, 224, 241, 10042, 10005, 1, 53, null, 42.245, 46.626],
+          ["2-plain", 6, 187, 197, 11445, 10979, 4, 531, null, 29.482, 32.389]
+        ],
+        "pooled": {"initial_tokens_saved": 951, "all_individual_recovery_cost": 1162, "all_grouped_recovery_cost": null, "break_even_probability_individual": 0.8184, "break_even_probability_grouped": null}
+      },
+      "atomic": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 12000, 0, 0, null, 32.932, 37.338],
+          ["1-auto", 3, 144, 156, 9763, 9763, 0, 0, null, 31.515, 33.464],
+          ["2-auto", 4, 224, 241, 10042, 10042, 0, 0, null, 40.283, 43.609],
+          ["2-plain", 6, 187, 197, 11445, 11445, 0, 0, null, 28.783, 32.141]
+        ],
+        "pooled": {"initial_tokens_saved": -48, "all_individual_recovery_cost": 0, "all_grouped_recovery_cost": null, "break_even_probability_individual": null, "break_even_probability_grouped": null}
+      }
+    },
+    "same_path": {
+      "commit": "5f08739",
+      "binary_sha256": "8d667c4c75cde0df01b3f56083fb5fd4bc63bb02579b71b01c051fd51b84eaba",
+      "style": "long",
+      "inplace": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 11601, 4, 465, null, 18.834, 22.271],
+          ["1-auto", 3, 144, 156, 9763, 9666, 1, 113, null, 24.185, 26.771],
+          ["2-auto", 4, 224, 241, 10042, 10005, 1, 53, null, 31.932, 34.438],
+          ["2-plain", 6, 187, 197, 11445, 10979, 4, 531, null, 30.927, 32.694]
+        ],
+        "pooled": {"initial_tokens_saved": 951, "all_individual_recovery_cost": 1162, "all_grouped_recovery_cost": null, "break_even_probability_individual": 0.8184, "break_even_probability_grouped": null}
+      },
+      "atomic": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 11601, 4, 465, null, 30.771, 33.54],
+          ["1-auto", 3, 144, 156, 9763, 9666, 1, 113, null, 27.303, 29.746],
+          ["2-auto", 4, 224, 241, 10042, 10005, 1, 53, null, 38.001, 42.135],
+          ["2-plain", 6, 187, 197, 11445, 10979, 4, 531, null, 32.78, 36.606]
+        ],
+        "pooled": {"initial_tokens_saved": 951, "all_individual_recovery_cost": 1162, "all_grouped_recovery_cost": null, "break_even_probability_individual": 0.8184, "break_even_probability_grouped": null}
+      }
+    },
+    "shifted": {
+      "commit": "c2ad0d7",
+      "binary_sha256": "a4d5e10ac10d3fba7ed0ebbbf6b19f980a8e3d33acfe35508af1e464310cae8e",
+      "style": "long",
+      "inplace": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 10718, 11, 1462, null, 24.534, 28.136],
+          ["1-auto", 3, 144, 156, 9763, 9286, 4, 542, null, 21.028, 23.254],
+          ["2-auto", 4, 224, 241, 10042, 9224, 8, 949, null, 32.771, 39.153],
+          ["2-plain", 6, 187, 197, 11445, 9641, 14, 2032, null, 27.221, 30.278]
+        ],
+        "pooled": {"initial_tokens_saved": 4333, "all_individual_recovery_cost": 4985, "all_grouped_recovery_cost": null, "break_even_probability_individual": 0.8692, "break_even_probability_grouped": null}
+      },
+      "atomic": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 10718, 11, 1462, null, 26.521, 30.633],
+          ["1-auto", 3, 144, 156, 9763, 9286, 4, 542, null, 24.635, 27.108],
+          ["2-auto", 4, 224, 241, 10042, 9224, 8, 949, null, 36.287, 41.359],
+          ["2-plain", 6, 187, 197, 11445, 9641, 14, 2032, null, 32.085, 37.26]
+        ],
+        "pooled": {"initial_tokens_saved": 4333, "all_individual_recovery_cost": 4985, "all_grouped_recovery_cost": null, "break_even_probability_individual": 0.8692, "break_even_probability_grouped": null}
+      }
+    },
+    "release_long": {
+      "commit": "40a401938bb0a98a700315c6ac321157b6296cf0",
+      "binary_sha256": "54f84af86a6bb934bb2b32a0edf93f2d08921822f3ab788fe20ee79312606e01",
+      "style": "long",
+      "inplace": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 10718, 11, 1462, null, 27.401, 30.937],
+          ["1-auto", 3, 144, 156, 9763, 9286, 4, 542, null, 20.721, 22.714],
+          ["2-auto", 4, 224, 241, 10042, 9224, 8, 949, null, 32.432, 36.944],
+          ["2-plain", 6, 187, 197, 11445, 9641, 14, 2032, null, 36.864, 40.243]
+        ],
+        "pooled": {"initial_tokens_saved": 4333, "all_individual_recovery_cost": 4985, "all_grouped_recovery_cost": null, "break_even_probability_individual": 0.8692, "break_even_probability_grouped": null},
+        "stage3_cli_followup": {"item": 17, "handle": "@14:125-141", "command_tokens": 9, "output_tokens": 117, "bytes": 481, "sha256": "cfa0b74b93355fe9e2a62e9a54f113e2a1731b8fb85a4ecb50ef645e5fbea113", "median_ms": 2.625}
+      },
+      "atomic": {
+        "rows": [
+          ["1-plain", 5, 176, 185, 12000, 10718, 11, 1462, null, 25.318, 29.393],
+          ["1-auto", 3, 144, 156, 9763, 9286, 4, 542, null, 22.58, 25.195],
+          ["2-auto", 4, 224, 241, 10042, 9224, 8, 949, null, 28.961, 32.98],
+          ["2-plain", 6, 187, 197, 11445, 9641, 14, 2032, null, 32.738, 37.352]
+        ],
+        "pooled": {"initial_tokens_saved": 4333, "all_individual_recovery_cost": 4985, "all_grouped_recovery_cost": null, "break_even_probability_individual": 0.8692, "break_even_probability_grouped": null},
+        "stage3_cli_followup": {"item": 17, "handle": "@14:125-141", "command_tokens": 9, "output_tokens": 117, "bytes": 481, "sha256": "cfa0b74b93355fe9e2a62e9a54f113e2a1731b8fb85a4ecb50ef645e5fbea113", "median_ms": 2.485}
+      }
+    },
+    "release_short": {
+      "commit": "40a401938bb0a98a700315c6ac321157b6296cf0",
+      "binary_sha256": "54f84af86a6bb934bb2b32a0edf93f2d08921822f3ab788fe20ee79312606e01",
+      "style": "short",
+      "inplace": {
+        "rows": [
+          ["1-plain", 5, 176, 168, 12000, 10718, 11, 1440, 1427, 28.262, 32.531],
+          ["1-auto", 3, 144, 145, 9763, 9286, 4, 534, 530, 26.475, 29.795],
+          ["2-auto", 4, 224, 225, 10042, 9224, 8, 933, 925, 31.056, 34.693],
+          ["2-plain", 6, 187, 177, 11445, 9641, 14, 2004, 1989, 32.699, 35.826]
+        ],
+        "pooled": {"initial_tokens_saved": 4397, "all_individual_recovery_cost": 4911, "all_grouped_recovery_cost": 4871, "break_even_probability_individual": 0.8953, "break_even_probability_grouped": 0.9027},
+        "stage3_cli_followup": {"item": 17, "handle": "@14:125-141", "command_tokens": 7, "output_tokens": 117, "bytes": 481, "sha256": "cfa0b74b93355fe9e2a62e9a54f113e2a1731b8fb85a4ecb50ef645e5fbea113", "median_ms": 2.351}
+      },
+      "atomic": {
+        "rows": [
+          ["1-plain", 5, 176, 168, 12000, 10718, 11, 1440, 1427, 27.503, 30.664],
+          ["1-auto", 3, 144, 145, 9763, 9286, 4, 534, 530, 25.578, 29.972],
+          ["2-auto", 4, 224, 225, 10042, 9224, 8, 933, 925, 33.06, 37.518],
+          ["2-plain", 6, 187, 177, 11445, 9641, 14, 2004, 1989, 29.577, 33.149]
+        ],
+        "pooled": {"initial_tokens_saved": 4397, "all_individual_recovery_cost": 4911, "all_grouped_recovery_cost": 4871, "break_even_probability_individual": 0.8953, "break_even_probability_grouped": 0.9027},
+        "stage3_cli_followup": {"item": 17, "handle": "@14:125-141", "command_tokens": 7, "output_tokens": 117, "bytes": 481, "sha256": "cfa0b74b93355fe9e2a62e9a54f113e2a1731b8fb85a4ecb50ef645e5fbea113", "median_ms": 2.196}
+      }
+    },
+    "release_batch": {
+      "commit": "40a401938bb0a98a700315c6ac321157b6296cf0",
+      "binary_sha256": "54f84af86a6bb934bb2b32a0edf93f2d08921822f3ab788fe20ee79312606e01",
+      "style": "batch",
+      "inplace": {
+        "rows": [
+          ["1-plain", 5, 176, 154, 12000, 10718, 11, 1440, 1427, 21.331, 18.564],
+          ["1-auto", 3, 144, 128, 9763, 9286, 4, 534, 530, 22.029, 20.856],
+          ["2-auto", 4, 224, 206, 10042, 9224, 8, 933, 925, 31.218, 29.544],
+          ["2-plain", 6, 187, 151, 11445, 9641, 14, 2004, 1989, 29.727, 23.561]
+        ],
+        "pooled": {"initial_tokens_saved": 4473, "all_individual_recovery_cost": 4911, "all_grouped_recovery_cost": 4871, "break_even_probability_individual": 0.9108, "break_even_probability_grouped": 0.9183},
+        "stage3_cli_followup": {"item": 17, "handle": "@14:125-141", "command_tokens": 7, "output_tokens": 117, "bytes": 481, "sha256": "cfa0b74b93355fe9e2a62e9a54f113e2a1731b8fb85a4ecb50ef645e5fbea113", "median_ms": 2.191}
+      },
+      "atomic": {
+        "rows": [
+          ["1-plain", 5, 176, 154, 12000, 10718, 11, 1440, 1427, 30.038, 26.836],
+          ["1-auto", 3, 144, 128, 9763, 9286, 4, 534, 530, 22.228, 20.574],
+          ["2-auto", 4, 224, 206, 10042, 9224, 8, 933, 925, 32.511, 30.554],
+          ["2-plain", 6, 187, 151, 11445, 9641, 14, 2004, 1989, 30.292, 23.593]
+        ],
+        "pooled": {"initial_tokens_saved": 4473, "all_individual_recovery_cost": 4911, "all_grouped_recovery_cost": 4871, "break_even_probability_individual": 0.9108, "break_even_probability_grouped": 0.9183},
+        "stage3_cli_followup": {"item": 17, "handle": "@14:125-141", "command_tokens": 7, "output_tokens": 117, "bytes": 481, "sha256": "cfa0b74b93355fe9e2a62e9a54f113e2a1731b8fb85a4ecb50ef645e5fbea113", "median_ms": 2.138}
+      }
+    }
+  },
+  "public_pinned_replay": {
+    "upstream_commit": "d6c0b9638349a7dd605d60ee555ff60421c1a594",
+    "style": "batch",
+    "repetitions": 11,
+    "inplace": {
+      "steps": [
+        {"shell_command": 32, "shell_output": 1588, "reader_command": 22, "reader_output": 1588, "references": 0, "recover_all_tokens": 0},
+        {"shell_command": 32, "shell_output": 1239, "reader_command": 22, "reader_output": 101, "references": 3, "recover_all_tokens": 1180, "one_recovery": {"command": "r @2:125-170", "command_tokens": 7, "output_tokens": 336, "bytes": 1385, "sha256": "83993e4497930ab87bc3677b179d7e7e485c37615d95658ecbd711a9d969b211"}}
+      ],
+      "median_ms": {"shell": 9.671, "reader": 6.674, "one_recovery": 3.118}
+    },
+    "atomic": {
+      "steps": [
+        {"shell_command": 32, "shell_output": 1588, "reader_command": 22, "reader_output": 1588, "references": 0, "recover_all_tokens": 0},
+        {"shell_command": 32, "shell_output": 1239, "reader_command": 22, "reader_output": 101, "references": 3, "recover_all_tokens": 1180, "one_recovery": {"command": "r @2:125-170", "command_tokens": 7, "output_tokens": 336, "bytes": 1385, "sha256": "83993e4497930ab87bc3677b179d7e7e485c37615d95658ecbd711a9d969b211"}}
+      ],
+      "median_ms": {"shell": 9.571, "reader": 6.566, "one_recovery": 2.874}
+    }
+  }
+}
