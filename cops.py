@@ -773,12 +773,19 @@ def command_index(parser, argv):
 
 def main(argv=None):
     from cops_codes import expand_command
-    p = parser()
     try:
         argv = (expand_command(sys.argv[1:], Path(sys.argv[0]).name)
                 if argv is None else expand_command(list(argv), ''))
     except CopsError as exc:
-        p.error(str(exc))
+        parser().error(str(exc))
+    # Reading one definition should not construct the entire command catalog.
+    if argv[:1] == ['symbol'] or argv[:2] == ['--json', 'symbol']:
+        from cops_symbol import add_symbol
+        p = argparse.ArgumentParser(prog='cops')
+        output_flags(p)
+        add_symbol(p.add_subparsers(dest='command', required=True))
+        return execute(p.parse_args(argv))
+    p = parser()
     if command_index(p, argv):
         return 0
     args, extra = p.parse_known_args(argv)

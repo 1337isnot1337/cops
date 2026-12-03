@@ -12,6 +12,8 @@ from cops import CopsError, emit, emit_search, output_flags, positive_int, run
 
 
 def add_lookups(commands):
+    from cops_symbol import add_symbol
+    add_symbol(commands)
     p = commands.add_parser('where', description='locate a file by its exact basename')
     p.add_argument('name', metavar='NAME')
     p.add_argument('root', nargs='?', metavar='DIR', help='default: Git worktree root or current directory')
