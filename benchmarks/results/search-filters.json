@@ -1,0 +1,75 @@
+{
+  "revision": "v0.7.0 plus native search scope filters",
+  "fixture_upstream": "https://github.com/theskumar/python-dotenv",
+  "fixture_commit": "d6c0b9638349a7dd605d60ee555ff60421c1a594",
+  "metric": "Each pair is ordinary shell followed by native cops. o200k_base of the command and the complete stdout, 21 alternating local wall-clock observations per side, single CPU, no model calls.",
+  "sessions": {
+    "sampling": "Up to 32 most recently modified eligible main session files of at least 8 KiB per local profile, four profiles, within 14 days of 2026-12-03 07:37:20 UTC and idle at least 30 minutes. Counts are literal-argument syntax occurrences in recorded shell calls including compound commands. Additional unsupported options or data-dependent control flow can make an occurrence ineligible.",
+    "codex": {
+      "sessions": 80,
+      "shell_commands": 13838,
+      "rg_nodes": 5275,
+      "containing_path_glob": 290,
+      "content_with_glob": 110,
+      "file_list_with_glob": 150,
+      "paths_with_matching_content_with_glob": 30,
+      "containing_hidden": 120
+    },
+    "claude": {
+      "sessions": 32,
+      "shell_commands": 1199,
+      "rg_nodes": 169,
+      "containing_path_glob": 11,
+      "content_with_glob": 4,
+      "file_list_with_glob": 0,
+      "paths_with_matching_content_with_glob": 7,
+      "containing_hidden": 0
+    }
+  },
+  "examples": {
+    "content": {
+      "command_tokens": [
+        21,
+        19
+      ],
+      "output_tokens": [
+        194,
+        149
+      ],
+      "elapsed_median_ms": [
+        3.334,
+        4.081
+      ]
+    },
+    "hidden_files": {
+      "command_tokens": [
+        18,
+        16
+      ],
+      "output_tokens": [
+        17,
+        17
+      ],
+      "elapsed_median_ms": [
+        3.852,
+        6.255
+      ]
+    },
+    "bounded_batch": {
+      "command_tokens": [
+        23,
+        19
+      ],
+      "output_tokens": [
+        198,
+        142
+      ],
+      "elapsed_median_ms": [
+        6.221,
+        6.152
+      ]
+    }
+  },
+  "reproduction": "Build with make, then run python benchmarks/search_filter_costs.py PATH_TO_PYTHON_DOTENV build/cops; requires bash, git, ripgrep, Linux CPU affinity and tiktoken. The benchmark asserts successful exit on these queries, checks ordered paths, numbers and source bytes, and checks nonempty git status output in the mixed command.",
+  "scope": "The built-in first-N limits remain in effect. A raw rg | head pipeline can have a different status on empty results, depending on shell pipefail. These fixture commands return matches. Elapsed times include the shell, and these examples do not measure agent adoption or model context."
+}

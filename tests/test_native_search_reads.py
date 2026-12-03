@@ -1,4 +1,5 @@
 """Differential checks for native match and files and their ripgrep streams."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -65,6 +66,34 @@ class SearchReadTests(unittest.TestCase):
             result = subprocess.run([self.native/'10', '-n1', 'hit', 'code'], cwd=self.work,
                                     capture_output=True, env={**os.environ, 'PATH': folder}, timeout=4)
             self.assertEqual((result.returncode, result.stdout), (0, b'1:hit\n'))
+
+    def test_match_traversal_globs_and_hidden_files(self):
+        if '10' not in self.ids:
+            self.skipTest('match requires native Jansson')
+        with tempfile.TemporaryDirectory(dir=self.work) as directory:
+            root = Path(directory)
+            hidden = root / '.internal'
+            hidden.mkdir()
+            for path in [root/'visible.py', root/'skip.txt', hidden/'skip.py', hidden/'keep.py']:
+                path.write_text('marker\nmarker\n')
+            scope = root.name
+            visible = self.compare('10', '-g', '*.py', '-g', '!**/.internal/**', 'marker', scope)
+            self.assertEqual((visible.returncode, visible.stdout.decode().splitlines()),
+                             (0, [f'{scope}/visible.py', '1:marker', '2:marker']))
+            flags = ('--hidden', '--glob=*.py', '-g!**/visible.py', '-g!**/skip.py',
+                     '-g!**/keep.py', '-g=**/keep.py')
+            selected = self.compare('510', *flags, 'marker', scope)
+            self.assertEqual(selected.returncode, 0)
+            records = json.loads(selected.stdout)['matches']
+            self.assertEqual([(row['path'], row['line'], row['text']) for row in records],
+                             [(f'{scope}/.internal/keep.py', n, 'marker') for n in (1, 2)])
+            self.assertEqual(self.compare('10', *flags, '-g!**/keep.py', 'marker', scope).returncode, 1)
+            listed = self.compare('521', *flags, '.', scope)
+            self.assertEqual((listed.returncode, json.loads(listed.stdout)['paths']),
+                             (0, [f'{scope}/.internal/keep.py']))
+            listed = self.compare('21', '--hidden', '-g', f'{scope}/.internal/keep.py')
+            self.assertEqual((listed.returncode, listed.stdout), (0, f'{scope}/.internal/keep.py\n'.encode()))
+            self.assertEqual(self.compare('21', '-g', '*.py', 'keep', scope).returncode, 1)
 
     def test_files_native_path_framing_regex_options_and_no_match(self):
         for args in [
