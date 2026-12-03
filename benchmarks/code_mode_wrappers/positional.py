@@ -4,7 +4,6 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
-import re
 import subprocess
 
 import tiktoken
@@ -14,7 +13,7 @@ from measure import collect, command
 
 SCRIPT = Path(__file__).with_suffix(".js")
 TIP = Path(__file__).with_suffix(".tip")
-CLIPPED = re.compile(r"\btruncat(?:ed|ion)\b|<persisted-output\b|\boutput omitted\b", re.I)
+CLIPPED = frame.CLIP
 LEGEND = ("Array header [chunk_id,wall_time_seconds,exit_code,original_token_count]. "
           "Double brackets mean session_id replaces exit_code. Objects keep names. After first LF is output.")
 
@@ -36,7 +35,7 @@ def replay(manifest, captured=False):
     sessions = defaultdict(list)
     with subprocess.Popen(["node", SCRIPT, "--stream"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as verifier:
-        def observe(sid, stamp, kind, source, args, parts):
+        def observe(sid, stamp, kind, source, args, parts, _results):
             if kind not in ("full", "stringify"):
                 return
             coverage["full"] += 1
