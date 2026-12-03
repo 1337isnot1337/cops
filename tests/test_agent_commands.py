@@ -97,6 +97,23 @@ class TestAgentCommands(unittest.TestCase):
         rendered = json.dumps(report)
         for private in ['secret-', 'fixture-private-content', 'rg --files', 'git status']:
             self.assertNotIn(private, rendered)
+        self.assertEqual(report['complete_pairs']['n'], 0)
+        other = run.parent / '2'
+        other.mkdir()
+        for directory, arm, pos in ((run, 'treatment', 1), (other, 'control', 2)):
+            (directory / 'row.json').write_text(json.dumps(dict(row, arm=arm, position=pos, command_count=1)))
+            self.trace = directory / 'stdout.jsonl'
+            self.write_events(event('completed', 'id', command='ls', exit_code=2, aggregated_output=''),
+                              {'type': 'turn.completed'})
+        paired = metrics.cohort(self.root, parser, Length())['complete_pairs']
+        self.assertEqual(paired['n'], 1)
+        self.assertEqual(paired['by_arm']['control']['counts']['failed_calls'], 1)
+        (other / 'row.json').write_text(json.dumps(dict(row, arm='control', position=2, command_count=None,
+                                                        status='interrupted', cops_commands=None)))
+        report = metrics.cohort(self.root, parser, Length())
+        self.assertEqual(report['complete_pairs']['n'], 0)
+        self.assertEqual(report['by_arm']['control']['counts']['interrupted_runs'], 1)
+        self.assertEqual(report['by_arm']['control']['counts']['runs_with_exec_marker'], 0)
         plan['pairs'][0]['task'] = 'fixture-private-content'
         (self.root / 'plan.json').write_text(json.dumps(plan))
         with self.assertRaisesRegex(ValueError, '^unexpected cohort plan$'):
