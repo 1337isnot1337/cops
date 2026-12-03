@@ -39,6 +39,10 @@ Search by topic. For example, `8 fs mode` returns `123 file # fs mode`. Run `123
 
 The [three-stage coding benchmark](benchmarks/RUNTIME_COMPARISON.md) reports ordinary shell, v0.4.0, and the new commands on the same python-dotenv release task. It includes onboarding, cache usage, tool adoption, correctness and elapsed time.
 
+## Quiet Git progress in an agent shell
+
+Set `GIT_PROGRESS_DELAY=10` in the agent’s shell environment to delay Git’s optional checkout meter. The agent can use ordinary Git commands. In an 819-transcript holdout, 78 tool replies contained 50,858 tokens of progress from worktree checkouts that finished within ten seconds. A real 13-second checkout still reported progress and completion. Git kept its HEAD, tracking, hook and error messages in the controlled tests. For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` for that command. [Counts, exposure limits and reproduction](benchmarks/git_progress/README.md)
+
 ## Native source reads for agents
 
 `cops-read FILE [FIRST [LAST]]` writes source bytes. Lines are one-based and inclusive. A single bound reads through EOF. Read several files or ranges in order with `r src/main.py 40 80 tests/test_main.py 1 20`. The reader concatenates the results and stops on the first error. Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.7.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.

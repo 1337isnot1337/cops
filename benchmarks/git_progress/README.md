@@ -37,3 +37,7 @@ python benchmarks/git_progress/audit.py manifest.jsonl --strict
 ```
 
 [Aggregate receipt](holdout.json)
+
+## Reproduce the Git behavior
+
+The [Git fixture](fixture.py) uses a temporary repository, a slow checkout filter and a post-checkout hook. It checks the resulting branch, HEAD, tracked bytes, stdout, stderr and failing exit statuses. It covers stderr on a terminal and a pipe, ordinary worktree creation, quiet worktree creation, and an explicit checkout progress request. Run `python benchmarks/git_progress/fixture.py --help` for receipt output options. [Recorded 16-case panel](fixture-results.json)
