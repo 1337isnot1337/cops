@@ -18,7 +18,7 @@ def inside(arm):
     import agent_adapter
     import probe
     from budget import BudgetSession, ReceiptLimit
-    from cops_frame import GUIDE, SETUP
+    from fixture import GUIDE, SETUP
     from measure import measure
     from warm_session import Session
 
@@ -142,9 +142,9 @@ def capture(prepared, release, arm):
                 'warm_session.py',
                 'packaging_ordinary/budget.py',
                 'dispatcher_cost/probe.py',
+                'code_mode_wrappers/onboarding_recipes.py',
             )
         ]
-        files += [BENCH.parent / 'cops_frame.py']
         for f in files:
             shutil.copy2(f, trusted / f.name)
         shutil.copy2(BENCH.parent / 'tests/test_edit_feedback_clients.py', trusted / 'envelopes.py')

@@ -20,8 +20,8 @@ BENCH = HERE.parent
 sys.path.insert(0, str(BENCH))
 from agents import fixture_hash, save_json
 
-sys.path.insert(0, str(BENCH.parent))
-from cops_frame import GUIDE, HELPER, SETUP
+sys.path.insert(0, str(BENCH / 'code_mode_wrappers'))
+from onboarding_recipes import GUIDE, HELPER, SETUP
 
 BASE = '29c31d2d08f6e6070345e07c8e0a0b9bb8a2ed85'
 BASE_TREE = 'c422add8d1b0fb72fd8a896aeb1f1f5002ac9584'
@@ -32,7 +32,8 @@ FIXES = (
     '543fcef39c6aceb4f5ebca15ec0def00d5568386',
     'f91f20ca955cb526b154cc58fb937c4be68a2bc1',
 )
-SHARED = ('agents.py', 'agent_adapter.py', 'warm_session.py', 'packaging_ordinary/budget.py')
+SHARED = ('agents.py', 'agent_adapter.py', 'warm_session.py', 'packaging_ordinary/budget.py',
+          'code_mode_wrappers/onboarding_recipes.py')
 
 
 def sha(path):

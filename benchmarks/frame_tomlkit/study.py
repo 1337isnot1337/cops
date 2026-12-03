@@ -32,7 +32,7 @@ def manifest(prepared, client, commit):
         raise ValueError('fixture tree differs from preflight')
     if any(sha(prepared / k) != v for k, v in f['recipe'].items()):
         raise ValueError('guide changed')
-    sources = [BENCH / p for p in SHARED] + [BENCH.parent / 'cops_frame.py']
+    sources = [BENCH / p for p in SHARED]
     sources += [BENCH / 'dispatcher_cost/probe.py', BENCH.parent / 'tests/test_edit_feedback_clients.py']
     sources += [p for p in HERE.iterdir() if p.suffix in ('.py', '.txt', '.md', '.json')]
     return {
