@@ -1,0 +1,44 @@
+{
+  "classification": {
+    "enrolled": 8,
+    "request_or_call_count": 53,
+    "compacted": 38,
+    "multiple_session_metadata": 23,
+    "outside_or_incomplete": 18,
+    "not_fresh_top_level": 10
+  },
+  "guide_tokens_per_request": 39,
+  "sessions": 8,
+  "recorded_requests": 214,
+  "matched_calls": 49,
+  "scenarios": {
+    "first_next_only": {
+      "guide_input": 8346,
+      "emitted_js": 882,
+      "repeated_js": 882,
+      "later_copies": 49,
+      "result_savings": 1051,
+      "net": -9059,
+      "sessions_winning": 0
+    },
+    "all_later": {
+      "guide_input": 8346,
+      "emitted_js": 882,
+      "repeated_js": 10512,
+      "later_copies": 584,
+      "result_savings": 14236,
+      "net": -5504,
+      "sessions_winning": 2
+    },
+    "all_later_small_receipts_only": {
+      "guide_input": 8346,
+      "emitted_js": 882,
+      "repeated_js": 10512,
+      "later_copies": 584,
+      "result_savings": 13234,
+      "net": -6506,
+      "omitted_result_savings_copies": 33,
+      "sessions_winning": 1
+    }
+  }
+}
