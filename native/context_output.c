@@ -398,7 +398,12 @@ static int start_child(char **cmd, const int ends[2], pid_t *child) {
 int main(int argc, char **argv) {
     const char *base = strrchr(argv[0], '/');
     base = base ? base + 1 : argv[0];
+    bool help = argc == 2 && !strcmp(argv[1], "--help");
     if (!strcmp(base, "Decode")) {
+        if (help) {
+            puts("Decode < packed restores original bytes.");
+            return 0;
+        }
         if (argc == 1) return unpack(stdin);
         fputs("usage: Decode < packed\n", stderr);
         return 2;
@@ -406,7 +411,13 @@ int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "";
     int first = 2;
     if (!strcmp(base, "Paths") || !strcmp(base, "Blocks")) {
-        mode = !strcmp(base, "Paths") ? "--pack-paths" : "--blocks";
+        bool filenames = !strcmp(base, "Paths");
+        if (help) {
+            puts(filenames ? "Paths [CMD] packs filename lines (default stdin). Decode restores." :
+                             "Blocks [CMD] folds repeated lines (default stdin). Decode restores.");
+            return 0;
+        }
+        mode = filenames ? "--pack-paths" : "--blocks";
         first = 1;
     }
     if (argc == first && !strcmp(mode, "--pack")) return pack(stdin);

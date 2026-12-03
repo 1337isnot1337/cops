@@ -70,3 +70,13 @@ class FilterNames(unittest.TestCase):
                 self.assertEqual(run([name, '--unpack']).returncode, 127)
             self.assertEqual(run(['Decode'], b'@@=3\nprefix\n').returncode, 2)
             self.assertEqual(run(['Decode', '--unpack'], raw).returncode, 2)
+
+            for name in NAMES:
+                # Supplying malformed stdin verifies help returns without decoding it.
+                help_result = run([name, '--help'], b'@@=2\n')
+                self.assertEqual((help_result.returncode, help_result.stderr), (0, b''))
+                self.assertTrue(help_result.stdout.startswith(name.encode() + b' '))
+                self.assertEqual(len(help_result.stdout.splitlines()), 1)
+            for name in NAMES[:2]:
+                forwarded = run([name, 'sh', '-c', 'printf %s "$1"', '_', '--help'])
+                self.assertEqual((forwarded.returncode, forwarded.stdout), (0, b'--help'))

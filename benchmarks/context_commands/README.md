@@ -8,7 +8,7 @@ If the agent already runs numeric COPS commands from `~/.local/bin`, run `make i
 | `Blocks [CMD ARG...]` | `g ---- [CMD ARG...]` | Fold repeated stdout blocks |
 | `Decode` | `g --unpack` | Restore a complete packed stream from stdin |
 
-For an existing filename pipeline, append `| Paths`. To retain the source command’s status as well as its stderr, use `Paths rg --files` or `Blocks lake env lean File.lean`. All arguments after a filter name are passed to the child. `Decode < saved-output` reconstructs retained bytes. A truncated frame reports an error and omitted tool output can only be recovered if retained upstream.
+For an existing filename pipeline, append `| Paths`. To retain the source command’s status as well as its stderr, use `Paths rg --files` or `Blocks lake env lean File.lean`. A sole `--help` prints one usage line. Child arguments, including the child’s own `--help`, pass through literally. `Decode < saved-output` reconstructs retained bytes. A truncated frame reports an error and omitted tool output can only be recovered if retained upstream.
 
 ## Replay of 200 complete calls
 
@@ -42,3 +42,10 @@ Across 61 warm alternating launches per spelling on the same byte fixtures, medi
 make build/cops-context
 python -m unittest discover -s tests -p 'test_context*.py'
 ```
+
+
+### Explicit help requests
+
+A static scan from November 19 at 11:37 UTC through December 3 at 12:29 UTC, 2026 covered 57,765 completed Codex shell calls and 11,400 Claude Bash calls. It found zero calls requesting help or reporting a usage error for the standalone filters or COPS `g`. The names had just been introduced. Thirteen Claude calls invoked a shell-local function named `g` (nine Git wrappers, four search helpers). Eight mixed shell calls supplied `-h` or `--help` to literal ripgrep. Five complete command bodies were located in the tool returns, two inside returns that also reported truncation. None delivered a standalone full ripgrep manual. Dynamic executable names and subprocesses started inside other programs are outside the scan.
+
+`Paths --help`, `Blocks --help` and `Decode --help` each cost three command tokens with o200k and cl100k. Their one-line replies cost 14, 14 and 7 respectively, including the newline. Before this change the replies cost 9, 9 and 6 tokens and exited 127, 127 and 2. The extra text supplies the operation and recovery syntax on explicit request. There were zero observed retries to credit. In local controls `g --help` still forwarded the PATH ripgrep manual byte for byte (16,279 o200k tokens); the configured Fish `g` function resolves to Git.
