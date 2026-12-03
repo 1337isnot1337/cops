@@ -1,0 +1,417 @@
+{
+  "release": "v0.9.0",
+  "tokenizer": "o200k_base",
+  "family_counts": {
+    "wheel-ordinary-c1": {
+      "arms": 4,
+      "output": {
+        "other": 4120,
+        "source_read_only": 8418,
+        "git_diff_or_status": 703,
+        "test_including_mixed": 3517,
+        "source_read_mixed": 38625,
+        "search": 134
+      },
+      "calls": {
+        "other": 22,
+        "source_read_only": 7,
+        "git_diff_or_status": 6,
+        "test_including_mixed": 20,
+        "source_read_mixed": 19,
+        "search": 1
+      }
+    },
+    "wheel-tuple-c1": {
+      "arms": 4,
+      "output": {
+        "other": 2915,
+        "source_read_mixed": 46543,
+        "test_including_mixed": 2648,
+        "source_read_only": 2658,
+        "search": 134,
+        "git_diff_or_status": 1172
+      },
+      "calls": {
+        "other": 19,
+        "source_read_mixed": 19,
+        "test_including_mixed": 17,
+        "source_read_only": 4,
+        "search": 1,
+        "git_diff_or_status": 4
+      }
+    },
+    "pytest-unhinted": {
+      "arms": 4,
+      "output": {
+        "source_read_mixed": 30242,
+        "test_including_mixed": 3588,
+        "other": 1005,
+        "source_read_only": 15541,
+        "git_diff_or_status": 103
+      },
+      "calls": {
+        "source_read_mixed": 21,
+        "test_including_mixed": 20,
+        "other": 17,
+        "source_read_only": 7,
+        "git_diff_or_status": 9
+      }
+    },
+    "source-package": {
+      "arms": 2,
+      "output": {
+        "source_read_mixed": 13538,
+        "source_read_only": 4419,
+        "test_including_mixed": 610,
+        "other": 442,
+        "git_diff_or_status": 112
+      },
+      "calls": {
+        "source_read_mixed": 8,
+        "source_read_only": 3,
+        "test_including_mixed": 12,
+        "other": 8,
+        "git_diff_or_status": 3
+      }
+    },
+    "source-references": {
+      "arms": 4,
+      "output": {
+        "other": 5235,
+        "source_read_only": 37196,
+        "source_read_mixed": 16980,
+        "test_including_mixed": 2164,
+        "search": 355,
+        "git_diff_or_status": 51
+      },
+      "calls": {
+        "other": 27,
+        "source_read_only": 27,
+        "source_read_mixed": 19,
+        "test_including_mixed": 26,
+        "search": 1,
+        "git_diff_or_status": 2
+      }
+    },
+    "edit-feedback": {
+      "arms": 4,
+      "output": {
+        "search": 1639,
+        "source_read_mixed": 22089,
+        "other": 1686,
+        "test_including_mixed": 353
+      },
+      "calls": {
+        "search": 2,
+        "source_read_mixed": 9,
+        "other": 6,
+        "test_including_mixed": 3
+      }
+    }
+  },
+  "reader_replay": {
+    "wheel-ordinary-c1": {
+      "arms": {
+        "1-cops": {
+          "all_shell_output": 13916,
+          "attributed_fragment_tokens": 10837,
+          "command_positions": 10,
+          "fragments": 15,
+          "calls": 8,
+          "raw_command": 167,
+          "new_command": 163,
+          "raw_output": 11196,
+          "new_output": 9995,
+          "references": 4,
+          "fetch_all": 1247
+        },
+        "1-shell": {
+          "all_shell_output": 13692,
+          "attributed_fragment_tokens": 10251,
+          "command_positions": 11,
+          "fragments": 18,
+          "calls": 6,
+          "raw_command": 268,
+          "new_command": 252,
+          "raw_output": 10620,
+          "new_output": 8963,
+          "references": 8,
+          "fetch_all": 1766
+        },
+        "2-cops": {
+          "all_shell_output": 13277,
+          "attributed_fragment_tokens": 11638,
+          "command_positions": 8,
+          "fragments": 15,
+          "calls": 5,
+          "raw_command": 188,
+          "new_command": 188,
+          "raw_output": 12418,
+          "new_output": 11484,
+          "references": 3,
+          "fetch_all": 974
+        },
+        "2-shell": {
+          "all_shell_output": 14632,
+          "attributed_fragment_tokens": 12189,
+          "command_positions": 15,
+          "fragments": 21,
+          "calls": 7,
+          "raw_command": 294,
+          "new_command": 293,
+          "raw_output": 12809,
+          "new_output": 10920,
+          "references": 6,
+          "fetch_all": 1964
+        }
+      },
+      "total": {
+        "all_shell_output": 55517,
+        "attributed_fragment_tokens": 44915,
+        "command_positions": 44,
+        "fragments": 69,
+        "calls": 26,
+        "raw_command": 917,
+        "new_command": 896,
+        "raw_output": 47043,
+        "new_output": 41362,
+        "references": 21,
+        "fetch_all": 5951
+      }
+    },
+    "wheel-tuple-c1": {
+      "arms": {
+        "1-base": {
+          "all_shell_output": 12803,
+          "attributed_fragment_tokens": 10256,
+          "command_positions": 12,
+          "fragments": 21,
+          "calls": 6,
+          "raw_command": 256,
+          "new_command": 264,
+          "raw_output": 11228,
+          "new_output": 11218,
+          "references": 1,
+          "fetch_all": 24
+        },
+        "1-tuple": {
+          "all_shell_output": 14990,
+          "attributed_fragment_tokens": 12639,
+          "command_positions": 12,
+          "fragments": 19,
+          "calls": 7,
+          "raw_command": 269,
+          "new_command": 265,
+          "raw_output": 13420,
+          "new_output": 11739,
+          "references": 6,
+          "fetch_all": 1755
+        },
+        "2-base": {
+          "all_shell_output": 15130,
+          "attributed_fragment_tokens": 11367,
+          "command_positions": 13,
+          "fragments": 15,
+          "calls": 6,
+          "raw_command": 205,
+          "new_command": 201,
+          "raw_output": 13045,
+          "new_output": 11314,
+          "references": 4,
+          "fetch_all": 1777
+        },
+        "2-tuple": {
+          "all_shell_output": 13147,
+          "attributed_fragment_tokens": 11141,
+          "command_positions": 8,
+          "fragments": 16,
+          "calls": 4,
+          "raw_command": 182,
+          "new_command": 186,
+          "raw_output": 11508,
+          "new_output": 10054,
+          "references": 5,
+          "fetch_all": 1522
+        }
+      },
+      "total": {
+        "all_shell_output": 56070,
+        "attributed_fragment_tokens": 45403,
+        "command_positions": 45,
+        "fragments": 71,
+        "calls": 23,
+        "raw_command": 912,
+        "new_command": 916,
+        "raw_output": 49201,
+        "new_output": 44325,
+        "references": 16,
+        "fetch_all": 5078
+      }
+    }
+  },
+  "ordinary_conditional_controls": {
+    "caller_search": {
+      "calls": 2,
+      "raw_command": 43,
+      "new_command": 69,
+      "raw_output": 5354,
+      "new_output": 1858,
+      "raw_fragment": 3830,
+      "new_fragment": 334
+    },
+    "constructor": {
+      "calls": 2,
+      "raw_command": 43,
+      "new_command": 54,
+      "raw_output": 5354,
+      "new_output": 2474,
+      "raw_fragment": 3830,
+      "new_fragment": 950
+    },
+    "observed_range": {
+      "calls": 2,
+      "raw_command": 43,
+      "new_command": 57,
+      "raw_output": 5354,
+      "new_output": 2536,
+      "raw_fragment": 3830,
+      "new_fragment": 1012
+    },
+    "ordinary_defs": {
+      "calls": 4,
+      "raw_command": 159,
+      "new_command": 185,
+      "raw_output": 14613,
+      "new_output": 7093,
+      "raw_fragment": 8008,
+      "new_fragment": 488
+    },
+    "definitions": {
+      "calls": 4,
+      "raw_command": 159,
+      "new_command": 168,
+      "raw_output": 14613,
+      "new_output": 7093,
+      "raw_fragment": 8008,
+      "new_fragment": 488
+    },
+    "preamble_and_definitions": {
+      "calls": 4,
+      "raw_command": 159,
+      "new_command": 241,
+      "raw_output": 14613,
+      "new_output": 7701,
+      "raw_fragment": 8008,
+      "new_fragment": 1096
+    },
+    "definitions_and_fixture": {
+      "calls": 4,
+      "raw_command": 159,
+      "new_command": 213,
+      "raw_output": 14613,
+      "new_output": 7377,
+      "raw_fragment": 8008,
+      "new_fragment": 772
+    }
+  },
+  "portable_sdist_fragment_controls": {
+    "ordinary_defs": {
+      "calls": 1,
+      "raw_command": 7,
+      "new_command": 12,
+      "raw_output": 2002,
+      "new_output": 122,
+      "raw_fragment": 2002,
+      "new_fragment": 122
+    },
+    "definitions": {
+      "calls": 1,
+      "raw_command": 7,
+      "new_command": 7,
+      "raw_output": 2002,
+      "new_output": 122,
+      "raw_fragment": 2002,
+      "new_fragment": 122
+    },
+    "preamble_and_definitions": {
+      "calls": 1,
+      "raw_command": 7,
+      "new_command": 26,
+      "raw_output": 2002,
+      "new_output": 274,
+      "raw_fragment": 2002,
+      "new_fragment": 274
+    },
+    "definitions_and_fixture": {
+      "calls": 1,
+      "raw_command": 7,
+      "new_command": 20,
+      "raw_output": 2002,
+      "new_output": 193,
+      "raw_fragment": 2002,
+      "new_fragment": 193
+    },
+    "caller_search": {
+      "calls": 1,
+      "raw_command": 9,
+      "new_command": 22,
+      "raw_output": 1915,
+      "new_output": 167,
+      "raw_fragment": 1915,
+      "new_fragment": 167
+    },
+    "constructor": {
+      "calls": 1,
+      "raw_command": 9,
+      "new_command": 14,
+      "raw_output": 1915,
+      "new_output": 475,
+      "raw_fragment": 1915,
+      "new_fragment": 475
+    },
+    "observed_range": {
+      "calls": 1,
+      "raw_command": 9,
+      "new_command": 16,
+      "raw_output": 1915,
+      "new_output": 506,
+      "raw_fragment": 1915,
+      "new_fragment": 506
+    }
+  },
+  "stage3_tags": {
+    "initial_module_lines": 240,
+    "original_top_level_functions_including_fixture": 11,
+    "arms_read_entire_module": 4,
+    "definitions_unchanged_per_arm": [
+      11,
+      11,
+      11,
+      11
+    ],
+    "new_tests_by_arm": {
+      "1-cops": 2,
+      "1-shell": 3,
+      "2-cops": 3,
+      "2-shell": 3
+    },
+    "all_new_test_sets_reuse_wheelpath": true,
+    "immediate_next_request_patch": 2,
+    "immediate_next_request_more_reading": 2,
+    "later_stage_model_requests": {
+      "1-cops": 4,
+      "1-shell": 6,
+      "2-cops": 5,
+      "2-shell": 5
+    },
+    "later_average_provider_tokens_per_request": {
+      "1-cops": 33703,
+      "1-shell": 33418,
+      "2-cops": 33505,
+      "2-shell": 34088
+    }
+  },
+  "grades": "All four ordinary arms passed every sealed milestone. Counterfactual source projections have no provider or grader observations.",
+  "reader_binary_sha256": "54f84af86a6bb934bb2b32a0edf93f2d08921822f3ab788fe20ee79312606e01",
+  "observed_ordinary_reader_calls": 0
+}
