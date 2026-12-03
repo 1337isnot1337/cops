@@ -36,9 +36,9 @@ class EditFeedback(unittest.TestCase):
         self.check.write_text('#!/bin/sh\n' + body + '\n')
         self.check.chmod(0o700)
 
-    def invoke(self, event, *extra):
+    def invoke(self, event, *extra, arguments=()):
         proc = subprocess.run([HOOK, '--root', self.root, '--glob', 'src/*.py', '--label', 'test',
-                               *extra, '--', self.check], input=json.dumps(event).encode(),
+                               *extra, '--', self.check, *arguments], input=json.dumps(event).encode(),
                               capture_output=True, timeout=4, check=True)
         self.assertEqual(proc.stderr, b'')
         if not proc.stdout:
@@ -108,6 +108,13 @@ class EditFeedback(unittest.TestCase):
             result = subprocess.run(cmd, input=body, capture_output=True, check=True)
             self.assertEqual(result.stdout, b'')
             self.assertEqual(result.stderr, b'')
+
+    def test_preserves_operator_executable_name_for_symlinked_checks(self):
+        self.check = self.check.parent / 'named-shell'
+        self.check.symlink_to('/bin/bash')
+        message = self.invoke(self.patch(PATCH_OK + 'M src/a.py\n'),
+                              arguments=['-c', 'printf "%s" "$0"; exit 3'])
+        self.assertEqual(message, 'test 3: ' + str(self.check))
 
 
 if __name__ == '__main__':

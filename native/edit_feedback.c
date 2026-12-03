@@ -114,7 +114,7 @@ static void tail_append(char *tail, size_t *len, const char *buf, size_t n) {
 }
 
 /* Return a compact diagnostic without changing the original tool result/exit. */
-static bool check(const char *root, char **argv, unsigned timeout, const char *label,
+static bool check(const char *root, const char *executable, char **argv, unsigned timeout, const char *label,
                   char *message, size_t capacity) {
     int pipefd[2];
     if (pipe(pipefd)) return false;
@@ -128,7 +128,7 @@ static bool check(const char *root, char **argv, unsigned timeout, const char *l
             dup2(pipefd[1], 2) < 0 || chdir(root)) _exit(126);
         close(input);
         close(pipefd[1]);
-        execv(argv[0], argv);
+        execv(executable, argv);
         _exit(126);
     }
     setpgid(pid, pid);
@@ -204,8 +204,7 @@ int main(int argc, char **argv) {
     json_t *event = n > INPUT_LIMIT || ferror(stdin) ? NULL : json_loadb(buf, n, JSON_REJECT_DUPLICATES, NULL);
     free(buf);
     char msg[TAIL_LIMIT + 100];
-    argv[i] = executable;
-    if (relevant(event, root, glob) && check(root, argv + i, timeout, label, msg, sizeof(msg))) {
+    if (relevant(event, root, glob) && check(root, executable, argv + i, timeout, label, msg, sizeof(msg))) {
         json_t *result = json_pack("{s:{s:s,s:s}}", "hookSpecificOutput", "hookEventName",
                                    "PostToolUse", "additionalContext", msg);
         if (!result) {
