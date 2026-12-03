@@ -1,14 +1,14 @@
 """On-demand Codex Code Mode recipes. Shell output stays data."""
 import json
 
-_START = 'async a=>{const r=await tools.exec_command(a),{output,...m}=r'
-_RENDER = r'text(typeof output=="string"?JSON.stringify(%s)+"\n"+output:r)}'
-HELPER = _START + ';' + _RENDER % 'm'
+# The wire probe reads this fixed expression as data from a source checkout.
+HELPER = r'async a=>{const r=await tools.exec_command(a),{output,...m}=r;text(typeof output=="string"?JSON.stringify(m)+"\n"+output:r)}'
 POSITIONAL_HELPER = (
-    _START + ',k=Object.keys(m),v=Object.values(m),h='
+    'async a=>{const r=await tools.exec_command(a),{output,...m}=r'
+    ',k=Object.keys(m),v=Object.values(m),h='
     'k.length==4&&k[0]=="chunk_id"&&k[1]=="wall_time_seconds"'
     '&&k[3]=="original_token_count"?(k[2]=="exit_code"?v:k[2]=="session_id"?[v]:m):m;'
-    + _RENDER % 'h'
+    r'text(typeof output=="string"?JSON.stringify(h)+"\n"+output:r)}'
 )
 
 
