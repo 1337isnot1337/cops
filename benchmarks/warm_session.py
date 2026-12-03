@@ -130,9 +130,9 @@ class Session:
 
 
 @contextmanager
-def session(arm, work, private, model, effort, options=()):
+def session(arm, work, private, model, effort, options=(), *, context=None):
     # Use the recorded adapter's mounts, control preflight, credentials and shell permissions.
-    args, env = agent_adapter.launch(arm, work, private, '', model, effort)
+    args, env = agent_adapter.launch(arm, work, private, '', model, effort, context=context)
     if arm == 'treatment':
         shim = private / 'meter-cops'
         original = 'exec "/opt/cops-bin/${0##*/}" "$@"'
