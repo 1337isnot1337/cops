@@ -1,0 +1,328 @@
+/* Session-local references for line ranges previously delivered on stdout. */
+#define _XOPEN_SOURCE 700
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <limits.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/uio.h>
+#include <unistd.h>
+
+#define SOURCE_LIMIT (1024 * 1024)
+#define HISTORY_LIMIT (8 * SOURCE_LIMIT)
+#define RECORD_LIMIT 512
+#define LINE_LIMIT 65536
+
+struct header {
+    uint64_t device, inode;
+    uint32_t magic, first, count, path_size, data_size;
+};
+#define RECORD_MAGIC UINT32_C(0x43535231)
+
+struct record {
+    struct header h;
+    const char *path, *data;
+};
+
+struct history {
+    int fd;
+    char *map;
+    size_t bytes, count;
+    struct record records[RECORD_LIMIT];
+};
+
+static bool number(const char **ptr, uint64_t *result) {
+    const char *p = *ptr;
+    if (*p < '0' || *p > '9') return false;
+    uint64_t n = 0;
+    while (*p >= '0' && *p <= '9') {
+        unsigned digit = (unsigned)(*p++ - '0');
+        if (n > (UINT64_MAX - digit) / 10) return false;
+        n = n * 10 + digit;
+    }
+    *ptr = p;
+    *result = n;
+    return n != 0;
+}
+
+static bool output(const void *data, size_t n) {
+    return fwrite(data, 1, n, stdout) == n;
+}
+
+/* Also handles pipes and files too large for the history, with bounded memory. */
+static int raw(FILE *file, uint64_t first, uint64_t last) {
+    char buf[32768];
+    uint64_t line = 1;
+    size_t n;
+    while (line <= last && (n = fread(buf, 1, sizeof(buf), file))) {
+        size_t start = 0, stop = 0;
+        while (stop < n && line <= last) {
+            const char *nl = memchr(buf + stop, '\n', n - stop);
+            stop = nl ? (size_t)(nl - buf) + 1 : n;
+            if (line < first) start = stop;
+            if (nl) ++line;
+        }
+        if (!output(buf + start, stop - start)) return 1;
+    }
+    return ferror(file) || fflush(stdout) ? 1 : 0;
+}
+
+/* Only ordinary UTF-8 text can acquire references. */
+static bool text_bytes(const unsigned char *p, size_t size) {
+    const unsigned char *end = p + size;
+    while (p < end) {
+        unsigned c = *p++;
+        if (c < 128) {
+            if ((c < 32 && c != '\n' && c != '\t' && c != '\r' && c != '\f') || c == 127)
+                return false;
+            continue;
+        }
+        unsigned tail = c < 224 ? 1 : c < 240 ? 2 : 3;
+        if (c < 194 || c > 244 || (size_t)(end - p) < tail) return false;
+        if ((c == 224 && *p < 160) || (c == 237 && *p >= 160) ||
+            (c == 240 && *p < 144) || (c == 244 && *p >= 144)) return false;
+        for (unsigned i = 0; i < tail; ++i)
+            if ((*p++ & 192) != 128) return false;
+    }
+    return true;
+}
+
+static bool load_history(struct history *s, bool create) {
+    struct stat st;
+    const char *name = getenv("COPS_READ_SESSION");
+    if (!name || *name != '/') return false;
+    int dir = open(name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir < 0) return false;
+    if (!fstat(dir, &st) && st.st_uid == geteuid() && (st.st_mode & 07777) == 0700) {
+        int flags = create ? O_RDWR | O_CREAT : O_RDONLY;
+        s->fd = openat(dir, "source-history-v1", flags | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
+    }
+    close(dir);
+    if (s->fd < 0 || fstat(s->fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
+        st.st_uid != geteuid() || (st.st_mode & 07777) != 0600 ||
+        flock(s->fd, create ? LOCK_EX : LOCK_SH) || fstat(s->fd, &st) ||
+        st.st_size < 0 || st.st_size > HISTORY_LIMIT) return false;
+    s->bytes = (size_t)st.st_size;
+    if (!s->bytes) return true;
+    s->map = mmap(NULL, s->bytes, PROT_READ, MAP_PRIVATE, s->fd, 0);
+    if (s->map == MAP_FAILED) return false;
+    size_t offset = 0;
+    while (offset < s->bytes) {
+        if (s->count == RECORD_LIMIT || s->bytes - offset < sizeof(struct header)) return false;
+        struct record *r = &s->records[s->count];
+        memcpy(&r->h, s->map + offset, sizeof(r->h));
+        offset += sizeof(r->h);
+        if (r->h.magic != RECORD_MAGIC || !r->h.count || r->h.count > LINE_LIMIT ||
+            !r->h.first || (uint64_t)r->h.first + r->h.count > SOURCE_LIMIT + 2 ||
+            !r->h.data_size || r->h.data_size > SOURCE_LIMIT || !r->h.path_size ||
+            r->h.path_size > PATH_MAX || s->bytes - offset < (size_t)r->h.path_size + r->h.data_size)
+            return false;
+        r->path = s->map + offset;
+        r->data = r->path + r->h.path_size;
+        offset += (size_t)r->h.path_size + r->h.data_size;
+        ++s->count;
+    }
+    return true;
+}
+
+static void close_history(struct history *s) {
+    if (s->map && s->map != MAP_FAILED) munmap(s->map, s->bytes);
+    if (s->fd >= 0) close(s->fd);
+}
+
+static size_t next_line(const char *data, size_t start, size_t end) {
+    const char *nl = memchr(data + start, '\n', end - start);
+    return nl ? (size_t)(nl - data) + 1 : end;
+}
+
+static int recover(uint64_t id, uint64_t first, uint64_t last) {
+    struct history s = {.fd = -1};
+    /* An incomplete tail from an interrupted append cannot invalidate earlier IDs. */
+    load_history(&s, false);
+    int status = 1;
+    if (id <= s.count) {
+        const struct record *r = &s.records[id - 1];
+        uint64_t begin = r->h.first, end = begin + r->h.count - 1;
+        if (!first) { first = begin; last = end; }
+        if (first >= begin && last <= end) {
+            size_t left = 0, right;
+            for (uint64_t i = begin; i < first; ++i)
+                left = next_line(r->data, left, r->h.data_size);
+            right = left;
+            for (uint64_t i = first; i <= last; ++i)
+                right = next_line(r->data, right, r->h.data_size);
+            status = !output(r->data + left, right - left) || fflush(stdout);
+        }
+    }
+    close_history(&s);
+    if (status) fputs("cops-read: reference unavailable\n", stderr);
+    return status;
+}
+
+/* A conservative byte/word floor avoids replacing cheap whitespace or small snippets. */
+static bool worthwhile(const char *p, size_t n, size_t marker) {
+    if (n < 48 || n <= marker) return false;
+    if (n > 128 * (marker + 1)) return true;
+    size_t words = 0;
+    bool between = true;
+    for (size_t i = 0; i < n; ++i) {
+        bool space = (unsigned char)p[i] <= ' ';
+        if (between && !space && ++words > marker + 1) return true;
+        between = space;
+    }
+    return false;
+}
+
+static void match(const struct record *r, int id, unsigned first, size_t count,
+                  const char *data, const size_t *lines, int *owners) {
+    size_t at = 0;
+    for (unsigned j = 0; j < r->h.count; ++j) {
+        unsigned line = r->h.first + j;
+        if (line >= first + count) break;
+        size_t next = next_line(r->data, at, r->h.data_size);
+        if (line >= first) {
+            size_t i = line - first, n = lines[i + 1] - lines[i];
+            if (!owners[i])
+                owners[i] = n == next - at && !memcmp(data + lines[i], r->data + at, n) ? id : -1;
+        }
+        at = next;
+    }
+}
+
+static bool projection(const struct history *s, unsigned first, size_t count,
+                       const char *data, const size_t *lines, const int *owners) {
+    size_t i = 0;
+    while (i < count) {
+        int id = owners[i];
+        size_t j = i + 1;
+        while (j < count && owners[j] == id) ++j;
+        size_t n = lines[j] - lines[i];
+        char marker[80];
+        if (id > 0) {
+            const struct header *h = &s->records[id - 1].h;
+            size_t len;
+            if (first + i == h->first && j - i == h->count)
+                len = (size_t)snprintf(marker, sizeof(marker), "@%d\n", id);
+            else
+                len = (size_t)snprintf(marker, sizeof(marker), "@%d:%zu-%zu\n", id, first + i, first + j - 1);
+            if (worthwhile(data + lines[i], n, len)) {
+                if (!output(marker, len)) return false;
+                i = j;
+                continue;
+            }
+        }
+        if (!output(data + lines[i], n)) return false;
+        i = j;
+    }
+    return fflush(stdout) == 0;
+}
+
+/* Add a record only after stdout succeeds. A torn final write blocks future compression;
+   all previously published immutable records remain recoverable. */
+static void remember(struct history *s, const struct stat *st, const char *path, unsigned first,
+                     unsigned count, const char *data, size_t size) {
+    struct header h = {.device = st->st_dev, .inode = st->st_ino, .magic = RECORD_MAGIC,
+                       .first = first, .count = count, .path_size = (uint32_t)strlen(path),
+                       .data_size = (uint32_t)size};
+    struct iovec vec[] = {{&h, sizeof(h)}, {(void *)path, h.path_size}, {(void *)data, size}};
+    if (lseek(s->fd, 0, SEEK_END) >= 0) {
+        ssize_t n = writev(s->fd, vec, 3);
+        if (n >= 0 && (size_t)n != sizeof(h) + h.path_size + size) {
+            /* Leave a partial record as a stop marker, keeping prior IDs readable. */
+        }
+    }
+}
+
+static int source(FILE *file, const char *name, uint64_t first, uint64_t last) {
+    struct stat st;
+    if (!getenv("COPS_READ_SESSION") || fstat(fileno(file), &st) || !S_ISREG(st.st_mode) ||
+        st.st_size <= 0 || st.st_size > SOURCE_LIMIT) return raw(file, first, last);
+    size_t size = (size_t)st.st_size;
+    char *data = malloc(size + 1);
+    if (!data) return raw(file, first, last);
+    ssize_t n = pread(fileno(file), data, size + 1, 0);
+    if (n != (ssize_t)size || !text_bytes((unsigned char *)data, size)) {
+        free(data);
+        return raw(file, first, last);
+    }
+    size_t begin = 0, end;
+    uint64_t line = 1;
+    while (line < first && begin < size) { begin = next_line(data, begin, size); ++line; }
+    end = begin;
+    size_t count = 0;
+    while (end < size && line <= last) { end = next_line(data, end, size); ++line; ++count; }
+    size_t *lines = NULL;
+    int *owners = NULL;
+    char *path = NULL;
+    struct history s = {.fd = -1};
+    int status = 0;
+    if (!count) goto done;
+    if (count > LINE_LIMIT || !(path = realpath(name, NULL)) || strlen(path) > PATH_MAX ||
+        !load_history(&s, true) || s.count >= RECORD_LIMIT ||
+        s.bytes > HISTORY_LIMIT - SOURCE_LIMIT - PATH_MAX - sizeof(struct header) ||
+        !(lines = malloc((count + 1) * sizeof(*lines))) || !(owners = calloc(count, sizeof(*owners)))) {
+        status = !output(data + begin, end - begin) || fflush(stdout);
+        goto done;
+    }
+    lines[0] = begin;
+    for (size_t i = 0; i < count; ++i) lines[i + 1] = next_line(data, lines[i], end);
+    for (size_t k = s.count; k > 0; --k) {
+        struct record *r = &s.records[k - 1];
+        if (r->h.device == (uint64_t)st.st_dev && r->h.inode == (uint64_t)st.st_ino &&
+            first < (uint64_t)r->h.first + r->h.count && first + count > r->h.first &&
+            r->h.path_size == strlen(path) && !memcmp(path, r->path, r->h.path_size))
+            match(r, (int)k, (unsigned)first, count, data, lines, owners);
+    }
+    if (!projection(&s, (unsigned)first, count, data, lines, owners)) { status = 1; goto done; }
+    for (size_t i = 0; i < count; ++i) {
+        if (owners[i] <= 0) {
+            remember(&s, &st, path, (unsigned)first, (unsigned)count, data + begin, end - begin);
+            break;
+        }
+    }
+done:
+    close_history(&s);
+    free(path);
+    free(lines);
+    free(owners);
+    free(data);
+    return status;
+}
+
+int main(int argc, char **argv) {
+    uint64_t first = 1, last = UINT64_MAX, id;
+    if (argc == 2 && argv[1][0] == '@') {
+        const char *p = argv[1] + 1;
+        if (number(&p, &id)) {
+            if (!*p) return recover(id, 0, 0);
+            if (*p++ == ':' && number(&p, &first) && *p++ == '-' && number(&p, &last) &&
+                !*p && first <= last) return recover(id, first, last);
+        }
+        first = 1;
+        last = UINT64_MAX;
+    }
+    if (argc < 2 || argc > 4) goto usage;
+    if (argc >= 3) {
+        const char *p = argv[2];
+        if (!number(&p, &first) || *p) goto usage;
+    }
+    if (argc == 4) {
+        const char *p = argv[3];
+        if (!number(&p, &last) || *p || first > last) goto usage;
+    }
+    FILE *file = fopen(argv[1], "rb");
+    if (!file) { perror(argv[1]); return 1; }
+    int status = source(file, argv[1], first, last);
+    if (fclose(file)) status = 1;
+    return status;
+usage:
+    fputs("usage: cops-read FILE [FIRST [LAST]] | cops-read @ID\n", stderr);
+    return 2;
+}

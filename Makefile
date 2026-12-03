@@ -24,7 +24,7 @@ HASH_LIBS = $(shell pkg-config --libs libcrypto)
 endif
 
 .PHONY: all install
-all: build/cops
+all: build/cops build/cops-read
 
 build/commands.inc: native/generate.py $(wildcard cops*.py)
 	@mkdir -p build
@@ -41,5 +41,11 @@ build/hash.so: native/hash.c Makefile
 build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | $(MAIL_PLUGIN) $(HASH_PLUGIN)
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
-install: build/cops
+build/cops-read: native/source_read.c Makefile
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
+
+install: build/cops build/cops-read
+	@test ! -e "$(BINDIR)/cops-read" || test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)"
 	./cops.py link "$(BINDIR)" --native
+	@test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)" || ln -s "$$(realpath build/cops-read)" "$(BINDIR)/cops-read"
