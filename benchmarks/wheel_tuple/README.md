@@ -61,3 +61,11 @@ under a persistent supervisor, with `COPS_BENCH_CODEX` pointing at the installed
 standalone Codex executable. Keep raw events, submissions and provider account
 data private. The original package SHA-256 is
 `661e1abd9198507b1409a20c02106d9670b2576e916d58f520316666abca6729`.
+
+To check stage isolation and generate portable aggregates after enrollment, run
+the following with a Python environment that also contains `tiktoken`.
+
+```sh
+python benchmarks/wheel_tuple_isolation.py --root "$OUT" --fixture "$FIXTURE" --out "$ISOLATION"
+python benchmarks/wheel_tuple_summary.py --root "$OUT" --canaries "$CANARY/summary.json" --invariance "$ISOLATION/summary.json" --out results.json
+```
