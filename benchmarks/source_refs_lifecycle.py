@@ -1,6 +1,7 @@
 """Compare raw and referential source reads in four cold multi-stage releases."""
 
 import argparse
+import fcntl
 from functools import partial
 import json
 import os
@@ -81,7 +82,14 @@ def main():
     p.add_argument('--model', default='gpt-6.2-sol')
     p.add_argument('--effort', default='low')
     p.add_argument('--timeout', type=int, default=900)
+    p.add_argument(
+        '--arm',
+        choices=pytest_lifecycle.ORDER,
+        help='run only the next registered arm, useful for persistent per-arm jobs',
+    )
     args = p.parse_args()
+    if args.arm and args.action != 'run':
+        p.error('--arm applies only to run')
     if args.timeout < 1:
         p.error('timeout must be positive')
     os.umask(0o077)
@@ -92,7 +100,7 @@ def main():
     plan['prompts'][0] += '\n\n' + GUIDE
     plan['source_reader_sha256'] = file_sha(args.reader)
     plan['harness_sha256']['source_refs_lifecycle'] = file_sha(Path(__file__))
-    for name in ('report_source_refs','report_pytest_lifecycle'):
+    for name in ('report_source_refs', 'report_pytest_lifecycle'):
         plan['harness_sha256'][name] = file_sha(HERE / (name + '.py'))
     plan.update(
         treatment='Same native source reader in each arm. Only the enabled arms set COPS_READ_SESSION. '
@@ -134,33 +142,64 @@ def main():
                 'Raw, reference, historical recovery and common pytest preflights passed'
             )
             return 0
-        (args.out / 'submissions').mkdir()
-        modules, reader = install(args.out, args, plan)
-        statuses = []
-        for name in plan['order']:
-            status = pytest_lifecycle.measure(
-                name, args, plan, modules, setup=partial(setup, reader)
-            )
-            print(name, status, flush=True)
-            statuses.append(status)
-        return 0 if all(s == 'completed' for s in statuses) else 1
+        with (args.out / 'enrollment.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError('enrollment is already running') from None
+            submissions = args.out / 'submissions'
+            submissions.mkdir(exist_ok=True)
+            remaining = [n for n in plan['order'] if not (submissions / n).exists()]
+            if args.arm and remaining[:1] != [args.arm]:
+                raise ValueError(
+                    'the specified arm is not the next unstarted enrollment'
+                )
+            if not remaining:
+                raise ValueError('all arms have already started')
+            modules, reader = install(args.out, args, plan)
+            statuses = []
+            for name in ([args.arm] if args.arm else remaining):
+                status = pytest_lifecycle.measure(
+                    name, args, plan, modules, setup=partial(setup, reader)
+                )
+                print(name, status, flush=True)
+                statuses.append(status)
+            return 0 if all(s == 'completed' for s in statuses) else 1
     except (OSError, ValueError) as exc:
         p.exit(2, f'{p.prog}: {exc}\n')
 
 
 def install(dst, args, plan):
     modules = dst / 'modules'
-    modules.mkdir()
-    shutil.copyfile(HERE / 'pytest_observer.py', modules / '_run_observer.py')
-    for n, h in plan['module_sha256'].items():
-        shutil.copyfile(args.candidate / n, modules / n)
-        if file_sha(modules / n) != h:
-            raise ValueError('pytest module changed before enrollment')
+    modules.mkdir(exist_ok=True)
     reader = dst / 'reader'
-    shutil.copyfile(args.reader, reader)
-    reader.chmod(0o500)
-    if file_sha(reader) != plan['source_reader_sha256']:
-        raise ValueError('native reader changed before enrollment')
+    files = [
+        (args.reader, reader, plan['source_reader_sha256']),
+        (
+            HERE / 'pytest_observer.py',
+            modules / '_run_observer.py',
+            plan['harness_sha256']['pytest_observer'],
+        ),
+    ]
+    files.extend(
+        (args.candidate / n, modules / n, h) for n, h in plan['module_sha256'].items()
+    )
+    for src, target, digest in files:
+        if not target.exists():
+            # A killed setup can be restarted without accepting a partial artifact.
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+                with src.open('rb') as stream:
+                    shutil.copyfileobj(stream, tmp)
+            path = Path(tmp.name)
+            try:
+                path.chmod(0o500 if target == reader else 0o400)
+                if file_sha(path) != digest:
+                    raise ValueError('registered input changed during setup')
+                path.replace(target)
+            finally:
+                path.unlink(missing_ok=True)
+        elif file_sha(target) != digest:
+            raise ValueError('existing frozen artifact differs from registered input')
     return modules, reader
 
 

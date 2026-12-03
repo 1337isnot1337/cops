@@ -173,10 +173,14 @@ def session(arm, work, private, model, effort, options=(), *, context=None):
                 for line in proc.stdout:
                     raw.write(line)
                     event = json.loads(line)
-                    if context and context.get('durable_events'):
+                    method = event.get('method')
+                    durable = context and context.get('durable_events')
+                    if durable or 'result' in event or method in {
+                        'turn/started', 'turn/completed', 'item/completed', 'thread/tokenUsage/updated'
+                    }:
                         raw.flush()
-                        if event.get('method') in ('thread/tokenUsage/updated', 'turn/completed'):
-                            os.fsync(raw.fileno())
+                    if durable and method in ('thread/tokenUsage/updated', 'turn/completed'):
+                        os.fsync(raw.fileno())
                     queue.put(event)
             finally:
                 queue.put(None)
