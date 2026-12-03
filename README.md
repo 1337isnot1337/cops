@@ -1,6 +1,6 @@
 # cops (Compact OPerationS)
 
-`cops` is a shell interface for **coding agents**. It encodes operations as one-token commands and returns compact answers for Git, GitHub, SSH, files, JSON, jobs, and Linux services and processes.
+`cops` is a shell interface for **coding agents**. It encodes operations as one-token commands and returns compact answers for Agent Mail, Git, GitHub, SSH, files, JSON, jobs, and Linux services and processes.
 
 ## Install in the agent shell
 
@@ -12,9 +12,9 @@ cd cops
 make install BINDIR="$HOME/.local/bin"
 ```
 
-The installer creates the native executable link `c` and stable numeric commands. The C engine handles discovery, ordinary tracebacks, file reads, folded ranges, local Git probes, file metadata and process paths. If pkg-config finds Jansson 2.14+ or OpenSSL libcrypto, it also builds native JSON field selection or SHA-256, respectively. Run `build/cops --native-ids` for the base IDs compiled on this host.
+The installer creates the C executable link `c` and stable numeric commands. Native operations include command discovery, file and source reads, repository inspection, tracebacks, and process paths. Jansson 2.14+ enables JSON, local job polling (including `502`), text searches and GitHub issue fields. OpenSSL libcrypto enables SHA-256. For Agent Mail, install Jansson and libcurl 7.63+. The CLI loads its HTTP library only when a mail operation needs it.
 
-GitHub, SSH, job watching (including `502`), and other unported operations call their Python handlers directly. A native handler can also defer options such as `--save`, exceptional input or oversized output to the reference implementation. Keep the checkout and Python runtime available. Re-run `make install` after an update. To install from source without a compiler, use `./cops.py link DIR` in a fresh directory on `PATH`.
+Run `build/cops --native-ids` to see the base IDs compiled on your host. Other operations, including SSH, use the Python implementation. A C handler can also use Python for an unsupported option or input. Keep the checkout and Python available. Re-run `make install` after an update. For the Python command set on a host without a compiler, use `./cops.py link DIR` in a fresh directory on `PATH`.
 
 Run `23` to verify the installation. Individual operations use the corresponding local tools, including Git, ripgrep, OpenSSH and systemd. GitHub operations use an authenticated `gh`.
 
@@ -29,7 +29,23 @@ Use `8 traceback` to find an unfamiliar operation and its operands, or `8 502` f
 150 123                  # latest issue comment URL
 ```
 
-`502 /path/to/job` takes 5 command-text tokens in both `o200k_base` and `cl100k_base`. The equivalent `cops job watch /path/to/job --json` takes 10, or 17 with the explicit defaults `--until terminal --timeout 300`. The handler, output and exit status are shared. With only the `c` link installed, use `c 502 /path/to/job`. For the tokenizer and output comparisons, run [the benchmark](benchmarks/tokens.py) with Python and `tiktoken`.
+`502 /path/to/job` takes 5 command-text tokens in both `o200k_base` and `cl100k_base`. The equivalent `cops job watch /path/to/job --json` takes 10, or 17 with the explicit defaults `--until terminal --timeout 300`. Both forms request the same watch and exit status. With only the `c` link installed, use `c 502 /path/to/job`. For the tokenizer and output comparisons, run [the benchmark](benchmarks/tokens.py) with Python and `tiktoken`.
+
+## Agent Mail
+
+`178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. An empty inbox produces zero bytes on stdout. `174` acknowledges a message explicitly.
+
+| Agent command | Operation |
+| --- | --- |
+| `170 [N]` · `178 [N]` | Peek at unread headers (default 20), or take unread messages (default 1). |
+| `171 ID` · `172 ID BODY` | Read a delivered message in full, or reply in its thread. |
+| `173 TO SUBJECT BODY` | Send a message. Add `--thread` or `--topic` when needed. Send and reply accept `--key` for server idempotency. |
+| `174 ID` · `177` | Acknowledge a message, or list project agents. |
+| `175 PATH...` · `176 ID...` | Reserve paths exclusively for an hour, or release the specified lease IDs. Conflicts report the owner and return status 1. |
+
+Set `COPS_MAIL_URL` to your Agent Mail MCP endpoint and `COPS_MAIL_PROJECT` and `COPS_MAIL_AGENT` to the registered project and identity. Agents with a session binding can use the numbers immediately. A session hook can write a private, owner-only JSON file at `$XDG_STATE_HOME/cops/mail/SESSION.json` (default `~/.local/state`) with string fields `url`, `project`, and `agent`. The client selects it using `COPS_MAIL_SESSION`, `CODEX_THREAD_ID`, or `CLAUDE_CODE_SESSION_ID`, in that order. Explicit routing variables take precedence. Supply an optional bearer credential through `COPS_MAIL_TOKEN`. Remote bearer authentication requires HTTPS. The client sends each mutation once.
+
+Nine fixture workflows took **1,346 tokens through the shell CLI versus 2,852 with direct MCP calls** in `o200k_base` with both interfaces already known. Each workflow checked its result and mail state. [Benchmark method and cold-session results](benchmarks/RESULTS.md#agent-mail)
 
 ## Fewer tool calls
 

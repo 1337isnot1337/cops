@@ -35,6 +35,17 @@ python3 benchmarks/interactions.py --score traces.jsonl
 
 To run a coding model against the same tasks, use `--fixtures DIR` to create inputs and print the prompts. Start an independent session per task and variant. Keep the system instructions, any map taught to the model, all lookups, retries and failed attempts. Store one JSON object per attempt with `task`, `variant`, `tools` and `messages`. The final assistant message contains the answer in the format requested by the prompt. Pass the JSONL file to `--score` for exact-answer grading. The scorer reads the trace without executing its commands. The deterministic scores above come from the built-in trajectories.
 
+## Agent Mail
+
+`python benchmarks/mail.py --checkout .` installs the compiled numeric links in a temporary directory, executes them against a loopback Agent Mail fixture, and checks their results, request counts, and read, acknowledgment and reservation effects. Nine scripted workflows use the same task prompts and final answers. The direct MCP baseline uses short, unqualified tool names and decoded payloads. The wrapped baseline uses the longer MCP tool names and content envelopes. The CLI count includes the shell tool request, response and exit status. Provider-specific schemas and billing metadata are excluded.
+
+| Encoding | Direct MCP, warm / cold | Wrapped MCP, warm / cold | Numeric CLI, warm / cold |
+| --- | ---: | ---: | ---: |
+| o200k_base | 2,852 / 3,185 | 4,009 / 4,342 | 1,346 / 1,814 |
+| cl100k_base | 2,858 / 3,191 | 3,982 / 4,315 | 1,335 / 1,803 |
+
+Warm totals assume the interfaces are known. Cold totals count the primer afresh for each task. The CLI primer costs 53 tokens and includes all nine IDs. The direct primer costs 38 tokens. Each fixture has a preconfigured identity. Showing the synthetic binding in context costs another 36 or 35 tokens once per session, respectively. The smallest win is an isolated cold empty-inbox check on cl100k_base, 138 → 137 tokens. A multi-step coordination task on o200k_base went from 1,060 to 440 warm tokens. All nine tasks passed in each arm. These are fixed command trajectories.
+
 ## C process latency
 
 `make && python3 benchmarks/startup.py` runs the same installed commands in fresh processes, checks stdout, stderr and exit status, and reports median and p95 elapsed time. It alternates the implementations, discards two warmups and times 25 runs per implementation and command. Fixtures and binaries are warm in the OS cache. The measurements include Git subprocesses for Git probes.

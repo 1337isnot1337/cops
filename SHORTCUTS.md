@@ -4,6 +4,10 @@ For one-token invocations, run `c id GROUP` for a short lookup or `c id GROUP VE
 
 The first column gives the complete agent invocation. Run a command with `--help` for its options.
 
+## Agent Mail
+
+`170 [N]` peek, `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 PATH...` reserve, `176 ID...` release, `177` agents, `178 [N]` take unread. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](README.md#agent-mail).
+
 ## Start with the smallest answer
 
 Use `c id repo` for Git operations and their IDs. Use `--help` when you need the arguments and descriptions. These shorter reads accept `--json` and `--save FILE`. GitHub reads also accept `-R OWNER/REPO`.

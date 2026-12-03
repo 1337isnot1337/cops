@@ -30,6 +30,9 @@ def add_mail_parsers(commands):
             if label in ('ID', 'N'):
                 options['type'] = positive_int
             leaf.add_argument(label.lower(), **options)
+        if name == 'reserve':
+            leaf.add_argument('--reason')
+            leaf.add_argument('--ttl', type=positive_int, metavar='SECONDS')
         if name == 'send':
             leaf.add_argument('--thread')
             leaf.add_argument('--topic')
@@ -46,10 +49,10 @@ def mail_call(args):
     if not os.access(binary, os.X_OK):
         raise CopsError('build mail with make, libcurl and Jansson')
     words = []
-    for key in ('thread', 'topic', 'key'):
+    for key in ('thread', 'topic', 'key', 'reason', 'ttl'):
         value = getattr(args, key, None)
         if value is not None:
-            words.append('--' + key + '=' + value)
+            words.append(f'--{key}={value}')
     if args.mail_fields:
         words.append('--')
     for field in args.mail_fields:
