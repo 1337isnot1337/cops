@@ -7,7 +7,7 @@ from cops import CopsError, positive_int
 
 
 def add_mail_parsers(commands):
-    group = commands.add_parser('mail', help='Agent Mail inbox, messages and file reservations')
+    group = commands.add_parser('mail', help='Agent Mail')
     verbs = group.add_subparsers(required=True)
     definitions = (
         ('inbox', 'peek unread mail without marking it read', ('N?',)),
