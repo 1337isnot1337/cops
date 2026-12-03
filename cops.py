@@ -803,6 +803,10 @@ def execute(args):
     previous = OP_DEADLINE
     if hasattr(args, 'timeout') and args.handler.__name__ != 'job_watch':
         OP_DEADLINE = time.monotonic() + args.timeout
+        if args.handler in (repo_check, repo_inspect):
+            native = os.environ.pop('_COPS_NATIVE_REPO_DEADLINE_MS', '')
+            if native.isascii() and native.isdecimal() and len(native) <= 20:
+                OP_DEADLINE = min(OP_DEADLINE, int(native) / 1000)
     try:
         if getattr(args, 'host', None) is not None and not args.host.strip():
             raise CopsError('SSH host must not be empty')
@@ -832,6 +836,7 @@ if __name__ == '__main__':
     native_argv0 = os.environ.pop('_COPS_NATIVE_ARGV0', None)
     if native_argv0 is None:
         os.environ.pop('_COPS_NATIVE_JOB_RESUME', None)
+        os.environ.pop('_COPS_NATIVE_REPO_DEADLINE_MS', None)
     else:
         sys.argv[0] = native_argv0
     # Private, single-use entry point for a gh response already fetched by the C frontend.
