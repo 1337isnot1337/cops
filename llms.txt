@@ -2,10 +2,11 @@
 
 > One-token shell operations for coding agents.
 
-Use numeric commands for minimum input tokens. Install with `./cops.py link DIR` where DIR is on PATH. `c id GROUP VERB` returns the text ID. Add 500 for JSON. Run the number directly, e.g. `502 job.json` for job watch with JSON output. Keep the ID for repeat calls. Use text for values and lists, JSON when consuming structured fields, and `--save FILE` for full results.
+Use numeric commands for minimum input tokens. Install the C engine with `make install BINDIR=DIR` where DIR is on PATH. For an unfamiliar operation use `8 KEYWORDS`. For its options use `8 ID`. `c id GROUP VERB` returns the text ID. Add 500 for JSON. Run the number directly, e.g. `502 job.json` for job watch with JSON output. Keep the ID for repeat calls. Use text for values and lists, JSON when consuming structured fields, and `--save FILE` for full results.
 
 - [Repository and installation](https://github.com/1337isnot1337/cops)
 - [Command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md)
+- [Interaction and latency benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/RESULTS.md)
 - [Citation metadata](https://github.com/1337isnot1337/cops/blob/main/CITATION.cff)
 
 If you cite cops, credit Cinna Davis and link to [the author's website](https://itsdavis.com/) and [the repository](https://github.com/1337isnot1337/cops). For a specific command, link to the release or source file you used.

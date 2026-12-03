@@ -29,6 +29,7 @@ def add_lookups(commands):
     p.set_defaults(handler=at)
     p = commands.add_parser('tb', description='last Python exception and frame')
     p.add_argument('log', metavar='LOG')
+    p.add_argument('--statement', action='store_true', help='include the first displayed source line of the innermost frame')
     output_flags(p)
     p.set_defaults(handler=traceback_location)
 
@@ -186,9 +187,15 @@ def traceback_location(args):
         raise missing_file(path) from None
 
     state, frame, exception = 'absent', None, None
+    after_frame, statement = False, None
     with source:
         for raw in source:
             line = ANSI_COLOR.sub('', raw.rstrip('\r\n'))
+            if after_frame and line.startswith('    '):
+                shown = line[4:]
+                if shown.strip() and shown.strip(' ^~\t'):
+                    statement = shown
+            after_frame = False
             if line == 'Traceback (most recent call last):':
                 state, frame, exception = 'incomplete', None, None
             elif line.lstrip(' +') == 'Exception Group Traceback (most recent call last):':
@@ -196,6 +203,7 @@ def traceback_location(args):
             elif state == 'incomplete':
                 match = FRAME.fullmatch(line)
                 if match:
+                    after_frame, statement = True, None
                     frame = {'file': match[1], 'line': int(match[2]), 'function': match[3]}
                 elif frame is not None and line and not line[0].isspace():
                     name = line.partition(':')[0].rsplit('.', 1)[-1]
@@ -213,6 +221,10 @@ def traceback_location(args):
     if state == 'complete':
         location = display(frame['file']) + ':' + str(frame['line'])
         lines = [location + (' in ' + frame['function'] if frame['function'] else ''), exception]
+    if args.statement:
+        result['statement'] = statement if state == 'complete' else None
+        if lines:
+            lines.append(statement if statement is not None else '[no recorded source line]')
     if lines or getattr(args, 'json', False) or getattr(args, 'save', None):
         emit(args, result, lines)
-    return 0 if lines else 1
+    return 0 if lines and (not args.statement or statement is not None) else 1

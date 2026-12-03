@@ -1,5 +1,6 @@
 """Short, read-only commands for source text, Git objects, and HTTP response codes."""
 
+import argparse
 import base64
 from itertools import groupby, islice
 import json
@@ -25,6 +26,12 @@ def add_reads(commands):
     p.add_argument('file')
     line_options(p)
     p.set_defaults(handler=file_lines)
+    p = commands.add_parser('fold', help='fold repeated log lines')
+    p.add_argument('file', metavar='FILE')
+    p.add_argument('ranges', nargs='*', metavar='N[-M]', type=line_range)
+    p.add_argument('-n', '--limit', type=positive_int, default=40, help='maximum runs (default 40)')
+    output_flags(p)
+    p.set_defaults(handler=fold_lines)
     http = commands.add_parser('http', help='HTTP response status')
     p = http.add_subparsers(required=True).add_parser('status', help='GET one URL and show final HTTP status')
     p.add_argument('url')
@@ -82,6 +89,59 @@ def file_lines(args):
         raise missing_file(path) from None
     with stream as source:
         return emit_lines(args, slice_lines(args, source), file=str(path.absolute()))
+
+
+def line_range(value):
+    first, dash, last = value.partition('-')
+    if first.isascii() and first.isdecimal() and int(first) > 0:
+        if not dash:
+            return int(first), int(first)
+        if not last:
+            return int(first), None
+        if last.isascii() and last.isdecimal() and int(last) >= int(first):
+            return int(first), int(last)
+    raise argparse.ArgumentTypeError('expected N, N-M or N- with positive, ordered line numbers')
+
+
+def selected_lines(stream, ranges):
+    # Consume the union once in file order, including overlapping ranges only once.
+    cursor = 1
+    for first, last in sorted(ranges or [(1, None)], key=lambda r: r[0]):
+        first = max(first, cursor)
+        if last is not None and last < first:
+            continue
+        chunk = islice(stream, first - cursor, None if last is None else last - cursor + 1)
+        yield from enumerate(chunk, first)
+        if last is None:
+            break
+        cursor = last + 1
+
+
+def fold_lines(args):
+    path = Path(args.file).expanduser()
+    try:
+        source = path.open('rb')
+    except FileNotFoundError:
+        from cops_lookup import missing_file
+        raise missing_file(path) from None
+    runs, previous, resume = [], None, None
+    with source:
+        for num, raw in selected_lines(source, args.ranges):
+            if raw == previous and runs[-1][1] == num - 1:
+                runs[-1][1] = num
+            elif len(runs) == args.limit:
+                resume = num
+                break
+            else:
+                runs.append([num, num, raw.removesuffix(b'\n').decode('utf-8', 'surrogateescape')])
+            previous = raw
+    lines = [f'{first}-{last}\t{line}' if first != last else f'{first}\t{line}'
+             for first, last, line in runs]
+    if resume is not None:
+        lines.append(f'+{resume}')
+    emit(args, {'file': str(path.absolute()), 'runs': runs, 'next': resume}, lines,
+         end='\n' if lines else '')
+    return 0
 
 
 def blob_lines(args):

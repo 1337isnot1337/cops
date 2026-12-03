@@ -1,0 +1,59 @@
+# Coding-agent interaction and latency benchmarks
+
+## Tokens per correct task
+
+Seven deterministic workflows execute real shell commands against local fixtures. Each arm gets its own short instructions, task prompt and shell schema. The cold traceback workflow starts from the v0.2.1 ID inventory or a keyword query. The known-command control gets its ID in both arms. The range baseline already batches its two reads in one shell call. For sparse lines and run counts the baselines use `sed` and `uniq -c`.
+
+Each workflow derives a final answer from the observed tool results. The grader checks that answer against an independent fixture value. **Visible** counts the serialized schema, instructions, messages, tool calls, exits, stdout, stderr and final answer once. **Uncached** estimates the cost of resending the entire visible history at every assistant turn. Both include lookup and recovery calls. The denominator is the number of correct tasks, and failed attempts stay in the numerator.
+
+| Encoding | Correct, old / new | Visible tokens per correct task, old → new | Uncached estimate per correct task, old → new |
+| --- | --- | ---: | ---: |
+| o200k_base | 7/7 · 7/7 | 401.0 → 284.4 | 680.3 → 542.7 |
+| cl100k_base | 7/7 · 7/7 | 394.6 → 278.9 | 668.0 → 531.6 |
+
+| Task | Previous route | New route | Visible tokens, o200k_base |
+| --- | --- | --- | ---: |
+| Watch option choices | Full help for ID 502 | Signature for ID 502 | 446 → 220 |
+| Unknown traceback operation | List the ID map, then use the matched ID | Search by keyword, then use the matched ID | 761 → 254 |
+| Exception and recorded source | Locate the frame, then search the log | Read both in one call | 312 → 211 |
+| Two windows of a repetitive log | Two ranges in one shell call | One folded range query | 384 → 248 |
+| Three sparse singleton lines | One sed invocation | Folded read with coordinates | 201 → 209 |
+| Counts across 45 runs | One uniq invocation | Two pages of numbered runs | 536 → 680 |
+| Known file size | Direct ID | Same ID | 167 → 169 |
+
+The two-token difference in the control comes from the primers. Coordinate and pagination overhead can make folding more expensive. Use `uniq -c` for counts alone and a direct line selector for sparse values. The percentages describe this fixture mix. Model task-selection accuracy and provider billing require separate measurements.
+
+### Reproduce or score agent trials
+
+Use Python with `tiktoken`, Git and ripgrep. From the checkout, run:
+
+```sh
+git worktree add --detach ../cops-baseline v0.2.1
+python3 benchmarks/interactions.py --baseline ../cops-baseline --save traces.jsonl
+python3 benchmarks/interactions.py --score traces.jsonl
+```
+
+To run a coding model against the same tasks, use `--fixtures DIR` to create inputs and print the prompts. Start an independent session per task and variant. Keep the system instructions, any map taught to the model, all lookups, retries and failed attempts. Store one JSON object per attempt with `task`, `variant`, `tools` and `messages`. The final assistant message contains the answer in the format requested by the prompt. Pass the JSONL file to `--score` for exact-answer grading. The scorer reads the trace without executing its commands. The deterministic scores above come from the built-in trajectories.
+
+## C process latency
+
+`make && python3 benchmarks/startup.py` runs the same installed commands in fresh processes, checks stdout, stderr and exit status, and reports median and p95 elapsed time. It alternates the implementations, discards two warmups and times 25 runs per implementation and command. Fixtures and binaries are warm in the OS cache. The measurements include Git subprocesses for Git probes.
+
+| Operation | Python median ms | C median ms | Python / C p95 ms |
+| --- | ---: | ---: | ---: |
+| Discover the traceback command | 96.01 | 2.04 | 113.08 / 2.58 |
+| File byte size | 80.58 | 1.80 | 97.33 / 2.25 |
+| Three lines of a file | 72.25 | 1.64 | 85.67 / 1.95 |
+| Fold 4,000 repeated log lines and the final result | 75.67 | 1.84 | 87.61 / 2.22 |
+| Exception and recorded source line | 90.30 | 2.13 | 120.08 / 2.71 |
+| Select a JSON field | 104.57 | 2.26 | 171.59 / 3.04 |
+| SHA-256 | 106.75 | 3.46 | 160.65 / 5.53 |
+| Current Git branch | 97.57 | 3.79 | 132.25 / 4.38 |
+| Git root | 81.16 | 3.20 | 115.50 / 3.84 |
+| Process working directory | 89.30 | 1.92 | 97.51 / 2.37 |
+
+These are local Linux x86-64 results with GCC 16.2, `-O2`, Python 3.14, Jansson and OpenSSL. Re-run on the target host for its performance. Remote APIs, long-running watches and model latency have different costs.
+
+## Design references
+
+The compact signatures and on-demand detail draw on [toolgz signature rendering](https://github.com/dperussina/toolgz/blob/d0c31ee3b76d50c487d7f1f1837193b9a02e6eb4/src/render/index.ts), [mcp-compressor schema lookup](https://github.com/atlassian-labs/mcp-compressor/blob/225a61212c3a951a41ebbc4973f6e64e34616151/python/mcp-compressor/mcp_compressor/core.py) and [mcpc tool discovery](https://github.com/apify/mcpc/blob/b243cf9364189f04e05658eb524753eab724e170/src/cli/commands/tools.ts). Numbered, recoverable log folding draws on [RTK's log compression](https://github.com/rtk-ai/rtk/blob/c089965bb45fab320403b5f560969d92b22b4f65/src/cmds/system/log_cmd.rs). If citing the cops measurements, credit Cinna Davis and link to [the author's website](https://itsdavis.com/) and [the benchmark source](https://github.com/1337isnot1337/cops/tree/v0.3.0/benchmarks).

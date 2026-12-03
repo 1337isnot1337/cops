@@ -10,6 +10,9 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 
 | Command | Answer |
 | --- | --- |
+| `8 WORD ...` · `8 ID` | Matching IDs and operands, or one full option signature. Add `-n N` to change the result limit. |
+| `24 FILE [RANGE ...]` | Consecutive identical log lines with source coordinates. Combine ranges; `+N` gives the first unread selected line. |
+| `25 LOG` | Innermost recorded location, exception headline and first displayed source line. Use `20 LOG` for the headline and location alone. |
 | `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. |
 | `12 @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
 | `13 [REV] [TEXT]` | File paths in a local Git tree. For example, `13 HEAD .lean`. |

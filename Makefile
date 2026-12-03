@@ -1,0 +1,27 @@
+CC ?= cc
+CPPFLAGS ?=
+CFLAGS ?= -O2
+BINDIR ?= $(HOME)/.local/bin
+
+# Standard Linux build; use installed libraries for matching native operations.
+ifneq ($(shell pkg-config --atleast-version=2.14 jansson 2>/dev/null && echo yes),)
+NATIVE_CFLAGS += -DCOPS_JANSSON $(shell pkg-config --cflags jansson)
+NATIVE_LIBS += $(shell pkg-config --libs jansson)
+endif
+ifneq ($(shell pkg-config --exists libcrypto 2>/dev/null && echo yes),)
+NATIVE_CFLAGS += -DCOPS_CRYPTO $(shell pkg-config --cflags libcrypto)
+NATIVE_LIBS += $(shell pkg-config --libs libcrypto)
+endif
+
+.PHONY: all install
+all: build/cops
+
+build/commands.inc: native/generate.py $(wildcard cops*.py)
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/generate.py > "$$tmp"; mv "$$tmp" "$@"
+
+build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
+
+install: build/cops
+	./cops.py link "$(BINDIR)" --native

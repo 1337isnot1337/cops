@@ -4,19 +4,23 @@
 
 ## Install in the agent shell
 
-On Linux with Python 3.11+, run this once. Use a directory on the agent’s `PATH` for the links.
+Build on Linux with a C17 compiler, Make and Python 3.11+. Choose a directory on the agent’s `PATH`.
 
 ```sh
 git clone https://github.com/1337isnot1337/cops.git
 cd cops
-./cops.py link "$HOME/.local/bin"
+make install BINDIR="$HOME/.local/bin"
 ```
 
-The installer creates `c` and the numeric commands. Run `23` to verify the installation. Individual operations use the corresponding local tools, including Git, ripgrep, OpenSSH and systemd. GitHub operations use an authenticated `gh`.
+The installer creates the native executable link `c` and stable numeric commands. The C engine handles discovery, ordinary tracebacks, file reads, folded ranges, local Git probes, file metadata and process paths. If pkg-config finds Jansson 2.14+ or OpenSSL libcrypto, it also builds native JSON field selection or SHA-256, respectively. Run `build/cops --native-ids` for the base IDs compiled on this host.
+
+GitHub, SSH, job watching (including `502`), and other unported operations call their Python handlers directly. A native handler can also defer options such as `--save`, exceptional input or oversized output to the reference implementation. Keep the checkout and Python runtime available. Re-run `make install` after an update. To install from source without a compiler, use `./cops.py link DIR` in a fresh directory on `PATH`.
+
+Run `23` to verify the installation. Individual operations use the corresponding local tools, including Git, ripgrep, OpenSSH and systemd. GitHub operations use an authenticated `gh`.
 
 ## One-token commands for agents
 
-Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
+Use `8 traceback` to find an unfamiliar operation and its operands, or `8 502` for one operation’s options. In signatures, the text after `#` is the operation name. Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
 
 ```sh
 2 /path/to/job           # job watch
@@ -26,6 +30,19 @@ Use `c id job watch` to look up one operation, `c id job` to list a group, or `c
 ```
 
 `502 /path/to/job` takes 5 command-text tokens in both `o200k_base` and `cl100k_base`. The equivalent `cops job watch /path/to/job --json` takes 10, or 17 with the explicit defaults `--until terminal --timeout 300`. The handler, output and exit status are shared. With only the `c` link installed, use `c 502 /path/to/job`. For the tokenizer and output comparisons, run [the benchmark](benchmarks/tokens.py) with Python and `tiktoken`.
+
+## Fewer tool calls
+
+| Task | Invocation |
+| --- | --- |
+| Find operations by keyword, with argument order | `8 file size` |
+| Read the final exception, innermost location and its first displayed source line | `25 build.log` |
+| Read several ranges together and fold consecutive identical lines | `24 build.log 1-30 90-120` |
+| Recover original lines from the same file | `11 build.log 90 120` |
+
+`25` reads only the log. An absent recorded source line returns status 1 with the known frame and exception. `24` returns numbered runs covering the union of the requested ranges in file order. Use `N`, `N-M` or `N-`. Each invocation defaults to 40 runs. A final `+N` gives the first unread selected line. Resume at that line and retain any later range boundaries. `524` gives JSON triples of first line, last line and text, plus the continuation. For a known command, call its ID directly.
+
+[Whole-interaction token counts and C latency measurements](benchmarks/RESULTS.md) include the lookup cost, recovery calls and cases where a native shell command wins.
 
 ## Examples
 
