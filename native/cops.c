@@ -469,6 +469,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "jobs.inc"
 #include "trace.inc"
 #include "capture.inc"
+#include "fs_scan.inc"
 #include "git.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
@@ -502,6 +503,9 @@ static handler implementation(int id) {
     case 37:
     case 38:
         return git_scalar;
+    case 120:
+    case 121:
+        return fs_scan;
     case 123:
     case 124:
         return file_stat;
