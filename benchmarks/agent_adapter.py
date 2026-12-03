@@ -103,7 +103,8 @@ def _namespace(arm, directory, private_directory, context=None):
                      "--dir", "/usr/local/bin", "--symlink", "/usr/local/lib/agent-check/atomic_check.py",
                      "/usr/local/bin/atomic-check", "--ro-bind", requirements, "/etc/codex/requirements.toml"])
         path = "/usr/local/bin:" + path
-        pytest_env.update(COPS_BENCH_EDIT_HOOKS="1", PYTHONPATH="/work/src")
+        pytest_env.update(COPS_BENCH_EDIT_HOOKS="1" if settings.get("startup_hooks", True) else "0",
+                          PYTHONPATH="/work/src")
     if arm == "treatment":
         source = Path(os.environ.get("COPS_BENCH_SOURCE", Path(__file__).resolve().parents[1])).resolve(strict=True)
         engine = (source / "build/cops").resolve(strict=True)

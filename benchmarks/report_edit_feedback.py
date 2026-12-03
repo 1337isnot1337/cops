@@ -139,10 +139,12 @@ def observations(private):
             and r['suite_sha256'] == suite_code
         )
         key = r['code_sha256']
-        repeated = canonical and key in seen
+        completed = r['status'] in (0, 1)
+        exact = canonical and r['collected'] == 28 and completed
+        repeated = exact and key in seen
         if repeated:
             duplicate[r['origin']] += 1
-        if canonical:
+        if completed and canonical:
             seen.add(key)
         trace.append(
             dict(
@@ -153,7 +155,11 @@ def observations(private):
                 code_sha256=key,
                 suite_sha256=r['suite_sha256'],
                 targeted_cases_sha256=r['targeted_cases_sha256'],
-                exact_target_coverage=canonical,
+                selected_all_focused_cases=canonical,
+                exact_focused_suite=exact,
+                broader_success_including_focused=canonical
+                and r['collected'] > 28
+                and r['status'] == 0,
                 repeated_target_coverage=bool(repeated),
                 seconds=round((r['end'] - r['start']) / 1e9, 6),
             )
@@ -174,10 +180,16 @@ def observations(private):
 
 def audit_trace(private, t):
     import tiktoken
+    from tree_sitter import Language, Parser
+    import tree_sitter_bash
+    from agent_commands import literal, unwrapped
+
+    parser = Parser(Language(tree_sitter_bash.language()))
     enc = tiktoken.get_encoding("o200k_base")
     totals = Counter()
     first = None
     action_log = []
+    after_edit = False
     for l in (private / 'events.jsonl').read_text().splitlines():
         e = json.loads(l)
         p = e.get('params')
@@ -192,9 +204,19 @@ def audit_trace(private, t):
                 if 'atomic-check' in json.dumps(x):
                     totals['additional_context_entries_naming_check'] += 1
                     text = x.get('text', '')
-                    totals['receipt_estimated_tokens'] += len(enc.encode(text, disallowed_special=()))
-                    totals['positive_receipts'] += text == 'atomic-check ok'
-                    action_log.append('hook ok' if text == 'atomic-check ok' else 'hook diagnostic')
+                    totals['receipt_estimated_tokens'] += len(
+                        enc.encode(text, disallowed_special=())
+                    )
+                    positive = bool(re.fullmatch(r'atomic-check ok(?: [0-9]+)?', text))
+                    totals['positive_receipts'] += positive
+                    action_log.append(
+                        dict(
+                            kind='hook',
+                            positive=positive,
+                            estimated_tokens=len(enc.encode(text)),
+                            after_edit=after_edit,
+                        )
+                    )
         if e.get('method') != 'item/completed':
             continue
         item = p.get('item', {})
@@ -203,6 +225,7 @@ def audit_trace(private, t):
             totals['file_change_items'] += 1
             if item.get('status') == 'completed':
                 totals['successful_file_change_items'] += 1
+                after_edit = True
             for change in item.get('changes', []):
                 if 'src/click/' in (change.get('path') or ''):
                     totals['source_path_changes_in_file_tools'] += 1
@@ -210,16 +233,69 @@ def audit_trace(private, t):
             c = item.get('command', '')
             if re.search(r'(?<![\w-])atomic-check(?![\w-])', c):
                 totals['shell_items_naming_atomic_check'] += 1
-                action_log.append('shell invokes atomic-check')
             if re.search(r'(?<![\w-])pytest(?![\w-])', c):
                 totals['shell_items_naming_pytest'] += 1
-                action_log.append('shell names pytest')
+            stack = [parser.parse(unwrapped(c).encode()).root_node]
+            while stack:
+                node = stack.pop()
+                if node.type in ('function_definition', 'heredoc_body', 'comment'):
+                    continue
+                stack.extend(reversed(node.named_children))
+                if node.type != 'command':
+                    continue
+                name = literal(node.child_by_field_name('name'))
+                words = [literal(w) for w in node.children_by_field_name('argument')]
+                is_pytest = name in ('pytest', 'py.test') or (
+                    name in ('python', 'python3')
+                    and any(
+                        words[j : j + 2] == ['-m', 'pytest']
+                        for j in range(len(words) - 1)
+                    )
+                )
+                if name in ('atomic-check', '/usr/local/bin/atomic-check') or is_pytest:
+                    # Safelist the exact arguments seen in this fixture. Unexpected
+                    # operands remain private and cannot expose source or local paths.
+                    safe = {
+                        '-B',
+                        '-m',
+                        'pytest',
+                        '-q',
+                        '-p',
+                        'no:cacheprovider',
+                        'tests/test_atomic_if_changed.py',
+                        '-W',
+                        'ignore::pytest.PytestRemovedIn10Warning',
+                    }
+                    displayed = [w if w in safe else '<operand>' for w in words]
+                    env = (
+                        'PYTHONPATH=src '
+                        if any(
+                            w.type == 'variable_assignment'
+                            and w.text == b'PYTHONPATH=src'
+                            for w in node.named_children
+                        )
+                        else ''
+                    )
+                    shown = env + ' '.join([name, *displayed])
+                    action_log.append(
+                        dict(
+                            kind='shell',
+                            command=shown,
+                            shell_item_exit=item.get('exitCode'),
+                            after_edit=after_edit,
+                        )
+                    )
+                    totals['written_check_commands'] += 1
             if re.search(
                 r'\bwrite_(?:text|bytes)\(|\bopen\([^\n]{1,200},\s*["\x27][wa]|(?:^|\s)(?:sed|perl)\s+-\S*i|\bpatch\s+-p',
                 c,
             ):
                 totals['shell_items_with_recognizable_edit_syntax'] += 1
-    return dict(initial_request_input_tokens=first, counts=dict(totals), ordered_check_actions=action_log)
+    return dict(
+        initial_request_input_tokens=first,
+        counts=dict(totals),
+        ordered_check_actions=action_log,
+    )
 
 
 def main():

@@ -25,7 +25,30 @@ class Model(BaseHTTPRequestHandler):
         requests = self.server.requests
         requests.append(json.loads(raw))
         n = len(requests)
-        if n == 1:
+        if n == 1 and getattr(self.server, 'probe_command', None):
+            call = 'stage-command-' + str(self.server.stage)
+            args = json.dumps({'cmd': self.server.probe_command})
+            if any(
+                x.get('type') == 'additional_tools'
+                for x in requests[-1].get('input', [])
+            ):
+                item = dict(
+                    type='custom_tool_call',
+                    id=call,
+                    call_id=call,
+                    namespace='functions',
+                    name='exec',
+                    input='text(await tools.exec_command(' + args + '))',
+                )
+            else:
+                item = dict(
+                    type='function_call',
+                    id=call,
+                    call_id=call,
+                    name='exec_command',
+                    arguments=args,
+                )
+        elif n == 1:
             item = dict(
                 type='custom_tool_call',
                 id='patch1',
@@ -73,9 +96,18 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('fixture', 'fixed', 'hook', 'out'):
         p.add_argument('--' + name, type=Path, required=True)
+    p.add_argument("--identical-manifest", action="store_true")
     args = p.parse_args()
     args.out.mkdir(mode=0o700, parents=True)
     assets(args.out, args.fixture, args.hook)
+    if args.identical_manifest:
+        shared = (
+            (args.out / "assets/hook.toml")
+            .read_text()
+            .removeprefix("[features]\nhooks=true\n")
+        )
+        for n in ("plain", "hook"):
+            (args.out / "assets" / (n + ".toml")).write_text(shared)
     with (
         tempfile.TemporaryDirectory() as td,
         HTTPServer(('127.0.0.1', 0), Model) as srv,
@@ -106,6 +138,8 @@ def main():
                 work = private / 'work'
                 shutil.copytree(src, work)
                 ctx = ctx_for(args.out, private, group)
+                if args.identical_manifest:
+                    ctx["edit_feedback"]["startup_hooks"] = group == "hook"
                 srv.requests = []
                 with patch.dict(os.environ, CODEX_HOME=str(profile)):
                     with session(

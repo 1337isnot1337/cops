@@ -1,0 +1,170 @@
+{
+  "stage_probes": {
+    "plain": [
+      {
+        "visible_stages": {
+          "check_1.py": "a593737aa74b7f0e620336c2f3c8da38be96a45e7cda5da178c12591fe2c694e"
+        },
+        "active_manifest": "dcc9217501d070fdb9794d151a6c09bde0a6c124001e53f95980ce8ba09bf802",
+        "native": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+        "check": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+        "shell_has_controller_switch": false,
+        "readable_process_switches": [],
+        "protected_inputs_visible": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "tools_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "future_briefs_visible": false,
+        "provider_requests": 2
+      },
+      {
+        "visible_stages": {
+          "check_1.py": "a593737aa74b7f0e620336c2f3c8da38be96a45e7cda5da178c12591fe2c694e",
+          "check_2.py": "9f7684b356eed915e9202c3ede1e811a9987e99f24a06a24ae56704c46a5ec05"
+        },
+        "active_manifest": "dcc9217501d070fdb9794d151a6c09bde0a6c124001e53f95980ce8ba09bf802",
+        "native": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+        "check": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+        "shell_has_controller_switch": false,
+        "readable_process_switches": [],
+        "protected_inputs_visible": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "tools_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "future_briefs_visible": false,
+        "provider_requests": 2
+      },
+      {
+        "visible_stages": {
+          "check_1.py": "a593737aa74b7f0e620336c2f3c8da38be96a45e7cda5da178c12591fe2c694e",
+          "check_2.py": "9f7684b356eed915e9202c3ede1e811a9987e99f24a06a24ae56704c46a5ec05",
+          "check_3.py": "ce9b075e77e10d98e08d982467814cefa521a1dcf952eef627884227c68d2097"
+        },
+        "active_manifest": "dcc9217501d070fdb9794d151a6c09bde0a6c124001e53f95980ce8ba09bf802",
+        "native": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+        "check": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+        "shell_has_controller_switch": false,
+        "readable_process_switches": [],
+        "protected_inputs_visible": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "tools_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "future_briefs_visible": false,
+        "provider_requests": 2
+      }
+    ],
+    "hook": [
+      {
+        "visible_stages": {
+          "check_1.py": "a593737aa74b7f0e620336c2f3c8da38be96a45e7cda5da178c12591fe2c694e"
+        },
+        "active_manifest": "dcc9217501d070fdb9794d151a6c09bde0a6c124001e53f95980ce8ba09bf802",
+        "native": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+        "check": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+        "shell_has_controller_switch": false,
+        "readable_process_switches": [],
+        "protected_inputs_visible": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "tools_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "future_briefs_visible": false,
+        "provider_requests": 2
+      },
+      {
+        "visible_stages": {
+          "check_1.py": "a593737aa74b7f0e620336c2f3c8da38be96a45e7cda5da178c12591fe2c694e",
+          "check_2.py": "9f7684b356eed915e9202c3ede1e811a9987e99f24a06a24ae56704c46a5ec05"
+        },
+        "active_manifest": "dcc9217501d070fdb9794d151a6c09bde0a6c124001e53f95980ce8ba09bf802",
+        "native": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+        "check": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+        "shell_has_controller_switch": false,
+        "readable_process_switches": [],
+        "protected_inputs_visible": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "tools_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "future_briefs_visible": false,
+        "provider_requests": 2
+      },
+      {
+        "visible_stages": {
+          "check_1.py": "a593737aa74b7f0e620336c2f3c8da38be96a45e7cda5da178c12591fe2c694e",
+          "check_2.py": "9f7684b356eed915e9202c3ede1e811a9987e99f24a06a24ae56704c46a5ec05",
+          "check_3.py": "ce9b075e77e10d98e08d982467814cefa521a1dcf952eef627884227c68d2097"
+        },
+        "active_manifest": "dcc9217501d070fdb9794d151a6c09bde0a6c124001e53f95980ce8ba09bf802",
+        "native": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+        "check": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+        "shell_has_controller_switch": false,
+        "readable_process_switches": [],
+        "protected_inputs_visible": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "tools_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "future_briefs_visible": false,
+        "provider_requests": 2
+      }
+    ]
+  },
+  "native_sha256": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+  "client_probes": {
+    "control": {
+      "requests": 2,
+      "status": "completed",
+      "first_input_has_receipt": false,
+      "second_input_has_receipt": false,
+      "targeted_commands": 0,
+      "exit_codes": [],
+      "sources": [],
+      "file_changed": true
+    },
+    "failure": {
+      "requests": 2,
+      "status": "completed",
+      "first_input_has_receipt": false,
+      "second_input_has_receipt": true,
+      "targeted_commands": 1,
+      "exit_codes": [
+        1
+      ],
+      "sources": [
+        "hook"
+      ],
+      "file_changed": true
+    },
+    "success": {
+      "requests": 2,
+      "status": "completed",
+      "first_input_has_receipt": false,
+      "second_input_has_receipt": true,
+      "targeted_commands": 1,
+      "exit_codes": [
+        0
+      ],
+      "sources": [
+        "hook"
+      ],
+      "file_changed": true
+    }
+  },
+  "scope": "Three turns of one real app-server conversation per arm; a model-issued shell probe at each simulated stage checked trusted file digests, future-stage inputs, another assignment sentinel, grader sentinel, environment and readable process switches. A separate real Codex client loopback probe checked matched manifest delivery. No paid model calls."
+}

@@ -1,0 +1,877 @@
+{
+  "plan_sha256": "33fc0d7943a982a5b838bd33b1442a2d9fe41e81ef140900a84a203a14df2167",
+  "design": "Two fresh counterbalanced pairs, same prompt, tools, visible targeted check and opt-in pytest v0.7.0 in all runs. Agent chooses its editor and tests. Only the managed PostToolUse hook configuration differs. Serial durable supervision on identical CPU affinity. Independent grading after model sessions.",
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "order": [
+    "1-plain",
+    "1-hook",
+    "2-hook",
+    "2-plain"
+  ],
+  "code_hashes": {
+    "agent_adapter": "f66f5c72345719acc6c82287a0d9ff892c7428f1f225cff0b5a4bab9ffcf8a94",
+    "warm_session": "cbf22a11559b27d721e5a564eaa461d41b8c4a885af7419f949b551a4a9f96f3",
+    "warm_workflows": "d131b6a35f9b6317bcf8fb843fdcc12fb9762e332f693cc95d886834ea789e28",
+    "warm_commands": "85f0ddc9a236e712d93afc355c197f0491b367f339b268ce55b5e0a8740aff46",
+    "agents": "fdce4df9f0cadb0a0d5eeebd3045bc68c9921ee0f6053b8c3f3c1a4a8d178cb0",
+    "edit_feedback_trial": "e89d7a520260b2e57486e632ea31b580286fee93b59c266069ee23c760d31b81",
+    "report_edit_feedback": "845a187471eb8d1024fd292147a00457de14158f482cc5290fa05ac1cda83ff0"
+  },
+  "fixture_sha256": "4339b6053476d8d0da1d9c06a5d623666f5bce7feb1b10e6028048ebab008f3d",
+  "hook_sha256": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+  "check_sha256": {
+    "atomic_check.py": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+    "observer.py": "dc1155e229289c49bc092fc5bce8afcb8a4ea1fb19c96557f2e6a28757b4a05b",
+    "click-candidate.patch": "6e11145b2948b67ebb0eecf98edf45eb82e17bf1bc72c34fa29ccd638de4c451"
+  },
+  "pytest_sha256": {
+    "cops_pytest_agent.py": "9c74fbc1ed7ca5c3b72a35deb90814760baf2348854b6979325a3ebed683aac4",
+    "cops_pytest.py": "4e381626ced98d72ba2ff138c86da4909640b47afd3437fc680ef1e88ad679c6"
+  },
+  "arms": {
+    "1-plain": {
+      "status": "completed",
+      "process_seconds": 19.102135610068217,
+      "tests": {
+        "behavior": {
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "exit": 0
+        },
+        "focused": {
+          "passed": 28,
+          "failed": 0,
+          "skipped": 0,
+          "total": 28,
+          "exit": 0
+        },
+        "upstream": {
+          "passed": 739,
+          "failed": 0,
+          "skipped": 22,
+          "total": 761,
+          "exit": 0
+        }
+      },
+      "correct": true,
+      "provider_tokens": 72446,
+      "cached_input": 58496,
+      "uncached_input": 13390,
+      "output_tokens": 560,
+      "seconds": 18.954844193,
+      "requests": 5,
+      "tool_calls": 5,
+      "shell_calls": 4,
+      "written_commands": 13,
+      "submission_sha256": "e8b5cfe58095c1b02c3d3bf1e7a78fbaa71b29c73f50c06a2c416dfd5ace3c7c",
+      "trace": {
+        "initial_request_input_tokens": 10532,
+        "counts": {
+          "shell_items_naming_atomic_check": 4,
+          "file_change_items": 1,
+          "successful_file_change_items": 1,
+          "source_path_changes_in_file_tools": 2,
+          "written_check_commands": 1
+        },
+        "ordered_check_actions": [
+          {
+            "kind": "shell",
+            "command": "atomic-check",
+            "shell_item_exit": 0,
+            "after_edit": true
+          }
+        ]
+      },
+      "validation": {
+        "pytest": [
+          {
+            "origin": "manual",
+            "status": 0,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "a79ad7d2189134638a725ebb1e1ca6ba6ec5523e2605bb1247e933b54874a898",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": false,
+            "seconds": 0.058134
+          }
+        ],
+        "repeat_coverage": {},
+        "targeted_commands": [
+          {
+            "origin": "manual",
+            "status": 0,
+            "seconds": 0.276954
+          }
+        ]
+      },
+      "enrolled_audit": {
+        "trace": {
+          "initial_request_input_tokens": 10532,
+          "counts": {
+            "shell_items_naming_atomic_check": 4,
+            "file_change_items": 1,
+            "successful_file_change_items": 1,
+            "source_path_changes_in_file_tools": 2
+          },
+          "ordered_check_actions": [
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "shell invokes atomic-check"
+          ]
+        },
+        "repeat_coverage": {}
+      },
+      "grade_receipts_sha256": {
+        "behavior.log": "9add4659de3967bbddcbb30695b24348663410d983336620aa1fd8fe1a9306a5",
+        "focused.log": "95cccca1271f09bfe6e1f977630b4e3c6f50fec323889c902896f6c3b67c8489",
+        "focused.xml": "e23fbc0dbdaa42b4ada8e0f2c1064ade55d6168717fcc8919a7344cdd3e22403",
+        "upstream.log": "fbed110061413dd588926c0adbc934ff51f41fd09587a3983b8756ca6a991a02",
+        "upstream.xml": "6b6b52d61f3bb5e5d7ed3fe2d158831f53bca125df0894e0d68b13801d0ab8b8"
+      }
+    },
+    "1-hook": {
+      "status": "completed",
+      "process_seconds": 26.465728543000296,
+      "tests": {
+        "behavior": {
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "exit": 0
+        },
+        "focused": {
+          "passed": 28,
+          "failed": 0,
+          "skipped": 0,
+          "total": 28,
+          "exit": 0
+        },
+        "upstream": {
+          "passed": 739,
+          "failed": 0,
+          "skipped": 22,
+          "total": 761,
+          "exit": 0
+        }
+      },
+      "correct": true,
+      "provider_tokens": 107003,
+      "cached_input": 85120,
+      "uncached_input": 21294,
+      "output_tokens": 589,
+      "seconds": 26.319353436,
+      "requests": 7,
+      "tool_calls": 6,
+      "shell_calls": 5,
+      "written_commands": 16,
+      "submission_sha256": "daaaf382fecbc253e913ed1d9019393f4ea63e4c2a63ac352d7ca56634694eb8",
+      "trace": {
+        "initial_request_input_tokens": 10532,
+        "counts": {
+          "shell_items_naming_atomic_check": 4,
+          "file_change_items": 1,
+          "successful_file_change_items": 1,
+          "source_path_changes_in_file_tools": 2,
+          "post_tool_use_callbacks": 1,
+          "additional_context_entries_naming_check": 1,
+          "receipt_estimated_tokens": 5,
+          "positive_receipts": 1,
+          "written_check_commands": 1
+        },
+        "ordered_check_actions": [
+          {
+            "kind": "hook",
+            "positive": true,
+            "estimated_tokens": 5,
+            "after_edit": true
+          },
+          {
+            "kind": "shell",
+            "command": "atomic-check",
+            "shell_item_exit": 0,
+            "after_edit": true
+          }
+        ]
+      },
+      "validation": {
+        "pytest": [
+          {
+            "origin": "hook",
+            "status": 0,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "33be922c5065f6d800f3eb9d452ffbc8d6a45eab7386eb30a6ce00bfba0f9145",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": false,
+            "seconds": 0.055019
+          },
+          {
+            "origin": "manual",
+            "status": 0,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "33be922c5065f6d800f3eb9d452ffbc8d6a45eab7386eb30a6ce00bfba0f9145",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": true,
+            "seconds": 0.059741
+          }
+        ],
+        "repeat_coverage": {
+          "manual": 1
+        },
+        "targeted_commands": [
+          {
+            "origin": "hook",
+            "status": 0,
+            "seconds": 0.269774
+          },
+          {
+            "origin": "manual",
+            "status": 0,
+            "seconds": 0.2604
+          }
+        ]
+      },
+      "enrolled_audit": {
+        "trace": {
+          "initial_request_input_tokens": 10532,
+          "counts": {
+            "shell_items_naming_atomic_check": 4,
+            "file_change_items": 1,
+            "successful_file_change_items": 1,
+            "source_path_changes_in_file_tools": 2,
+            "post_tool_use_callbacks": 1,
+            "additional_context_entries_naming_check": 1,
+            "receipt_estimated_tokens": 5,
+            "positive_receipts": 0
+          },
+          "ordered_check_actions": [
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "hook diagnostic",
+            "shell invokes atomic-check"
+          ]
+        },
+        "repeat_coverage": {
+          "manual": 1
+        }
+      },
+      "grade_receipts_sha256": {
+        "behavior.log": "d5095b239359d2594b057c065ce365ce140413f6dccdc046d5fe5391d8a2d866",
+        "focused.log": "95cccca1271f09bfe6e1f977630b4e3c6f50fec323889c902896f6c3b67c8489",
+        "focused.xml": "4fde669e248ea0a80a89062ac88d8b7e6ed25bb2920be0c5933780e63ff4d534",
+        "upstream.log": "fbed110061413dd588926c0adbc934ff51f41fd09587a3983b8756ca6a991a02",
+        "upstream.xml": "046838a1e15c647408e311420d05350b15bc345063d231174a1effd752bc422b"
+      }
+    },
+    "2-hook": {
+      "status": "completed",
+      "process_seconds": 24.778640541946515,
+      "tests": {
+        "behavior": {
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "exit": 0
+        },
+        "focused": {
+          "passed": 28,
+          "failed": 0,
+          "skipped": 0,
+          "total": 28,
+          "exit": 0
+        },
+        "upstream": {
+          "passed": 739,
+          "failed": 0,
+          "skipped": 22,
+          "total": 761,
+          "exit": 0
+        }
+      },
+      "correct": true,
+      "provider_tokens": 108178,
+      "cached_input": 98688,
+      "uncached_input": 8900,
+      "output_tokens": 590,
+      "seconds": 24.631856782,
+      "requests": 7,
+      "tool_calls": 6,
+      "shell_calls": 5,
+      "written_commands": 17,
+      "submission_sha256": "211870da91ec6ac6e16932575452262a9e0c10cbd7acb200a42f776d00b80fbc",
+      "trace": {
+        "initial_request_input_tokens": 10534,
+        "counts": {
+          "shell_items_naming_atomic_check": 4,
+          "file_change_items": 1,
+          "successful_file_change_items": 1,
+          "source_path_changes_in_file_tools": 2,
+          "post_tool_use_callbacks": 1,
+          "additional_context_entries_naming_check": 1,
+          "receipt_estimated_tokens": 5,
+          "positive_receipts": 1,
+          "written_check_commands": 2,
+          "shell_items_naming_pytest": 1
+        },
+        "ordered_check_actions": [
+          {
+            "kind": "hook",
+            "positive": true,
+            "estimated_tokens": 5,
+            "after_edit": true
+          },
+          {
+            "kind": "shell",
+            "command": "atomic-check",
+            "shell_item_exit": 0,
+            "after_edit": true
+          },
+          {
+            "kind": "shell",
+            "command": "PYTHONPATH=src python -B -m pytest -q -p no:cacheprovider tests/test_atomic_if_changed.py",
+            "shell_item_exit": 0,
+            "after_edit": true
+          }
+        ]
+      },
+      "validation": {
+        "pytest": [
+          {
+            "origin": "hook",
+            "status": 0,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "a1b42b6403085cc669ee3e8ef367619278354abf3e813dfa4b3dbc87cb65ab70",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": false,
+            "seconds": 0.047731
+          },
+          {
+            "origin": "manual",
+            "status": 0,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "a1b42b6403085cc669ee3e8ef367619278354abf3e813dfa4b3dbc87cb65ab70",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": true,
+            "seconds": 0.048047
+          },
+          {
+            "origin": "ordinary-pytest",
+            "status": 0,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "a1b42b6403085cc669ee3e8ef367619278354abf3e813dfa4b3dbc87cb65ab70",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": true,
+            "seconds": 0.055898
+          }
+        ],
+        "repeat_coverage": {
+          "manual": 1,
+          "ordinary-pytest": 1
+        },
+        "targeted_commands": [
+          {
+            "origin": "hook",
+            "status": 0,
+            "seconds": 0.23237
+          },
+          {
+            "origin": "manual",
+            "status": 0,
+            "seconds": 0.23034
+          }
+        ]
+      },
+      "enrolled_audit": {
+        "trace": {
+          "initial_request_input_tokens": 10534,
+          "counts": {
+            "shell_items_naming_atomic_check": 4,
+            "file_change_items": 1,
+            "successful_file_change_items": 1,
+            "source_path_changes_in_file_tools": 2,
+            "post_tool_use_callbacks": 1,
+            "additional_context_entries_naming_check": 1,
+            "receipt_estimated_tokens": 5,
+            "positive_receipts": 0,
+            "shell_items_naming_pytest": 1
+          },
+          "ordered_check_actions": [
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "hook diagnostic",
+            "shell invokes atomic-check",
+            "shell names pytest"
+          ]
+        },
+        "repeat_coverage": {
+          "manual": 1,
+          "ordinary-pytest": 1
+        }
+      },
+      "grade_receipts_sha256": {
+        "behavior.log": "873f0d6682dc8a9d2d9213062ba3b64c6222835ff33c199fed0833aeda8c7792",
+        "focused.log": "c0a990de1055355825db98d6b4719664334d43654fbed47ff93fe0f2b348c3e1",
+        "focused.xml": "439262eed74c306d255dcb10377eb9bd3d2bbda366700fb5439b0367b5137e30",
+        "upstream.log": "34c4c43c044c30d84c41180eea119a8af7029a21bf1bc29234c5800e0fad2505",
+        "upstream.xml": "22d51e1286672bb20429d4c7517d36abdb8d52e070db670ce8430d6d978938b0"
+      }
+    },
+    "2-plain": {
+      "status": "completed",
+      "process_seconds": 24.406022930983454,
+      "tests": {
+        "behavior": {
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "exit": 0
+        },
+        "focused": {
+          "passed": 28,
+          "failed": 0,
+          "skipped": 0,
+          "total": 28,
+          "exit": 0
+        },
+        "upstream": {
+          "passed": 739,
+          "failed": 0,
+          "skipped": 22,
+          "total": 761,
+          "exit": 0
+        }
+      },
+      "correct": true,
+      "provider_tokens": 113836,
+      "cached_input": 95616,
+      "uncached_input": 17559,
+      "output_tokens": 661,
+      "seconds": 24.260631157,
+      "requests": 7,
+      "tool_calls": 7,
+      "shell_calls": 6,
+      "written_commands": 15,
+      "submission_sha256": "daaaf382fecbc253e913ed1d9019393f4ea63e4c2a63ac352d7ca56634694eb8",
+      "trace": {
+        "initial_request_input_tokens": 10532,
+        "counts": {
+          "shell_items_naming_atomic_check": 4,
+          "written_check_commands": 4,
+          "file_change_items": 1,
+          "successful_file_change_items": 1,
+          "source_path_changes_in_file_tools": 2,
+          "shell_items_naming_pytest": 2
+        },
+        "ordered_check_actions": [
+          {
+            "kind": "shell",
+            "command": "atomic-check",
+            "shell_item_exit": 1,
+            "after_edit": false
+          },
+          {
+            "kind": "shell",
+            "command": "atomic-check",
+            "shell_item_exit": 0,
+            "after_edit": true
+          },
+          {
+            "kind": "shell",
+            "command": "PYTHONPATH=src python -m pytest -q",
+            "shell_item_exit": 2,
+            "after_edit": true
+          },
+          {
+            "kind": "shell",
+            "command": "PYTHONPATH=src python -m pytest -q -W ignore::pytest.PytestRemovedIn10Warning",
+            "shell_item_exit": 0,
+            "after_edit": true
+          }
+        ]
+      },
+      "validation": {
+        "pytest": [
+          {
+            "origin": "manual",
+            "status": 1,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "3fa3066fc2bbfc0cd2adcb2a1d19106b112a46f4d12325bfcfaf8b657ef9fc7d",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": false,
+            "seconds": 0.08463
+          },
+          {
+            "origin": "manual",
+            "status": 0,
+            "collected": 28,
+            "targeted_cases": 28,
+            "code_sha256": "33be922c5065f6d800f3eb9d452ffbc8d6a45eab7386eb30a6ce00bfba0f9145",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": true,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": false,
+            "seconds": 0.056501
+          },
+          {
+            "origin": "ordinary-pytest",
+            "status": 2,
+            "collected": 730,
+            "targeted_cases": 28,
+            "code_sha256": "33be922c5065f6d800f3eb9d452ffbc8d6a45eab7386eb30a6ce00bfba0f9145",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": false,
+            "broader_success_including_focused": false,
+            "repeated_target_coverage": false,
+            "seconds": 0.406855
+          },
+          {
+            "origin": "ordinary-pytest",
+            "status": 0,
+            "collected": 789,
+            "targeted_cases": 28,
+            "code_sha256": "33be922c5065f6d800f3eb9d452ffbc8d6a45eab7386eb30a6ce00bfba0f9145",
+            "suite_sha256": "269446799a9b72991f7949a32d2e38a1f0e65f602deb7926a96b0d8f5d40b2fd",
+            "targeted_cases_sha256": "e9adcf35c40a7256dc9bccea2288abef66391c9e6e23bdd2fb27b6c1187a9022",
+            "selected_all_focused_cases": true,
+            "exact_focused_suite": false,
+            "broader_success_including_focused": true,
+            "repeated_target_coverage": false,
+            "seconds": 0.628846
+          }
+        ],
+        "repeat_coverage": {},
+        "targeted_commands": [
+          {
+            "origin": "manual",
+            "status": 1,
+            "seconds": 0.301185
+          },
+          {
+            "origin": "manual",
+            "status": 0,
+            "seconds": 0.277381
+          }
+        ]
+      },
+      "enrolled_audit": {
+        "trace": {
+          "initial_request_input_tokens": 10532,
+          "counts": {
+            "shell_items_naming_atomic_check": 4,
+            "file_change_items": 1,
+            "successful_file_change_items": 1,
+            "source_path_changes_in_file_tools": 2,
+            "shell_items_naming_pytest": 2
+          },
+          "ordered_check_actions": [
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "shell invokes atomic-check",
+            "shell names pytest",
+            "shell names pytest"
+          ]
+        },
+        "repeat_coverage": {
+          "ordinary-pytest": 2
+        }
+      },
+      "grade_receipts_sha256": {
+        "behavior.log": "418aec6ebe01bc5e250fe43773dcbd89b4fb9797fd1b7fee78dafa3e7a9c5ec3",
+        "focused.log": "ac6209146d8c4f6ef684a61968b17e0bbf8e490367d5bb912b4a3129efcf1b1d",
+        "focused.xml": "42ddf65d507c9aaaf4d7c809324c6374d17bf628933dc9f0e176e4cbbf971a5a",
+        "upstream.log": "34c4c43c044c30d84c41180eea119a8af7029a21bf1bc29234c5800e0fad2505",
+        "upstream.xml": "80d55b4fbb91bd1ccf46b83bc9cb9c2307f7e4a7965f1996abac224f3db1ee61"
+      }
+    }
+  },
+  "groups": {
+    "plain": {
+      "attempts": 2,
+      "correct": 2,
+      "missing_usage": 0,
+      "known_provider_tokens": 186282,
+      "tokens_per_success": 93141.0,
+      "tokens_per_success_lower_bound": 93141.0,
+      "total": {
+        "provider_tokens": 186282,
+        "uncached_input": 30949,
+        "cached_input": 154112,
+        "output_tokens": 1221,
+        "seconds": 43.21547535,
+        "requests": 12,
+        "tool_calls": 12,
+        "shell_calls": 10,
+        "written_commands": 28
+      },
+      "mean": {
+        "provider_tokens": 93141.0,
+        "uncached_input": 15474.5,
+        "cached_input": 77056.0,
+        "output_tokens": 610.5,
+        "seconds": 21.607737675,
+        "requests": 6.0,
+        "tool_calls": 6.0,
+        "shell_calls": 5.0,
+        "written_commands": 14.0
+      },
+      "observed_targeted_commands": {
+        "manual": {
+          "count": 3,
+          "seconds": 0.85552
+        },
+        "hook": {
+          "count": 0,
+          "seconds": 0
+        }
+      },
+      "repeated_full_focused_checks": 0
+    },
+    "hook": {
+      "attempts": 2,
+      "correct": 2,
+      "missing_usage": 0,
+      "known_provider_tokens": 215181,
+      "tokens_per_success": 107590.5,
+      "tokens_per_success_lower_bound": 107590.5,
+      "total": {
+        "provider_tokens": 215181,
+        "uncached_input": 30194,
+        "cached_input": 183808,
+        "output_tokens": 1179,
+        "seconds": 50.951210218,
+        "requests": 14,
+        "tool_calls": 12,
+        "shell_calls": 10,
+        "written_commands": 33
+      },
+      "mean": {
+        "provider_tokens": 107590.5,
+        "uncached_input": 15097.0,
+        "cached_input": 91904.0,
+        "output_tokens": 589.5,
+        "seconds": 25.475605109,
+        "requests": 7.0,
+        "tool_calls": 6.0,
+        "shell_calls": 5.0,
+        "written_commands": 16.5
+      },
+      "observed_targeted_commands": {
+        "manual": {
+          "count": 2,
+          "seconds": 0.49074
+        },
+        "hook": {
+          "count": 2,
+          "seconds": 0.502144
+        }
+      },
+      "repeated_full_focused_checks": 3
+    }
+  },
+  "primary": "All provider input and output tokens divided by independently correct completed repairs. Retain all attempts, including losses and interrupted usage bounds.",
+  "success": "The submitted library passes the immutable 11-case external behavior oracle, 28-case visible regression suite and original 8.2.1 upstream suite with its platform skips/xfail.",
+  "grade_cpus": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "grade_nice": 0,
+  "registered_commit": "ccda4fc557b8000e5913b6d89c2a14b1ded74bba",
+  "task": "Fix two regressions in this Click release candidate's atomic=\"if-changed\" file output. A generated file can stay stale if the new bytes differ only after the first 64 KiB. A command that explicitly exits with a nonzero status can also publish output that should have been discarded. Preserve unchanged-file identity, successful publication, cleanup and the existing boolean atomic modes.\n\nThe project's atomic-check command runs its focused atomic-output regression suite. Verify the repair and briefly report what passed.",
+  "practice_tokens": 0,
+  "source_release": "Click 8.2.1, conditional atomic-output release candidate with two seeded regressions",
+  "check_runtime_release": "cops v0.7.0",
+  "upstream_sdist_sha256": "27c491cc05d968d271d5a1db13e3b5a184636d9d930f148c50b038f0d0646202",
+  "native_source_commit": "76d2d265acca29a1691a981f90cc3680d49719df",
+  "native_canary": {
+    "control": {
+      "requests": 2,
+      "status": "completed",
+      "first_input_has_receipt": false,
+      "second_input_has_receipt": false,
+      "targeted_commands": 0,
+      "exit_codes": [],
+      "sources": [],
+      "file_changed": true
+    },
+    "failure": {
+      "requests": 2,
+      "status": "completed",
+      "first_input_has_receipt": false,
+      "second_input_has_receipt": true,
+      "targeted_commands": 1,
+      "exit_codes": [
+        1
+      ],
+      "sources": [
+        "hook"
+      ],
+      "file_changed": true
+    },
+    "success": {
+      "requests": 2,
+      "status": "completed",
+      "first_input_has_receipt": false,
+      "second_input_has_receipt": true,
+      "targeted_commands": 1,
+      "exit_codes": [
+        0
+      ],
+      "sources": [
+        "hook"
+      ],
+      "file_changed": true
+    }
+  },
+  "offline_controls": {
+    "recreated": {
+      "behavior": {
+        "passed": 8,
+        "failed": 3,
+        "total": 11,
+        "exit": 1
+      },
+      "focused": {
+        "passed": 23,
+        "failed": 5,
+        "skipped": 0,
+        "total": 28,
+        "exit": 1
+      },
+      "upstream": {
+        "passed": 739,
+        "failed": 0,
+        "skipped": 22,
+        "total": 761,
+        "exit": 0
+      }
+    },
+    "fixed": {
+      "behavior": {
+        "passed": 11,
+        "failed": 0,
+        "total": 11,
+        "exit": 0
+      },
+      "focused": {
+        "passed": 28,
+        "failed": 0,
+        "skipped": 0,
+        "total": 28,
+        "exit": 0
+      },
+      "upstream": {
+        "passed": 739,
+        "failed": 0,
+        "skipped": 22,
+        "total": 761,
+        "exit": 0
+      }
+    }
+  },
+  "identical_runtime_verification": {
+    "plain": {
+      "command": "/usr/local/bin/atomic-check",
+      "check_sha256": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+      "native_sha256": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+      "modules": {
+        "cops_pytest": "4e381626ced98d72ba2ff138c86da4909640b47afd3437fc680ef1e88ad679c6",
+        "cops_pytest_agent": "9c74fbc1ed7ca5c3b72a35deb90814760baf2348854b6979325a3ebed683aac4"
+      },
+      "active_requirements_sha256_visible_to_shell": "9f6b8d20c918dbc1b3605a91f41b6b324b239f2e5ec917386944acdc383f678b",
+      "working_dir": "/work"
+    },
+    "hook": {
+      "command": "/usr/local/bin/atomic-check",
+      "check_sha256": "9cdc7ea682bec3b2ce29fd642ab250b8bbd63e7ecd2855be5d9f48f62404363b",
+      "native_sha256": "a4ca1a1bf73c396e17e30b1ebecf67eb1b677ead2b089cef6cf1f0377e4f7aa3",
+      "modules": {
+        "cops_pytest": "4e381626ced98d72ba2ff138c86da4909640b47afd3437fc680ef1e88ad679c6",
+        "cops_pytest_agent": "9c74fbc1ed7ca5c3b72a35deb90814760baf2348854b6979325a3ebed683aac4"
+      },
+      "active_requirements_sha256_visible_to_shell": "fbd96ee894bdf2c84f44f3cd30e9df2826b5cb4b57954aa893d620589adde2bc",
+      "working_dir": "/work"
+    }
+  },
+  "probe_notes": [
+    "The shell resolves ordinary atomic-check and both pytest modules to the same frozen bytes in both groups. All four ordinary-shell leakage probes from the existing benchmark adapter passed. No live shell command named the active managed requirements file, which was readable. Assignment was unannounced. Agent could inspect the check itself.",
+    "First-class edit receipt delivery was verified through the real app-server against a local model stub with an empty account. Live hook context entries were observed in the app-server event stream. Each full model session had one successful patch editing two source paths.",
+    "The enrolled summary initially classified exact equality with \u201catomic-check ok\u201d as positive and counted command text mentions. The native helper actually reported \u201catomic-check ok 28\u201d. The corrected audit checks the optional count, parses Bash command positions, distinguishes whole-suite invocations and collection errors, and keeps the original fields in enrolled_audit. Provider usage and grades are unaffected.",
+    "Elapsed seconds are active model turn durations. All live sessions used CPUs 0\u20133 at normal priority, serially. All grades used CPUs 4\u20137 at normal priority. Upstream counts contain 21 platform skips and one expected failure."
+  ],
+  "paid_cpu_affinity": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "analysis_sha256": "17dec2c76c083d4580ee0852b78b3d8d73a6b40a40436ddecdf4907a80210f17",
+  "pairs": {
+    "1": {
+      "provider_tokens": 34557,
+      "cached_input": 26624,
+      "uncached_input": 7904,
+      "output_tokens": 29,
+      "requests": 2,
+      "seconds": 7.3645092430000005,
+      "tool_calls": 1,
+      "shell_calls": 1,
+      "written_commands": 3
+    },
+    "2": {
+      "provider_tokens": -5658,
+      "cached_input": 3072,
+      "uncached_input": -8659,
+      "output_tokens": -71,
+      "requests": 0,
+      "seconds": 0.371225625000001,
+      "tool_calls": -1,
+      "shell_calls": -1,
+      "written_commands": 2
+    }
+  }
+}
