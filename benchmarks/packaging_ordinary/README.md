@@ -62,3 +62,18 @@ python test_budget.py
 The downloaded COPS v0.9.0 asset has SHA-256 `0b37901f01ad349d5026ffea50caf3696a044e86f3e1afc88d9695ca5f105afa`. A preliminary deterministic rebuild from the same tag had SHA-256 `3e9afc29412bb18a31981902e6a50a80de878ff6d7cb15568aab4c6fa1addb48`. The eight ZIP members are byte-identical, including RECORD, all Python modules and the entry-point declaration. ZIP timestamps differ. The final preflight and enrollment manifest use the exact released artifact. [Released wheel](https://github.com/1337isnot1337/cops/releases/download/v0.9.0/cops_pytest_agent-0.9.0-py3-none-any.whl)
 
 The coordinator's `harness.py manifest` command freezes the fixture, runtime files, sealed grader, rubric, scripts and limits. `check`, `smoke`, and `budget_probe.py` operate without a provider. The smoke uses four local scripted agents and verifies twelve distinct milestone snapshots. A separate real-client mock set a one-response threshold and verified that its partial receipt survived termination. Only an explicit `harness.py run --arm ID` enrolls a paid attempt. Use the authenticated store on the host that authorized it. The agent shell gets the restricted environment, and the private harness keeps grader and reference materials outside the checkout. [Harness](harness.py) [Receipt-boundary control](budget_probe.py)
+
+## Scoring a registered run
+
+Use the accounting helper from commit `98a1ee7fbb51e11c9dc426c9ef4385e7055eee56`. The reporter checks its file digest. Set `run` to the private enrollment directory.
+
+```sh
+git show 98a1ee7fbb51e11c9dc426c9ef4385e7055eee56:benchmarks/attempt_usage.py > "$state/attempt_usage.py"
+COPS_ATTEMPT_HELPER="$state/attempt_usage.py" python -B test_report.py
+python -B report.py --manifest "$run/plan.json" --submissions "$run/submissions" \
+  --grades "$run/independent" --reviews "$run/review" --usage-helper "$state/attempt_usage.py"
+```
+
+Each milestone needs all held-out cases to pass and an independent review confirming the submitted tests and documentation. Each behavioral receipt must match the frozen grader and submitted snapshot. The release succeeds when all three milestones pass. Group cost includes every enrolled attempt, including failed releases. The denominator counts independently correct releases. A zero denominator or an unresolved judgment leaves the ratio undefined.
+
+The reporter sums the latest durable usage once per attempt, reconciling it with stage deltas. Partial usage has an open upper bound. Pending sessions and missing receipts are visible in the output. Each stage lists its observed tokens, shell calls, tool calls, completed pytest runs and elapsed seconds. The attempt’s final wall time includes runner startup and teardown. Paired token differences require two independently correct releases and exact usage. [Accounting reporter](report.py)

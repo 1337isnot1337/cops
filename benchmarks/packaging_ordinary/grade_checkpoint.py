@@ -10,6 +10,7 @@ from unittest.mock import patch
 from preflight import sha
 from wheel_ordinary import installed_context
 from agent_adapter import shell_probe
+from agents import fixture_hash
 
 
 def main():
@@ -39,6 +40,8 @@ def main():
     if (report["stage"] != a.stage or run.returncode not in (0,1) or
         (run.returncode == 0) != (report["passed"] == report["total"])):
         raise ValueError("unexpected grading receipt")
+    report["submission_sha256"] = fixture_hash(a.submission.resolve())
+    report["grader_sha256"] = reg["submissions_grader"]
     (out / "grade.json").write_text(json.dumps(report, indent=2)+"\n")
     print(f'{report["passed"]}/{report["total"]}')
     return run.returncode
