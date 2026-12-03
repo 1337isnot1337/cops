@@ -480,6 +480,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "text.inc"
 #include "git_reads.inc"
 #include "lookup.inc"
+#include "issues.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
 
@@ -509,6 +510,13 @@ static handler implementation(int id) {
     case 111:
     case 112:
         return text_search;
+    case 70:
+    case 71:
+    case 72:
+    case 73:
+    case 74:
+    case 75:
+        return issue_read;
 #endif
 #ifdef COPS_CRYPTO
     case 122:

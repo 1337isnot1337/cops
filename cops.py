@@ -17,6 +17,7 @@ if __name__ == '__main__':
     sys.modules['cops'] = sys.modules[__name__]
 
 REMOTE_CHANNEL = None
+CAPTURED_ISSUE = None
 OP_DEADLINE = None
 HUMAN_OUTPUT_CHARS = 6000
 
@@ -40,7 +41,13 @@ def run(argv, *, check=True, timeout=30, cwd=None):
         timeout = min(timeout, OP_DEADLINE - time.monotonic())
         if timeout <= 0:
             raise subprocess.TimeoutExpired(argv, 0)
-    result = subprocess.run(argv, capture_output=True, timeout=timeout, env=env, cwd=cwd)
+    global CAPTURED_ISSUE
+    if CAPTURED_ISSUE is None:
+        result = subprocess.run(argv, capture_output=True, timeout=timeout, env=env, cwd=cwd)
+    else:
+        result, CAPTURED_ISSUE = CAPTURED_ISSUE, None
+        if result.args != argv:
+            raise CopsError('captured issue response does not match command')
     # Preserve NUL-delimited Git paths, including CR and non-UTF-8 filesystem bytes.
     result.stdout = result.stdout.decode('utf-8', errors='surrogateescape')
     result.stderr = result.stderr.decode('utf-8', errors='replace')
@@ -827,4 +834,20 @@ if __name__ == '__main__':
         os.environ.pop('_COPS_NATIVE_JOB_RESUME', None)
     else:
         sys.argv[0] = native_argv0
+    # Private, single-use entry point for a gh response already fetched by the C frontend.
+    if (len(sys.argv) in (6, 7) and sys.argv[1] == '--_captured-issue'
+            and sys.argv[2] in ('body', 'title', 'state', 'labels', 'assignees', 'dates')
+            and sys.argv[3] in ('text', 'json') and sys.argv[4] in ('ok', 'error')):
+        field, mode, outcome, number, *repo = sys.argv[2:]
+        fields = 'createdAt,updatedAt,closedAt' if field == 'dates' else field
+        command = ['gh', 'issue', 'view', number] + (['-R', *repo] if repo else []) + ['--json', fields]
+        data = sys.stdin.buffer.read()
+        failed = outcome == 'error'
+        CAPTURED_ISSUE = subprocess.CompletedProcess(command, int(failed),
+                                                    b'' if failed else data, data if failed else b'')
+        sys.argv[1:] = ['issue', field, number]
+        if repo:
+            sys.argv.append('--repo=' + repo[0])
+        if mode == 'json':
+            sys.argv.append('--json')
     sys.exit(main())
