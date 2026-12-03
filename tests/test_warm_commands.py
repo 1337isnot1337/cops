@@ -71,7 +71,7 @@ class TestWarmCommands(unittest.TestCase):
             self.assertTrue(treatment['scored_at_least_24'])
             self.assertEqual(treatment['practice']['numeric_dispatches'], 1)
             result = treatment['scored']
-            self.assertEqual([result[k] for k in ('turns_with_tools', 'tool_rounds', 'tool_calls', 'shell_calls',
+            self.assertEqual([result[k] for k in ('turns_with_tools', 'usage_windows_with_completed_tools', 'tool_calls', 'shell_calls',
                                                   'simple_commands', 'cops_dispatches', 'numeric_dispatches')],
                              [1, 1, 2, 1, 24, 3, 2])
             self.assertIsNone(control['scored_at_least_24'])

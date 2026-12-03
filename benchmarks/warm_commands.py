@@ -7,8 +7,9 @@ single-bracket test builtins. Ignore assignment-only statements, shell syntax,
 quoted code passed as data, and non-shell heredoc text. Do not expand loops,
 filenames, functions, or scripts. These counts describe the recorded command
 text, not a minimum task requirement or a count of operating-system processes.
-Tool rounds count distinct provider usage updates preceded by completed tool
-items in the same turn. Parallel items within one update count as one round.
+Usage windows count distinct provider usage updates preceded by completed tool
+items in the same turn. Tool execution and usage notifications are asynchronous.
+The trace reports both totals without identifying the originating request for each tool.
 """
 import argparse
 from collections import Counter
@@ -23,7 +24,7 @@ else:
 
 TOOLS = {'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'imageView'}
 GROUPS = ('practice', 'scored')
-METRICS = ('turns', 'turns_with_tools', 'provider_requests', 'tool_rounds', 'tool_calls', 'shell_calls', 'unparsed_shell_calls',
+METRICS = ('turns', 'turns_with_tools', 'provider_requests', 'usage_windows_with_completed_tools', 'tool_calls', 'shell_calls', 'unparsed_shell_calls',
            'known_simple_commands', 'cops_dispatches', 'numeric_dispatches')
 
 
@@ -118,7 +119,7 @@ def measure_arm(private, phases, parser, thread=None):
             raise ValueError('phase dispatches disagree with the operations log')
         numeric = sum(n for op, n in observed.items() if op.isascii() and op.isdecimal())
         start = end
-        stage.update(turns=1, turns_with_tools=int(bool(items)), tool_rounds=rounds[phase['turn_id']],
+        stage.update(turns=1, turns_with_tools=int(bool(items)), usage_windows_with_completed_tools=rounds[phase['turn_id']],
                      tool_calls=len(items), provider_requests=requests.pop(phase['turn_id'], 0),
                      shell_calls=len(shells), cops_dispatches=phase['dispatches'], numeric_dispatches=numeric)
         for script in shells:
