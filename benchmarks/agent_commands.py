@@ -35,7 +35,8 @@ METRICS = ('planned_runs', 'recorded_runs', 'runs_with_trace', 'terminal_traces'
            'runs_with_visible_cops', 'runs_with_exec_marker', 'runs_with_zero_cops_execs',
            'cops_execs', 'runs_with_runner_count', 'shell_count_disagreements', 'missing_traces', 'malformed_events', 'unkeyed_shell_events',
            'shell_calls', 'failed_calls', 'successful_calls', 'unknown_status_calls',
-           'discovery_calls', 'discovery_output_tokens', 'repeat_discovery_calls', 'calls_after_failure', 'exact_retries',
+           'discovery_calls', 'discovery_output_tokens', 'literal_keywords_lookup_calls',
+           'literal_keywords_lookup_failed_shell_calls', 'repeat_discovery_calls', 'calls_after_failure', 'exact_retries',
            'measured_outputs', 'unfinished_measured_outputs', 'unmeasured_outputs', 'logged_output_bytes', 'logged_output_tokens')
 
 
@@ -99,8 +100,8 @@ def classify(script, parser):
     """Classify command positions in Bash syntax, without exposing operands or claiming branch execution."""
     tree = parser.parse(script.encode())
     if tree.root_node.has_error:
-        return 'unknown', False
-    kinds, discovery = set(), False
+        return 'unknown', False, False
+    kinds, discovery, placeholder = set(), False, False
     nodes = [tree.root_node]
     while nodes:
         node = nodes.pop()
@@ -113,13 +114,16 @@ def classify(script, parser):
             kind, found = command_kind(name, args)
             kinds.add(kind)
             discovery |= found
+            # The original public primer used this literal token as a placeholder.
+            if name and Path(name).name in ('8', '508') and args == ['KEYWORDS']:
+                placeholder = True
         nodes.extend(node.named_children)
     kinds.discard('setup')
     if 'unknown' in kinds:
-        return 'unknown', discovery
+        return 'unknown', discovery, placeholder
     if 'cops' in kinds:
-        return ('mixed' if 'standard' in kinds else 'cops_only'), discovery
-    return 'no_visible_cops', discovery
+        return ('mixed' if 'standard' in kinds else 'cops_only'), discovery, placeholder
+    return 'no_visible_cops', discovery, placeholder
 
 
 def shell_items(path):
@@ -167,11 +171,11 @@ def summarize_trace(path, parser, encoding):
         if isinstance(script, str) and script:
             script = unwrapped(script).strip()
             try:
-                route, discovery = classify(script, parser)
+                route, discovery, placeholder = classify(script, parser)
             except UnicodeError:
-                route, discovery = 'unknown', False
+                route, discovery, placeholder = 'unknown', False, False
         else:
-            script, route, discovery = None, 'unknown', False
+            script, route, discovery, placeholder = None, 'unknown', False, False
         counters = routes[route]
         counters['calls'] += 1
         if discovery:
@@ -192,6 +196,9 @@ def summarize_trace(path, parser, encoding):
         elif 'end' in item and item.get('status') in ('failed', 'declined'):
             status = 'failed'
         counts['unknown_status_calls' if status == 'unknown' else status + '_calls'] += 1
+        if placeholder:
+            counts['literal_keywords_lookup_calls'] += 1
+            counts['literal_keywords_lookup_failed_shell_calls'] += int(status == 'failed')
         previous = (status, item.get('end'))
         if script:
             prior_outcomes[script] = previous
