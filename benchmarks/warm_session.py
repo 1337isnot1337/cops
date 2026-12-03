@@ -50,19 +50,16 @@ class Session:
                     raise RuntimeError(str(event['error']))
                 return event['result']
 
-    def start(self, model, effort):
+    def start(self, model, effort, *, raw_events=False):
         deadline = time.monotonic() + 60
-        self.reply(
-            self.send('initialize', {'clientInfo': {'name': 'cops_benchmark', 'version': '1'}}), deadline
-        )
+        init = {'clientInfo': {'name': 'cops_benchmark', 'version': '1'}}
+        params = dict(cwd='/work', model=model, ephemeral=True, config={'model_reasoning_effort': effort})
+        if raw_events:
+            init['capabilities'] = {'experimentalApi': True}
+            params['experimentalRawEvents'] = True
+        self.reply(self.send('initialize', init), deadline)
         self.send('initialized', {}, request=False)
-        reply = self.reply(
-            self.send(
-                'thread/start',
-                dict(cwd='/work', model=model, ephemeral=True, config={'model_reasoning_effort': effort}),
-            ),
-            deadline,
-        )
+        reply = self.reply(self.send('thread/start', params), deadline)
         if reply['model'] != model or reply.get('reasoningEffort') != effort:
             raise RuntimeError('thread model or effort differs from requested settings')
         self.thread = reply['thread']['id']
@@ -190,7 +187,7 @@ def session(arm, work, private, model, effort, options=(), *, context=None):
         reader.start()
         try:
             active = Session(proc, queue, private)
-            active.start(model, effort)
+            active.start(model, effort, raw_events=bool(context and context.get("raw_events")))
             yield active, time.monotonic() - start
         finally:
             cleanup_requested = proc.poll() is None

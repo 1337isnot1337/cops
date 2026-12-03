@@ -92,6 +92,22 @@ def _namespace(arm, directory, private_directory, context=None):
             names = "_run_observer" + (",cops_pytest_agent" if context["enabled"] else "")
             pytest_env["PYTEST_PLUGINS"] = names
         mail = {}
+    elif context and context.get("kind") == "tomlkit":
+        if arm != "control":
+            raise ValueError("framing requires identical ordinary command access")
+        site = Path(subprocess.check_output(
+            ["/usr/bin/python3", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+            text=True).strip())
+        runtime = Path(context["runtime"]).resolve(strict=True)
+        args.extend(["--ro-bind", str(runtime), "/usr/local/lib/bench-python"])
+        for command in ("pytest", "py.test"):
+            args.extend(["--ro-bind", str(runtime / "pytest-entry"), "/usr/bin/" + command])
+        for item in [site / "tomlkit", *sorted(site.glob("tomlkit-*.dist-info"))]:
+            if item.is_dir():
+                args.extend(["--tmpfs", str(item)])
+        pytest_env.update(PYTHONPATH="/work:/usr/local/lib/bench-python", USER="bench",
+                          PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1")
+        mail = {}
     else:
         mail = _mail_settings(context)
     broker = None
@@ -175,7 +191,8 @@ def _namespace(arm, directory, private_directory, context=None):
 
 def _shell_env(env):
     shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
-    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION", "PYTHONPATH", "COPS_PYTEST", "XDG_CACHE_HOME"):
+    for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION", "PYTHONPATH", "COPS_PYTEST", "XDG_CACHE_HOME",
+                "USER", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "PYTHONDONTWRITEBYTECODE"):
         if key in env:
             shell_env[key] = env[key]
     if "COPS_MAIL_URL" in env:

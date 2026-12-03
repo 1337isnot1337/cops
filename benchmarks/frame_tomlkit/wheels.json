@@ -1,0 +1,30 @@
+[
+  {
+    "name": "pytest",
+    "version": "7.4.4",
+    "sha256": "b090cdf5ed60bf4c45261be03239c2c1c22df034fbffe691abe93cd80cea01d8",
+    "wheel": "pytest-7.4.4-py3-none-any.whl",
+    "bytes": 325287
+  },
+  {
+    "name": "iniconfig",
+    "version": "2.0.0",
+    "sha256": "b6a85871a79d2e3b22d2d1b94ac2824226a63c6b741c88f7ae975f18b6778374",
+    "wheel": "iniconfig-2.0.0-py3-none-any.whl",
+    "bytes": 5892
+  },
+  {
+    "name": "packaging",
+    "version": "24.2",
+    "sha256": "09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759",
+    "wheel": "packaging-24.2-py3-none-any.whl",
+    "bytes": 65451
+  },
+  {
+    "name": "pluggy",
+    "version": "1.5.0",
+    "sha256": "44e1ad92c8ca002de6377e165f3e0f1be63266ab4d554740532335b9d75ea669",
+    "wheel": "pluggy-1.5.0-py3-none-any.whl",
+    "bytes": 20556
+  }
+]
