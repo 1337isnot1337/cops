@@ -1,10 +1,13 @@
 """Grade every cold pytest trial milestone and compute provider/call totals."""
 import argparse
+from collections import Counter, defaultdict
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
 
+from agent_commands import unwrapped
 from agents import fixture_hash, save_json
 from warm_workflows import file_sha
 from warm_commands import measure_arm, render
@@ -14,15 +17,79 @@ HERE = Path(__file__).resolve().parent
 CHECKS = (187, 201, 221)
 
 
-def first_request(events, thread_id):
+SUMMARY = r'(?:\d+ (?:passed|failed|errors?|skipped|warnings?|xfailed|xpassed|deselected)(?:, )?)+'
+COMPACT = re.compile(r'^' + SUMMARY + r'$')
+RAW = re.compile(r'^(?:=+ )?(?:' + SUMMARY + r'|no tests ran) in [\d.:]+s(?: =+)?$')
+
+
+def pytest_args(node):
+    name = node.child_by_field_name('name')
+    if not name:
+        return None
+    args = [word.text.decode() for word in node.named_children
+            if word.type not in ('variable_assignment', 'command_name', 'heredoc_redirect', 'file_redirect')]
+    name = name.text.decode().strip('\'"').split('/')[-1]
+    if name in ('pytest', 'py.test'):
+        return args
+    if re.fullmatch(r'python(?:3(?:\.\d+)?)?', name) and args[:2] == ['-m', 'pytest']:
+        return args[2:]
+    return None
+
+
+def trace_stats(events, thread_id, parser):
+    first = None
+    observations = defaultdict(Counter)
+    seen = set()
     with events.open() as stream:
         for line in stream:
             event = json.loads(line)
-            if event.get('method') == 'thread/tokenUsage/updated':
-                params = event['params']
-                if params['threadId'] == thread_id:
-                    return params['tokenUsage']['last']['inputTokens']
-    return None
+            params = event.get('params')
+            if not isinstance(params, dict) or params.get('threadId') != thread_id:
+                continue
+            if first is None and event.get('method') == 'thread/tokenUsage/updated':
+                first = params['tokenUsage']['last']['inputTokens']
+            item = params.get('item', {})
+            if event.get('method') != 'item/completed' or item.get('type') != 'commandExecution':
+                continue
+            key = params['turnId'], item['id']
+            if key in seen:
+                raise ValueError('duplicate completed shell item')
+            seen.add(key)
+            script = unwrapped(item['command']).encode()
+            tree = parser.parse(script).root_node
+            counts = observations[params['turnId']]
+            if tree.has_error:
+                counts['unparsed_shell_items'] += 1
+                continue
+            todo = [tree]
+            tests = []
+            while todo:
+                node = todo.pop()
+                if node.type == 'command':
+                    args = pytest_args(node)
+                    if args is not None:
+                        tests.append(args)
+                todo.extend(node.named_children)
+            if not tests:
+                continue
+            counts['literal_pytest_commands'] += len(tests)
+            runs = [args for args in tests if not set(args).intersection({'-V','--version','-h','--help'})]
+            counts['help_or_version'] += len(tests) - len(runs)
+            if not runs:
+                continue
+            counts['with_quiet_flag'] += sum(any(a == '--quiet' or re.fullmatch(r'-q+', a) for a in args)
+                                             for args in runs)
+            lines = item.get('aggregatedOutput', '').splitlines()
+            compact = sum(bool(COMPACT.fullmatch(x.strip())) for x in lines)
+            raw = sum(bool(RAW.fullmatch(x.strip())) for x in lines)
+            # Multiple pytest invocations or unrelated command output can make a
+            # summary ambiguous. Only attribute lines when every call is matched.
+            if compact + raw == len(runs):
+                counts['compact_status_lines'] += compact
+                counts['timed_ordinary_status_lines'] += raw
+            else:
+                counts['unclassified_outputs'] += len(runs)
+    return first, observations
 
 
 def grade(args, private, name, index, digest):
@@ -49,7 +116,8 @@ def summarize(args, name, parser):
     if not row['turns']:
         return result
     counts = measure_arm(private, row['turns'], parser, row['thread_id'])
-    result['initial_request_input_tokens'] = first_request(private/'events.jsonl', row['thread_id'])
+    first, observations = trace_stats(private/'events.jsonl', row['thread_id'], parser)
+    result['initial_request_input_tokens'] = first
     for index, phase in enumerate(row['turns'],1):
         calls = render(counts[phase['stage']])
         receipts = phase['pytest']
@@ -60,7 +128,8 @@ def summarize(args, name, parser):
                       observed_pytests=len(receipts), passed_pytests=sum(x['status']==0 for x in receipts),
                       implicit_filter=sum(x['compact'] for x in receipts))
         tests = grade(args, private, name, index, phase['submission_sha256']) if 'submission_sha256' in phase else None
-        result['stages'].append(dict(stage=phase['stage'], tests=tests, pytest=receipts, **fields))
+        result['stages'].append(dict(stage=phase['stage'], tests=tests, pytest=receipts,
+                                     observed_shell=dict(observations[phase['turn_id']]), **fields))
     result['total'] = {key: sum(stage[key] for stage in result['stages'])
                        if all(stage[key] is not None for stage in result['stages']) else None for key in fields}
     result['all_milestones_correct'] = (len(result['stages']) == len(CHECKS) and all(
