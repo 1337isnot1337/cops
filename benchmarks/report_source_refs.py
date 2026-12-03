@@ -15,6 +15,7 @@ from tree_sitter import Language, Parser
 import tree_sitter_bash
 from agent_commands import literal, unwrapped
 from agents import save_json
+from attempt_usage import attempt_record, recover_usage
 from report_pytest_lifecycle import arm_totals, grade, summarize
 from warm_workflows import file_sha
 
@@ -161,9 +162,7 @@ def observe(private, reader, parser, enc):
 def interrupted(args, name, private, run=None):
     """Keep completed snapshots and the last durable usage without pricing a missing tail."""
     snapshots = []
-    progress = private / "progress.json"
-    if run is None:
-        run = json.loads(progress.read_text()) if progress.is_file() else {}
+    run = attempt_record(private) if run is None else run
     for index, phase in enumerate(run.get("turns", []), 1):
         digest = phase.get("submission_sha256")
         if digest:
@@ -174,32 +173,19 @@ def interrupted(args, name, private, run=None):
                     tests=grade(args, private, name, index, digest),
                 )
             )
-    receipt = None
-    updates = 0
-    trace = private / "events.jsonl"
-    if trace.is_file():
-        with trace.open("rb") as stream:
-            for line in stream:
-                if not line.endswith(b"\n"):
-                    break  # An interrupted append can end inside JSON.
-                event = json.loads(line)
-                if event.get("method") == "thread/tokenUsage/updated":
-                    usage = event["params"]["tokenUsage"]["total"]
-                    receipt = dict(
-                        input_tokens=usage["inputTokens"],
-                        cached_input=usage["cachedInputTokens"],
-                        output_tokens=usage["outputTokens"],
-                        provider_tokens=usage["inputTokens"] + usage["outputTokens"],
-                    )
-                    updates += 1
+    usage = recover_usage(private, run)
+    known = usage['known']
+    receipt = dict(input_tokens=known['input_tokens'], cached_input=known['cached_input_tokens'],
+                   output_tokens=known['output_tokens'], provider_tokens=known['total_tokens']) if known else None
     correct = len(snapshots) == 3 and all(
         all(t["total"] == t["passed"] for t in s["tests"].values()) for s in snapshots
     )
     return dict(
-        status="interrupted_without_final_row",
+        status=run["status"],
+        provider_usage=usage,
         stages=snapshots,
         all_milestones_correct=correct,
-        usage_updates=updates,
+        usage_updates=usage["usage_updates"],
         last_recorded_usage=receipt,
         final_usage_known=False,
     )
@@ -239,7 +225,7 @@ def main():
             if not (private / "row.json").exists():
                 arms[name] = interrupted(args, name, private)
                 continue
-            run = json.loads((private / "row.json").read_text())
+            run = attempt_record(private)
             if run["status"] != "completed":
                 partial = interrupted(args, name, private, run)
                 partial.update(

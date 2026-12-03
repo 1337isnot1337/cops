@@ -7,25 +7,23 @@ from pathlib import Path
 import re
 
 from agents import save_json
+from attempt_usage import attempt_record, event_records, recover_usage
 from warm_workflows import file_sha
 
 
 def counts(row):
     totals = Counter()
-    complete_usage = row['status'] == 'completed'
-    totals.update(assignments=1, complete_releases=int(row['correct']), wall_seconds=row['seconds'])
+    usage = row['provider_usage']
+    totals.update(planned_assignments=1, assignments=int(row['status'] != 'not_started'),
+                  complete_releases=int(row['correct']), attempts_with_complete_usage=int(usage['exact']))
+    if row['seconds'] is not None:
+        totals['wall_seconds'] = row['seconds']
+    if usage['known'] is not None:
+        u = usage['known']
+        totals.update(input=u['input_tokens'], cached_input=u['cached_input_tokens'],
+                      uncached_input=u['uncached_input_tokens'], output=u['output_tokens'], total=u['total_tokens'])
     for stage in row['stages']:
-        u = stage['usage']
-        complete_usage &= all(v is not None for v in u.values())
-        i, c, o = [u.get(k) or 0 for k in ('inputTokens', 'cachedInputTokens', 'outputTokens')]
-        totals.update(
-            input=i,
-            cached_input=c,
-            uncached_input=i - c,
-            output=o,
-            total=i + o,
-            correct_stages=int(stage['grade']['correct']),
-        )
+        totals['correct_stages'] += int(stage['grade']['correct'])
         totals.update(
             {
                 n: stage['calls'][n]
@@ -34,15 +32,21 @@ def counts(row):
             }
         )
         totals.update({k: v for k, v in stage['pytest'].items() if k != 'observations'})
-    totals['attempts_with_complete_usage'] = int(complete_usage)
     return dict(totals)
+
+
+def summarize_group(group):
+    successes = group['complete_releases']
+    lower = group['total'] / successes if successes else None
+    exact = bool(group['planned_assignments'] == group['assignments'] == group['attempts_with_complete_usage'])
+    return {**group, 'tokens_per_success': lower if exact else None,
+            'tokens_per_success_lower_bound': lower, 'tokens_per_success_upper_bound': lower if exact else None}
 
 
 def extra_output(private, enc):
     """Count only rendered tuple failure lines, and outputs carrying a printed recovery path."""
     counts = Counter()
-    for line in (private / 'events.jsonl').open():
-        event = json.loads(line)
+    for event in event_records(private / 'events.jsonl'):
         item = event.get('params', {}).get('item', {})
         if event.get('method') != 'item/completed' or item.get('type') != 'commandExecution':
             continue
@@ -80,19 +84,22 @@ def main():
                 # The public text excludes random temporary paths and capture text.
                 entry['renders_project_line'] = bool(entry.pop('project_frame'))
     enc = tiktoken.get_encoding('o200k_base')
-    for arm in report['attempts']:
+    previous = {arm['arm']: arm for arm in report['attempts']}
+    report['attempts'] = []
+    for name in plan['order']:
+        private = a.root / 'submissions' / name
+        record = attempt_record(private)
+        arm = previous.get(name)
+        if arm is None:
+            if record.get('turns'):
+                raise ValueError(f'{name} has stages absent from the grading report')
+            arm = dict(arm=name, status=record['status'], seconds=record.get('process_seconds'), stages=[], correct=False)
+        arm['provider_usage'] = recover_usage(private, record)
+        report['attempts'].append(arm)
         arm['totals'] = counts(arm)
         aggregate[arm['arm'].split('-')[1]].update(arm['totals'])
         arm['failure_output'] = extra_output(a.root / 'submissions' / arm['arm'], enc)
-    groups = {k: dict(v) for k, v in aggregate.items()}
-    for group in groups.values():
-        if not group:
-            continue
-        group['tokens_per_success'] = (
-            group['total'] / group['complete_releases']
-            if group['complete_releases'] and group['attempts_with_complete_usage'] == group['assignments']
-            else None
-        )
+    groups = {k: summarize_group(v) for k, v in aggregate.items()}
     invariance = json.loads(a.invariance.read_text())
     assert invariance['base'] == invariance['tuple']
     report.update(

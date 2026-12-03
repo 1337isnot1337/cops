@@ -12,6 +12,7 @@ import subprocess
 from xml.etree import ElementTree
 
 from agents import fixture_hash, save_json
+from attempt_usage import attempt_record, event_records, recover_usage
 from wheel_tuple_trial import SPEC, ORDER
 from warm_workflows import file_sha
 
@@ -194,18 +195,20 @@ def arm_report(private, original, grades, parser):
     from report_pytest_lifecycle import trace_stats
     from warm_commands import measure_arm, render
 
-    row = json.loads((private / 'row.json').read_text())
-    phases = row['turns']
+    row = attempt_record(private)
+    usage = recover_usage(private, row)
+    phases = row.get('turns', [])
     thread = row.get('thread_id')
     events = private / 'events.jsonl'
-    first, overview = trace_stats(events, thread, parser) if thread else (None, {})
-    measured = measure_arm(private, phases, parser, thread) if row['status'] == 'completed' else {}
+    readable = (row['status'] == 'completed' and thread and events.is_file()
+                and not usage['malformed_records'] and not usage['invalid_usage_records'])
+    first, overview = trace_stats(events, thread, parser) if readable else (None, {})
+    measured = measure_arm(private, phases, parser, thread) if readable else {}
     visible = {}
     recovering = {}
     prior = Counter()
     if events.is_file():
-        for line in events.open():
-            e = json.loads(line)
+        for e in event_records(events):
             q = e.get('params', {})
             it = q.get('item', {})
             if (
@@ -224,19 +227,20 @@ def arm_report(private, original, grades, parser):
         arm=private.name,
         status=row['status'],
         initial_request_input_tokens=first,
-        seconds=row['process_seconds'],
+        seconds=row.get('process_seconds'),
+        provider_usage=usage,
         stages=[],
     )
     for i, p in enumerate(phases, 1):
         g = grades / private.name / f'stage-{i}'
         snap = private / f'milestone-{i}'
-        if not snap.exists():
+        if not snap.exists() or not p.get('submission_sha256'):
             result = {'correct': False}
         elif (g / 'result.json').exists():
             result = json.loads((g / 'result.json').read_text())
         else:
             result = grade(snap, original, i, g)
-        if snap.exists() and p['submission_sha256'] != result['submission_sha256']:
+        if snap.exists() and p.get('submission_sha256') and p['submission_sha256'] != result['submission_sha256']:
             raise ValueError('snapshot changed')
         tests = p.get('pytest', [])
         rep = 0
@@ -285,8 +289,7 @@ def main():
     outputs = []
     for name in ORDER:
         sub = a.root / 'submissions' / name
-        if (sub / 'row.json').is_file():
-            outputs.append(arm_report(sub, a.original, a.grades, parser))
+        outputs.append(arm_report(sub, a.original, a.grades, parser))
     save_json(a.out, dict(plan_sha256=file_sha(a.root / 'plan.json'), enrolled_order=ORDER, attempts=outputs))
 
 

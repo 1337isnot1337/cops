@@ -8,7 +8,7 @@ from pathlib import Path
 from agents import save_json
 from warm_workflows import file_sha
 from wheel_ordinary import ORDER
-from wheel_tuple_summary import counts, extra_output
+from wheel_tuple_summary import counts, extra_output, summarize_group
 from report_wheel_tuple import arm_report
 
 
@@ -28,25 +28,13 @@ def main():
     groups = {'shell': Counter(), 'cops': Counter()}
     for member in ORDER:
         private = a.root / 'submissions' / member
-        if not (private / 'row.json').is_file():
-            continue
         row = arm_report(private, a.original, a.grades, parser)
         row['totals'] = counts(row)
         group = groups[member.split('-')[1]]
         group.update(row['totals'])
         row['shell_output'] = extra_output(private, enc)
         rows.append(row)
-    summary = {}
-    for name, g in groups.items():
-        if not g:
-            continue
-        known = g['attempts_with_complete_usage'] == g['assignments']
-        summary[name] = {
-            **g,
-            'tokens_per_success': (
-                g['total'] / g['complete_releases'] if known and g['complete_releases'] else None
-            ),
-        }
+    summary = {name: summarize_group(group) for name, group in groups.items()}
     save_json(
         a.out,
         dict(

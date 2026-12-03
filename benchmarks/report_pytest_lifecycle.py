@@ -11,6 +11,7 @@ import sys
 
 from agent_commands import unwrapped
 from agents import fixture_hash, save_json
+from attempt_usage import attempt_record, recover_usage
 from warm_workflows import file_sha
 from warm_commands import measure_arm, render
 
@@ -113,25 +114,28 @@ def grade(args, private, name, index, digest):
 
 def summarize(args, name, parser):
     private = args.out/'submissions'/name
-    row = json.loads((private/'row.json').read_text())
-    result = dict(status=row['status'], startup_seconds=row.get('startup_seconds'), stages=[])
-    if not row['turns']:
+    row = attempt_record(private)
+    usage = recover_usage(private, row)
+    result = dict(status=row['status'], startup_seconds=row.get('startup_seconds'), stages=[], provider_usage=usage)
+    if not row.get('turns'):
         return result
-    counts = measure_arm(private, row['turns'], parser, row['thread_id'])
-    first, observations = trace_stats(private/'events.jsonl', row['thread_id'], parser)
+    intact = row['status'] == 'completed' and not usage['malformed_records'] and (private/'events.jsonl').is_file()
+    counts = measure_arm(private, row['turns'], parser, row['thread_id']) if intact else {}
+    first, observations = trace_stats(private/'events.jsonl', row['thread_id'], parser) if intact else (None, {})
     result['initial_request_input_tokens'] = first
     for index, phase in enumerate(row['turns'],1):
-        calls = render(counts[phase['stage']])
-        receipts = phase['pytest']
-        fields = dict(seconds=phase['seconds'], provider_tokens=phase['inputTokens']+phase['outputTokens'],
-                      cached_input=phase['cachedInputTokens'], uncached_input=phase['inputTokens']-phase['cachedInputTokens'],
-                      output_tokens=phase['outputTokens'], requests=calls['provider_requests'], tool_calls=calls['tool_calls'],
-                      shell_calls=calls['shell_calls'], written_commands=calls['simple_commands'],
+        calls = render(counts[phase['stage']]) if counts else {}
+        receipts = phase.get('pytest', [])
+        i, c, o = (phase.get(k) for k in ('inputTokens','cachedInputTokens','outputTokens'))
+        fields = dict(seconds=phase['seconds'], provider_tokens=i+o if i is not None and o is not None else None,
+                      cached_input=c, uncached_input=i-c if i is not None and c is not None else None,
+                      output_tokens=o, requests=calls.get('provider_requests'), tool_calls=calls.get('tool_calls'),
+                      shell_calls=calls.get('shell_calls'), written_commands=calls.get('simple_commands'),
                       observed_pytests=len(receipts), passed_pytests=sum(x['status']==0 for x in receipts),
                       implicit_filter=sum(x['compact'] for x in receipts))
         tests = grade(args, private, name, index, phase['submission_sha256']) if 'submission_sha256' in phase else None
         result['stages'].append(dict(stage=phase['stage'], tests=tests, pytest=receipts,
-                                     observed_shell=dict(observations[phase['turn_id']]), **fields))
+                                     observed_shell=dict(observations.get(phase['turn_id'], {})), **fields))
     result['total'] = {key: sum(stage[key] for stage in result['stages'])
                        if all(stage[key] is not None for stage in result['stages']) else None for key in fields}
     result['all_milestones_correct'] = (len(result['stages']) == len(CHECKS) and all(
@@ -144,12 +148,13 @@ def arm_totals(arms):
     for arm in ('plain', 'auto'):
         rows = [row for name,row in arms.items() if name.endswith('-' + arm)]
         completed = sum(bool(row.get('all_milestones_correct')) for row in rows)
-        # An interrupted provider stream can lack a final usage receipt. Leave
-        # the complete-arm cost undefined rather than charging the missing run zero.
-        accounted = all('total' in row and row['status'] == 'completed' for row in rows)
-        tokens = sum(row['total']['provider_tokens'] for row in rows) if accounted else None
-        groups[arm] = dict(attempts=len(rows), correct=completed, accounted_provider_tokens=tokens,
-                           tokens_per_correct=tokens / completed if completed and tokens is not None else None)
+        receipts = [row['provider_usage'] for row in rows]
+        floor = sum(r['known']['total_tokens'] for r in receipts if r['known'] is not None)
+        exact = all(r['exact'] for r in receipts)
+        groups[arm] = dict(attempts=len(rows), correct=completed, accounted_provider_tokens=floor if exact else None,
+                           known_provider_tokens_lower_bound=floor,
+                           tokens_per_correct=floor/completed if completed and exact else None,
+                           tokens_per_correct_lower_bound=floor/completed if completed else None)
     return groups
 
 
