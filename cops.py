@@ -157,6 +157,11 @@ def emit_search(args, field, rows, lines, *, sources, error=''):
     return 0 if rows else 1
 
 
+def pytest_command(args):
+    from cops_pytest import run
+    return run(args.pytest_args, getattr(args, 'json', False))
+
+
 def self_check(args):
     directory = Path(__file__).resolve().parent
     if not (directory / 'tests').is_dir():
@@ -637,6 +642,9 @@ cops ssh HOST [options] -- COMMAND ARG...''')
     q.add_argument('-i', '--ignore-case', action='store_true')
     q.add_argument('-n', '--limit', type=positive_int, default=30)
     output_flags(q); q.set_defaults(handler=file_search)
+    q = commands.add_parser('pytest', help='run pytest once with compact failures and a private full log')
+    q.add_argument('pytest_args', nargs=argparse.REMAINDER, metavar='PYTEST_ARG')
+    q.set_defaults(handler=pytest_command)
     ssh = commands.add_parser('ssh', help='run commands/scripts over shared SSH')
     ssh.add_argument('host'); ssh.add_argument('--cwd', help='remote working directory')
     ssh.add_argument('--script', metavar='FILE', help='local Bash script, or - for stdin; otherwise use -- COMMAND ARG...')
@@ -785,6 +793,11 @@ def main(argv=None):
         output_flags(p)
         add_symbol(p.add_subparsers(dest='command', required=True))
         return execute(p.parse_args(argv))
+    # Pass pytest options, plugin arguments and separators literally.
+    if argv[:1] == ['pytest'] or argv[:2] == ['--json', 'pytest']:
+        from cops_pytest import run
+        json_mode = argv[0] == '--json'
+        return run(argv[2 if json_mode else 1:], json_mode)
     p = parser()
     if command_index(p, argv):
         return 0

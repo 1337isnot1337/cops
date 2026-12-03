@@ -488,6 +488,7 @@ static int64_t repo_deadline_ms;
 #include "lookup.inc"
 #include "issues.inc"
 #include "process_reads.inc"
+#include "pytest.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
 
@@ -533,6 +534,8 @@ static handler implementation(int id) {
 #endif
     case 8:
         return query;
+    case 26:
+        return pytest_run;
     case 21:
         return search_read;
     case 11:
@@ -626,7 +629,7 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
     bool separator = false;
     for (int i = 0; i < argc; ++i)
         if (!strcmp(argv[i], "--")) separator = true;
-    if (!separator && argc && !strcmp(argv[argc - 1], "--json")) {
+    if (entry->id != 26 && !separator && argc && !strcmp(argv[argc - 1], "--json")) {
         json = true;
         --argc;
     }

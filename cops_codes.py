@@ -18,7 +18,7 @@ GROUPS = (
     (7, 'disk', 'inspect'),
     (8, '', 'q'),
     (24, '', 'fold'),
-    (27, '', 'symbol'),
+    (26, '', 'pytest symbol'),
     (10, '', 'match lines paths tree checks steps workflows body where at tb files ssh check'),
     (30, 'repo', 'lines last changed root branch upstream origin sha count tree-files commit-files divergence history untracked refs tracked-count trees tip contains inspect check'),
     (60, 'gh', 'commit-files dir file default name comment workflows rate'),
