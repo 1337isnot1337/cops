@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -15,6 +16,8 @@ import pytest_lifecycle as trials
 
 class ColdPytestLifecycleTests(unittest.TestCase):
     def test_registered_prompts_order_and_source_drift(self):
+        previous_umask = os.umask(0o077)
+        self.addCleanup(os.umask, previous_umask)
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             root = Path(tmp)
             fixture = root/'fixture'
