@@ -2,6 +2,8 @@
 
 A stored helper starts to pay on the **seventh typical call that already returns stdout alone**. The full-result wrapper failed to break even in every observed thread. These are costs of the JavaScript input field for a fixed command sequence. Agent adoption, total provider tokens and elapsed time were not measured.
 
+Repeated working directories accounted for another measurable cost. Omitting verified defaults and storing one reused directory saved 65,553 tokens on the matched input fields. A separate client test found that dropping an explicit output cap could enlarge the returned text. [Working directories](workdir.md) · [Wait and output defaults](defaults.md)
+
 ## Replay
 
 The file-disjoint Codex holdout contained 81,755 Code Mode calls. The replay matched 35,602 completed single-command wrappers across 481 session IDs and kept the original shell argument expression intact. The table uses `o200k_base`. The differences are identical under `cl100k_base`. Costs include registration in the first matching call and each later lookup. No extra provider request is needed for registration.
