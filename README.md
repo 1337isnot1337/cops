@@ -2,6 +2,8 @@
 
 `cops` is a shell interface for **coding agents**. It encodes operations as one-token commands and returns compact answers for Agent Mail, Git, GitHub, SSH, files, JSON, jobs, and Linux services and processes.
 
+**Fresh-agent benchmarks** compare the same task with and without cops. They measure provider tokens, wall time, correctness and whether the agent used the CLI. In five ordinary coding pairs, instructing agents to use matching commands increased tool calls from 13 to 23. In two Agent Mail pairs, routing the workflow through cops reduced calls from five to four per task, used 32.8% fewer tokens and took 22.4% less time. [Results and per-attempt data](benchmarks/LIVE_RESULTS.md)
+
 ## Install in the agent shell
 
 Build on Linux with a C17 compiler, Make and Python 3.11+. Choose a directory on the agent’s `PATH`.
@@ -20,7 +22,7 @@ Run `23` to verify the installation. Individual operations use the corresponding
 
 ## One-token commands for agents
 
-Use `8 traceback` to find an unfamiliar operation and its operands, or `8 502` for one operation’s options. In signatures, the text after `#` is the operation name. Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
+Search by topic. For example, `8 fs mode` returns `123 file # fs mode`. Run `123 /dev/null` to get its permissions. Use `8 123` when you need additional options. In signatures, the text after `#` is the operation name. Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
 
 ```sh
 2 /path/to/job           # job watch

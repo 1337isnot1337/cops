@@ -1,6 +1,8 @@
 # Coding-agent interaction and latency benchmarks
 
-## Tokens per correct task
+For measured provider usage, elapsed time, correctness and command adoption in fresh coding-agent sessions, see the [paired live results](LIVE_RESULTS.md).
+
+## Scripted tokens per correct task
 
 Seven deterministic workflows execute real shell commands against local fixtures. Each arm gets its own short instructions, task prompt and shell schema. The cold traceback workflow starts from the v0.2.1 ID inventory or a keyword query. The known-command control gets its ID in both arms. The range baseline already batches its two reads in one shell call. For sparse lines and run counts the baselines use `sed` and `uniq -c`.
 
@@ -64,6 +66,13 @@ Warm totals assume the interfaces are known. Cold totals count the primer afresh
 | Process working directory | 95.60 | 2.08 | 164.31 / 2.81 |
 
 These are local Linux x86-64 results with GCC 16.2, `-O2`, Python 3.14, Jansson and OpenSSL. Re-run on the target host for its performance. Remote APIs, long-running watches and model latency have different costs.
+
+The v0.4.0 build also runs content search (10) and filename search (21) in C. A separate 25-run sample using the same harness produced the following times. Each invocation checked output and exit status against the Python implementation.
+
+| Operation | Python median / p95 ms | C median / p95 ms |
+| --- | ---: | ---: |
+| Match a single line in a 4,001-line log (`10 done log`) | 92.23 / 106.73 | 4.41 / 5.40 |
+| Find a matching filename (`21 'report[.]json$' data`) | 91.70 / 123.80 | 6.60 / 7.74 |
 
 ## Design references
 

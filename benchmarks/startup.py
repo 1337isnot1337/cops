@@ -24,10 +24,13 @@ def main():
             subprocess.run([ROOT/'cops.py','link',dest,*options],check=True,stdout=subprocess.DEVNULL)
         (base/'log').write_text('waiting for build\n' * 4000 + 'done\n')
         (base/'fixture.json').write_text('{"status":"done"}')
+        (base/'data').mkdir()
+        (base/'data'/'report.json').write_text('{}')
         (base/'crash').write_text('Traceback (most recent call last):\n  File "src.py", line 9, in main\n    build()\nValueError: stale\n')
         subprocess.run(['git','init','-q','-b','main',base],check=True)
         ids = set(subprocess.check_output([ROOT/'build/cops','--native-ids'],text=True).split())
         cases = [('8','traceback'),('124','log'),('11','log','1','3'),('24','log'),('25','crash'),
+                 ('10','done','log'),('21','report[.]json$','data'),
                  ('3','fixture.json','status'),('122','log'),('34',),('33',),('130',str(os.getpid()))]
         print('ID  Python p50/p95 ms   C p50/p95 ms   p50 speedup')
         for command in cases:

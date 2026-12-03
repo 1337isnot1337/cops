@@ -2,12 +2,13 @@
 
 > One-token shell operations for coding agents.
 
-Use numeric commands for minimum input tokens. Install the C engine with `make install BINDIR=DIR` where DIR is on PATH. For an unfamiliar operation use `8 KEYWORDS`. For its options use `8 ID`. `c id GROUP VERB` returns the text ID. Add 500 for JSON. Run the number directly, e.g. `502 job.json` for job watch with JSON output. Keep the ID for repeat calls. Use text for values and lists, JSON when consuming structured fields, and `--save FILE` for full results.
+Use numeric commands for minimum input tokens. Install the C engine with `make install BINDIR=DIR` where DIR is on PATH. Search by topic, e.g. `8 fs mode`. The result includes operands. Run `123 /dev/null` to read its mode. Use `8 123` for extra options. `c id GROUP VERB` returns the text ID. Add 500 for JSON. Run the number directly, e.g. `502 job.json` for job watch with JSON output. Keep the ID for repeat calls. Use text for values and lists, JSON when consuming structured fields, and `--save FILE` for full results.
 
 Mail 170 [N] peek,171 ID read,172 ID BODY reply,173 TO SUBJECT BODY send,174 ID ack,175 PATH... reserve,176 ID... release,177 agents,178 [N] consume. A bound session supplies the identity.
 
 - [Repository and installation](https://github.com/1337isnot1337/cops)
 - [Command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md)
+- [Fresh-agent time, tokens and correctness](https://github.com/1337isnot1337/cops/blob/main/benchmarks/LIVE_RESULTS.md)
 - [Interaction and latency benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/RESULTS.md)
 - [Citation metadata](https://github.com/1337isnot1337/cops/blob/main/CITATION.cff)
 

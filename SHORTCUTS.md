@@ -1,6 +1,6 @@
 # Short reads in cops
 
-For one-token invocations, run `c id GROUP` for a short lookup or `c id GROUP VERB` for one ID. Run the number as the command. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
+Run a known number directly. For a topic lookup, `8 fs mode` returns `123 file # fs mode`. Use `123 /dev/null` for the answer, or `8 123` for extra options. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
 
 The first column gives the complete agent invocation. Run a command with `--help` for its options.
 
