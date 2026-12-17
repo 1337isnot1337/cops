@@ -1,6 +1,6 @@
 # Short reads in cops
 
-Run a known number directly. For a topic lookup, `8 fs mode` returns `123 file # fs mode`. Use `123 /dev/null` for the answer. `8 -o disk free` looks up the command with flags. `8 -f 10 tail` explains one flag. `8 -f whole words` finds a flag by its description. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
+Run a known number directly. For a topic lookup, `8 fs mode` lists `123 file # fs mode` first. Use `123 /dev/null` for the answer. `8 -o disk free` looks up the command with flags. `8 -f 10 tail` explains one flag. `8 -f whole words` finds a flag by its description. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
 
 In Codex Code Mode, `9` returns a recipe for full shell results with named metadata. `9 p` uses positional metadata on common receipts. Both preserve exit codes and live session IDs. [Named recipe](benchmarks/code_mode_wrappers/frames.md) · [Positional costs and break-even](benchmarks/code_mode_wrappers/positional.md).
 
@@ -148,7 +148,7 @@ The three source searches use ripgrep’s file and ignore rules and return the f
 | `115 FILE [FIELD]` | Type, lengths, keys and one array sample, with no scalar values. `-t` samples the last item. |
 | `116 FILE COLUMN...` | Tab-separated fields from JSON arrays or JSON Lines. `-p FIELD` selects a nested array. `-w KEY=VALUE` repeats for multiple conditions. `-t` selects the last page. `-c` adds the total. `?` means absent and `null` is a JSON null. |
 | `117 FILE [FIELD]` | Count matching records. With a field, show the top 12 groups by frequency. `-n N` changes that limit. `-w KEY=VALUE` filters and `-p FIELD` selects an array. `--save FILE` retains all groups. |
-| `7 -f [PATH]` | Total, used and free capacity without running `du`. |
+| `7 -f [PATH]` | Free, used and total bytes without running `du`. |
 | `120 [DIR]` | Number of files that `rg --files` would list, including correct counts for names containing newlines. |
 | `121 [DIR] [N]` | Names of the newest non-hidden entries, in GNU `ls -t` order. Defaults to five. `-a` includes hidden names. `-l` adds modification time in ns, size, mode and type. |
 | `122 FILE` | SHA-256 digest of the contents. Follows symlinks. |
