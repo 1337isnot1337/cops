@@ -251,3 +251,181 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertIn('raw sentinel', log.read_text())
         self.assertIn('100%', log.read_text())
         self.assertEqual(len(result['failures']), 1)
+
+    def test_project_addopts_compacted_while_explicit_cli_preserved(self):
+        (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -v -ra --durations=5 --color=yes\n')
+        self.test.write_text('def test_a(): pass\ndef test_b(): pass\n')
+        p = self.invoke()
+        self.assertEqual((p.returncode, p.stdout), (0, '2 passed\n'), p.stderr)
+        self.assertIn('PASSED', self.invoke('-v').stdout)
+        self.assertIn('slowest', self.invoke('--durations=2').stdout)
+        self.assertIn('100%', self.invoke('--color=yes').stdout)
+        pk = self.invoke('-k', 'test_a')
+        self.assertEqual(pk.returncode, 0, pk.stderr)
+        self.assertEqual(pk.stdout, '1 passed, 1 deselected\n')
+
+    def test_detail_mode_duration_grouped_warnings_and_caller_breadcrumbs(self):
+        self.env['COPS_PYTEST'] = 'detail'
+        (self.root / 'helper.py').write_text('def boom(x):\n    raise ValueError(f"bad={x}")\n')
+        self.test.write_text(
+            'import warnings\n'
+            'def test_w():\n'
+            '    for _ in range(4):\n'
+            '        warnings.warn("repeated warning")\n'
+            '    warnings.warn("other warning", DeprecationWarning)\n'
+        )
+        p = self.invoke('-q', '-W', 'always')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lines = p.stdout.splitlines()
+        self.assertRegex(lines[0], r'^1 passed, 5 warnings in [\d.]+s$')
+        self.assertIn('warn 4x UserWarning: repeated warning', lines[1])
+        self.assertIn('warn DeprecationWarning: other warning', lines[2])
+        self.assertTrue(lines[3].startswith('log '))
+        self.test.write_text(
+            'import helper\n'
+            'def check(a, b):\n'
+            '    assert a == b\n'
+            'def test_diff():\n'
+            '    check({"a": 1, "b": 2}, {"a": 1, "b": 99})\n'
+            'def test_err():\n'
+            '    helper.boom(-7)\n'
+        )
+        pf = self.invoke('-q')
+        self.assertEqual(pf.returncode, 1, pf.stderr)
+        self.assertIn('(via test_example.py:5)', pf.stdout)
+        self.assertIn('(via test_example.py:7)', pf.stdout)
+        self.assertNotIn('Use -v to get more diff', pf.stdout)
+        self.assertIn("{'b': 2} != {'b': 99}", pf.stdout)
+        self.assertIn('ValueError: bad=-7', pf.stdout)
+
+    def test_claude_code_capture_file_compacts_while_explicit_redirect_stays_full(self):
+        self.env['COPS_PYTEST'] = 'detail'
+        self.env['CLAUDECODE'] = '1'
+        self.env['CLAUDE_CODE_SESSION_ID'] = 'test-sid-123'
+        self.test.write_text('def test_ok(): assert True\n')
+        tasks_dir = self.root / 'test-sid-123' / 'tasks'
+        tasks_dir.mkdir(parents=True)
+        capture = tasks_dir / 'b1.output'
+        redirect = self.root / 'report.txt'
+        cmd = [sys.executable, '-m', 'pytest']
+        with capture.open('wb') as out:
+            r1 = subprocess.run(cmd, cwd=self.root, env=self.env, stdout=out, stderr=subprocess.PIPE)
+        self.assertEqual(r1.returncode, 0, r1.stderr.decode())
+        self.assertRegex(capture.read_text().strip(), r'^1 passed in [\d.]+s$')
+        with redirect.open('wb') as out:
+            r2 = subprocess.run(cmd, cwd=self.root, env=self.env, stdout=out, stderr=subprocess.PIPE)
+        self.assertEqual(r2.returncode, 0, r2.stderr.decode())
+        self.assertIn('test session starts', redirect.read_text())
+
+    def test_antigravity_pty_compacts_while_human_pty_stays_full(self):
+        import pty
+        self.test.write_text('def test_ok(): assert True\n')
+        # agy's run_command PTY has TERM=dumb. A terminal opened from it sets its own TERM.
+        for agy_id, term, expect_compact in (('conv-abc', 'dumb', True), ('', 'dumb', False),
+                                             ('conv-abc', 'xterm-256color', False)):
+            with self.subTest(agy=bool(agy_id), term=term):
+                env = dict(self.env, COPS_PYTEST='detail', TERM=term)
+                if agy_id:
+                    env['ANTIGRAVITY_CONVERSATION_ID'] = agy_id
+                else:
+                    env.pop('ANTIGRAVITY_CONVERSATION_ID', None)
+                master, slave = pty.openpty()
+                try:
+                    proc = subprocess.Popen(
+                        [sys.executable, '-m', 'pytest'],
+                        cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
+                    )
+                    os.close(slave)
+                    chunks = []
+                    while True:
+                        try:
+                            data = os.read(master, 4096)
+                        except OSError:
+                            break
+                        if not data:
+                            break
+                        chunks.append(data)
+                    proc.wait(timeout=30)
+                finally:
+                    os.close(master)
+                text = b''.join(chunks).decode('utf-8', 'replace')
+                self.assertEqual(proc.returncode, 0, text)
+                if expect_compact:
+                    self.assertRegex(text.strip(), r'^1 passed in [\d.]+s$')
+                else:
+                    self.assertIn('test session starts', text)
+
+    def test_quiet_and_no_header_with_header_plugin_and_collection_skip(self):
+        self.env['COPS_PYTEST'] = 'detail'
+        # Simulate a plugin (such as hypothesis) that registers pytest_report_header.
+        # Under -q or --no-header pytest never invokes pytest_report_header, so
+        # compaction must still trigger instead of treating progress dots as a custom header.
+        (self.root / 'conftest.py').write_text(
+            'def pytest_report_header(config): return "custom project header"\n'
+        )
+        self.test.write_text('def test_a(): assert True\ndef test_b(): assert True\n')
+        # Normal mode still preserves the genuine custom header.
+        p_norm = self.invoke()
+        self.assertEqual(p_norm.returncode, 0, p_norm.stderr)
+        self.assertIn('custom project header', p_norm.stdout)
+        # -q and --no-header suppress headers in pytest itself, so they compact cleanly.
+        for flag in ('-q', '--no-header'):
+            with self.subTest(flag=flag):
+                p = self.invoke(flag)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertRegex(p.stdout.strip(), r'^2 passed in [\d.]+s$')
+        # Failing -q run with a header plugin also compacts instead of dumping raw tracebacks.
+        self.test.write_text('def test_fail(): assert 1 == 2, "mismatch"\n')
+        p_fail = self.invoke('-q')
+        self.assertEqual(p_fail.returncode, 1, p_fail.stderr)
+        self.assertIn('AssertionError: mismatch', p_fail.stdout)
+        self.assertNotIn('FAILURES', p_fail.stdout)
+        log = Path(p_fail.stdout.splitlines()[-1].removeprefix('log '))
+        self.addCleanup(log.unlink, missing_ok=True)
+        self.assertIn('FAILURES', log.read_text())
+        # Module-level pytest.skip during collection emits `collected N items / 1 skipped`.
+        (self.root / 'conftest.py').unlink()
+        (self.root / 'test_modskip.py').write_text('import pytest\npytest.skip("opt dep", allow_module_level=True)\n')
+        self.test.write_text('def test_ok(): pass\n')
+        p_skip = self.invoke()
+        self.assertEqual(p_skip.returncode, 0, p_skip.stderr)
+        self.assertRegex(p_skip.stdout.strip(), r'^1 passed, 1 skipped in [\d.]+s$')
+
+    def test_compacted_flag_distinguishes_actual_compaction_from_bailout(self):
+        self.env['COPS_PYTEST'] = 'detail'
+        marker = self.root / 'compacted.txt'
+        (self.root / 'conftest.py').write_text(
+            'from pathlib import Path\n'
+            'def pytest_report_header(config): return "custom header"\n'
+            'def pytest_unconfigure(config):\n'
+            f'    Path({str(marker)!r}).write_text('
+            'f"{getattr(config, \'_cops_agent_compact\', False)}:{getattr(config, \'_cops_agent_compacted\', False)}")\n'
+        )
+        p_bail = self.invoke()
+        self.assertEqual(p_bail.returncode, 0, p_bail.stderr)
+        self.assertEqual(marker.read_text(), 'True:False')
+        p_ok = self.invoke('-q')
+        self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
+        self.assertEqual(marker.read_text(), 'True:True')
+
+    def test_shared_helper_callers_stay_grouped_and_distinct_failures_visible(self):
+        self.test.write_text(
+            'def check(x):\n    assert x == 0, "nonzero"\n'
+            + ''.join(f'def test_h{i}():\n    check(1)\n' for i in range(8))
+            + ''.join(f'def test_d{i}():\n    assert {i} == -1\n' for i in range(4)))
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        lines = p.stdout.splitlines()
+        self.assertTrue(lines[0].startswith('8x test_example.py::test_h0 test_example.py:2 AssertionError'),
+                        p.stdout)
+        self.assertNotIn('(via', lines[0])
+        for i in range(4):
+            self.assertIn(f'assert {i} == -1', p.stdout)
+        self.assertNotIn('more failed reports', p.stdout)
+
+    def test_explicit_verbosity_option_keeps_full_report(self):
+        p = self.invoke('--verbosity=2')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('test_example.py::test_ok PASSED', p.stdout)
+        p = self.invoke('--verbosity', '1')
+        self.assertIn('test_example.py::test_ok PASSED', p.stdout)

@@ -1,4 +1,5 @@
 """Opt-in compact terminal output for ordinary, piped pytest runs."""
+from collections import Counter
 import os
 import re
 import shlex
@@ -9,47 +10,198 @@ import tempfile
 import pytest
 from _pytest.terminal import TerminalReporter
 
-from cops_pytest import Reports, child_trace_plugin, failure_lines, full_report_requested, short
+from cops_pytest import ANSI, Reports, child_trace_plugin, failure_lines, full_report_requested, short
+
+SILENT_SUMMARY_MODULES = frozenset(('_hypothesis_pytestplugin', 'xdist.plugin', 'xdist.dsession'))
+SHORT_OPTS_WITH_VALUE = frozenset('kmocpWrnb')
+BUILTIN_SECTIONS = re.compile(
+    r'^(?:test session starts|ERRORS|FAILURES|PASSES|XPASSES|XFAILURES|'
+    r'warnings summary(?: \(final\))?|short test summary info|'
+    r'passes|slowest (?:\d+ )?durations)$'
+)
+COLLECTED_LINE = re.compile(
+    r'(?:collecting \.\.\.\s*)?collected \d+ items?'
+    r'(?: / \d+ (?:errors?|deselected|skipped|selected))*'
+)
+
+
+def _explicit_options(config):
+    words = (*config.invocation_params.args, *shlex.split(os.environ.get('PYTEST_ADDOPTS', '')))
+    flags = {'verbose': False, 'color': False, 'durations': False, 'reportchars': False}
+    it = iter(words)
+    for word in it:
+        s = str(word)
+        if s == '--':
+            break
+        if s == '--verbose':
+            flags['verbose'] = True
+        elif s == '--verbosity' or s.startswith('--verbosity='):
+            value = s[len('--verbosity='):] if '=' in s else str(next(it, ''))
+            if value.isdigit() and int(value) > 0:
+                flags['verbose'] = True
+        elif s == '--color':
+            flags['color'] = True
+            next(it, None)
+        elif s.startswith('--color='):
+            flags['color'] = True
+        elif s == '--durations':
+            flags['durations'] = True
+            next(it, None)
+        elif s.startswith('--durations='):
+            flags['durations'] = True
+        elif s.startswith('--'):
+            continue
+        elif s.startswith('-') and len(s) > 1:
+            rest = s[1:]
+            for idx, ch in enumerate(rest):
+                if ch == 'v':
+                    flags['verbose'] = True
+                elif ch == 'r':
+                    flags['reportchars'] = True
+                    if idx + 1 == len(rest):
+                        next(it, None)
+                    break
+                elif ch in SHORT_OPTS_WITH_VALUE:
+                    if idx + 1 == len(rest):
+                        next(it, None)
+                    break
+    return flags
 
 
 def _custom_reporter(config):
     relay = config.pluginmanager.hook
-    hooks = [relay.pytest_terminal_summary, relay.pytest_report_teststatus]
-    if config.option.verbose == 0:
-        hooks.extend((relay.pytest_report_header, relay.pytest_report_collectionfinish))
-    for hook in hooks:
+    for hook in (relay.pytest_report_teststatus, relay.pytest_report_collectionfinish):
         if any(not impl.function.__module__.startswith('_pytest.') for impl in hook.get_hookimpls()):
+            return True
+    for impl in relay.pytest_terminal_summary.get_hookimpls():
+        mod = impl.function.__module__
+        if not mod.startswith('_pytest.') and mod not in SILENT_SUMMARY_MODULES:
             return True
     return False
 
 
+def _has_custom_log_output(log, session, terminal):
+    """Detect custom header or plugin summary output actually emitted into the log."""
+    relay = session.config.pluginmanager.hook
+    show_header = (
+        session.config.option.verbose >= 0
+        and not getattr(session.config.option, 'no_header', False)
+    )
+    has_custom_header = show_header and any(
+        not impl.function.__module__.startswith('_pytest.')
+        for impl in relay.pytest_report_header.get_hookimpls()
+    )
+    has_silent_summary = any(
+        impl.function.__module__ in SILENT_SUMMARY_MODULES
+        for impl in relay.pytest_terminal_summary.get_hookimpls()
+    )
+    if not has_custom_header and not has_silent_summary:
+        return False
+    builtin_headers = set(terminal.pytest_report_header(session.config)) if has_custom_header else set()
+    explicit = getattr(session.config, '_cops_explicit_opts', {})
+    in_header = has_custom_header
+    log.seek(0)
+    for raw in log:
+        for part in raw.split('\r'):
+            text = ANSI.sub('', part).strip()
+            if not text:
+                continue
+            if in_header:
+                if re.fullmatch(r'collecting (?:\.\.\.|\d+ items?).*', text):
+                    continue
+                if COLLECTED_LINE.fullmatch(text):
+                    in_header = False
+                    continue
+                if re.fullmatch(r'=+ test session starts =+', text):
+                    continue
+                if (text in builtin_headers
+                        or re.fullmatch(r'platform \S+ -- Python [^, ]+, pytest-[^, ]+, pluggy-\S+(?: -- .+)?', text)
+                        or text.startswith(('rootdir:', 'configfile:', 'testpaths:', 'plugins:', 'cachedir:', 'using:'))):
+                    continue
+                # Hypothesis prints a single default profile line under config-only -v.
+                if not explicit.get('verbose') and text.startswith("hypothesis profile '"):
+                    continue
+                if has_custom_header:
+                    return True
+                in_header = False
+            if has_silent_summary and text.startswith('===') and text.endswith('==='):
+                title = text.strip('= ')
+                if (title and not BUILTIN_SECTIONS.fullmatch(title)
+                        and not re.search(r'\bin [\d.]+s\b', title)):
+                    return True
+    return False
+
+
+def _is_agent_output_stream(stream):
+    try:
+        fd = stream.fileno()
+        mode = os.fstat(fd).st_mode
+    except (AttributeError, OSError, ValueError):
+        return False
+    if stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode):
+        return True
+    # Claude Code's Bash tool captures stdout to a per-task regular file under
+    # /tmp/claude-<uid>/.../<session-id>/tasks/<id>.output, while deliberate
+    # `pytest > out.txt` redirects point elsewhere and must stay uncompacted.
+    if stat.S_ISREG(mode) and os.environ.get('CLAUDECODE') == '1':
+        try:
+            target = os.readlink(f'/proc/self/fd/{fd}')
+        except OSError:
+            target = ''
+        sid = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
+        if (sid and f'/{sid}/tasks/' in target) or re.search(r'/claude-\d+/.+/tasks/[^/]+\.output$', target):
+            return True
+    # Antigravity CLI's run_command gives each command its own PTY with TERM=dumb
+    # and ANTIGRAVITY_CONVERSATION_ID. A terminal emulator or multiplexer opened
+    # from such a command sets its own TERM, so a human there keeps the full report.
+    if (stat.S_ISCHR(mode) and os.environ.get('ANTIGRAVITY_CONVERSATION_ID')
+            and os.environ.get('TERM') == 'dumb'):
+        return True
+    return False
+
+
 def _ordinary_pipe(config, terminal):
-    if (type(terminal) is not TerminalReporter or config.option.verbose not in (-1, 0)
+    explicit = _explicit_options(config)
+    config._cops_explicit_opts = explicit
+    if (type(terminal) is not TerminalReporter
             or not callable(getattr(terminal, 'build_summary_stats_line', None))):
+        return False
+    if config.option.verbose > 0 and explicit['verbose']:
+        return False
+    if config.option.verbose < -1:
         return False
     writer = getattr(terminal, '_tw', None)
     stream = getattr(writer, '_file', None)
-    try:
-        mode = os.fstat(stream.fileno()).st_mode
-    except (AttributeError, OSError, ValueError):
-        return False
-    if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
-        # This includes a terminal, deliberate file redirection and ID 26's full log.
+    if not _is_agent_output_stream(stream):
+        # This includes a human terminal, deliberate file redirection and ID 26's full log.
         return False
     opt = config.option
     allowed = ('', 'fE')
-    # A project may request ordinary failure/error summaries plus skip reasons.
-    # Keep its original output whenever a skip actually occurs. An explicit
-    # command-line or environment reporting request always takes precedence.
-    if set(opt.reportchars or '') == set('sfE'):
-        words = (*config.invocation_params.args, *shlex.split(os.environ.get('PYTEST_ADDOPTS', '')))
-        if not any(str(word).startswith('-r') for word in words):
+    # A project's pyproject.toml/pytest.ini addopts may set -rsfE, -ra, -v, --color=yes,
+    # or --durations for human terminals. Honor explicit CLI/PYTEST_ADDOPTS requests,
+    # while compacting inherited config defaults on piped agent runs.
+    if not explicit['reportchars'] and opt.reportchars:
+        if set(opt.reportchars) <= set('sfEarxXpP'):
             allowed += (opt.reportchars,)
-    if full_report_requested(opt, allowed) or opt.tbstyle not in ('auto', 'short') or opt.color == 'yes':
+    if opt.color == 'yes' and explicit['color']:
         return False
-    explicit = ('help', 'version', 'usepdb', 'trace', 'debug', 'fulltrace', 'showlocals',
-                'no_summary', 'xfail_tb', 'pastebin', 'log_cli_level', 'xmlpath')
-    if any(getattr(opt, name, None) for name in explicit):
+    if opt.durations is not None and explicit['durations']:
+        return False
+    if opt.tbstyle not in ('auto', 'short'):
+        return False
+    if any(getattr(opt, name, False) for name in (
+            'collectonly', 'markers', 'showfixtures', 'show_fixtures_per_test',
+            'setupplan', 'setuponly', 'setupshow', 'traceconfig')):
+        return False
+    if getattr(opt, 'cacheshow', None) is not None:
+        return False
+    if getattr(opt, 'capture', 'fd') in ('no', 'tee-sys'):
+        return False
+    if getattr(opt, 'reportchars', 'fE') not in allowed:
+        return False
+    explicit_checks = ('help', 'version', 'usepdb', 'trace', 'debug', 'fulltrace', 'showlocals',
+                       'no_summary', 'xfail_tb', 'pastebin', 'log_cli_level', 'xmlpath')
+    if any(getattr(opt, name, None) for name in explicit_checks):
         return False
     if config.pluginmanager.hasplugin('logging') and config.getini('log_cli'):
         return False
@@ -72,6 +224,7 @@ def pytest_sessionstart(session):
     stream = terminal._tw._file
     terminal._tw._file = log
     config._cops_agent_compact = True
+    config._cops_agent_compacted = False
     config.pluginmanager.register(child_trace_plugin(pytest))
 
     def restore():
@@ -89,7 +242,10 @@ def pytest_sessionstart(session):
 
 
 def _ordinary_pass(log, session, terminal, summary):
-    normal = session.config.option.verbose == 0
+    verbose = session.config.option.verbose
+    normal = verbose >= 0
+    explicit = getattr(session.config, '_cops_explicit_opts', {})
+    allow_durations = session.config.option.durations is not None and not explicit.get('durations')
     # The built-in reporter supplies the actual root, config, testpaths and
     # installed-plugin lines. Unrecognized project messages restore full stdout.
     headers = set(terminal.pytest_report_header(session.config)) if normal else set()
@@ -98,29 +254,53 @@ def _ordinary_pass(log, session, terminal, summary):
     paths = ({os.path.relpath(path, terminal.startpath) for path in {item.path for item in session.items}}
              if normal else set())
     progress = re.compile(r'[.sxXPu]*(?:\s*\[\s*\d+%\])?')
+    verbose_item = re.compile(r'^(?:(.+?)::.*\s+(?:PASSED|SKIPPED|XFAIL|XPASS)(?:\s+\[\s*\d+%\])?|(?:PASSED|SKIPPED|XFAIL|XPASS)\s+(.+?)::.*)$')
+    duration_row = re.compile(r'^(?:\d+\.\d+s\s+(?:call|setup|teardown)\s+.*|\(\d+ durations < [\d.]+s hidden\..*\))$')
     subtests = len(terminal.stats.get('subtests passed', ()))
+    in_durations = False
     log.seek(0)
     for line in log:
-        text = line.strip()
-        if normal:
-            if text in headers:
-                headers.remove(text)
+        for part in line.split('\r'):
+            text = ANSI.sub('', part).strip()
+            if not text:
                 continue
-            if re.fullmatch(r'=+ test session starts =+', text):
+            if in_durations:
+                if text.startswith('=') and text.endswith('=') and text.strip('= ').startswith(summary + ' in '):
+                    in_durations = False
+                    continue
+                if duration_row.fullmatch(text):
+                    continue
+                return False
+            if normal:
+                if text in headers:
+                    headers.remove(text)
+                    continue
+                if not explicit.get('verbose') and text.startswith("hypothesis profile '"):
+                    continue
+                if re.fullmatch(r'=+ test session starts =+', text):
+                    continue
+                if allow_durations and re.fullmatch(r'=+ slowest (?:\d+ )?durations =+', text):
+                    in_durations = True
+                    continue
+                if text.startswith('=') and text.endswith('=') and text.strip('= ').startswith(summary + ' in '):
+                    continue
+                if (re.fullmatch(r'platform \S+ -- Python [^, ]+, pytest-[^, ]+, pluggy-\S+(?: -- .+)?', text)
+                        or re.fullmatch(r'collecting (?:\.\.\.|\d+ items?).*', text)
+                        or COLLECTED_LINE.fullmatch(text)
+                        or re.fullmatch(r'cachedir: .*', text)):
+                    continue
+                if verbose > 0:
+                    m = verbose_item.fullmatch(text)
+                    if m and (m[1] or m[2]) in paths:
+                        continue
+                named = re.fullmatch(r'(.+) ([.sxXPu]+(?: +\[ *\d+%\])?)', text)
+                if named and named[1] in paths:
+                    text = named[2]
+            if text.startswith(summary + ' in '):
                 continue
-            if text.startswith('=') and text.endswith('=') and text.strip('= ').startswith(summary + ' in '):
-                continue
-            if (re.fullmatch(r'platform \S+ -- Python [^, ]+, pytest-[^, ]+, pluggy-\S+', text)
-                    or re.fullmatch(r'collected \d+ items?(?: / \d+ (?:deselected|selected))*', text)):
-                continue
-            named = re.fullmatch(r'(.+) ([.sxXPu]+(?: +\[ *\d+%\])?)', text)
-            if named and named[1] in paths:
-                text = named[2]
-        if text.startswith(summary + ' in '):
-            continue
-        subtests -= text.count('u')
-        if subtests < 0 or not progress.fullmatch(text):
-            return False
+            subtests -= text.count('u')
+            if subtests < 0 or not progress.fullmatch(text):
+                return False
     return True
 
 
@@ -137,6 +317,40 @@ def warning_example(report):
             start = len(prefix)
     first_line = message[start:start + 512].partition('\n')[0]
     return short(first_line, 160)
+
+
+def grouped_warnings(warnings, limit=2):
+    cwd_prefix = os.getcwd().rstrip(os.sep) + os.sep
+    counts = Counter()
+    in_workspace = {}
+    order = {}
+    for idx, report in enumerate(warnings):
+        text = warning_example(report)
+        if not text:
+            continue
+        counts[text] += 1
+        order.setdefault(text, idx)
+        loc = getattr(report, 'fslocation', None)
+        path = str(loc[0]) if loc else ''
+        if path and (not os.path.isabs(path) or path.startswith(cwd_prefix)):
+            in_workspace[text] = True
+    ranked = sorted(counts, key=lambda t: (not in_workspace.get(t, False), -counts[t], order[t]))
+    out = []
+    for text in ranked[:limit]:
+        n = counts[text]
+        out.append(f'warn {n}x {text}' if n > 1 else f'warn {text}')
+    return out
+
+
+def _duration_from_log(log, summary):
+    log.seek(0)
+    duration = ''
+    prefix = summary + ' in '
+    for raw in log:
+        text = ANSI.sub('', raw).strip().strip('= ').strip()
+        if text.startswith(prefix):
+            duration = text[len(summary):].strip()
+    return duration
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
@@ -163,11 +377,18 @@ def pytest_sessionfinish(session):
     if not summary:
         return
     warnings = terminal.stats.get('warnings', [])
-    if 's' in (session.config.option.reportchars or '') and terminal.stats.get('skipped'):
+    reportchars = session.config.option.reportchars or ''
+    if ('s' in reportchars or 'a' in reportchars) and terminal.stats.get('skipped'):
+        return
+    if _has_custom_log_output(log, session, terminal):
+        log.seek(0, os.SEEK_END)
         return
     if not status and not warnings and not _ordinary_pass(log, session, terminal, summary):
         log.seek(0, os.SEEK_END)
         return
+    mode = os.environ.get('COPS_PYTEST', '')
+    duration = _duration_from_log(log, summary) if mode == 'detail' else ''
+    session.config._cops_agent_compacted = True
     terminal._tw._file = stream
     log.close()
     for line in failure_lines(reports.failures):
@@ -175,12 +396,15 @@ def pytest_sessionfinish(session):
     omitted = reports.omitted()
     if omitted:
         print(f'+{omitted} more failed reports', file=stream)
-    print(summary, file=stream)
-    if (warnings and not status and os.environ.get('COPS_PYTEST') == 'warnings'
-            and not session.config.option.disable_warnings):
-        example = warning_example(warnings[0])
-        if example:
-            print(f'eg {example}', file=stream)
+    print(f'{summary} {duration}' if duration else summary, file=stream)
+    if warnings and not status and not session.config.option.disable_warnings:
+        if mode == 'warnings':
+            example = warning_example(warnings[0])
+            if example:
+                print(f'eg {example}', file=stream)
+        elif mode == 'detail':
+            for line in grouped_warnings(warnings):
+                print(line, file=stream)
     if status or warnings:
         print(f'log {log.name}', file=stream)
     else:

@@ -9,12 +9,57 @@ import sys
 import tempfile
 
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
+DIFF_BOILERPLATE = re.compile(
+    r'(?:Omitting \d+ identical items?, use -vv to show|Use -v+ to (?:get more|show full) diff|Full diff:)\s*'
+)
 LIMIT = 5
 
 
 def short(text, limit=260):
     text = ' '.join(ANSI.sub('', text).split())
     return text if len(text) <= limit else text[:limit - 1] + '…'
+
+
+def clean_failure_message(text, limit=340):
+    text = ' '.join(ANSI.sub('', text).split())
+    cleaned = ' '.join(DIFF_BOILERPLATE.sub('', text).split())
+    return short(cleaned or text, limit)
+
+
+def _is_workspace_frame(path, cwd_prefix):
+    if not path or path.startswith('<'):
+        return False
+    norm = os.path.normpath(path)
+    if any(part in ('site-packages', 'dist-packages', '_pytest', 'pluggy') for part in Path(norm).parts):
+        return False
+    if os.path.isabs(norm):
+        return norm.startswith(cwd_prefix)
+    return not norm.startswith('..')
+
+
+def caller_breadcrumb(report, crash_location):
+    traceback = getattr(getattr(report, 'longrepr', None), 'reprtraceback', None)
+    entries = getattr(traceback, 'reprentries', None)
+    if not entries or len(entries) < 2:
+        return None
+    cwd = os.getcwd()
+    cwd_prefix = cwd.rstrip(os.sep) + os.sep
+    frames = []
+    for entry in entries[:-1]:
+        loc = getattr(entry, 'reprfileloc', None)
+        if loc is None or not getattr(loc, 'path', None) or not getattr(loc, 'lineno', None):
+            continue
+        raw_path = str(loc.path)
+        if not _is_workspace_frame(raw_path, cwd_prefix):
+            continue
+        rel = os.path.relpath(raw_path, cwd) if os.path.isabs(raw_path) else raw_path
+        label = f'{rel}:{loc.lineno}'
+        if label != crash_location and (not frames or frames[-1] != label):
+            frames.append(label)
+    if not frames:
+        return None
+    selected = frames if len(frames) <= 2 else [frames[0], frames[-1]]
+    return short('>'.join(selected), 120)
 
 
 TRACE_HEADER = 'Traceback (most recent call last):'
@@ -107,11 +152,12 @@ def failure_lines(failures):
         for index, failure in enumerate(rows):
             child = failure.get('child_traceback')
             detail = 'compared traceback: ' + child if child else failure['message']
+            via = '' if child or not failure.get('via') else f" (via {failure['via']})"
             count = failure.get('reports', 1)
             prefix = f'{count}x ' if count > 1 else ''
             indent = '  ' if index else ''
             where = '' if index else ' ' + location
-            lines.append(f"{indent}{prefix}{failure['node']}{where} {detail}")
+            lines.append(f"{indent}{prefix}{failure['node']}{where}{via} {detail}")
     return lines
 
 
@@ -157,10 +203,14 @@ class Reports:
         reasons = [line[1:].strip() for line in lines if re.match(r'^E\s+', line)]
         reason = ' '.join(lines) if crash else (reasons[-1] if reasons else ' '.join(lines[-2:]))
         failure = {'node': short(report.nodeid), 'location': short(location),
-                   'message': short(reason), 'phase': getattr(report, 'when', 'collect')}
+                   'message': clean_failure_message(reason), 'phase': getattr(report, 'when', 'collect')}
         child = getattr(report, 'cops_child_traceback', None)
         if child:
             failure['child_traceback'] = child
+        else:
+            via = caller_breadcrumb(report, failure['location'])
+            if via:
+                failure['via'] = via
         if self.groups is not None:
             # A subprocess traceback already locates the error. Ordinary
             # assertions need their source location as well as the message.
@@ -169,6 +219,9 @@ class Reports:
             previous = self.groups.get(key)
             if previous is not None:
                 previous['reports'] += 1
+                # Name a caller only when every grouped report shares it.
+                if previous.get('via') != failure.get('via'):
+                    previous.pop('via', None)
                 return
             if len(self.groups) >= LIMIT:
                 return
