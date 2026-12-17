@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import stat
 
-from cops import (CopsError, diff_paths, diff_scopes, emit, output_flags, parse_status, positive_float,
+from cops import (CopsError, diff_files, diff_paths, diff_scopes, emit, output_flags, parse_status, positive_float,
                   positive_int, read_diff, run, show_pathspecs)
 
 
@@ -244,10 +244,9 @@ def check_untracked(git, root, names):
     """Compare regular files with the empty side, without touching the index."""
     if len(names) > 256:
         raise CopsError('over 256 untracked files; narrow the review with -g')
-    files, diagnostics = [], []
+    snapshots, messages = {}, {name: [] for name in names}
     remaining = diagnostic_budget = 32 * 1024 * 1024
     root = Path(root).resolve()
-    diff = [*git, 'diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color']
     for name in names:
         path = root / name
         before = path.lstat()
@@ -257,32 +256,61 @@ def check_untracked(git, root, names):
         remaining -= before.st_size
         if remaining < 0:
             raise CopsError('over 32 MiB of untracked files; narrow the review with -g')
-        # "./" keeps a file named "-" distinct from standard input.
-        pair = ['--', '/dev/null', './' + name]
+        snapshots[name] = before
+
+    counts = {}
+
+    def compare(batch, pair):
+        nonlocal diagnostic_budget
+        options = ['--literal-pathspecs'] if len(batch) > 1 else []
+        diff = [*git, *options, 'diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color']
         stats = run([*diff, '--numstat', '-z', *pair], check=False)
-        added = stats.stdout.partition('\t')[0]
-        if stats.returncode != 1 or not (added == '-' or added.isdecimal()):
-            raise CopsError(f'{label}: Git could not count untracked changes')
-        lines = None if added == '-' else int(added)
-        files.append(dict(path=name, added=lines, deleted=0 if lines is not None else None, bytes=before.st_size))
+        rows = diff_files(stats.stdout) if stats.returncode == 1 else []
+        by_path = {row['path']: row['added'] for row in rows}
+        if len(rows) != len(batch) or by_path.keys() != {'./' + name for name in batch}:
+            if len(batch) > 1:
+                return False  # Older Git lacks --no-index directory pathspecs.
+            raise CopsError(f'{display(batch[0])}: Git could not count untracked changes')
         # Git repeats the path for every bad line. Bound diagnostic expansion too.
-        diagnostic_budget -= (lines or 0) * (len(name.encode('utf-8', 'surrogateescape')) + 96)
-        if diagnostic_budget < 0:
-            raise CopsError(f'{label}: too many untracked lines to check; narrow the review with -g')
+        for name in batch:
+            counts[name] = by_path['./' + name]
+            diagnostic_budget -= (counts[name] or 0) * (len(name.encode('utf-8', 'surrogateescape')) + 96)
+            if diagnostic_budget < 0:
+                raise CopsError(f'{display(name)}: too many untracked lines to check; narrow the review with -g')
         check = run([*diff, '--check', *pair], check=False)
         # --no-index sets exit bit 1 for the new file and bit 2 for check errors.
         if check.returncode == 3:
-            # Git also prints the offending source lines. Never emit those.
-            header = re.compile(r'(?m)^' + re.escape('./' + name) + r':(\d+: [^\n]*)')
-            messages = [f'{label}:{m[1]}' for m in header.finditer(check.stdout)]
-            if not messages:
-                raise CopsError(f'{label}: unexpected Git whitespace diagnostic')
-            diagnostics.extend(messages)
+            # Match exact paths at physical line starts, never the '+' source lines.
+            paths = '|'.join(map(re.escape, sorted(batch, key=len, reverse=True)))
+            header = re.compile(r'(?m)^\./(' + paths + r'):(\d+: [^\n]*)')
+            if not header.match(check.stdout):
+                raise CopsError('unexpected Git whitespace diagnostic for untracked files')
+            for match in header.finditer(check.stdout):
+                messages[match[1]].append(f'{display(match[1])}:{match[2]}')
         elif check.returncode != 1 or check.stdout:
-            raise CopsError(f'{label}: Git could not check untracked changes')
-        after = path.lstat()
+            raise CopsError('Git could not check untracked changes')
+        return True
+
+    # Compare with a private empty directory. Literal paths keep wildcard names
+    # from pulling ignored or tracked files into the review. Keep ambiguous
+    # multiline diagnostics and very long command lines on the single-file path.
+    done = False
+    if len(names) > 1 and sum(map(len, names)) <= 16000 and not any('\n' in name for name in names):
+        import tempfile
+        with tempfile.TemporaryDirectory() as empty:
+            done = compare(names, ['--', empty, '.', *names])
+    if not done:
+        for name in names:
+            compare([name], ['--', '/dev/null', './' + name])
+
+    files, diagnostics = [], []
+    for name, before in snapshots.items():
+        after = (root / name).lstat()
         if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
-            raise CopsError(f'{label}: changed during untracked review')
+            raise CopsError(f'{display(name)}: changed during untracked review')
+        lines = counts[name]
+        files.append(dict(path=name, added=lines, deleted=0 if lines is not None else None, bytes=before.st_size))
+        diagnostics.extend(messages[name])
     return files, '\n'.join(diagnostics)
 
 

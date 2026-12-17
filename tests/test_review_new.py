@@ -6,8 +6,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import cops
+import cops_review
 
 
 class UntrackedReview(unittest.TestCase):
@@ -97,3 +99,51 @@ class UntrackedReview(unittest.TestCase):
         text = self.review('-u', '-g', '0', status=1)
         self.assertIn('0:1: leftover conflict marker', text)
         self.assertNotIn('sensitive', text)
+
+    def test_batch_matches_individual_checks_in_status_order(self):
+        Path('src').mkdir()
+        Path('.gitignore').write_bytes(b'src/private.py\n')
+        Path('.gitattributes').write_bytes(b'*.bin binary\nsrc/ok -whitespace\n')
+        Path('order').write_bytes(b'src/last\n')
+        self.git('config', 'diff.orderFile', 'order')
+        self.git('config', 'core.whitespace', 'trailing-space,cr-at-eol')
+        self.git('add', '.gitignore', '.gitattributes', 'order')
+        for name in ('*.py', 'private.py', 'ok', 'data.bin', 'a', 'a:1: b', 'last'):
+            Path('src', name).write_bytes(b'allowed\r\nsensitive  \n')
+
+        # Simulate a Git version without pathspecs for --no-index directories.
+        run = cops_review.run
+
+        def individual(argv, **kwargs):
+            if '--literal-pathspecs' in argv:
+                return subprocess.CompletedProcess(argv, 129, '', 'usage: git diff --no-index')
+            return run(argv, **kwargs)
+
+        with patch.object(cops_review, 'run', side_effect=individual):
+            old = self.review('-u', '--json', status=1)
+        with patch.object(cops_review, 'run', wraps=run) as commands:
+            actual = self.review('-u', '--json', status=1)
+        self.assertEqual(actual, old)
+        self.assertNotIn('private.py', actual)
+        self.assertNotIn('sensitive', actual)
+        group = json.loads(actual)['diffs'][-1]
+        self.assertEqual(group['diagnostics'].splitlines(),
+                         [f'src/{n}:2: trailing whitespace.' for n in ('*.py', 'a', 'a:1: b', 'last')])
+        self.assertIsNone(next(row['added'] for row in group['files'] if row['path'] == 'src/data.bin'))
+        checks = [args[0] for args, _ in commands.call_args_list if '--no-index' in args[0]]
+        self.assertIn('--literal-pathspecs', checks[0])
+        if any('--check' in cmd and '--literal-pathspecs' in cmd for cmd in checks):
+            self.assertEqual(len(checks), 2)
+
+    def test_batch_rejects_a_file_changed_between_git_reads(self):
+        Path('first').touch()
+        Path('second').touch()
+        run = cops_review.run
+
+        def changed(argv, **kwargs):
+            result = run(argv, **kwargs)
+            if '--numstat' in argv:
+                Path('first').write_bytes(b'changed')
+            return result
+        with patch.object(cops_review, 'run', side_effect=changed):
+            self.assertIn('changed during untracked review', self.review('-u', status=2))
