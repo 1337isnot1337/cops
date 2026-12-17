@@ -15,6 +15,8 @@
 
 ## Install in the agent shell
 
+For Windows, macOS or a Linux installation without a compiler, see [the portable Python CLI](portable.md).
+
 Build on Linux with a C17 compiler, Make and Python 3.11+. Reuse an existing installation if available. For a new install, keep the checkout outside any project so the links survive project cleanup.
 
 ```sh
@@ -32,8 +34,9 @@ For a persistent setup, check the agent’s startup `PATH`. If the install direc
 Save the following rule once in the active agent’s user instructions. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
 
 ```text
-Prefer cops for compact shell results. Use 8 WORDS to find commands,
-29 NAME for definitions and references, 51 for Git review and 26 for pytest.
+Batch related reads and edits. Run tests and review together when practical.
+Use cops for compact results. Try 29 NAME for definitions, 51 -u for Git review,
+26 for pytest and 8 WORDS if you need a command.
 ```
 
 - [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md` in `$CODEX_HOME` (default `~/.codex`). An existing nonempty `AGENTS.override.md` there takes precedence.
@@ -154,6 +157,12 @@ A final `+N` gives the first unread selected line. Resume at that line and retai
 [Whole-interaction token counts and C latency measurements](../benchmarks/RESULTS.md) include the lookup cost, recovery calls and cases where a native shell command wins.
 
 ## Source navigation and review shortcuts
+
+For a task that names modules, try `52 project.module` once, or feed the task on stdin with `52 -`. The command ranks regular source files, tests and documentation in the Git index. It skips symlinks, unmerged entries and untracked files. `552 -c5000 -` includes complete indexed files within a shared character limit. Check for working changes before relying on the indexed version. [The workflow report](../benchmarks/workloads.md) covers preloading this material and its token cost.
+
+Use `51 -u` to check new files alongside tracked changes. It includes nonignored files, line counts, byte sizes and Git whitespace diagnostics. Patches and symbol summaries cover tracked changes only. Use `-g` to narrow the paths. The check refuses nonregular new files, changes during inspection, more than 256 new files, more than 32 MiB, or excessive potential diagnostic output. It cannot be combined with `--range` or `--staged`.
+
+Use `114 -p3 FILE:10-900` for the first and last three lines of each merged range. There is no added context. The text marks each skipped interval and `614` records it in `omitted`. Pass the gap to `114 -C0` to retrieve it. `--save` includes the full requested lines in the saved JSON. A range beyond EOF still returns a partial result and exit 2 when lines are available. Preview endpoints refer to the requested range.
 
 In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree changes, whitespace checks and recent commits. `51 -p` includes patch hunks. For a name in an unfamiliar project, `29 NAME` finds the definitions and nearby uses across source files.
 

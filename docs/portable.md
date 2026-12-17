@@ -1,0 +1,48 @@
+# Run the Python CLI on Windows, macOS and Linux
+
+Use Python 3.11 or newer. The file, JSON and Python source examples below work offline with the standard library. From a source checkout you can run `python cops.py` directly. On systems where Python is named `python3` or `py -3`, use that command in the examples.
+
+## Build a small copy
+
+Run these commands at the root of a trusted checkout.
+
+```sh
+python tools/portable.py cops-portable.zip
+python -m zipfile -e cops-portable.zip cops-cli
+python cops-cli/cops.py 28 -l cops-cli/cops.py
+python cops-cli/cops.py 114 -p2 cops-cli/cops.py:1-40
+python cops-cli/cops.py 126 -lH cops-cli/cops.py
+```
+
+The archive contains the Python entry point and its modules. Extract it before use and keep the files together. Run the script by path from the project you want to inspect. A build from the same bytes with the same Python and zlib produces identical ZIP contents and metadata.
+
+In PowerShell you can keep the extracted path in a function for the current terminal.
+
+```powershell
+$CopsCli = (Resolve-Path .\cops-cli\cops.py).Path
+function Invoke-Cops { py -3 $CopsCli @args }
+Invoke-Cops 11 -t5 .\README.md
+```
+
+In Bash or Zsh you can use a function too.
+
+```sh
+cops_cli="$PWD/cops-cli/cops.py"
+invoke_cops() { python3 "$cops_cli" "$@"; }
+invoke_cops 11 -t5 README.md
+```
+
+## Dependencies and limits
+
+| Operation | Requirements |
+| --- | --- |
+| Python outlines and definitions, exact ranges, JSON and JSONL, file metadata and hashes | Python standard library. Use explicit files to avoid directory searches. |
+| Git status, review and task context | Git on PATH. Mixed revision and working file reads with `-G` use Git's `cat-file --batch-command -Z`. Use forward slashes for Git paths. On Windows, qualify a one-letter branch as `refs/heads/X:path` to distinguish it from a drive. |
+| Recursive search and source discovery | ripgrep on PATH |
+| `26` and `526` | pytest in the selected Python environment. Failed checks retain their log. |
+| Non-Python syntax parsing | Optional parsers described in the [reference](reference.md#install-in-the-agent-shell) |
+| SSH and GitHub queries | The corresponding external client and its usual configuration |
+
+The ZIP omits the native Linux binaries, parser libraries, the standalone pytest plugin distribution, developer tools, tests and benchmarks. Agent Mail needs the native transport. Linux process and service commands require the corresponding host facilities. File permissions and timestamps follow the host filesystem. On Windows, private state relies on the user directory's inherited access controls.
+
+Run `python -m unittest discover -s tests -p "test_portable*.py"` from the source checkout to check the portable distribution. [CI](../.github/workflows/portable.yml) defines checks on all three operating systems.

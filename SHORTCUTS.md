@@ -36,12 +36,15 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Count matching lines or paths without a preview | `10 -n0 PATTERN DIR` or `21 -n0 PATTERN DIR` |
 | Count matching lines and get locations | `10 -lc WORD DIR` |
 | Read several locations, merging overlap | `114 FILE:3,7-12 OTHER:26` |
+| Preview just the edges of each range | `114 -p3 FILE:10-900` shows the first and last three lines. `... 13-897` identifies the gap. |
 | Compare a commit, index and working file in one read | `114 -G HEAD:FILE:42 :FILE:43 FILE:43` |
 | Count matching filenames and show the first page | `21 -cn20 PATTERN DIR` |
 | Count paths in a PR or a local tree | `12 42 -n0` or `13 HEAD -n0` |
 | Inspect failed and active jobs with their step names | `85 owner/repo 42 -q` |
 | Follow changes on a branch | `86 owner/repo -b main -q` |
 | Get changed line ranges without patch text | `51 -L` or `551 -L` for JSON |
+| Check tracked and new files in one call | `51 -u` includes sizes, added lines and whitespace checks for nonignored new files. |
+| Find source, tests and docs named in a task | `52 package.module` or `52 - < task.txt` searches the Git index. |
 | Find which functions changed, including renamed or deleted ones | `51 -S` or `551 -S` for JSON |
 | Review only the paths you worked on | `51 -p -l2 -g PATH -g OTHER` |
 | Review a checkout with the latest three commits | `51 -l3` |
@@ -127,6 +130,7 @@ Run these from the checkout. Paths in results containing control characters are 
 | `46` | All registered worktree paths, including linked worktrees. |
 | `50 [DIR] [-g PATH]` | Diff statistics and whitespace checks. `-g` accepts a Git pathspec relative to the root. Repeat to select more paths. `153` applies the same check to staged changes. |
 | `51 [DIR]` | Branch and abbreviated commit, changed paths, staged and unstaged counts, untracked paths and whitespace checks. `-l N` adds recent commits, `-p` adds hunks, `-U0` shows zero context, `-L` gives old and new line ranges only. `-g PATH` limits the entire review, including history. `-f` prints full IDs and uses `@` for the reviewed commit in history. `--range BASE...HEAD` reviews a branch diff. Exit 1 flags conflicts or failed checks. |
+| `52 WORD ...` | Rank source and documentation paths from the Git index below the current directory. Use `-` to read a task on stdin. `-n N` limits candidates (default 16, maximum 100). `-c N` includes complete UTF-8 files that fit in a shared character budget (maximum 100,000). `552` returns JSON. |
 
 ## Source and filesystem
 
