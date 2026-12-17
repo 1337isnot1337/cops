@@ -25,22 +25,67 @@ class PortableGitTests(unittest.TestCase):
         if os.name == 'posix':
             self.assertTrue(is_git_path('A:pkg/a.py'))
 
-    @unittest.skipUnless(shutil.which('git'), 'Git is optional')
-    def test_mixed_absolute_worktree_index_and_tree(self):
+    def repository(self):
         temp = tempfile.TemporaryDirectory(prefix='cops git ')
         self.addCleanup(temp.cleanup)
-        root = Path(temp.name)
+        root = Path(temp.name) / 'work tree'
+        root.mkdir()
         env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-        env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS='0',
-                   XDG_RUNTIME_DIR=str(root), XDG_STATE_HOME=str(root))
+        env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                   XDG_RUNTIME_DIR=temp.name, XDG_STATE_HOME=temp.name, LC_ALL='C')
 
-        def run(*args):
+        def run(*args, status=0):
             p = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=20)
-            self.assertEqual(p.returncode, 0, (args, p.stdout, p.stderr))
+            self.assertEqual(p.returncode, status, (args, p.stdout, p.stderr))
             return p.stdout
 
         run('git', 'init', '-q')
         run('git', 'config', 'core.autocrlf', 'false')
+        return root, run
+
+    @unittest.skipUnless(shutil.which('git'), 'Git is optional')
+    def test_untracked_review_and_python_symbols_preserve_index(self):
+        root, run = self.repository()
+        run('git', 'read-tree', '--empty')
+        index = root / '.git/index'
+
+        def review(*args, status=0):
+            before = index.stat().st_mtime_ns, index.read_bytes()
+            output = run(sys.executable, '-S', CLI, '51', *args, status=status)
+            self.assertEqual((index.stat().st_mtime_ns, index.read_bytes()), before)
+            return output
+
+        self.assertTrue(json.loads(review('-u', '--json'))['clean'])
+        tracked = 'pkg/λ source.py'
+        source = root / tracked
+        source.parent.mkdir()
+        source.write_bytes(b'def answer():\n    return 0\n')
+        run('git', 'add', '--', tracked)
+        source.write_bytes(b'def answer():\n    return 42\n')
+        note = 'pkg/日本 語.txt'
+        (root / note).write_bytes(b'first\nprivate content   \n')
+        (root / 'second file.txt').write_bytes(b'ok\n')
+        diagnostic = f'{note}:2: trailing whitespace.'
+        text = review('-u', status=1).decode()
+        self.assertIn(diagnostic, text)
+        self.assertNotIn('private content', text)
+        self.assertIn(diagnostic, review('-u', '-g', note, status=1).decode())
+        result = json.loads(review('-uS', '--json', status=1))
+        self.assertFalse(result['passed'])
+        groups = {g['scope']: g for g in result['diffs']}
+        self.assertEqual(groups['untracked']['files_total'], 2)
+        self.assertEqual(groups['untracked']['diagnostics'], diagnostic)
+        changed, = groups['unstaged']['files']
+        self.assertEqual(changed['path'], tracked)
+        self.assertEqual(changed['symbols'], [dict(name='answer', old=[[2, 2]], new=[[2, 2]])])
+        (root / note).write_bytes(b'first\nsecond\n')
+        fixed = json.loads(review('-uS', '--json'))
+        self.assertTrue(fixed['passed'])
+        self.assertFalse(fixed['clean'])
+
+    @unittest.skipUnless(shutil.which('git'), 'Git is optional')
+    def test_mixed_absolute_worktree_index_and_tree(self):
+        root, run = self.repository()
         relative = 'pkg/sample file.py'
         source = root / relative
         source.parent.mkdir()
