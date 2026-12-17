@@ -1,6 +1,8 @@
 """Build an offline COPS ZIP. Extract it and run python cops.py COMMAND."""
 import argparse
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -17,20 +19,39 @@ MODULES = (
 )
 
 
+def public_files(directory):
+    # Generate from exactly the sources we ship, isolated from local modules
+    # and any stale worker index. The generator itself stays out of the ZIP.
+    generator = 'native/worker_index.py'
+    files = {}
+    for name in (*MODULES, generator):
+        source = ROOT / name
+        if not source.is_file() or source.resolve() != source:
+            raise ValueError(f'expected a regular file: {source}')
+        target = directory / name
+        target.parent.mkdir(exist_ok=True)
+        files[name] = source.read_bytes()
+        target.write_bytes(files[name])
+    del files[generator]
+    # The generator prints sorted, compact JSON. Normalize the final LF on Windows.
+    index = subprocess.check_output([sys.executable, '-IBS', generator], cwd=directory,
+                                    text=True, encoding='utf-8')
+    files['build/worker-index.json'] = index.encode('utf-8')
+    return files
+
+
 def build_archive(output):
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as work:
+        files = public_files(Path(work))
         archive = Path(work) / 'cops.zip'
         with ZipFile(archive, 'w') as bundle:
-            for name in MODULES:
-                source = ROOT / name
-                if source.is_symlink() or not source.is_file():
-                    raise ValueError(f'expected a regular file: {source}')
+            for name in sorted(files):
                 # ZipInfo defaults to 1980-01-01. Fix the host and mode too.
                 info = ZipInfo(name)
                 info.create_system = 3
                 info.external_attr = 0o100644 << 16
-                bundle.writestr(info, source.read_bytes(), ZIP_DEFLATED, compresslevel=9)
+                bundle.writestr(info, files[name], ZIP_DEFLATED, compresslevel=9)
         archive.replace(output)
 
 
@@ -42,7 +63,7 @@ def main():
         parser.error('output must end in .zip')
     try:
         build_archive(args.output)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
 
 

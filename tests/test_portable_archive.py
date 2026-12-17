@@ -1,5 +1,6 @@
 """Offline checks for the Python-only COPS distribution."""
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,7 +33,7 @@ def cli_sources():
 
 
 class PortableArchiveTests(unittest.TestCase):
-    def invoke(self, script, *args):
+    def invoke(self, script, *args, status=0):
         # Ignore site packages and PYTHONPATH. No Git, native reader or other
         # command on PATH should be needed to build or read Python sources.
         env = {'PATH': '', 'HOME': str(self.work)}
@@ -40,8 +41,8 @@ class PortableArchiveTests(unittest.TestCase):
             env['SystemRoot'] = os.environ['SystemRoot']
         result = subprocess.run([sys.executable, '-EBS', script, *args], cwd=self.work,
                                 env=env, capture_output=True, text=True, encoding='utf-8', timeout=20)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
+        self.assertEqual(result.returncode, status, result.stderr)
+        return result.stderr if status else result.stdout
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='portable cops ')
@@ -52,24 +53,58 @@ class PortableArchiveTests(unittest.TestCase):
         with ZipFile(self.archive) as bundle:
             bundle.extractall(self.work)
 
-    def test_reproducible_public_sources_only(self):
+    def copy_builder(self):
+        for name in ('tools/portable.py', 'native/worker_index.py'):
+            (self.work / name).parent.mkdir()
+            shutil.copyfile(ROOT / name, self.work / name)
+
+    def test_reproducible_public_sources_and_worker_index(self):
+        index = 'build/worker-index.json'
+        sources = cli_sources()
         with ZipFile(self.archive) as bundle:
-            self.assertEqual(bundle.namelist(), cli_sources())
+            self.assertEqual(bundle.namelist(), sorted([*sources, index]))
             for info in bundle.infolist():
                 self.assertEqual(info.compress_type, ZIP_DEFLATED)
-                self.assertEqual(bundle.read(info), (ROOT / info.filename).read_bytes())
+                self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
+                self.assertEqual(info.external_attr >> 16, 0o100644)
+                if info.filename != index:
+                    self.assertEqual(bundle.read(info), (ROOT / info.filename).read_bytes())
+            plans = json.loads(bundle.read(index))
+        self.assertIn('cops.job_status', plans)
+        self.assertIn('cops_inspect.service_log', plans)
+        for plan in plans.values():
+            for name, (digest, spans) in plan.items():
+                path = 'src/cops_core.py' if name == 'cops' else f'src/{name}.py'
+                self.assertIn(path, sources)
+                text = (self.work / path).read_text(encoding='utf-8')
+                expected = hashlib.sha256(text.encode() + json.dumps(spans).encode()).hexdigest()
+                self.assertEqual(digest, expected)
 
         # Rebuild from the extracted files with different metadata and local extras.
-        (self.work / 'tools').mkdir()
-        shutil.copyfile(ROOT / 'tools/portable.py', self.work / 'tools/portable.py')
+        self.copy_builder()
         os.utime(self.work / 'cops.py', (1000000000, 1000000000))
         (self.work / 'cops_personal.py').write_text('raise RuntimeError()')
         (self.work / 'src/cops_private.py').write_text('raise RuntimeError()')
-        (self.work / 'build').mkdir()
+        (self.work / 'src/shlex.py').write_text('raise RuntimeError("local import")')
+        (self.work / index).write_text('stale')
         (self.work / 'build/cops.py').write_text('stale')
         second = self.work / 'second.zip'
         self.invoke('tools/portable.py', second)
         self.assertEqual(self.archive.read_bytes(), second.read_bytes())
+
+    @unittest.skipUnless(os.name == 'posix', 'requires unprivileged symlinks')
+    def test_symlinked_inputs_do_not_replace_archive(self):
+        self.copy_builder()
+        before = self.archive.read_bytes()
+        for name in ('src', 'native', 'cops.py'):
+            source = self.work / name
+            target = source.rename(self.work / (name + '.original'))
+            source.symlink_to(target)
+            error = self.invoke('tools/portable.py', self.archive, status=2)
+            self.assertIn('expected a regular file', error)
+            self.assertEqual(self.archive.read_bytes(), before)
+            source.unlink()
+            target.rename(source)
 
     def test_offline_source_reads(self):
         source = self.work / 'sample file.py'
