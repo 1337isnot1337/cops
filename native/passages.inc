@@ -1,7 +1,10 @@
 /* Search paragraphs in source order. Keep the requested page in memory
  * and spool large saves until the final match count is known. */
+enum { PASSAGE_FILES = 512, PASSAGE_PATH_BYTES = 65536, PASSAGE_ENTRIES = 8192 };
+
 struct passage_query {
-    const char *terms[32], *files[32];
+    const char *terms[32], *files[PASSAGE_FILES + 1]; /* reserve one for memory */
+    const char *directory, *topic;
     size_t nt, nf;
     bool memory, locations, paged;
     long skip, limit, chars, total, shown;
@@ -46,12 +49,21 @@ static bool passage_options(struct passage_query *q, int argc, char **argv, char
         else if ((value = numeric_option(argc, argv, &i, 0, "--chars"))) flag = 'c';
         else if ((value = numeric_option(argc, argv, &i, 0, "--skip"))) flag = 's';
         else if ((value = numeric_option(argc, argv, &i, 0, "--file"))) flag = 'f';
-        else return false;
+        else if ((value = numeric_option(argc, argv, &i, 0, "--topic"))) flag = 't';
+        else if ((value = numeric_option(argc, argv, &i, 0, "--dir"))) {
+            if (!*value || *value == '-' || q->directory) return false;
+            q->directory = value;
+            continue;
+        } else return false;
         if (flag == 'n' || flag == 'c') {
             if (!positive(value, flag == 'n' ? &q->limit : &q->chars)) return false;
         } else if (flag == 's') {
             if (!context_size(value, &q->skip)) return false;
             q->paged = true;
+        } else if (flag == 't') {
+            if (!*value || *value == '-' || strchr(value, '/') || !strcmp(value, ".") ||
+                !valid_utf8(value) || q->topic) return false;
+            q->topic = value;
         } else if (flag == 'f') {
             if (!simple_path(value) || q->nf == COUNT(q->files) - 1) return false;
             size_t j = 0;
@@ -59,7 +71,7 @@ static bool passage_options(struct passage_query *q, int argc, char **argv, char
             if (j == q->nf) q->files[q->nf++] = value;
         } else return false;
     }
-    if (!query_text.size) return false;
+    if (!query_text.size || (q->nf && (q->directory || q->topic))) return false;
     if (q->save) {
         struct output *header = &q->save->buffer;
         append(header, "{\n  \"query\": ");
@@ -81,21 +93,84 @@ static bool passage_options(struct passage_query *q, int argc, char **argv, char
     return q->nt != 0;
 }
 
-/* Python reads the notes directory and its named notes. The native path
- * searches explicitly named files and the optional memory file. */
-static bool passage_paths(struct passage_query *q, char *memory) {
-    const char *home = getenv("HOME"), *codex = getenv("CODEX_HOME");
-    if (!q->nf) return false;
+/* Join like pathlib, preserving relative paths and omitting a leading "./". */
+static bool passage_join(char *path, const char *root, const char *tail) {
+    char base[PATH_MAX];
+    if (!root || !lookup_path(base, root, strlen(root))) return false;
+    const char *dir = !strcmp(base, ".") ? "" : base;
+    int n = snprintf(path, PATH_MAX, "%s%s%s", dir, *dir && strcmp(dir, "/") ? "/" : "", tail);
+    return n >= 0 && n < PATH_MAX;
+}
+
+/* All names have the same prefix. UTF-8 byte order matches sorted(Path.glob())
+ * for these siblings, including dotfiles. Never search a partial listing. */
+static bool passage_directory(struct passage_query *q, const char *prefix, char *paths) {
+    DIR *dir = opendir(*prefix ? prefix : ".");
+    if (!dir) return errno == ENOENT || errno == ENOTDIR;
+    size_t used = 0;
+    bool ok = false;
+    for (size_t scanned = 0; ; ++scanned) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) {
+            ok = !errno;
+            break;
+        }
+        if (scanned == PASSAGE_ENTRIES) break;
+        const char *name = entry->d_name;
+        size_t len = strlen(name);
+        if (len < 3 || strcmp(name + len - 3, ".md")) continue;
+        if (entry->d_type != DT_REG) {
+            struct stat st;
+            if (fstatat(dirfd(dir), name, &st, 0)) {
+                if (errno == ENOENT || errno == ENOTDIR || errno == ELOOP) continue;
+                break;
+            }
+            if (!S_ISREG(st.st_mode)) continue;
+        }
+        if (!valid_utf8(name) || q->nf == PASSAGE_FILES) break;
+        size_t left = PASSAGE_PATH_BYTES - used;
+        int n = snprintf(paths + used, left, "%s%s", prefix, name);
+        if (n < 0 || n >= PATH_MAX || (size_t)n >= left) break;
+        q->files[q->nf++] = paths + used;
+        used += (size_t)n + 1;
+    }
+    if (closedir(dir) || !ok) return false;
+    qsort(q->files, q->nf, sizeof(*q->files), lookup_path_order);
+    return true;
+}
+
+static bool passage_paths(struct passage_query *q, char *paths, char *memory) {
+    const char *home = getenv("HOME");
+    if (home && *home != '/') home = NULL;
+    if (!q->nf) {
+        char prefix[PATH_MAX];
+        const char *root = q->directory, *tail = "";
+        if (!root) {
+            root = getenv("XDG_CONFIG_HOME");
+            tail = "cops/context/";
+            if (!root || !*root) {
+                root = home;
+                tail = ".config/cops/context/";
+            }
+        }
+        if (!passage_join(prefix, root, tail)) return false;
+        if (q->topic) {
+            int n = snprintf(paths, PATH_MAX, "%s%s.md", prefix, q->topic);
+            if (n < 0 || n >= PATH_MAX) return false;
+            q->files[q->nf++] = paths;
+        } else if (!passage_directory(q, prefix, paths)) return false;
+    }
     if (q->memory) {
-        if (!codex && (!home || *home != '/' || !home[1] || !simple_path(home))) return false;
-        if (codex && (!simple_path(codex) || !strcmp(codex, "/"))) return false;
-        int n = snprintf(memory, PATH_MAX, "%s%s/memories/MEMORY.md", codex ? codex : home, codex ? "" : "/.codex");
-        if (n < 0 || n >= PATH_MAX) return false;
+        const char *codex = getenv("CODEX_HOME");
+        if (!passage_join(memory, codex ? codex : home,
+                          codex ? "memories/MEMORY.md" : ".codex/memories/MEMORY.md") ||
+            *memory == '~') return false;
         for (size_t i = 0; i < q->nf; ++i)
-            if (!strcmp(memory, q->files[i])) return false;
+            if (!strcmp(memory, q->files[i])) return true;
         q->files[q->nf++] = memory;
     }
-    return true;
+    return q->nf != 0;
 }
 
 /* ASCII searches agree with Python casefold except where a non-ASCII
@@ -289,10 +364,10 @@ static int passage_search(int id, int argc, char **argv, bool json, struct outpu
     OUTPUT_BUFFER(record);
     struct passage_query q = {.limit = 5, .chars = 1200, .dest = dest,
                               .save = saved, .full = dest ? &full : NULL, .record = &record};
-    char words[TEXT_LIMIT + 1], memory[PATH_MAX];
+    char words[TEXT_LIMIT + 1], paths[PASSAGE_PATH_BYTES], memory[PATH_MAX];
     out->capacity = 8192;
     out->json = json;
-    if (!passage_options(&q, argc, argv, words, out) || !passage_paths(&q, memory)) return DEFER;
+    if (!passage_options(&q, argc, argv, words, out) || !passage_paths(&q, paths, memory)) return DEFER;
     OUTPUT_BUFFER(rows);
     rows.json = out->json;
     for (size_t i = 0; i < q.nf; ++i) {
