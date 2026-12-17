@@ -55,7 +55,7 @@ The totals above already include these steps. Each task links to the prompt Code
 
 </details>
 
-See the [Astra workflow trials](benchmarks/workloads.md) for complete token counts, including cases where cops cost more. The [portable Python CLI](docs/portable.md) runs without a compiler.
+In a [separate Astra experiment](benchmarks/workloads.md), preparing source context and grouping work saved **49.1% overall** across six completed pairs on two projects. Earlier versions of that workflow increased token use. The [portable Python CLI](docs/portable.md) runs without a compiler.
 
 <a name="agent-setup"></a>
 ## Set it up once

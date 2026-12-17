@@ -1,0 +1,134 @@
+{
+  "-C0": {
+    "first": {
+      "utf8_bytes": {
+        "command": 860,
+        "stdout": 57291,
+        "stderr": 207,
+        "total": 58358
+      },
+      "o200k_base": {
+        "command": 316,
+        "stdout": 14874,
+        "stderr": 64,
+        "total": 15254
+      },
+      "cl100k_base": {
+        "command": 314,
+        "stdout": 14777,
+        "stderr": 64,
+        "total": 15155
+      }
+    },
+    "followups": {
+      "utf8_bytes": {
+        "command": 0,
+        "stdout": 0,
+        "stderr": 0,
+        "total": 0
+      },
+      "o200k_base": {
+        "command": 0,
+        "stdout": 0,
+        "stderr": 0,
+        "total": 0
+      },
+      "cl100k_base": {
+        "command": 0,
+        "stdout": 0,
+        "stderr": 0,
+        "total": 0
+      }
+    },
+    "all_reads": {
+      "utf8_bytes": {
+        "command": 1120,
+        "stdout": 92844,
+        "stderr": 207,
+        "total": 94171
+      },
+      "o200k_base": {
+        "command": 406,
+        "stdout": 24047,
+        "stderr": 64,
+        "total": 24517
+      },
+      "cl100k_base": {
+        "command": 404,
+        "stdout": 23834,
+        "stderr": 64,
+        "total": 24302
+      }
+    },
+    "requests": 13,
+    "followup_requests": 0,
+    "spills": 5,
+    "tail_requests": 5
+  },
+  "-p3": {
+    "first": {
+      "utf8_bytes": {
+        "command": 860,
+        "stdout": 10725,
+        "stderr": 207,
+        "total": 11792
+      },
+      "o200k_base": {
+        "command": 316,
+        "stdout": 2985,
+        "stderr": 64,
+        "total": 3365
+      },
+      "cl100k_base": {
+        "command": 314,
+        "stdout": 2967,
+        "stderr": 64,
+        "total": 3345
+      }
+    },
+    "followups": {
+      "utf8_bytes": {
+        "command": 859,
+        "stdout": 52476,
+        "stderr": 0,
+        "total": 53335
+      },
+      "o200k_base": {
+        "command": 316,
+        "stdout": 13684,
+        "stderr": 0,
+        "total": 14000
+      },
+      "cl100k_base": {
+        "command": 314,
+        "stdout": 13590,
+        "stderr": 0,
+        "total": 13904
+      }
+    },
+    "all_reads": {
+      "utf8_bytes": {
+        "command": 1875,
+        "stdout": 94119,
+        "stderr": 207,
+        "total": 96201
+      },
+      "o200k_base": {
+        "command": 686,
+        "stdout": 24709,
+        "stderr": 64,
+        "total": 25459
+      },
+      "cl100k_base": {
+        "command": 682,
+        "stdout": 24491,
+        "stderr": 64,
+        "total": 25237
+      }
+    },
+    "requests": 13,
+    "followup_requests": 13,
+    "spills": 0,
+    "tail_requests": 3
+  }
+}
