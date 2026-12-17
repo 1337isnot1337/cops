@@ -143,11 +143,11 @@ def emit_lines(args, lines, *, raw=None, **source):
     return 0
 
 
-def seek_tail(source, count, numbered):
-    """Skip complete blocks before a tail page. Return the number of skipped lines if needed."""
+def seek_tail(source, count, numbered, *, fallback=0):
+    """Return skipped lines, or fallback if the caller still needs to filter the tail."""
     end = os.fstat(source.fileno()).st_size
     if end <= 65536 or not source.seekable():
-        return 0
+        return fallback
     pos, left = end, count
     while pos:
         size = min(pos, 65536)
@@ -156,7 +156,7 @@ def seek_tail(source, count, numbered):
         data = source.read(size)
         if len(data) != size:
             source.seek(0)
-            return 0
+            return fallback
         # A final newline terminates the last line without starting a new one.
         if pos + size == end and data.endswith(b'\n'):
             left += 1
@@ -183,13 +183,23 @@ def seek_tail(source, count, numbered):
     return 0
 
 
-def plain_file(stream):
-    """Bound memory for whole-file text reads, including a single giant line."""
+class _TailGrew(Exception):
+    """The suffix acquired additional lines after the backward scan."""
+
+
+def plain_file(stream, tail=None):
+    """Stream text from the current offset to EOF, including a single giant line."""
     from io import TextIOWrapper
     from cops import HUMAN_OUTPUT_CHARS, artifact_preview, new_artifact
-    with TextIOWrapper(stream, encoding='utf-8', errors='surrogateescape', newline='\n') as reader:
+    reader = TextIOWrapper(stream, encoding='utf-8', errors='surrogateescape', newline='\n')
+    try:
         def chunk():
+            nonlocal tail
             text = reader.read(65536)
+            if tail is not None and text:
+                tail -= text.count('\n')
+                if tail < 0 or (not tail and not text.endswith('\n')):
+                    raise _TailGrew
             return text if text.isascii() else text.encode('utf-8', 'backslashreplace').decode()
 
         head = chunk()
@@ -213,6 +223,8 @@ def plain_file(stream):
         except BaseException:
             os.unlink(name)
             raise
+    finally:
+        reader.detach()
     print(artifact_preview(head, length, name), flush=True)
     return 0
 
@@ -229,17 +241,23 @@ def file_lines(args):
         from cops_lookup import missing_file
         raise missing_file(path) from None
     with stream as source:
+        numbered = args.number or getattr(args, 'json', False) or getattr(args, 'save', None)
+        # A complete scan can legitimately select the whole file (zero skipped).
+        skipped = seek_tail(source, args.tail, numbered, fallback=None) if args.tail else 0
+        if skipped is not None and args.first is None and not numbered:
+            from cops import REMOTE_CHANNEL
+            if REMOTE_CHANNEL is None:
+                start = source.tell() if args.tail else 0
+                try:
+                    return plain_file(source, args.tail)
+                except _TailGrew:
+                    # Reapply the exact line limit to the now longer suffix.
+                    source.seek(start)
         if args.tail:
-            numbered = args.number or getattr(args, 'json', False) or getattr(args, 'save', None)
-            skipped = seek_tail(source, args.tail, numbered)
-            page = deque(enumerate(source, skipped + 1), maxlen=min(sys.maxsize, args.tail))
+            page = deque(enumerate(source, (skipped or 0) + 1), maxlen=min(sys.maxsize, args.tail))
             args.first = page[0][0] if page else 1
             lines = [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape') for _, s in page]
             return emit_lines(args, lines, file=str(path.absolute()))
-        if args.first is None and not args.number and not getattr(args, 'json', False) and not getattr(args, 'save', None):
-            from cops import REMOTE_CHANNEL
-            if REMOTE_CHANNEL is None:
-                return plain_file(source)
         line_bounds(args)
         return emit_lines(args, slice_lines(args, source), file=str(path.absolute()))
 
@@ -415,8 +433,6 @@ def text_match(args):
     paths_only = getattr(args, 'files_with_matches', False)
     ranges = getattr(args, 'ranges', False)
     window = getattr(args, 'window', None)
-    mode = ['--files-with-matches', '--null'] if paths_only else ['--json', '--line-number']
-    cmd = ['rg', '--no-config', *mode, '-e', args.pattern]
     context = getattr(args, 'context', 0)
     if context < 0:
         raise CopsError('context must be nonnegative')
@@ -424,6 +440,17 @@ def text_match(args):
     per_file = getattr(args, 'per_file', None)
     if paths_only and (scoped or per_file):
         raise CopsError('--files-with-matches cannot be combined with --scope or --per-file')
+    # Directory scans can emit hits before noticing binary data that --count
+    # omits. Match the native shortcut only for explicit regular files.
+    totals = (not args.limit and not paths_only and not scoped and not getattr(args, 'save', None)
+              and bool(args.paths) and all(path != '-' and Path(path).is_file() for path in args.paths))
+    if totals:
+        mode = ['--count', '--no-filename']
+    elif paths_only:
+        mode = ['--files-with-matches', '--null']
+    else:
+        mode = ['--json', '--line-number']
+    cmd = ['rg', '--no-config', *mode, '-e', args.pattern]
     if scoped:
         if ranges:
             raise CopsError('choose --scope or --ranges')
@@ -438,7 +465,7 @@ def text_match(args):
         raise CopsError('skip must be nonnegative')
     counted = args.count or args.skip is not None or not args.limit
     tail = getattr(args, 'tail', False) and args.limit > 0
-    if context:
+    if context and not totals:
         cmd.extend(['--context', str(context)])
     if per_file:
         cmd.extend(['--max-count', str(min(per_file, sys.maxsize))])
@@ -498,6 +525,9 @@ def text_match(args):
             file_hits = source = 0
             try:
                 for record in matched_paths(proc.stdout) if paths_only else proc.stdout:
+                    if totals:
+                        count += int(record)
+                        continue
                     if paths_only:
                         count += 1
                         if tail:

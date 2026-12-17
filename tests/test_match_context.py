@@ -458,6 +458,18 @@ class ContextTests(unittest.TestCase):
                 total = json.loads(self.invoke('510', opt, 'mat.h', *paths))
                 self.assertEqual(total['total'], len(counted['matches']))
 
+    def test_python_totals_only_skip_match_records_for_explicit_files(self):
+        Path('two').write_bytes(b'needle needle\nno\nneedle\n')
+        with patch.object(subprocess, 'Popen', wraps=subprocess.Popen) as start:
+            page = json.loads(self.invoke('510', '-C1', '-n0', 'needle', 'input', 'two', standalone=False))
+            self.assertIn('--count', start.call_args_list[0].args[0])
+            self.assertEqual(page, {'total': 5, 'blocks': []})
+            start.reset_mock()
+            self.invoke('510', '-n0', 'needle', 'two', '--save', 'all.json', standalone=False)
+            self.assertIn('--json', start.call_args_list[0].args[0])
+        saved = json.loads(Path('all.json').read_bytes())
+        self.assertEqual([row['line'] for row in saved['matches']], [1, 3])
+
     def test_regex_count_preserves_file_caps_and_directory_binary_notices(self):
         Path('src').mkdir()
         Path('src/p\nr').write_text('a\n' * 18000)

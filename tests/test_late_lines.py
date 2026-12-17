@@ -59,6 +59,53 @@ class LateLines(unittest.TestCase):
                                           [200000, 200000, 'same']])
         self.assertEqual(result['next'], 200001)
 
+    def test_large_plain_tail_streams_the_selected_bytes(self):
+        class Log(io.BufferedReader):
+            def readline(self, size=-1):
+                raise AssertionError('tail materialized a whole line')
+
+        with patch.dict(os.environ, XDG_STATE_HOME=str(self.path.parent)):
+            for end in (b'', b'\n', b'\r\n\n'):
+                tail = b'x' * 65535 + '🎉'.encode() + b'\xff' + end
+                self.path.write_bytes(b'unrequested\n' + tail)
+                count = 2 if end.endswith(b'\n\n') else 1
+                with Log(self.path.open('rb', buffering=0)) as stream, patch.object(Path, 'open', return_value=stream):
+                    out, _ = self.invoke('11', f'-t{count}', self.path)
+                text = tail.removesuffix(b'\n').decode('utf-8', 'surrogateescape')
+                expected = text.encode('utf-8', 'backslashreplace')
+                self.assertIn(f'{len(expected.decode())} characters', out)
+                self.assertEqual(Path(out.rsplit('Full text: ', 1)[1].strip()).read_bytes(), expected)
+
+    def test_plain_tail_filters_when_seek_was_unavailable(self):
+        self.path.write_bytes(b'first\nlast')
+        self.assertEqual(self.invoke('11', '-t1', self.path)[0], 'last\n')
+        self.path.write_bytes(b'first\n' * 20000 + b'last')
+        for mode in ('nonseekable', 'short read'):
+            with self.subTest(mode=mode), self.path.open('rb') as stream:
+                if mode == 'nonseekable':
+                    stream.seekable = lambda: False
+                else:
+                    stream.read = lambda size: b''
+                with patch.object(Path, 'open', return_value=stream):
+                    self.assertEqual(self.invoke('11', '-t1', self.path)[0], 'last\n')
+
+    def test_append_after_seek_still_returns_only_the_tail(self):
+        self.path.write_bytes(b'old\n' + b'x' * 131072 + b'\n')
+        with self.path.open('rb') as stream, patch.dict(os.environ, XDG_STATE_HOME=str(self.path.parent)):
+            seek = stream.seek
+
+            def append_at_start(offset, whence=0):
+                if offset == 4:
+                    stream.seek = seek
+                    with open(self.path, 'ab') as writer:
+                        writer.write(b'new\n')
+                return seek(offset, whence)
+
+            stream.seek = append_at_start
+            with patch.object(Path, 'open', return_value=stream):
+                self.assertEqual(self.invoke('11', '-t1', self.path)[0], 'new\n')
+            self.assertFalse(list((self.path.parent / 'cops/output').glob('*.txt')))
+
     def test_window_context_and_eof_in_second_gap(self):
         for ending in (b'', b'\n'):
             with self.subTest(ending=ending):
