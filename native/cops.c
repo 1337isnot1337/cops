@@ -771,9 +771,9 @@ static bool finish_range(struct render_file *rendered, struct output *out, bool 
 }
 
 static int file_lines(int id, int argc, char **argv, bool json, struct output *out) {
-    bool fold = id == 24, numbered = false;
+    bool fold = id == 24, numbered = false, compressed = false;
     long limit = 40, tail = 0;
-    const char *path = NULL, *dest = fold ? NULL : save_tail(&argc, argv);
+    const char *path = NULL, *dest = fold ? NULL : save_tail(&argc, argv, &compressed);
     struct range ranges[64];
     size_t nr = 0;
     for (int i = 0; i < argc; ++i) {
@@ -825,7 +825,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
         label = suffix.first;
         ranges[0].last = tail;
     }
-    LOCAL_SAVE(saved, dest);
+    LOCAL_SAVE(saved, dest, compressed);
     if (dest) {
         if (!save_begin(saved, dest, fileno(stream))) {
             fclose(stream);

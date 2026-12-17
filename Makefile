@@ -42,9 +42,10 @@ ifneq ($(HASH_LIBS),)
 NATIVE_CFLAGS += -DCOPS_CRYPTO
 NATIVE_LIBS += -ldl
 HASH_PLUGIN = build/hash.so
+endif
 ifneq ($(shell pkg-config --atleast-version=1.2.9 zlib 2>/dev/null && echo yes),)
 NATIVE_CFLAGS += -DCOPS_ZLIB $(shell pkg-config --cflags zlib) -DZLIB_PATH='"$(shell pkg-config --variable=libdir zlib)/libz.so"'
-endif
+NATIVE_LIBS += -ldl
 endif
 
 .PHONY: all install install-reader install-context install-filters install-edit-hook

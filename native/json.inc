@@ -217,7 +217,8 @@ static int render_fields(struct output *out, const char *path, const char **fiel
 
 static int json_get(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
-    const char *path = NULL, *fields[64], *dest = save_tail(&argc, argv);
+    bool compressed = false;
+    const char *path = NULL, *fields[64], *dest = save_tail(&argc, argv, &compressed);
     size_t count = 0;
     long limit = 1600;
     bool fields_done = false;
@@ -238,7 +239,7 @@ static int json_get(int id, int argc, char **argv, bool json, struct output *out
     if (!path || !simple_path(path) || !count) return DEFER;
     DOCUMENT_INPUT(input, path);
     if (input.fd < 0) return DEFER;
-    LOCAL_SAVE(saved, dest);
+    LOCAL_SAVE(saved, dest, compressed);
     if (dest && !save_begin(saved, dest, input.fd)) return DEFER;
     json_auto_t *doc = NULL;
     out->capacity = 8192;

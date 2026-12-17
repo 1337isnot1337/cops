@@ -154,7 +154,7 @@ def task_brief(args):
     from cops_source import LANGUAGES
 
     if args.prompt and (getattr(args, 'json', False) or getattr(args, 'save', None)):
-        raise CopsError('--prompt writes plain text and cannot be combined with --json or --save')
+        raise CopsError('--prompt writes plain text and cannot be combined with --json, --save or --save-gz')
     if args.compact and not args.prompt:
         raise CopsError('--compact requires --prompt')
     limit = args.limit or (10 if args.prompt else 16)

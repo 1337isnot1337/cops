@@ -66,7 +66,7 @@ static bool spool_json(struct output *out) {
     return true;
 }
 
-static bool publish_spool(FILE *file, int fd) {
+static bool publish_spool(FILE *file, struct local_save *save) {
     struct spool_size size;
     for (;;) {
         size_t n = fread(&size, 1, sizeof(size), file);
@@ -81,11 +81,11 @@ static bool publish_spool(FILE *file, int fd) {
         } else
 #endif
         if (fread(raw, size.raw, 1, file) != 1) return false;
-        if (!capture_block(fd, raw, size.raw)) return false;
+        if (!(save ? save_write(save, raw, size.raw) : capture_block(STDOUT_FILENO, raw, size.raw))) return false;
     }
 }
 
 static bool publish_output(struct output *out) {
-    if (out->spool && !publish_spool(out->spool, STDOUT_FILENO)) return false;
+    if (out->spool && !publish_spool(out->spool, NULL)) return false;
     return fwrite(output_text(out), 1, out->size, stdout) == out->size && !fflush(stdout);
 }

@@ -104,15 +104,24 @@ def bounded(value, limit=1600):
     return {'truncated': True, 'preview': text[:limit], 'total_chars': len(text)}
 
 
-def save_json(path, value):
+def save_json(path, value, *, compressed=False):
+    from io import TextIOWrapper
     import tempfile
     path = Path(path).expanduser().absolute()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f'.{path.name}.', dir=path.parent)
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8', errors='backslashreplace', newline='\n') as f:
-            json.dump(value, f, ensure_ascii=False, indent=2, allow_nan=False)
-            f.write('\n')
+        with os.fdopen(fd, 'wb') as raw:
+            stream = raw
+            if compressed:
+                try:
+                    import gzip
+                except ImportError:
+                    raise CopsError('--save-gz requires Python with zlib') from None
+                stream = gzip.GzipFile(filename='', fileobj=raw, mode='wb', compresslevel=1, mtime=0)
+            with TextIOWrapper(stream, encoding='utf-8', errors='backslashreplace', newline='\n') as f:
+                json.dump(value, f, ensure_ascii=False, indent=2, allow_nan=False)
+                f.write('\n')
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -160,7 +169,8 @@ def emit(args, result, lines, *, raw=None, end='\n'):
                        for change in group['files'] for key in ('path', 'old_path') if key in change)
         if same_machine and any(destination == Path(source).resolve() for source in sources):
             raise CopsError('--save must not overwrite an input file')
-        result['saved_to'] = save_json(args.save, raw if raw is not None else result)
+        result['saved_to'] = save_json(args.save, raw if raw is not None else result,
+                                       compressed=hasattr(args, 'save_gz'))
     if getattr(args, 'json', False):
         text = json.dumps(result, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
         print(text.encode('utf-8', 'backslashreplace').decode('utf-8'), flush=True)
@@ -739,6 +749,7 @@ def positive_float(value):
 def output_flags(parser):
     parser.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='JSON output (watch: JSON lines)')
     parser.add_argument('--save', default=argparse.SUPPRESS, metavar='FILE', help='save full result locally (SSH: log references)')
+    parser.add_argument('--save-gz', default=argparse.SUPPRESS, metavar='FILE', help='save the same JSON with gzip compression')
 
 
 def remote_flags(parser, *, timeout=True):
@@ -1090,6 +1101,10 @@ def execute(args):
             if native.isascii() and native.isdecimal() and len(native) <= 20:
                 OP_DEADLINE = min(OP_DEADLINE, int(native) / 1000)
     try:
+        if hasattr(args, 'save_gz'):
+            if hasattr(args, 'save'):
+                raise CopsError('choose --save or --save-gz')
+            args.save = args.save_gz
         if getattr(args, 'host', None) is not None and not args.host.strip():
             raise CopsError('SSH host must not be empty')
         if getattr(args, 'host', None) and args.command != 'ssh':

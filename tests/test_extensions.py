@@ -132,6 +132,18 @@ class ExtensionTests(unittest.TestCase):
         self.assertLess(log.stat().st_size, source.stat().st_size // 3)
         self.assertEqual(cops_remote.worker_packet(log.read_bytes())['raw']['values']['rows'], rows)
 
+    def test_worker_compresses_the_full_save_locally(self):
+        import gzip
+        source = self.root / 'input.json'
+        source.write_text(json.dumps({'large': 'x' * 12000}))
+        dest = self.root / 'local.json.gz'
+        r = self.invoke('503', source, 'large', '--host', 'fixture', '--chars', '8', '--save-gz', dest)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(json.loads(r.stdout)['values']['large']['truncated'])
+        result = json.loads(gzip.decompress(dest.read_bytes()))
+        self.assertEqual(result['values']['large'], 'x' * 12000)
+        self.assertIn('remote', result)
+
     def test_worker_packet_rejects_damaged_and_oversized_records(self):
         import base64
         import zlib

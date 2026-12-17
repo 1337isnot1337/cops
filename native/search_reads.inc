@@ -843,7 +843,8 @@ static int search_files(const struct search_options *o, struct output *out) {
 static int search_read(int id, int argc, char **argv, bool json, struct output *out) {
     struct search_options opts = {.limit = id == 10 ? 20 : 30, .json = json};
 #ifdef COPS_JANSSON
-    if (id == 10) opts.dest = save_tail(&argc, argv);
+    bool compressed = false;
+    if (id == 10) opts.dest = save_tail(&argc, argv, &compressed);
 #endif
     if (!search_options(argc, argv, &opts, id == 10)) return DEFER;
 #ifdef COPS_JANSSON
@@ -853,7 +854,7 @@ static int search_read(int id, int argc, char **argv, bool json, struct output *
             return DEFER;
         for (int i = 0; i < argc; ++i)
             if (!strcmp(argv[i], "--")) return DEFER;
-        LOCAL_SAVE(saved, opts.dest);
+        LOCAL_SAVE(saved, opts.dest, compressed);
         opts.save = saved;
         append(&saved->buffer, "{\n  \"matches\": [");
         return literal_search(&opts, out);

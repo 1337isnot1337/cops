@@ -355,11 +355,12 @@ done:
 
 static int passage_search(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
-    const char *dest = save_tail(&argc, argv);
+    bool compressed = false;
+    const char *dest = save_tail(&argc, argv, &compressed);
     if (dest)
         for (int i = 0; i < argc; ++i)
             if (!strcmp(argv[i], "--")) return DEFER;
-    LOCAL_SAVE(saved, dest);
+    LOCAL_SAVE(saved, dest, compressed);
     OUTPUT_BUFFER(full);
     OUTPUT_BUFFER(record);
     struct passage_query q = {.limit = 5, .chars = 1200, .dest = dest,
@@ -393,8 +394,8 @@ static int passage_search(int id, int argc, char **argv, bool json, struct outpu
     if (!saved || out->overflow) return status;
     append(&saved->buffer, "\n  ],\n  \"matches_total\": %ld,\n  \"matches\": [", q.total);
     if (!save_flush(saved)) return DEFER;
-    if (full.spool && (fseeko(full.spool, 0, SEEK_SET) || !publish_spool(full.spool, saved->fd))) return DEFER;
-    if (!capture_block(saved->fd, output_text(&full), full.size)) return DEFER;
+    if (full.spool && (fseeko(full.spool, 0, SEEK_SET) || !publish_spool(full.spool, saved))) return DEFER;
+    if (!save_write(saved, output_text(&full), full.size)) return DEFER;
     append(&saved->buffer, "%s]\n}\n", q.total ? "\n  " : "");
     return publish_projection(saved, out, status);
 }

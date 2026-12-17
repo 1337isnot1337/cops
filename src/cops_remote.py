@@ -244,7 +244,7 @@ def worker_script(args):
     directory = Path(__file__).resolve().parents[1]
     module = args.handler.__module__.replace('__main__', 'cops')
     sources = worker_sources(directory, module, args.handler.__name__)
-    values = {k: v for k, v in vars(args).items() if k not in ['handler', 'save']}
+    values = {k: v for k, v in vars(args).items() if k not in ['handler', 'save', 'save_gz']}
     values['host'] = None
     payload = {'sources': sources, 'args': values, 'module': module,
                'handler': args.handler.__name__, 'full': bool(getattr(args, 'save', None))}

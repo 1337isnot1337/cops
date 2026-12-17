@@ -676,8 +676,9 @@ static int table_query(int id, int argc, char **argv, bool json, struct output *
 }
 
 static int table_read(int id, int argc, char **argv, bool json, struct output *out) {
-    const char *dest = save_tail(&argc, argv);
-    LOCAL_SAVE(saved, dest);
+    bool compressed = false;
+    const char *dest = save_tail(&argc, argv, &compressed);
+    LOCAL_SAVE(saved, dest, compressed);
     int status = table_query(id, argc, argv, json, out, saved, dest);
     return dest ? save_projection(saved, out, status) : status;
 }
