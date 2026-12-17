@@ -1,5 +1,4 @@
 """Prepare the pinned parser wheels, keeping large grammars compressed."""
-from compression import zstd
 from contextlib import ExitStack
 from pathlib import Path
 import shutil
@@ -24,6 +23,10 @@ def compact_debug(binding, scratch):
 
 
 def main():
+    try:
+        from compression import zstd
+    except ImportError:
+        raise SystemExit('make parsers requires Python 3.14 with zstd support on Linux x86-64') from None
     root = Path(__file__).resolve().parents[1]
     target = root / 'build/grammars'
     target.parent.mkdir(exist_ok=True)

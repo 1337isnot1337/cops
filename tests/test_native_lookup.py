@@ -49,6 +49,9 @@ class NativeLookupTests(unittest.TestCase):
             self.compare(root, ('519', 'empty:1'), direct=True)
 
     def test_literal_context_across_blocks_and_final_partial_line(self):
+        # Only the Jansson build shares command 10's block reader. The
+        # line reader defers to Python for lines longer than 32 KiB.
+        native_only = b'10' in subprocess.check_output([BINARY, '--native-ids']).split()
         with tempfile.TemporaryDirectory(dir=self.base) as d:
             root = Path(d)
             first = '\ufeffcafé\none\ntwo\n'.encode()
@@ -58,7 +61,7 @@ class NativeLookupTests(unittest.TestCase):
             for words in (('19', 'log', 'π!π', '-C0'), ('519', 'log', 'π!π', '-C1'),
                           ('19', 'log', 'π!π', '-C3', '-n1'), ('519', 'log', 'π!π', '-n4'),
                           ('19', 'log', 'café', '-C0'), ('19', 'log', 'absent')):
-                self.compare(root, words, direct=True)
+                self.compare(root, words, direct=True, native_only=native_only)
 
     def test_where_git_explicit_scopes_and_literal_paths(self):
         with tempfile.TemporaryDirectory(dir=self.base) as d:
