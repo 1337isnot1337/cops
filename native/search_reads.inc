@@ -328,14 +328,29 @@ static bool find_literal(const struct search_options *o, char *cursor, char *end
     return true;
 }
 
-/* Search whole blocks, counting omitted lines in bulk. Only materialize
- * lines in a selected window, including the tail after the final match. */
+/* Counted saves keep every match, including rows outside the displayed page. */
+static bool save_match(struct local_save *save, const char *path, long number, char *line, bool first) {
+    char *end = line + strcspn(line, "\n");
+    char lf = *end;
+    *end = 0;
+    if (!valid_utf8(line)) return false;
+    struct output *b = &save->buffer;
+    append(b, "%s\n    {\n      \"path\": ", first ? "" : ",");
+    write_json_string(b, path);
+    append(b, ",\n      \"line\": %ld,\n      \"text\": ", number);
+    write_json_string(b, line);
+    append(b, "\n    }");
+    *end = lf;
+    return !b->overflow && (b->size < 65536 || save_flush(save));
+}
+
+/* Search whole blocks, counting omitted lines in bulk unless saving. */
 static bool literal_block(const struct search_options *o, const char *path, char *base, char *cursor,
                           char *end, struct search_position *pos, long *count,
                           struct text_window *w, struct output *out) {
     size_t length = strlen(o->pattern);
 #ifdef COPS_AVX2
-    if ((!o->limit || *count - o->skip >= o->limit) && !o->context && !o->word && !o->paths_only &&
+    if (!o->save && (!o->limit || *count - o->skip >= o->limit) && !o->context && !o->word && !o->paths_only &&
         !w->numbered && length <= 8 && end - cursor >= 4096 &&
         __builtin_cpu_supports("avx2") && __builtin_cpu_supports("popcnt")) {
         long hits = count_literal_lines(cursor, end - cursor, o, length);
@@ -363,6 +378,7 @@ static bool literal_block(const struct search_options *o, const char *path, char
         if (!match) break;
         if (*count == LONG_MAX) return false;
         ++*count;
+        if (o->save && !save_match(o->save, path, pos->next, line, *count == 1)) return false;
         if (*count <= o->skip || *count - o->skip > o->limit || o->locations) {
             if (o->locations && *count > o->skip && *count - o->skip <= o->limit &&
                 !text_location(w, out, path, pos->next, o)) return false;
@@ -446,6 +462,10 @@ static bool literal_file(const struct search_options *o, const char *path, long 
                          struct text_window *w, struct output *out) {
     FILE *f = open_regular(path);
     if (!f) return false;
+    if (o->save && !save_begin(o->save, o->dest, fileno(f))) {
+        fclose(f);
+        return false;
+    }
     const size_t chunk = 65536;
     size_t capacity = chunk + 8192, used = 0, start = 0;
     char *data = malloc(capacity + 1);
@@ -458,7 +478,7 @@ static bool literal_file(const struct search_options *o, const char *path, long 
         first = pos.next == 1;
     }
     bool skipped = !first;
-    bool fragments = !w->numbered && !o->context && !o->word && !o->ignore_case && o->window <= TEXT_LIMIT;
+    bool fragments = !o->save && !w->numbered && !o->context && !o->word && !o->ignore_case && o->window <= TEXT_LIMIT;
     while (ok && (*count < pos.stop || pos.next <= pos.through)) {
         if (capacity - used < chunk) {
             if (used > 1024 * 1024) {
@@ -597,7 +617,12 @@ static int literal_search(const struct search_options *o, struct output *out) {
         return DEFER;
     }
     if (o->paths_only) return finish_path_page(request, out, count);
-    return text_finish(request, out, count);
+    int status = text_finish(request, out, count);
+    if (!o->save) return status;
+    /* A preview can still fall back to Python. Decide before committing. */
+    if (!out->json && out->size + strlen(o->save->path) + 8 > TEXT_LIMIT) return DEFER;
+    append(&o->save->buffer, "%s],\n  \"total\": %ld\n}\n", count ? "\n  " : "", count);
+    return publish_projection(o->save, out, status);
 }
 
 static int search_matches(const struct search_options *o, struct output *out) {
@@ -817,8 +842,22 @@ static int search_files(const struct search_options *o, struct output *out) {
 
 static int search_read(int id, int argc, char **argv, bool json, struct output *out) {
     struct search_options opts = {.limit = id == 10 ? 20 : 30, .json = json};
+#ifdef COPS_JANSSON
+    if (id == 10) opts.dest = save_tail(&argc, argv);
+#endif
     if (!search_options(argc, argv, &opts, id == 10)) return DEFER;
 #ifdef COPS_JANSSON
+    if (opts.dest) {
+        if (!opts.counted || !opts.paths_count || opts.context || opts.locations || opts.scope ||
+            opts.paths_only || opts.tail || opts.window || opts.word || opts.ignore_case || opts.per_file)
+            return DEFER;
+        for (int i = 0; i < argc; ++i)
+            if (!strcmp(argv[i], "--")) return DEFER;
+        LOCAL_SAVE(saved, opts.dest);
+        opts.save = saved;
+        append(&saved->buffer, "{\n  \"matches\": [");
+        return literal_search(&opts, out);
+    }
     if (id == 10 && !opts.paths_only) return opts.scope ? search_scopes(&opts, out) : search_matches(&opts, out);
     if (opts.paths_only && opts.paths_count) {
         for (size_t i = 0; i < opts.paths_count; ++i) {

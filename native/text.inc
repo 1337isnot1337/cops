@@ -12,6 +12,8 @@ static void at_row(struct output *out, long number, const char *line, bool match
 
 struct search_options {
     const char *pattern, *paths[64], *globs[64];
+    const char *dest;
+    struct local_save *save;
     size_t paths_count, globs_count;
     long limit, context, skip, per_file, window;
     long *scope_total;
