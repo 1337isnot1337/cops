@@ -37,7 +37,7 @@ def parser_identity(lang):
 
 def cache_directory():
     root = os.environ.get('XDG_RUNTIME_DIR')
-    if (not root or not os.path.isabs(root) or os.environ.get('COPS_SOURCE_CACHE') == '0'
+    if (os.name != 'posix' or not root or not os.path.isabs(root) or os.environ.get('COPS_SOURCE_CACHE') == '0'
             or sys.warnoptions or os.environ.get('PYTHONINTMAXSTRDIGITS')):
         return None
     directory = os.path.join(root, DIRECTORY)

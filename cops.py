@@ -5,6 +5,10 @@ import sys
 
 # Ordinary source reads only need the language parser and a bounded text result.
 if __name__ == '__main__':
+    if os.name == 'nt':
+        # Preserve UTF-8 and physical CRLF bytes in redirected agent output.
+        sys.stdout.reconfigure(encoding='utf-8', newline='\n')
+        sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     name = os.path.basename(os.environ.get('_COPS_NATIVE_ARGV0', sys.argv[0]))
     words = [name, *sys.argv[1:]] if name[:1].isdigit() else sys.argv[1:]
     if words and words[0] in ('27', '28', '29', '527', '528', '529', 'symbol', 'outline', 'focus'):
@@ -102,7 +106,7 @@ def save_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f'.{path.name}.', dir=path.parent)
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8', errors='backslashreplace') as f:
+        with os.fdopen(fd, 'w', encoding='utf-8', errors='backslashreplace', newline='\n') as f:
             json.dump(value, f, ensure_ascii=False, indent=2, allow_nan=False)
             f.write('\n')
         os.replace(tmp, path)
@@ -112,15 +116,26 @@ def save_json(path, value):
     return str(path)
 
 
-def output_artifact(text, prefix='text-'):
+def new_artifact(prefix='text-'):
     import tempfile
     from cops_remote import private_dir
     directory = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'cops/output'
     private_dir(directory)
-    fd, name = tempfile.mkstemp(prefix=prefix, suffix='.txt', dir=directory)
-    with os.fdopen(fd, 'w', encoding='utf-8', errors='backslashreplace') as f:
+    return tempfile.mkstemp(prefix=prefix, suffix='.txt', dir=directory)
+
+
+def output_artifact(text, prefix='text-'):
+    fd, name = new_artifact(prefix)
+    with os.fdopen(fd, 'w', encoding='utf-8', errors='backslashreplace', newline='\n') as f:
         f.write(text)
     return name
+
+
+def artifact_preview(text, length, path):
+    # Fixed width keeps the byte offset independent of the footer length.
+    footer = f'\n[Rendered output: {length} characters. Rest: tail -c+00000 FILE]\nFull text: {path}'
+    preview = text[:max(0, HUMAN_OUTPUT_CHARS - len(footer) - 1)]
+    return preview + footer.replace('+00000', f'+{len(preview.encode()) + 1:05d}', 1)
 
 
 def emit(args, result, lines, *, raw=None, end='\n'):
@@ -153,11 +168,7 @@ def emit(args, result, lines, *, raw=None, end='\n'):
         text = text.encode('utf-8', 'backslashreplace').decode('utf-8')
         if len(text) + len(end) > HUMAN_OUTPUT_CHARS:
             end = '\n'
-            path = output_artifact(text)
-            # Fixed width keeps the byte offset independent of the footer length.
-            footer = f'\n[Rendered output: {len(text)} characters. Rest: tail -c+00000 FILE]\nFull text: {path}'
-            preview = text[:max(0, HUMAN_OUTPUT_CHARS - len(footer) - 1)]
-            text = preview + footer.replace('+00000', f'+{len(preview.encode()) + 1:05d}', 1)
+            text = artifact_preview(text, len(text), output_artifact(text))
         print(text, end=end, flush=True)
 
 
@@ -598,7 +609,7 @@ def context_search(args):
         if not path.is_file():
             continue
         searched.append(str(path))
-        with path.open() as f:
+        with path.open(encoding='utf-8') as f:
             for start, text in passages(f):
                 folded = text.casefold()
                 if not all(term in folded for term in terms):

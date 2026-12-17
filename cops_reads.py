@@ -1,7 +1,6 @@
 """Short, read-only commands for source text, Git objects, and HTTP response codes."""
 
 import argparse
-import base64
 import codecs
 from collections import deque
 from itertools import chain, groupby, islice
@@ -11,7 +10,6 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-import tempfile
 
 from cops import CopsError, emit, emit_search, output_flags, page_number, positive_float, positive_int, run
 from cops_inspect import path_preview, search_scope_args, search_scope_options
@@ -104,15 +102,109 @@ def add_repo_reads(sub):
     p.set_defaults(handler=changed_paths)
 
 
+def skip_line_blocks(stream, count):
+    """Skip up to count physical lines, leaving small or nonseekable gaps to the caller."""
+    if count < 4096 or not hasattr(stream, 'seekable') or not stream.seekable():
+        return 0
+    skipped = 0
+    partial = False
+    while chunk := stream.read(65536):
+        lines = chunk.count(b'\n')
+        if skipped + lines >= count:
+            # Only the block containing the boundary needs to be split.
+            unread = len(chunk.split(b'\n', count - skipped)[-1])
+            if unread:
+                stream.seek(-unread, os.SEEK_CUR)
+            return count
+        skipped += lines
+        partial = not chunk.endswith(b'\n')
+    return skipped + partial
+
+
 def slice_lines(args, source):
+    skipped = skip_line_blocks(source, args.first - 1)
     return [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape')
-            for s in islice(source, args.first - 1, args.last_line)]
+            for s in islice(source, args.first - 1 - skipped, args.last_line - skipped)]
 
 
 def emit_lines(args, lines, *, raw=None, **source):
     rendered = [f'{n}\t{s}' for n, s in enumerate(lines, args.first)] if args.number else lines
     if lines or getattr(args, 'json', False) or getattr(args, 'save', None):
         emit(args, {**source, 'first': args.first, 'lines': lines}, rendered, raw=raw)
+    return 0
+
+
+def seek_tail(source, count, numbered):
+    """Skip complete blocks before a tail page. Return the number of skipped lines if needed."""
+    end = os.fstat(source.fileno()).st_size
+    if end <= 65536 or not source.seekable():
+        return 0
+    pos, left = end, count
+    while pos:
+        size = min(pos, 65536)
+        pos -= size
+        source.seek(pos)
+        data = source.read(size)
+        if len(data) != size:
+            source.seek(0)
+            return 0
+        # A final newline terminates the last line without starting a new one.
+        if pos + size == end and data.endswith(b'\n'):
+            left += 1
+        n = data.count(b'\n')
+        if n >= left:
+            stop = len(data)
+            for _ in range(left):
+                stop = data.rindex(b'\n', 0, stop)
+            offset = pos + stop + 1
+            skipped = 0
+            if numbered:
+                skipped = n - left + 1
+                source.seek(0)
+                while pos:
+                    chunk = source.read(min(pos, 262144))
+                    if not chunk:
+                        raise CopsError('file changed while reading its tail')
+                    skipped += chunk.count(b'\n')
+                    pos -= len(chunk)
+            source.seek(offset)
+            return skipped
+        left -= n
+    source.seek(0)
+    return 0
+
+
+def plain_file(stream):
+    """Bound memory for whole-file text reads, including a single giant line."""
+    from io import TextIOWrapper
+    from cops import HUMAN_OUTPUT_CHARS, artifact_preview, new_artifact
+    with TextIOWrapper(stream, encoding='utf-8', errors='surrogateescape', newline='\n') as reader:
+        def chunk():
+            text = reader.read(65536)
+            return text if text.isascii() else text.encode('utf-8', 'backslashreplace').decode()
+
+        head = chunk()
+        if len(head.removesuffix('\n')) < HUMAN_OUTPUT_CHARS:
+            if head:
+                print(head.removesuffix('\n'), flush=True)
+            return 0
+        fd, name = new_artifact()
+        length = 0
+        try:
+            with os.fdopen(fd, 'wb') as output:
+                current = head
+                while current:
+                    following = chunk()
+                    if not following:
+                        # Joining physical lines removes exactly one final LF.
+                        current = current.removesuffix('\n')
+                    output.write(current.encode())
+                    length += len(current)
+                    current = following
+        except BaseException:
+            os.unlink(name)
+            raise
+    print(artifact_preview(head, length, name), flush=True)
     return 0
 
 
@@ -129,10 +221,16 @@ def file_lines(args):
         raise missing_file(path) from None
     with stream as source:
         if args.tail:
-            page = deque(enumerate(source, 1), maxlen=min(sys.maxsize, args.tail))
+            numbered = args.number or getattr(args, 'json', False) or getattr(args, 'save', None)
+            skipped = seek_tail(source, args.tail, numbered)
+            page = deque(enumerate(source, skipped + 1), maxlen=min(sys.maxsize, args.tail))
             args.first = page[0][0] if page else 1
             lines = [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape') for _, s in page]
             return emit_lines(args, lines, file=str(path.absolute()))
+        if args.first is None and not args.number and not getattr(args, 'json', False) and not getattr(args, 'save', None):
+            from cops import REMOTE_CHANNEL
+            if REMOTE_CHANNEL is None:
+                return plain_file(source)
         line_bounds(args)
         return emit_lines(args, slice_lines(args, source), file=str(path.absolute()))
 
@@ -156,6 +254,7 @@ def selected_lines(stream, ranges):
         first = max(first, cursor)
         if last is not None and last < first:
             continue
+        cursor += skip_line_blocks(stream, first - cursor)
         chunk = islice(stream, first - cursor, None if last is None else last - cursor + 1)
         yield from enumerate(chunk, first)
         if last is None:
@@ -191,6 +290,7 @@ def fold_lines(args):
 
 
 def blob_lines(args):
+    import tempfile
     if ':' not in args.blob or args.blob.startswith('-'):
         raise CopsError('expected REV:PATH')
     if args.raw and (args.number or getattr(args, 'json', False) or getattr(args, 'save', None) is not None):
@@ -211,14 +311,17 @@ def blob_lines(args):
                 lines = slice_lines(args, proc.stdout)
                 count = len(lines)
         code = proc.wait()
-        if code and not (code == -signal.SIGPIPE and count == args.last_line - args.first + 1):
+        if code and not (-code == getattr(signal, 'SIGPIPE', None) and count == args.last_line - args.first + 1):
             errors.seek(0)
             raise CopsError(errors.read(1200).decode(errors='replace').strip() or f'git exited {code}')
     return 0 if args.raw else emit_lines(args, lines, blob=args.blob)
 
 
 def rg_text(field):
-    return field['text'] if 'text' in field else os.fsdecode(base64.b64decode(field['bytes']))
+    if 'text' in field:
+        return field['text']
+    import base64
+    return os.fsdecode(base64.b64decode(field['bytes']))
 
 
 def render_blocks(blocks, single_file):
@@ -299,6 +402,7 @@ def match_window(line, offset, radius):
 
 
 def text_match(args):
+    import tempfile
     paths_only = getattr(args, 'files_with_matches', False)
     ranges = getattr(args, 'ranges', False)
     window = getattr(args, 'window', None)
@@ -474,7 +578,7 @@ def text_match(args):
                 active_path = None
                 previous = source
             show(rank, path, number, line, match, offset, count - end, count - skip)
-    cut = not tail and not counted and count >= end and code in (-signal.SIGTERM, -signal.SIGPIPE)
+    cut = not tail and not counted and count >= end and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))
     error = msg or (f'rg exited {code}' if code not in (0, 1) and not cut else '')
     if scoped:
         return searched_scopes(args, hits, single_file, searched, total=count if counted else None,

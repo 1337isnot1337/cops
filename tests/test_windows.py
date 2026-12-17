@@ -39,6 +39,67 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(run(NATIVE, env), reference)
         return reference
 
+    def test_preview_merges_before_splitting_and_keeps_full_save(self):
+        args = ('-p2', 'a:b:1-4,4-6,9-10', 'other:1-5')
+        code, out, err = self.run_cli('114', *args, fast=False)
+        self.assertEqual((code, err), (0, b''))
+        self.assertEqual(out.decode(), 'a:b\n@@1-2\nfirst\n🌐\n... 3-4\n@@5-6\n5\r\n6\n@@9-10\n9\nlast\n'
+                                       'other\n@@1-2\ntest\n2\n... 3-3\n@@4-5\n4\n5\n')
+        blocks = json.loads(self.run_cli('614', *args, fast=False)[1])['blocks']
+        self.assertEqual(blocks[0]['omitted'], [3, 4])
+        saved = self.run_cli('614', *args, '--save', 'full.json', fast=False)
+        self.assertEqual(json.loads(saved[1])['blocks'], blocks)
+        full = json.loads((self.base / 'full.json').read_bytes())
+        self.assertEqual(full, json.loads(self.run_cli('614', '-C0', *args[1:], fast=False)[1]))
+
+    def test_preview_tail_overlap_and_eof(self):
+        got = self.run_cli('114', '-p1', 'other:1-3,-3', fast=False)
+        self.assertEqual(got, (0, b'@@1-1\ntest\n... 2-4\n@@5-5\n5\n', b''))
+        code, out, err = self.run_cli('614', '-p2', 'other:1-20', fast=False)
+        self.assertEqual(code, 2)
+        self.assertIn(b'5 lines', err)
+        self.assertTrue(json.loads(out)['partial'])
+        self.assertEqual(json.loads(out)['blocks'][0]['omitted'], [3, 5])
+        for location in ('other:1-20', 'other:1-20,-2', 'other:1-6,20', 'other:1-2,20,-2'):
+            with self.subTest(location=location):
+                args = ('614', '-p2', location)
+                code, out, err = self.run_cli(*args, fast=False)
+                saved = self.run_cli(*args, '--save', 'full.json', fast=False)
+                self.assertEqual(code, 2)
+                self.assertEqual((saved[0], saved[2]), (code, err))
+                self.assertEqual(json.loads(saved[1])['blocks'], json.loads(out)['blocks'])
+                full = json.loads((self.base / 'full.json').read_bytes())
+                self.assertEqual(full, json.loads(self.run_cli('614', '-C0', location, fast=False)[1]))
+
+    def test_preview_tail_skips_omitted_lines(self):
+        from unittest.mock import patch
+        import io
+        import cops
+
+        class Log(io.BytesIO):
+            reads = 0
+
+            def readline(self):
+                self.reads += 1
+                return super().readline()
+
+        for location in ('log:1-80000,-20001', 'log:-100000'):
+            with self.subTest(location=location):
+                stream = Log(b'first\n' + b'x\n' * 99998 + b'last')
+                with patch.object(Path, 'open', return_value=stream), patch('sys.stdout', new=io.StringIO()) as out:
+                    self.assertEqual(cops.main(['114', '-p1', location]), 0)
+                self.assertEqual(out.getvalue(), '@@1-1\nfirst\n... 2-99999\n@@100000-100000\nlast\n')
+                self.assertLess(stream.reads, 10)
+
+    def test_preview_git_tail_preserves_next_blob(self):
+        self.revisions()
+        args = ('614', '-G', '-p1', 'HEAD:a:b:1-6,-5', 'HEAD:file name.py:1-3')
+        code, out, err = self.run_cli(*args, fast=False)
+        self.assertEqual((code, err), (0, b''))
+        blocks = json.loads(out)['blocks']
+        self.assertEqual([r['lines'] for r in blocks], [['first'], ['last'], ['class C:'], ['        return 1']])
+        self.assertEqual(blocks[0]['omitted'], [2, 9])
+
     def revisions(self):
         self.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS='0')
         def git(*args):

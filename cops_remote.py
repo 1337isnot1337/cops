@@ -22,6 +22,11 @@ RECORD_LIMIT = 64 * 1024 * 1024
 def private_dir(path):
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     info = path.lstat()
+    if os.name == 'nt':
+        # Windows uses inherited ACLs. Never redirect logs through a junction.
+        if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise CopsError(f'expected a local directory: {path}')
+        return path
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
         raise CopsError(f'not a private directory owned by this user: {path}')
     path.chmod(0o700)
@@ -33,19 +38,30 @@ def ssh_argv(host, connect_timeout=8, reuse=True):
         raise CopsError('SSH host must be one alias/address without whitespace or a leading dash')
     argv = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', f'ConnectTimeout={max(1, math.ceil(connect_timeout))}',
             '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']
+    reuse = reuse and os.name != 'nt'
     if reuse:
         runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir())
-        directory = private_dir(runtime / f'cops-ssh-{os.getuid()}')
+        directory = runtime / f'cops-ssh-{os.getuid()}'
         control = str(directory / 'cm-%C')
         if len(os.fsencode(control)) + 40 > 104:
-            raise CopsError('SSH control socket path is too long; use --no-reuse or a shorter XDG_RUNTIME_DIR')
+            if sys.platform != 'darwin':
+                raise CopsError('SSH control socket path is too long; use --no-reuse or a shorter XDG_RUNTIME_DIR')
+            # macOS often puts TMPDIR under a long per-user /var/folders path.
+            reuse = False
+    if reuse:
+        private_dir(directory)
         argv += ['-o', 'ControlMaster=auto', '-o', 'ControlPersist=60', '-o', f'ControlPath={control}']
     else:
         argv += ['-o', 'ControlMaster=no', '-o', 'ControlPersist=no', '-o', 'ControlPath=none']
-    return [*argv, '--', host, 'bash -s']
+    return [*argv, '--', host, 'bash -s'], reuse
 
 
 def terminate(proc, *, whole_group=False):
+    if os.name == 'nt':
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+        return
     if proc.poll() is not None and not whole_group:
         return
     try:
@@ -67,7 +83,7 @@ def terminate(proc, *, whole_group=False):
 
 
 def transport(host, script, *, timeout=60, connect_timeout=8, reuse=True, chars=4000, on_line=None):
-    argv = ssh_argv(host, min(connect_timeout, timeout), reuse)
+    argv, reuse = ssh_argv(host, min(connect_timeout, timeout), reuse)
     state = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'cops/ssh'
     private_dir(state)
     directory = Path(tempfile.mkdtemp(prefix=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-'), dir=state))
@@ -75,7 +91,7 @@ def transport(host, script, *, timeout=60, connect_timeout=8, reuse=True, chars=
     counts, previews, errors = [0, 0], [bytearray(), bytearray()], []
     start = time.monotonic()
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            start_new_session=True)
+                            start_new_session=os.name == 'posix')
     def drain(stream, target, index):
         try:
             with target.open('wb') as output:

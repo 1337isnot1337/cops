@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import stat
 import subprocess
-import tempfile
+import sys
 
 from cops import CopsError, emit, run
 from cops import output_flags, positive_int, remote_flags
@@ -150,6 +150,7 @@ def nul_items(raw):
 
 
 def count_paths(argv, *, empty_code=0):
+    import tempfile
     # Count NUL delimiters in chunks. Large trees and newlines in paths need no special handling.
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
         argv,
@@ -294,9 +295,14 @@ def fs_info(args):
                 raise CopsError(f'{name}: use -L to read a symbolic link target')
             if not stat.S_ISREG(info.st_mode):
                 raise CopsError(f'{name}: expected a regular file')
-            flags = os.O_RDONLY | os.O_NONBLOCK | (0 if args.follow else os.O_NOFOLLOW)
+            flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NONBLOCK', 0)
+            if not args.follow:
+                flags |= getattr(os, 'O_NOFOLLOW', 0)
             with os.fdopen(os.open(path, flags), 'rb') as f:
-                info = os.fstat(f.fileno())
+                opened = os.fstat(f.fileno())
+                if not os.path.samestat(info, opened):
+                    raise CopsError(f'{name}: file changed while opening')
+                info = opened
                 if not stat.S_ISREG(info.st_mode):
                     raise CopsError(f'{name}: expected a regular file')
                 count, last = 0, b''
@@ -329,14 +335,23 @@ def fs_directory(args):
     if args.read == 'count':
         argv = ['rg', '--no-config', '--files', '--null', '--', args.directory]
         return scalar(args, 'count', count_paths(argv, empty_code=1))
-    root = args.directory.rstrip('/') + '/'
-    cmd = ['ls', '-1t', '--zero'] + (['-A'] if args.all else []) + ['--', root]
-    names = nul_items(run(cmd).stdout)[:args.limit]
+    if sys.platform == 'linux':
+        # Honor PATH wrappers and the user's collation, as the native CLI does.
+        root = args.directory.rstrip('/') + '/'
+        cmd = ['ls', '-1t', '--zero'] + (['-A'] if args.all else []) + ['--', root]
+        names = nul_items(run(cmd).stdout)[:args.limit]
+        page = ((name, os.lstat(root + name)) for name in names)
+    else:
+        import heapq
+        with os.scandir(args.directory) as entries:
+            visible = ((e.name, e.stat(follow_symlinks=False))
+                       for e in entries if args.all or not e.name.startswith('.'))
+            page = heapq.nsmallest(args.limit, visible, key=lambda row: (-row[1].st_mtime_ns, os.fsencode(row[0])))
+        names = [name for name, _ in page]
     if not args.long:
         return listing(args, 'names', names)
     rows, lines = [], []
-    for name in names:
-        info = os.lstat(root + name)
+    for name, info in page:
         mode = format(stat.S_IMODE(info.st_mode), 'o')
         kind = file_kind(info.st_mode)
         rows.append(dict(mtime_ns=info.st_mtime_ns, size=info.st_size, mode=mode, type=kind, name=name))
