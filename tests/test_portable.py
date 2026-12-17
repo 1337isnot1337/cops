@@ -29,13 +29,19 @@ class PortableTests(unittest.TestCase):
         return p.stdout
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX control sockets')
-    def test_macos_long_socket_disables_reuse(self):
+    def test_ssh_sharing_only_with_short_socket_paths(self):
         with patch.object(sys, 'path', [str(CLI.parent), *sys.path]):
             import cops_remote
+        with patch.dict(os.environ, XDG_RUNTIME_DIR='/tmp'), patch.object(cops_remote, 'private_dir') as private:
+            argv, reuse = cops_remote.ssh_argv('fixture')
+        self.assertTrue(reuse)
+        self.assertIn('ControlMaster=auto', argv)
+        private.assert_called_once()
         runtime = self.root / ('x' * 70)
-        with patch.object(sys, 'platform', 'darwin'), patch.dict(os.environ, XDG_RUNTIME_DIR=str(runtime)):
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(runtime)):
             argv, reuse = cops_remote.ssh_argv('fixture')
         self.assertFalse(reuse)
+        self.assertFalse(runtime.exists())
         self.assertIn('ControlMaster=no', argv)
         self.assertIn('ControlPath=none', argv)
 

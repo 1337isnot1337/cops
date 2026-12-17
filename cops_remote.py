@@ -43,10 +43,9 @@ def ssh_argv(host, connect_timeout=8, reuse=True):
         runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir())
         directory = runtime / f'cops-ssh-{os.getuid()}'
         control = str(directory / 'cm-%C')
+        # A long per-user runtime path can exceed the Unix socket limit
+        # once SSH expands %C. Sharing is optional, so skip it in that case.
         if len(os.fsencode(control)) + 40 > 104:
-            if sys.platform != 'darwin':
-                raise CopsError('SSH control socket path is too long; use --no-reuse or a shorter XDG_RUNTIME_DIR')
-            # macOS often puts TMPDIR under a long per-user /var/folders path.
             reuse = False
     if reuse:
         private_dir(directory)

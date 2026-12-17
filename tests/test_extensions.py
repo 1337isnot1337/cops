@@ -53,7 +53,8 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(json.loads(data['stdout']), [str(directory), value])
         options = json.loads((self.root / 'ssh-args.json').read_text())
         self.assertEqual(options[-2:], ['fixture', 'bash -s'])
-        self.assertIn('BatchMode=yes', options); self.assertIn('ControlMaster=auto', options)
+        self.assertIn('BatchMode=yes', options)
+        self.assertIn('ControlMaster=auto' if data['connection_reuse'] else 'ControlMaster=no', options)
         self.assertEqual(Path(data['stdout_log']).stat().st_mode & 0o777, 0o600)
 
     def test_ssh_separator_without_leaf_output_options(self):
