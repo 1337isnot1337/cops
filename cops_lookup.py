@@ -36,7 +36,7 @@ def add_lookups(commands):
     p.add_argument('-G', '--git', action='store_true',
                    help='also accept REV:FILE:LINES and :FILE:LINES (index) alongside local files')
     size = p.add_mutually_exclusive_group()
-    size.add_argument('-C', '--context', type=int, default=2, metavar='N',
+    size.add_argument('-C', '--context', type=int, metavar='N',
                       help='lines on each side (default 2, use -C0 for exact ranges)')
     size.add_argument('-b', '--bare', action='store_true',
                       help='exact lines without text labels, merged in file order (JSON keeps labels)')
@@ -282,8 +282,8 @@ class GitBlobs:
 
 
 def windows(args):
-    if args.bare:
-        args.context = 0
+    if args.context is None:
+        args.context = 0 if args.bare else 2
     if args.context < 0:
         raise CopsError('context must be nonnegative')
     grouped = {}

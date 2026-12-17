@@ -147,7 +147,10 @@ def flag_rows(menu):
                     or action.help == argparse.SUPPRESS):
                 continue
             name = next((s[2:].casefold() for s in action.option_strings if s.startswith('--')), '')
-            label = fmt._format_action_invocation(action)
+            # Older argparse repeats the metavar after every alias.
+            label = ', '.join(action.option_strings)
+            if action.nargs != 0:
+                label += ' ' + fmt._format_args(action, fmt._get_default_metavar_for_optional(action))
             help_text = ' '.join(fmt._expand_help(action).split()) if action.help else ''
             yield number, name, label + (' # ' + help_text if help_text else '')
 

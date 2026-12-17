@@ -321,6 +321,7 @@ class SourceIndexTests(unittest.TestCase):
                 cops_symbol.definitions('code.py', {'actual'})
             self.assertEqual(actual.exception.args, expected.exception.args)
 
+    @unittest.skipIf(sys.version_info < (3, 12), 'invalid escapes emit a hidden DeprecationWarning before 3.12')
     def test_syntax_warning_is_still_visible_on_second_invocation(self):
         self.path.write_bytes(self.data + b'x = "\\q"\n')
         env = dict(os.environ)
