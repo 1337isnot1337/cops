@@ -119,16 +119,17 @@ static json_t *mail_read(json_t *args, const char *project, const char *agent, l
     free(uri);
     json_decref(resource);
     json_t *result = NULL;
-    const char *from = mail_string(message, "from"), *subject = mail_string(message, "subject");
+    const char *from = mail_string(message, "from");
+    json_t *subject = json_object_get(message, "subject");
     json_t *body = json_object_get(message, "body_md");
-    if (mail_number(message, "id") != id || !from || !subject || !json_is_string(body)) {
+    if (mail_number(message, "id") != id || !from || !json_is_string(subject) || !json_is_string(body)) {
         fputs("cops: unexpected message resource\n", stderr);
     } else {
         int member = mail_membership(message, args, agent, id);
         if (member == 1) {
             json_t *receipt = mail_tool("mark_message_read", args);
             if (mail_number(receipt, "message_id") == id && json_is_true(json_object_get(receipt, "read")))
-                result = json_pack("{s:I,s:s,s:s,s:O}", "id", (json_int_t)id, "from", from,
+                result = json_pack("{s:I,s:s,s:O,s:O}", "id", (json_int_t)id, "from", from,
                                    "subject", subject, "body_md", body);
             else if (receipt)
                 fputs("cops: read receipt did not confirm this message\n", stderr);
@@ -274,11 +275,12 @@ static json_t *mail_rows(int id, json_t *rows, long after, bool bodies) {
         json_t *entry = NULL;
         if (id == 170) {
             json_int_t number = mail_number(row, "id");
-            const char *from = mail_string(row, "from"), *subject = mail_string(row, "subject");
+            const char *from = mail_string(row, "from");
+            json_t *subject = json_object_get(row, "subject");
             json_t *ack = json_object_get(row, "ack_required");
-            if (number > 0 && from && subject && json_is_boolean(ack)) {
+            if (number > 0 && from && json_is_string(subject) && json_is_boolean(ack)) {
                 if (number <= after) continue;
-                entry = json_pack("{s:I,s:s,s:s,s:O}", "id", number, "from", from, "subject", subject,
+                entry = json_pack("{s:I,s:s,s:O,s:O}", "id", number, "from", from, "subject", subject,
                                   "ack_required", ack);
                 if (entry && bodies && !mail_preview(entry, json_object_get(row, "body_md"))) {
                     json_decref(entry);
@@ -364,6 +366,8 @@ static void mail_print_body(json_t *body) {
     if (!len || text[len - 1] != '\n') putchar('\n');
 }
 
+static void mail_event_column(json_t *value);
+
 static int mail_print(int id, json_t *value, bool json) {
     json_t *rows = id == 175 ? json_object_get(value, "granted") : value;
     json_t *conflicts = json_object_get(value, "conflicts");
@@ -383,7 +387,7 @@ static int mail_print(int id, json_t *value, bool json) {
                 else {
                     mail_column(mail_string(row, "from"));
                     putchar('\t');
-                    mail_column(mail_string(row, "subject"));
+                    mail_event_column(json_object_get(row, "subject"));
                     if (json_is_true(json_object_get(row, "ack_required"))) fputs("\tACK", stdout);
                 }
             }

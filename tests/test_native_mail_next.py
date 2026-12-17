@@ -112,8 +112,11 @@ class NativeMailNextTests(unittest.TestCase):
             with self.subTest(tool_error=tool_error):
                 self.server.requests.clear()
                 self.server.tool_error = tool_error
-                self.server.rows = [self.message('first'), self.message(None, attachments=['HIDDEN'])]
+                self.server.rows = [self.message('first', id=13), self.message(None, attachments=['HIDDEN'])]
                 result = self.cli(self.links / '178', '2')
                 self.assertEqual((result.returncode, result.stdout), (2, b''))
                 self.assertNotIn(b'HIDDEN', result.stderr)
+                if not tool_error:
+                    self.assertIn(b'171 13', result.stderr)
+                    self.assertIn(b'171 12', result.stderr)
                 self.check_request(2)

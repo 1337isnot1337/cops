@@ -2,6 +2,7 @@
 /* Agent clients that give every command they run their own session ID. This order
  * applies only when the process tree does not show which client is innermost. */
 enum { MAIL_ANTIGRAVITY, MAIL_CODEX, MAIL_CLAUDE, MAIL_CLIENTS };
+enum { MAIL_HIDDEN_ANCESTRY = -2 };
 static const char *const mail_client_env[MAIL_CLIENTS] = {
     "ANTIGRAVITY_CONVERSATION_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"};
 
@@ -48,14 +49,14 @@ static pid_t mail_parent(pid_t pid) {
 
 /* A client sets its session ID for the commands it starts and does not start with it
  * itself. Walking up from this command, the first client variable an ancestor lacks
- * therefore belongs to the innermost client. Returns -1 when the tree does not answer:
- * an ancestor is unreadable, or one ancestor introduced several of the variables. */
+ * therefore belongs to the innermost client. Return -1 for IDs introduced together.
+ * A hidden parent is different: an outer client's mailbox could be mistaken for ours. */
 static int mail_innermost(const char *const ids[MAIL_CLIENTS]) {
     pid_t pid = getppid();
     for (int level = 0; level < 64 && pid > 1; ++level) {
         size_t size;
         char *env = mail_environ(pid, &size);
-        if (!env) return -1;
+        if (!env) return MAIL_HIDDEN_ANCESTRY;
         int missing = -1, count = 0;
         for (int i = 0; i < MAIL_CLIENTS; ++i) {
             if (!ids[i]) continue;
@@ -72,7 +73,7 @@ static int mail_innermost(const char *const ids[MAIL_CLIENTS]) {
         if (count) return count == 1 ? missing : -1;
         pid = mail_parent(pid);
     }
-    return -1;
+    return MAIL_HIDDEN_ANCESTRY;
 }
 
 /* Bind once per process. Prefer explicit CLI environment settings. A session hook
@@ -96,10 +97,19 @@ static json_t *mail_binding(void) {
     if (inner >= 0) client = inner;
     const char *session = getenv("COPS_MAIL_SESSION");
     /* An explicit value that names an enclosing client's session was inherited from it. */
-    for (int i = 0; session && inner >= 0 && i < MAIL_CLIENTS; ++i) {
+    for (int i = 0; session && inner != -1 && i < MAIL_CLIENTS; ++i) {
         size_t n = ids[i] && i != inner ? strlen(ids[i]) : 0;
         if (n && !strncmp(session, ids[i], n) && (!session[n] || session[n] == '.')) session = NULL;
     }
+    /* A nested client can also inherit a Codex child's PARENT.THREAD binding. */
+    if (session && inner != -1 && inner != MAIL_CODEX && ids[MAIL_CODEX]) {
+        const char *parent = getenv("CODEX_SESSION_ID");
+        size_t n = parent ? strlen(parent) : 0;
+        if (n && !strncmp(session, parent, n) &&
+            (!session[n] || (session[n] == '.' && !strcmp(session + n + 1, ids[MAIL_CODEX]))))
+            session = NULL;
+    }
+    if (inner == MAIL_HIDDEN_ANCESTRY && (!session || !*session)) return NULL;
     char pair[181];
     if ((!session || !*session) && client >= 0) {
         session = ids[client];

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -58,7 +59,7 @@ class MailBindingTests(unittest.TestCase):
             serving.start()
             state = Path(tmp) / 'cops/mail'
             state.mkdir(parents=True)
-            for key in ['agy-1', 'codex-1', 'claude-1', 'claude-1.kid', 'pinned']:
+            for key in ['agy-1', 'codex-1', 'claude-1', 'claude-1.kid', 'pinned', 'codex-0.codex-1', 'codex-0.pin']:
                 record = state / (key + '.json')
                 record.write_text(json.dumps({'url': f'http://127.0.0.1:{server.server_port}/mcp', 'agent': key, 'project': '/fixture'}))
                 record.chmod(0o600)
@@ -89,12 +90,26 @@ class MailBindingTests(unittest.TestCase):
                 self.assertEqual(bound(in_claude, {agy: 'agy-1'}, f"/bin/sh -c '{run}' \"$0\"; exit $?"), 'agy-1')
                 # It never borrows the enclosing session when its own is not registered.
                 self.assertEqual(bound(in_claude, {agy: 'unregistered'}), 2)
+                # A Codex child's PARENT.THREAD session also names the enclosing Codex.
+                in_codex_child = {'CODEX_SESSION_ID': 'codex-0', codex: 'codex-1', 'COPS_MAIL_SESSION': 'codex-0.codex-1'}
+                self.assertEqual(bound(in_codex_child, {claude: 'claude-1'}), 'claude-1')
+                self.assertEqual(bound(in_codex_child, {claude: 'claude-1', 'COPS_MAIL_SESSION': 'codex-0.pin'}),
+                                 'codex-0.pin')
                 # A session chosen by the operator names no client and still applies.
                 self.assertEqual(bound({claude: 'claude-1', 'COPS_MAIL_SESSION': 'pinned'}, {agy: 'agy-1'}), 'pinned')
                 # One ancestor introducing several IDs does not show an order.
                 self.assertEqual(bound({}, {agy: 'agy-1', claude: 'claude-1'}), 'agy-1')
                 self.assertEqual(bound({}, {codex: 'codex-1', claude: 'claude-1'}), 'codex-1')
                 self.assertEqual(bound({}, {agy: 'agy-1', **in_claude}), 'claude-1')
+                # PID 1 hides the outer client. Don't borrow its registered mailbox.
+                isolate = ['unshare', '-Urpf', '--mount-proc']
+                if shutil.which('unshare') and not subprocess.run([*isolate, 'true'], capture_output=True).returncode:
+                    shell = ' '.join(isolate) + ' /bin/sh -c \'' + run + '\' "$0"; exit $?'
+                    self.assertEqual(bound(in_claude, {codex: 'codex-1'}, shell), 2)
+                    self.assertEqual(server.calls, [])
+                    self.assertEqual(bound({codex: 'codex-1'}, {claude: 'claude-1'}, shell), 2)
+                    self.assertEqual(bound(in_claude, {codex: 'codex-1', 'COPS_MAIL_SESSION': 'pinned'}, shell),
+                                     'pinned')
             finally:
                 server.shutdown()
                 serving.join()

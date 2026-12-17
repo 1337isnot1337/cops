@@ -69,9 +69,9 @@ class NativeMailTests(unittest.TestCase):
         self.assertEqual(call['method'], 'tools/call')
         return call['params']['name'], call['params']['arguments']
 
-    def resource(self, message_id=17, recipients=None, body='body', returned_id=17):
+    def resource(self, message_id=17, recipients=None, body='body', returned_id=17, subject='Subject'):
         uri = f'resource://message/{message_id}?project={quote(PROJECT, safe="")}'
-        message = {'id': returned_id, 'project_id': 9, 'from': 'Owner', 'subject': 'Subject', 'body_md': body,
+        message = {'id': returned_id, 'project_id': 9, 'from': 'Owner', 'subject': subject, 'body_md': body,
                    'to': [AGENT] if recipients is None else recipients, 'cc': [], 'bcc': []}
         return {'contents': [{'uri': uri, 'mimeType': 'text/plain', 'text': json.dumps(message)}]}
 
@@ -87,6 +87,13 @@ class NativeMailTests(unittest.TestCase):
         self.assertEqual(json.loads(self.invoke(670, replies=[[row]]).stdout)[0]['subject'], 'first\nline')
         self.assertEqual(self.invoke(177, replies=[[{'name': 'Owner'}]]).stdout, b'Owner\n')
         self.assertEqual(self.tool(), ('list_agents', {'project_key': PROJECT}))
+
+    def test_embedded_nul_in_subject_preserves_inbox_and_read(self):
+        row = {'id': 17, 'from': 'Owner', 'subject': 'a\0b', 'ack_required': False}
+        self.assertEqual(self.invoke(170, replies=[[row]]).stdout, b'17\tOwner\ta\\x00b\n')
+        self.assertEqual(json.loads(self.invoke(670, replies=[[row]]).stdout), [row])
+        replies = [self.resource(subject=row['subject']), {'message_id': 17, 'read': True}]
+        self.assertEqual(json.loads(self.invoke(671, 17, replies=replies).stdout)['subject'], row['subject'])
 
     def test_body_peek_one_request_no_mark_and_no_unrelated_fields(self):
         row = {'id': 19, 'from': 'Owner', 'subject': 'ready', 'ack_required': True}
