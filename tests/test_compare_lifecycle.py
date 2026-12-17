@@ -22,6 +22,9 @@ class LifecycleComparison(unittest.TestCase):
                 (runtime / 'build').mkdir(parents=True)
                 (runtime / 'build/cops').write_bytes(b'fixture executable')
                 (runtime / 'cops.py').write_text(name)
+                modules = runtime if name == 'old' else runtime / 'src'
+                modules.mkdir(exist_ok=True)
+                (modules / 'cops_codes.py').write_text(name)
             fixture = root / 'fixture'
             fixture.mkdir()
             (fixture / 'source').write_text('original')
@@ -53,11 +56,14 @@ class LifecycleComparison(unittest.TestCase):
                 self.assertEqual(plan['order'], order)
                 self.assertEqual(plan['briefs']['practiced'], plan['briefs']['candidate'])
                 self.assertEqual(len({tuple(b[1:]) for b in plan['briefs'].values()}), 1)
-                (root / 'old/cops.py').write_text('changed')
-                with self.assertRaises(SystemExit):
-                    compare.main(['run', *options])
-                self.assertFalse((out / 'submissions').exists())
-                (root / 'old/cops.py').write_text('old')
+                for relative in ('old/cops.py', 'old/cops_codes.py', 'new/src/cops_codes.py'):
+                    module = root / relative
+                    original = module.read_text()
+                    module.write_text('changed')
+                    with self.assertRaises(SystemExit):
+                        compare.main(['run', *options])
+                    self.assertFalse((out / 'submissions').exists())
+                    module.write_text(original)
                 self.assertEqual(compare.main(['run', *options]), 0)
                 for mode in ('plan', 'run'):
                     with self.assertRaises(SystemExit):

@@ -9,6 +9,7 @@ import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
 
 
 class ChildStatusPair(unittest.TestCase):
@@ -67,7 +68,7 @@ class ChildStatusPair(unittest.TestCase):
         def test_custom_channel():
             assert (1, Text(trace)) == (0, '')
         """
-        env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTHONPATH=str(ROOT))
+        env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTHONPATH=str(ROOT / 'src'))
         for name in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS', 'PYTEST_CURRENT_TEST'):
             env.pop(name, None)
         with tempfile.TemporaryDirectory() as d:

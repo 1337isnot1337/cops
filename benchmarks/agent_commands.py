@@ -22,7 +22,8 @@ from pathlib import Path
 import shlex
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
 from cops_codes import COMMANDS, JSON_OFFSET
 
 

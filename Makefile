@@ -55,11 +55,11 @@ all: build/cops build/cops-read build/worker-index.json $(EDIT_HOOK)
 parsers:
 	python3 native/install_parsers.py
 
-build/commands.inc: native/generate.py $(wildcard cops*.py)
+build/commands.inc: native/generate.py $(wildcard cops*.py src/cops_*.py)
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/generate.py > "$$tmp"; mv "$$tmp" "$@"
 
-build/worker-index.json: native/worker_index.py $(wildcard cops*.py)
+build/worker-index.json: native/worker_index.py $(wildcard cops*.py src/cops_*.py)
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/worker_index.py > "$$tmp"; mv "$$tmp" "$@"
 

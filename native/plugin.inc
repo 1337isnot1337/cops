@@ -31,7 +31,7 @@ static char *sibling_path(const char *filename) {
 /* Tiny entry points leave the parser and handlers importable as bytecode.
    Older layouts can still execute their original scripts directly. */
 static inline char *python_entry(bool source) {
-    char *script = sibling_path(source ? "../cops_source_cli.py" : "../cops_cli.py");
+    char *script = sibling_path(source ? "../src/cops_source_cli.py" : "../src/cops_cli.py");
     if (script && access(script, X_OK)) {
         free(script);
         script = sibling_path(source ? "../cops_symbol.py" : "../cops.py");

@@ -74,6 +74,6 @@ Reproduce with a Click 8.2.1 source distribution, the [reconstructed dotenv chec
 ```sh
 old=$(mktemp -d)
 for f in cops_pytest.py cops_pytest_agent.py; do git show "v0.7.0:$f" > "$old/$f"; done
-python benchmarks/pytest_failure_groups.py --baseline "$old" --candidate . \
+python benchmarks/pytest_failure_groups.py --baseline "$old" --candidate src \
   --click /path/to/click-8.2.1 --dotenv /path/to/buggy-dotenv --python /path/to/pytest-env/bin/python
 ```

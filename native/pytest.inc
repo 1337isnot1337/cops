@@ -12,7 +12,7 @@ static int pytest_run(int id, int argc, char **argv, bool json, struct output *o
     int fd = mkstemp(log);
     if (fd < 0) { perror("cops pytest log"); return 2; }
     FILE *report = tmpfile();
-    char *script = sibling_path("../cops_pytest.py");
+    char *script = sibling_path("../src/cops_pytest.py");
     char **args = calloc((size_t)argc + 6, sizeof(*args));
     char number[32];
     int status = 2;

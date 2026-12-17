@@ -6,12 +6,12 @@ from cops import CopsError, emit
 
 
 def sections(text, last):
-    local = str(Path(__file__).resolve().parent / 'build/grammars')
+    local = str(Path(__file__).resolve().parents[1] / 'build/grammars')
     sys.path.insert(0, local)
     try:
         from markdown_it import MarkdownIt
     except ImportError as error:
-        raise CopsError(f'Markdown parser unavailable; run make parsers in {Path(__file__).resolve().parent}') from error
+        raise CopsError(f'Markdown parser unavailable; run make parsers in {Path(__file__).resolve().parents[1]}') from error
     finally:
         sys.path.remove(local)
     # The CommonMark block parser handles fenced examples, setext underlines,
