@@ -103,9 +103,18 @@ def add_repo_reads(sub):
 
 
 def skip_line_blocks(stream, count):
-    """Skip up to count physical lines, leaving small or nonseekable gaps to the caller."""
-    if count < 4096 or not hasattr(stream, 'seekable') or not stream.seekable():
+    """Skip up to count physical lines, leaving nonseekable gaps to the caller."""
+    if count <= 0 or not hasattr(stream, 'seekable') or not stream.seekable():
         return 0
+    if count < 4096:
+        # Stop at nearby boundaries and cap allocations even for one huge line.
+        for skipped in range(count):
+            chunk = stream.readline(65536)
+            if not chunk:
+                return skipped
+            while len(chunk) == 65536 and not chunk.endswith(b'\n'):
+                chunk = stream.readline(65536)
+        return count
     skipped = 0
     partial = False
     while chunk := stream.read(65536):

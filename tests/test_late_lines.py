@@ -94,3 +94,26 @@ class LateLines(unittest.TestCase):
                         self.assertLess(stream.block_bytes, len(prefix) * 1.5)
                     else:
                         self.assertEqual(stream.block_bytes, 0)
+
+    def test_short_gaps_do_not_materialize_long_lines(self):
+        class Log(io.BufferedReader):
+            def readline(self, size=-1):
+                line = super().readline(size)
+                if len(line) > 65536:
+                    raise AssertionError('materialized skipped line')
+                return line
+
+        data = b'first\n' + b'x' * 300000 + b'\r\nlast\xff'
+        for args, expected in [
+            (('11', self.path, 3), 'last\\udcff\n'),
+            (('114', '-p1', f'{self.path}:1-3'), '@@1-1\nfirst\n... 2-2\n@@3-3\nlast\\udcff\n'),
+        ]:
+            with self.subTest(command=args[0]), patch.object(Path, 'open', return_value=Log(io.BytesIO(data))):
+                self.assertEqual(self.invoke(*args)[0], expected)
+
+    def test_short_gap_read_limit_and_unterminated_eof(self):
+        for length in (65535, 65536, 65537):
+            self.path.write_bytes(b'x' * length + b'\nlast\n' + b'y' * 131072)
+            self.assertEqual(self.invoke('11', self.path, 2)[0], 'last\n')
+            out, _ = self.invoke('519', '-C0', f'{self.path}:5', status=1)
+            self.assertEqual(json.loads(out)['line_count'], 3)
