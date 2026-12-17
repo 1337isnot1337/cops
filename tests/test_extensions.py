@@ -148,6 +148,24 @@ class ExtensionTests(unittest.TestCase):
             with self.assertRaisesRegex(cops.CopsError, 'protocol record limit'):
                 cops_remote.worker_packet(wrap(packed))
 
+    def test_remote_journal_sends_text_once_and_preserves_warnings(self):
+        journal = self.bin / 'journalctl'
+        journal.write_text("#!/bin/sh\nprintf 'first record\\nsecond\\n\\n'\nprintf 'warning\\n' >&2\n")
+        journal.chmod(0o755)
+        saved = self.root / 'journal.json'
+        response = self.invoke('service', 'log', 'fixture', '--host', 'fixture', '--save', saved)
+        self.assertEqual(response.returncode, 0, response.stderr)
+        self.assertEqual(response.stdout, f'first record\nsecond\n\nwarning\nSaved: {saved}\n')
+        log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
+        raw = log.read_bytes()
+        self.assertEqual(raw.count(b'first record'), 1)
+        packet = cops_remote.worker_packet(raw)
+        self.assertEqual(packet['lines'], ['first record\nsecond\n', 'warning'])
+        self.assertEqual(json.loads(saved.read_bytes()), packet['result'])
+        for result in ({}, {'text': [], 'warning': ''}, {'text': 'ok', 'warning': None}):
+            with self.assertRaises(cops.CopsError):
+                cops_remote.worker_packet(json.dumps(dict(cops_packet=1, result=result, lines='journal')))
+
     def test_worker_index_falls_back_as_a_unit_after_edits_or_damage(self):
         source = Path(cops.__file__).resolve().parent
         index = self.root / 'build/worker-index.json'

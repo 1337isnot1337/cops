@@ -259,13 +259,15 @@ identity={'hostname':socket.gethostname(),'user':getpass.getuser(),'home':os.pat
 def send(result,lines,raw):
     result['remote']=identity
     packet={'cops_packet':1,'result':result,'lines':[] if p['args'].get('json') else lines}
+    if p['handler']=='service_log' and packet['lines'] and packet['lines']==[v for v in (result['text'],result['warning']) if v]:
+        packet['lines']='journal'
     if p['full'] and raw is not None:
         packet['raw']={**raw,'remote':identity}
     text=json.dumps(packet,ensure_ascii=False,allow_nan=False,separators=(',',':'))
     data=text.encode('utf-8','backslashreplace')
     if len(data)>=8192:
         blob=zlib.compress(data,1)
-        if 2*len(blob)<len(data):
+        if 4*((len(blob)+2)//3)+16<len(data):
             data=b'{"cops_zlib":"'+base64.b64encode(blob)+b'"}'
     sys.stdout.buffer.write(data+b'\n')
     sys.stdout.buffer.flush()
@@ -300,6 +302,11 @@ def worker_packet(line):
             packet = json.loads(data)
     except (ValueError, RecursionError, zlib.error) as exc:
         raise CopsError('invalid remote inspection response') from exc
+    # The journal's rendered lines can be recovered verbatim from the result.
+    if isinstance(packet, dict) and packet.get('lines') == 'journal':
+        result = packet.get('result')
+        if isinstance(result, dict) and all(isinstance(result.get(k), str) for k in ('text', 'warning')):
+            packet['lines'] = [v for v in (result['text'], result['warning']) if v]
     if (not isinstance(packet, dict) or packet.get('cops_packet') != 1
             or not isinstance(packet.get('result'), dict) or not isinstance(packet.get('lines'), list)
             or any(not isinstance(value, str) for value in packet['lines'])
