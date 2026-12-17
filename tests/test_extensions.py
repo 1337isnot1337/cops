@@ -152,19 +152,20 @@ class ExtensionTests(unittest.TestCase):
         index = self.root / 'build/worker-index.json'
         index.parent.mkdir()
         index.write_bytes(subprocess.check_output([sys.executable, source / 'native/worker_index.py']))
-        modules = ('cops', 'cops_inspect')
-        for name in modules:
-            shutil.copyfile(source / (name + '.py'), self.root / (name + '.py'))
+        modules = {'cops': 'cops.py', 'cops_inspect': 'src/cops_inspect.py'}
+        (self.root / 'src').mkdir()
+        for path in modules.values():
+            shutil.copyfile(source / path, self.root / path)
 
         def load():
             return cops_remote.worker_sources(self.root, 'cops_inspect', 'service_state')
 
-        original = {name: (self.root / (name + '.py')).read_text() for name in modules}
+        original = {name: (self.root / path).read_text() for name, path in modules.items()}
         for name, subset in load().items():
             self.assertLess(len(subset), len(original[name]) // 2)
             compile(subset, name, 'exec')
         for name in modules:
-            path = self.root / (name + '.py')
+            path = self.root / modules[name]
             path.write_text('# edited\n' + original[name])
             self.assertEqual(load(), {**original, name: path.read_text()})
             path.write_text(original[name])

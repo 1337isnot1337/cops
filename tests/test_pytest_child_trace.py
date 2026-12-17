@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'src'))
 from cops_pytest import child_traceback
 
 
@@ -46,7 +46,7 @@ class ChildTraceTests(unittest.TestCase):
                 'def test_unrelated():\n'
                 '    assert "expected" == "something else"\n'
             )
-            env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1', 'PYTHONPATH': str(ROOT)}
+            env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1', 'PYTHONPATH': str(ROOT / 'src')}
             for key in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS', 'PYTEST_CURRENT_TEST'):
                 env.pop(key, None)
             args = [sys.executable, str(ROOT / 'cops.py'), '526', '-q', '--tb=short']

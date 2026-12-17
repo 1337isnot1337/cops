@@ -1,14 +1,87 @@
 # Sustained coding-agent tasks
 
-These comparisons ask whether reducing command text saves tokens across a whole assignment after the agent has practiced the tools. The unit of comparison is two fresh instances of the same model working from identical files. No prompt specifies a minimum number of tool calls or shell commands. This matters because batching is one of the behaviors being measured.
+## Nine paired comparisons
 
-In the longest comparison, two trained agents carried a real python-dotenv change through a release, migration review and CI integration. Both passed all three milestones. The shell control used 852,839 scored provider tokens in 419.55 seconds. The cops agent used 957,274 in 386.10 seconds. Two separate single-brief repository tasks gave the opposite token result. Each experiment is one matched pair, and the full release repeats the first python-dotenv brief.
+The [README](../README.md) counts every run in the shell and pytest studies listed here. Three pairs tested cops shell shortcuts against ordinary shell commands. Six pairs tested the cops reporter against stock pytest. Each pair started with the same code and assignment in two fresh Codex sessions on Linux, using GPT-6.2 Sol at low reasoning effort.
 
-[Full release workflow](#three-stage-upstream-release-workflow) · [Single-brief repository changes](#single-brief-repository-changes)
+Each study tested one feature. The table includes repeat runs and warm-ups. It excludes replays, synthetic projects and comparisons between two versions of cops.
+
+| Task | Feature | Uncached input, stock → cops | Total tokens, stock → cops | Total change |
+| --- | --- | ---: | ---: | ---: |
+| [Click · Atomic file writes](results/sustained-oss.json) | Shell | 35,838 → 55,841 | 562,873 → 370,807 | −34.1% |
+| [python-dotenv · Batch rename](results/sustained-oss.json) | Shell | 40,087 → 38,936 | 294,622 → 214,152 | −27.3% |
+| [python-dotenv · Release](results/dotenv-lifecycle.json) | Shell | 89,016 → 55,799 | 874,230 → 978,779 | +12.0% |
+| [python-dotenv · Release 1](results/pytest-unhinted-lifecycle.json) | pytest | 86,734 → 42,258 | 871,596 → 855,126 | −1.9% |
+| [python-dotenv · Release 2](results/pytest-unhinted-lifecycle.json) | pytest | 65,579 → 29,989 | 764,753 → 740,150 | −3.2% |
+| [wheel · Release 1](wheel_ordinary/results.json) | pytest | 53,822 → 35,130 | 546,989 → 490,384 | −10.3% |
+| [wheel · Release 2](wheel_ordinary/results.json) | pytest | 50,851 → 39,796 | 469,354 → 503,503 | +7.3% |
+| [packaging · Audit 1](packaging_ordinary/trial.json) | pytest | 61,865 → 63,702 | 707,339 → 831,941 | +17.6% |
+| [packaging · Audit 2](packaging_ordinary/trial.json) | pytest | 40,036 → 36,199 | 512,114 → 479,209 | −6.4% |
+| **All 18 sessions** | | **523,828 → 397,650** | **5,603,870 → 5,464,051** | **−2.5%** |
+
+Uncached input is the part of a request the provider could not reuse from its prompt cache. Total tokens include uncached input, cached input and generated output on every request. To get the overall percentage, divide the difference between the two totals by the total without cops. For repeated tasks, the README sums both runs before computing the percentage.
+
+| Token type | Without cops | With cops | Change |
+| --- | ---: | ---: | ---: |
+| Uncached input | 523,828 | 397,650 | −24.1% |
+| Cached input | 4,978,560 | 4,970,112 | −0.2% |
+| Generated output | 101,482 | 96,289 | −5.1% |
+| Total | 5,603,870 | 5,464,051 | −2.5% |
+
+The two groups used 11,067,921 tokens combined. Six pairs used fewer total tokens with cops and three used more. The shell group used 9.7% fewer tokens (1,731,725 → 1,563,738). The pytest group used 0.7% more (3,872,145 → 3,900,313).
+
+## Full sessions on Click and python-dotenv
+
+The source-reading study used cops v0.4.0 and Codex CLI 0.173.0 on Linux x86-64. Both agents practiced reading source first, one with ordinary shell tools and one with cops. All six submissions passed their task checks.
+
+Each cell adds the practice turn to the task itself. These are provider input and output tokens, including cached input on each request.
+
+| Task | Ordinary shell | With cops | Difference |
+| --- | ---: | ---: | ---: |
+| [Click 8.2.1 atomic file writes](results/sustained-oss.json) | 21,394 + 541,479 = 562,873 | 21,480 + 349,327 = 370,807 | −192,066 |
+| [python-dotenv 1.0.1 batch rename](results/sustained-oss.json) | 21,395 + 273,227 = 294,622 | 21,482 + 192,670 = 214,152 | −80,470 |
+| [python-dotenv 1.0.1 three-stage release](results/dotenv-lifecycle.json) | 21,391 + 852,839 = 874,230 | 21,505 + 957,274 = 978,779 | +104,549 |
+| **All three tasks** | **1,731,725** | **1,563,738** | **−167,987 (−9.7%)** |
+
+The release starts the rename again in a new session, then adds a migration planner and a CI check. The agent using cops made three extra model requests during the CI step. That step accounts for 94,737 of the 104,549 extra tokens on the release.
+
+The [optional-use comparison](RUNTIME_COMPARISON.md) measured what happened when agents chose their own tools. None used cops during the scored work.
+
+## Pytest on three upstream projects
+
+In these separate studies, Codex used the ordinary shell for three successive maintenance requests per session. Each project had two runs with stock pytest and two with the cops reporter enabled. All 12 sessions used GPT-6.2 Sol at low reasoning effort on Linux. The agents received no instructions about the reporter.
+
+| Maintenance task | Stock pytest | With reporter | Token change |
+| --- | ---: | ---: | ---: |
+| [python-dotenv · rename, preview and CI checks](PYTEST_FEEDBACK.md#three-stage-feature-implementation-from-a-clean-checkout) | 1,636,349 | 1,595,276 | −2.51% |
+| [wheel · unpack, pack and retag](wheel_ordinary/README.md#observed-results) | 1,016,343 | 993,887 | −2.21% |
+| [packaging · CI dependency audit](packaging_ordinary/README.md#four-completed-agent-runs) | 1,219,453 | 1,311,150 | +7.52% |
+
+Codex used 7,772,458 input and output tokens across the 12 sessions, including cached input. On packaging, the agents saw shorter test reports but used 92,288 more cached input tokens. One python-dotenv submission hit a grading timeout and passed on recheck. The [python-dotenv records](results/pytest-unhinted-lifecycle.json) include both grades.
+
+[wheel records](wheel_ordinary/results.json) · [packaging records](packaging_ordinary/trial.json)
+
+### Nine release tasks with compact pytest
+
+Each row combines both pairs for one stage. The three stages of each project add up to its session totals above. The links open the exact requests the agents received. The [shell study](#three-stage-upstream-release-workflow) used the same python-dotenv requests.
+
+| Project | Task | Stock pytest | Compact pytest | Change |
+| --- | --- | ---: | ---: | ---: |
+| python-dotenv | [Rename keys in bulk](dotenv_lifecycle/1-rename.txt) | 545,627 | 537,471 | −1.5% |
+| python-dotenv | [Preview a migration](dotenv_lifecycle/2-review.txt) | 466,840 | 450,646 | −3.5% |
+| python-dotenv | [Check a release manifest in CI](dotenv_lifecycle/3-integration.txt) | 623,882 | 607,159 | −2.7% |
+| wheel | [Unpack nested files](wheel_tuple/1.txt) | 239,604 | 293,578 | +22.5% |
+| wheel | [Pack a distribution](wheel_tuple/2.txt) | 352,588 | 343,751 | −2.5% |
+| wheel | [Update compatibility tags](wheel_tuple/3.txt) | 424,151 | 356,558 | −15.9% |
+| packaging | [Match dependencies to CI targets](packaging_ordinary/1.txt) | 235,941 | 395,800 | +67.8% |
+| packaging | [Audit a requirements file](packaging_ordinary/2.txt) | 326,524 | 374,822 | +14.8% |
+| packaging | [Export the audit as JSON](packaging_ordinary/3.txt) | 656,988 | 540,528 | −17.7% |
 
 ## Three-stage workflows
 
-The first two treatment agents below successfully used their assigned cops operations in practice and were asked to use those operations on real reads during the task. Controls practiced ordinary shell equivalents. Practice and all three scored milestones took place in the same conversation. All twelve scored milestones across the four agents passed.
+The following two exercises use local fixtures and are separate from the upstream results above. The prompts left the number of commands and tool calls up to the agent.
+
+Each agent stayed in one conversation through practice and three scored milestones. One agent practiced ordinary shell commands. The other practiced cops and was asked to use it for reads during the task. All four agents passed every milestone.
 
 | Task, one matched pair each | Tool calls, control → cops | Shell command positions, control → cops | Actual scored cops invocations | Scored provider tokens, control → cops | Scored seconds, control → cops |
 | --- | ---: | ---: | ---: | ---: | ---: |

@@ -80,7 +80,7 @@ def add_mail_parsers(commands):
 def mail_call(args):
     if getattr(args, 'save', None):
         raise CopsError('mail does not accept --save')
-    binary = Path(__file__).resolve().parent / 'build' / 'cops'
+    binary = Path(__file__).resolve().parents[1] / 'build' / 'cops'
     if not os.access(binary, os.X_OK):
         raise CopsError('build mail with make, libcurl and Jansson')
     words = ['-i'] if getattr(args, 'ids_only', False) else []

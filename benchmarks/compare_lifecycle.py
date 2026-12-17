@@ -23,7 +23,7 @@ HARNESS = ('compare_lifecycle', 'dotenv_lifecycle', 'agents', 'warm_session', 'w
 
 
 def runtime_manifest(root):
-    paths = [root / 'build/cops', root / 'cops.py', *root.glob('cops_*.py')]
+    paths = [root / 'build/cops', root / 'cops.py', *root.glob('cops_*.py'), *root.glob('src/cops_*.py')]
     for name in ('build/hash.so', 'build/mail_transport.so', 'Makefile'):
         if (root / name).is_file():
             paths.append(root / name)

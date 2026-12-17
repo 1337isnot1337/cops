@@ -139,8 +139,8 @@ def _namespace(arm, directory, private_directory, context=None):
         if not ids:
             raise ValueError("built cops returned no operation IDs")
         args.extend(["--ro-bind", str(engine), "/opt/cops/build/cops"])
-        for src in sorted(source.glob("cops*.py")):
-            args.extend(["--ro-bind", str(src), f"/opt/cops/{src.name}"])
+        for src in sorted([*source.glob("cops*.py"), *source.glob("src/cops_*.py")]):
+            args.extend(["--ro-bind", str(src), f"/opt/cops/{src.relative_to(source)}"])
         for name in ("mail_transport.so", "hash.so"):
             plugin = source / "build" / name
             if plugin.is_file():

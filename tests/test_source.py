@@ -274,7 +274,7 @@ class NavigationTests(unittest.TestCase):
             packed.write_bytes(data)
             handles = Path('/proc/self/fd')
             before = len(os.listdir(handles)) if handles.is_dir() else None
-            with patch.object(cops_trees, '__file__', str(Path('cops_trees.py').absolute())), \
+            with patch.object(cops_trees, '__file__', str(Path('src/cops_trees.py').absolute())), \
                     patch.object(tempfile, 'tempdir', str(scratch)):
                 with self.assertRaises(ImportError):
                     cops_trees.tree_binding.__wrapped__('tree_sitter_typescript')
