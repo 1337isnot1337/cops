@@ -67,6 +67,15 @@ Use cops by default in all my projects and future sessions.
 Save that preference in your global instructions.
 ```
 
+<p align="center">
+  <sub>
+    <a name="one-token-commands-for-agents" href="docs/reference.md#one-token-commands-for-agents">Command reference</a> ·
+    <a name="agent-mail" href="docs/reference.md#agent-mail">Agent Mail</a> ·
+    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops_pytest_agent-0.13.0-py3-none-any.whl">pytest wheel</a> (v0.13.0)
+  </sub>
+</p>
+
 ## Recorded terminal calls
 
 Each replay counts the command and the text the agent gets back.
