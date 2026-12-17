@@ -2,6 +2,7 @@
 from contextlib import chdir, redirect_stderr, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -144,6 +145,25 @@ class UntrackedReview(unittest.TestCase):
             result = run(argv, **kwargs)
             if '--numstat' in argv:
                 Path('first').write_bytes(b'changed')
+            return result
+        with patch.object(cops_review, 'run', side_effect=changed):
+            self.assertIn('changed during untracked review', self.review('-u', status=2))
+
+    @unittest.skipIf(os.name == 'nt', 'Windows ctime is the file creation time')
+    def test_same_size_rewrite_with_restored_mtime_cannot_hide_a_change(self):
+        path = Path('first')
+        path.write_bytes(b'old \n')
+        Path('second').touch()
+        before = path.stat()
+        run = cops_review.run
+
+        def changed(argv, **kwargs):
+            result = run(argv, **kwargs)
+            if '--numstat' in argv:
+                path.write_bytes(b'new\nx')
+                os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+                if path.stat().st_ctime_ns == before.st_ctime_ns:
+                    self.skipTest('filesystem has low timestamp resolution')
             return result
         with patch.object(cops_review, 'run', side_effect=changed):
             self.assertIn('changed during untracked review', self.review('-u', status=2))

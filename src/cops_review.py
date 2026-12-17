@@ -102,7 +102,7 @@ def render_changes(changes):
                     for sign, key in (('-', 'old'), ('+', 'new')) if changes[key])
 
 
-def review_blobs(root, ids, limit):
+def review_blobs(root, ids, limit, *, require_all=False):
     """Read the exact objects named by the patch in size-bounded batches."""
     if not ids:
         return
@@ -120,18 +120,28 @@ def review_blobs(root, ids, limit):
             yield key, raw[offset:offset + size]
             offset += size + 1
     chunk, used = {}, 0
+    expected = set(ids) if require_all else None
     for line in fetch('--batch-check', ids).splitlines():
         fields = line.split()
         if len(fields) != 3 or fields[1] != b'blob':
+            if require_all:
+                raise CopsError('Git could not read an indexed file')
             continue
+        oid = fields[0].decode()
+        if require_all:
+            if oid not in expected:
+                raise CopsError('unexpected Git object in index')
+            expected.remove(oid)
         size = int(fields[2])
         if size > limit:
             continue
         if used + size > 2 * limit:
             yield from contents(chunk)
             chunk, used = {}, 0
-        chunk[fields[0].decode()] = size
+        chunk[oid] = size
         used += size
+    if expected:
+        raise CopsError('incomplete Git object listing')
     if chunk:
         yield from contents(chunk)
 
@@ -295,7 +305,8 @@ def check_untracked(git, root, names):
     # from pulling ignored or tracked files into the review. Keep ambiguous
     # multiline diagnostics and very long command lines on the single-file path.
     done = False
-    if len(names) > 1 and sum(map(len, names)) <= 16000 and not any('\n' in name for name in names):
+    if (len(names) > 1 and not any('\n' in name for name in names)
+            and sum(len(name.encode('utf-8', 'surrogateescape')) for name in names) <= 16000):
         import tempfile
         with tempfile.TemporaryDirectory() as empty:
             done = compare(names, ['--', empty, '.', *names])
@@ -306,7 +317,8 @@ def check_untracked(git, root, names):
     files, diagnostics = [], []
     for name, before in snapshots.items():
         after = (root / name).lstat()
-        if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
+        if any(getattr(before, key) != getattr(after, key)
+               for key in ('st_dev', 'st_ino', 'st_mode', 'st_size', 'st_mtime_ns', 'st_ctime_ns')):
             raise CopsError(f'{display(name)}: changed during untracked review')
         lines = counts[name]
         files.append(dict(path=name, added=lines, deleted=0 if lines is not None else None, bytes=before.st_size))

@@ -105,3 +105,13 @@ class BriefTests(unittest.TestCase):
         self.env['GIT_DIR'] = str(self.root / 'absent')
         output = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', 'foo', status=2)
         self.assertEqual(output, '')
+
+    def test_missing_object_preserves_existing_save_and_produces_no_prompt(self):
+        oid = self.cmd('git', 'rev-parse', ':src/project/foo.py').strip()
+        self.cmd('git', 'update-index', '--add', '--cacheinfo', '100644,' + '1' * len(oid) + ',badfile.py')
+        save = self.root / 'previous'
+        save.write_text('unchanged')
+        for flags in [('--save', str(save)), ('--prompt',)]:
+            self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', *flags, '-c100',
+                                      'foo', 'badfile', status=2), '')
+            self.assertEqual(save.read_text(), 'unchanged')

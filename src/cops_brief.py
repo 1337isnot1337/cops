@@ -154,7 +154,7 @@ def task_brief(args):
     selected = heapq.nsmallest(limit + 1, candidates())
     more = len(selected) > limit
     selected = selected[:limit]
-    blobs = dict(review_blobs('.', {row[-1] for row in selected}, left * 4)) if left else {}
+    blobs = dict(review_blobs('.', {row[-1] for row in selected}, left * 4, require_all=True)) if left else {}
     paths, files = [], []
     for *_, path, oid in selected:
         paths.append(path)
