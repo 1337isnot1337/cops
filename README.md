@@ -55,7 +55,7 @@ The totals above already include these steps. Each task links to the prompt Code
 
 </details>
 
-In a [separate Astra experiment](benchmarks/workloads.md), preparing source context and grouping work saved **49.1% overall** across six completed pairs on two projects. Earlier versions of that workflow increased token use. The [portable Python CLI](docs/portable.md) runs without a compiler.
+In a [separate Astra experiment](benchmarks/workloads.md), preparing source context and grouping work saved **49.1% overall** across six completed pairs on two projects. Earlier versions of that workflow increased token use. Try `cops 52 --prompt - < task.txt` in a Git checkout to preview the prepared prompt locally. The [portable Python CLI](docs/portable.md) runs without a compiler.
 
 <a name="agent-setup"></a>
 ## Set it up once

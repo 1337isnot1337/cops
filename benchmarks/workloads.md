@@ -36,7 +36,7 @@ Giving **both** groups a concrete plan for batching edits and checks cut both to
 
 * Combine discovery and missing context in a single tool call when possible. Read a known short file directly. Use `114 -p3` when a quick view of the endpoints is enough.
 * Make related edits together. Combine tests and final review. Allow enough time for a check to finish before asking for its result. `51 -u` checks whitespace in new files too.
-* To try preparing context before the first request, run `python tools/task_prompt.py < task.txt` from a checkout, adjusting the script path for the project being inspected. It writes a prompt to stdout. Review it before sharing. The command reads up to ten paths and 18,000 source characters from the index using `552`. It does not send prompts, run an agent or change the project. An indexed file may differ from its working copy. Inspect the paths first with `52 - < task.txt` for sensitive projects.
+* Before the first request, run `cops 52 --prompt - < task.txt` from the project being inspected. It prints the entire prompt locally, including up to ten paths and 18,000 source characters from the Git index by default. It does not send prompts, run an agent or change the project. An indexed file may differ from its working copy. Inspect the paths first with `cops 52 - < task.txt` for sensitive projects and review the prompt before sharing.
 * The prompt is optional. If the agent already has the source or the problem needs only a small lookup, sending whole files can increase cost.
 
 ### Study design
@@ -58,7 +58,9 @@ All 42 independent checks failed before implementation. The grader ran each subm
 
 In the first long trial both groups were asked to minimize model round trips, batch discovery and verification, and reuse evidence. Cops workers got examples of `28`, `29`, `114` and `10`, including the new preview option. They used the compact pytest plugin. In the grouped trial both arms got a suggested sequence of combined discovery, optional follow-up, one combined edit, and combined tests and review. The cops primer mentioned `51 -S` and `28` for final review. Normal tools remained available throughout.
 
-The prepared-context trial used the same release briefs. Its shell arm used the original long trial’s guidance to minimize round trips and batch discovery and verification. Its cops arm received the task through [the prompt helper](../tools/task_prompt.py), plus numeric commands and compact pytest. That helper adds a suggested grouping of edits and checks, the new-file review command and selected index content. **All of the prepared prompt is charged.** This tests a complete workflow, including instructions. The grouped trial gives an additional comparison against a shell user already following similar advice.
+The prepared-context trial used the same release briefs. Its shell arm used the original long trial’s guidance to minimize round trips and batch discovery and verification. Its cops arm received the task through [the original prompt helper](https://github.com/1337isnot1337/cops/blob/3616e2dc13c88dcad531f9e6d6a061bee5a8d5b7/tools/task_prompt.py), plus numeric commands and compact pytest. That helper adds a suggested grouping of edits and checks, the new-file review command and selected index content. **All of the prepared prompt is charged.** This tests a complete workflow, including instructions. The grouped trial gives an additional comparison against a shell user already following similar advice.
+
+The [portable CLI](../docs/portable.md) now generates the same prompt with `52 --prompt -`. We compared its output byte for byte with all six saved prompts. On the same fixture indexes we alternated the helper and CLI for seven timed rounds after one warm-up per fixture. The 42 samples per version had median preparation times of 177.2 ms and 98.1 ms respectively. The CLI skips a second Python startup and the intermediate JSON conversion. This local replay made no model requests.
 
 Two launchers received SIGTERM during development. The earlier prototype stopped with four attempts in progress and no token receipts. During the fresh comparison three more workers stopped before the provider returned usage. The latter three assignments were restarted in clean working trees. The [call counts](results/calls.json) list these sets separately as `interrupted` and `interrupted2`. Their token costs are unknown. The six-pair comparison describes the final completed runs only. It does not include the cost of lost work, and the cost of all starts cannot be established. The cancelled runs cannot pass the evidence gate.
 
@@ -98,7 +100,7 @@ python benchmarks/range_previews.py "$baseline"
 
 ## Size and portability
 
-The [Python-only archive](../docs/portable.md) is 114,199 bytes with the measured compression settings. A full ZIP of the public tree at `abed89c` is 1,323,105 bytes. Transferring only the Python CLI saves 91.4% if the recipient does not need the other files. It excludes tests, benchmarks, developer tools and native code. It does not change the size of a Git clone.
+The [Python-only archive](../docs/portable.md) is 114,805 bytes with the measured compression settings. A full ZIP of the public tree at `abed89c` is 1,323,105 bytes. Transferring only the Python CLI saves 91.3% if the recipient does not need the other files. It excludes tests, benchmarks, developer tools and native code. It does not change the size of a Git clone.
 
 ## Process and transport measurements
 

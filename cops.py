@@ -1037,12 +1037,18 @@ def main(argv=None):
         output_flags(p)
         add_symbol(p.add_subparsers(dest='command', required=True))
         return execute(p.parse_args(argv))
-    if argv[:2] == ['repo', 'review'] or argv[:3] == ['--json', 'repo', 'review']:
-        from cops_review import add_review
+    command = argv[1:3] if argv[:1] == ['--json'] else argv[:2]
+    if command in (['repo', 'review'], ['repo', 'brief']):
         p = CliParser()
         output_flags(p)
         repo = p.add_subparsers(dest='command', metavar='COMMAND', required=True).add_parser('repo')
-        add_review(repo.add_subparsers(required=True))
+        sub = repo.add_subparsers(required=True)
+        if command[1] == 'brief':
+            from cops_brief import add_task_brief
+            add_task_brief(sub)
+        else:
+            from cops_review import add_review
+            add_review(sub)
         return execute(p.parse_args(argv))
     # Pass pytest options, plugin arguments and separators literally.
     if argv[:1] == ['pytest'] or argv[:2] == ['--json', 'pytest']:

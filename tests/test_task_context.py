@@ -57,12 +57,25 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(result['files'], [{'path': 'src/project/foo.py', 'text': 'café = 2\n'}])
         self.assertIn('tests/test_foo.py', result['searched'])
         self.assertNotIn('tests/test_other.py', result['searched'])
-        prompt = self.cmd(sys.executable, ROOT / 'tools/task_prompt.py', stdin=task)
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '-', stdin=task)
+        self.assertTrue(prompt.startswith(task + '\n\n'))
         self.assertIn('café = 2', prompt)
         self.assertIn('docs/foo.md', prompt)
         self.assertNotIn('private', prompt)
         self.assertNotIn('foo.pem', prompt)
         self.assertNotIn('\x00', prompt)
+
+    def test_prompt_keeps_whole_files_and_explicit_budgets(self):
+        source = 'x = 1\n' * 1200
+        (self.root / 'large.py').write_bytes(source.encode())
+        self.cmd('git', 'add', 'large.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '-')
+        self.assertIn('@@ large.py\n' + source, self.cmd(*args, stdin='large'))
+        self.assertNotIn('@@', self.cmd(*args, '-c3000', stdin='large'))
+        self.assertTrue(self.cmd(*args, stdin='missing').startswith('missing\n\n'))
+        self.cmd(*args, '--json', stdin='large', status=2)
+        self.cmd(*args, '--save', 'unused', stdin='large', status=2)
+        self.assertFalse((self.root / 'unused').exists())
 
     @unittest.skipIf(os.name == 'nt', 'creating symlinks may need privileges')
     def test_symlinks_and_unmerged_working_copy(self):

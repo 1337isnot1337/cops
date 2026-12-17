@@ -160,6 +160,8 @@ A final `+N` gives the first unread selected line. Resume at that line and retai
 
 For a task that names modules, try `52 project.module` once, or feed the task on stdin with `52 -`. The command ranks regular source files, tests and documentation in the Git index. It skips symlinks, unmerged entries and untracked files. `552 -c5000 -` includes complete indexed files within a shared character limit. Check for working changes before relying on the indexed version. [The workflow report](../benchmarks/workloads.md) covers preloading this material and its token cost.
 
+To prepare a task before starting an agent, run `52 --prompt -` with the task on stdin. This prints the full task, batching guidance and matching indexed source locally, even when the text exceeds the usual preview limit. The defaults are `-n10 -c18000`. Avoid combining it with `--save` or `--json`. Review the prompt for sensitive content before sharing. If no files match, it still prints the task and guidance.
+
 Use `51 -u` to check new files alongside tracked changes. It includes nonignored files, line counts, byte sizes and Git whitespace diagnostics. Patches and symbol summaries cover tracked changes only. Use `-g` to narrow the paths. The check refuses nonregular new files, changes during inspection, more than 256 new files, more than 32 MiB, or excessive potential diagnostic output. It cannot be combined with `--range` or `--staged`.
 
 Use `114 -p3 FILE:10-900` for the first and last three lines of each merged range. There is no added context. The text marks each skipped interval and `614` records it in `omitted`. Pass the gap to `114 -C0` to retrieve it. `--save` includes the full requested lines in the saved JSON. A range beyond EOF still returns a partial result and exit 2 when lines are available. Preview endpoints refer to the requested range.
@@ -399,7 +401,7 @@ Nine fixture workflows took **1,346 tokens through the shell CLI versus 2,852 wi
 
 The cops-owned profile uses batch authentication, an 8-second connection timeout, keepalives, and `ControlMaster=auto` with a 60-second idle persistence period. It inherits existing SSH aliases/keys and does not edit SSH configuration.
 
-Sockets live in a private, ownership-checked `cops-ssh-UID` directory under `$XDG_RUNTIME_DIR` or `/tmp`. `--no-reuse` disables this profile's connection sharing.
+Sockets live in a private, ownership-checked `cops-ssh-UID` directory under `$XDG_RUNTIME_DIR` or the system temporary directory. Cops opens a fresh connection on Windows, when the socket path is too long, or when you pass `--no-reuse`.
 
 `--timeout` bounds the client operation and pipe draining (60 seconds by default for explicit SSH commands), including when its parent exits before local child processes release their pipes. Cleanup signals only the local process group created for that call.
 

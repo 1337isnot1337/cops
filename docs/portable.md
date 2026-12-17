@@ -32,6 +32,12 @@ invoke_cops() { python3 "$cops_cli" "$@"; }
 invoke_cops 11 -t5 README.md
 ```
 
+## Prepare a task before an agent starts
+
+From the project to inspect, use `invoke_cops 52 --prompt - < task.txt` in Bash or Zsh. In PowerShell, use `Invoke-Cops 52 --prompt (Get-Content -Raw -Encoding utf8 .\task.txt)` for a short task. You can also pass a quoted task directly.
+
+The CLI prints a prompt locally with selected files from the Git index. Review it for sensitive data and check whether the working files have changed. You can omit `--prompt` to see only the paths. The [workflow comparison](../benchmarks/workloads.md) covers the tradeoff between sending source up front and paying for more requests.
+
 ## Dependencies and limits
 
 | Operation | Requirements |
