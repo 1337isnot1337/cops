@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="benchmarks/wheel_ordinary/README.md#observed-results"><img src="docs/assets/cops.svg" width="100%" alt="93.8% fewer tokens in test output. Across ten pytest runs per group, the agents received 3,312 tokens without cops and 205 with cops."></a>
+  <a href="benchmarks/wheel_ordinary/README.md#observed-results"><img src="docs/assets/pytest-output.svg" width="100%" alt="93.8% fewer tokens in test output. Across ten pytest runs per group, the agents received 3,312 tokens without cops and 205 with cops."></a>
 </p>
 
 <p align="center">
