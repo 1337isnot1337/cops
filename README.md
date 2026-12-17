@@ -1,8 +1,6 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cops-dark.svg">
-    <img src="docs/assets/cops-light.svg" width="234" alt="cops">
-  </picture>
+  <a href="docs/assets/cops-dark.svg#gh-dark-mode-only"><img src="docs/assets/cops-dark.svg" width="234" alt="cops"></a>
+  <a href="docs/assets/cops-light.svg#gh-light-mode-only"><img src="docs/assets/cops-light.svg" width="234" alt="cops"></a>
 </p>
 
 <p align="center"><strong>Save tokens in Claude Code and Codex across all your projects.</strong></p>
