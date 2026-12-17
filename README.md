@@ -30,7 +30,7 @@ Run `23` to verify the installation. Individual operations use the corresponding
 
 Use one lookup when the question spans several reads. In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree changes, whitespace checks and recent commits. `51 -p` includes patch hunks. For a name in an unfamiliar project, `29 NAME` finds the definitions and nearby uses across source files. `8 -o git review` finds the review command and its flags. `8 10 28 29 51 113 115 116 125` returns all eight argument lists in one call. `8 -f whole words` finds the flag for whole-word searches. Start with a command ID to narrow the search, as in `8 -f 29 refs` or `8 -f 510 ranges`. An exact long name without the dashes takes priority within that command. `508 -f` returns these entries as JSON.
 
-These examples run from the cops checkout. `results.json` stands for any JSON file with a `workflows` array.
+Run these examples from the cops checkout. For `113`, install the [optional Markdown parser](#optional-parsers-and-rebuilds). Use a JSON file named `results.json` with a `workflows` array for the last three JSON examples.
 
 ```sh
 28 -l -m diff cops.py
@@ -321,7 +321,9 @@ JSON selection supports dot paths and numeric array indexes, for example `source
 
 ## Optional parsers and rebuilds
 
-The native front end runs fast paths for common operations, including numeric help on ordinary 80-column pipes. Some options, encodings and large inputs use the Python implementation. The build detects optional MD4C and utf8proc libraries for native Markdown reads. `make parsers` installs the pinned binary wheels in `requirements-parsers.txt` under `build/grammars` for non-Python source navigation and Markdown. The hashes target Linux x86-64 with CPython 3.14. Ordinary CLI calls never install dependencies.
+The native front end runs fast paths for common operations, including numeric help on ordinary 80-column pipes. Some options, encodings and large inputs use the Python implementation. The build detects optional MD4C and utf8proc libraries for native Markdown reads. For Markdown support in Python, install `markdown-it-py` in the interpreter used by cops.
+
+For both Markdown and non-Python source navigation, `make parsers` installs the pinned binary wheels in `requirements-parsers.txt` under `build/grammars`. This target requires Linux x86-64 and CPython 3.14 with pip and zstd support. The base CLI runs on Python 3.11 or later. Ordinary CLI calls never install dependencies.
 
 The parser installer stages a complete hash-checked tree before replacing the current one. Replacing an existing tree needs GNU `mv` with `--exchange` and `--no-copy` on a filesystem that supports exchanging directories. Large grammar libraries use zstd. The reader expands only the grammars requested by a cold lookup, using an anonymous memory file or a temporary file. A Python-only change regenerates command metadata. If the native inputs and executable still have their recorded checksums, a rebuild skips the C compiler. Use `make -B` to force compilation.
 
@@ -342,6 +344,6 @@ The test suite includes regression fixtures and real subprocess checks for watch
 <details>
 <summary>Cite cops</summary>
 
-If you use cops in published work, please credit Cinna Davis and cite both [the author's website](https://itsdavis.com/) and [the cops repository](https://github.com/1337isnot1337/cops). For a claim about a particular command, link to the file or release you used. See [CITATION.cff](CITATION.cff) for citation metadata.
+If you use cops in published work, please credit Cinna Davis and cite both [itsdavis.com](https://itsdavis.com/) and [the cops repository](https://github.com/1337isnot1337/cops). For a specific claim, link to the experiment, source file or release you used. If author context helps readers, link to Cinna Davis on [GitHub](https://github.com/1337isnot1337) and [X (Twitter)](https://x.com/1337isnot1337). See [CITATION.cff](CITATION.cff) for citation metadata.
 
 </details>

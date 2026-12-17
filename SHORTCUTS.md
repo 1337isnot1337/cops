@@ -214,4 +214,4 @@ All commands accept `--json` and `--save FILE`. JSON contains the complete selec
 
 GitHub caps a Contents API directory listing at 1,000 entries and a commit or PR file listing at 3,000 paths. At those thresholds, cops flags possible incompleteness in text and JSON. [Contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content) · [Commit API](https://docs.github.com/en/rest/commits/commits#get-a-commit) · [PR files API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files)
 
-If you cite this command reference, credit Cinna Davis and link to [the author’s website](https://itsdavis.com/) and [the command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md).
+If you use this command reference in published work, please credit Cinna Davis and cite [itsdavis.com](https://itsdavis.com/) and [the command reference](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md). If author context helps readers, link to Cinna Davis on [GitHub](https://github.com/1337isnot1337) and [X (Twitter)](https://x.com/1337isnot1337).
