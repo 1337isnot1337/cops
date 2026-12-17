@@ -7,6 +7,7 @@ import random
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import cops
 import cops_tables
@@ -104,6 +105,38 @@ class TableTests(unittest.TestCase):
                 expected.append((start, line))
                 start += len(line) + 1
             self.assertEqual(list(cops_tables.reverse_lines(io.BytesIO(data))), expected[::-1])
+
+    def test_log_rows_preserve_split_crlf_blanks_and_unterminated_blocks(self):
+        first = b'a' * (65536 - 1) + b'\r'
+        last = b'b' * (3 * 65536)
+        data = first + b'\n\n \r\n' + last
+        expected = [(0, first), (65537, b''), (65538, b' \r'), (65541, last)]
+        self.assertEqual(list(cops_tables.log_rows(io.BytesIO(data), False)), expected)
+        self.assertEqual(list(cops_tables.log_rows(io.BytesIO(data), True)), expected[::-1])
+
+    def test_split_invalid_record_reports_start_byte_from_either_end(self):
+        path = Path('broken.jsonl')
+        prefix = '"🎹"\r\n\n'.encode()
+        broken = b'{"body":"' + b'x' * (2 * 65536) + b'", "id":]}\r'
+        path.write_bytes(prefix + broken + b'\n{}')
+        with self.assertRaises(json.JSONDecodeError) as error:
+            json.loads(broken)
+        for tail in (False, True):
+            with self.assertRaises(cops.CopsError) as caught:
+                list(cops_tables.records(path, tail))
+            self.assertEqual(str(caught.exception), f'{path} byte {len(prefix)}: {error.exception}')
+
+    def test_split_record_limit_excludes_only_newline(self):
+        path = Path('limit.jsonl')
+        limit = 2 * 65536
+        row = b'"' + b'x' * (limit - 2) + b'"'
+        with patch.object(cops_tables, 'MAX_JSON_BYTES', limit):
+            for tail in (False, True):
+                path.write_bytes(row + b'\n')
+                self.assertEqual(list(cops_tables.records(path, tail)), ['x' * (limit - 2)])
+                path.write_bytes(row + b'\r\n')
+                with self.assertRaisesRegex(cops.CopsError, 'byte 0: JSON Lines record exceeds 32 MiB'):
+                    list(cops_tables.records(path, tail))
 
     def test_sparse_log_scans_from_both_ends_and_across_long_records(self):
         marker = b'{"tag":true,"owner":{"id":2},"name":"other"}'

@@ -4,6 +4,8 @@ from pathlib import Path
 
 from cops import CopsError, MAX_JSON_BYTES, bounded, emit, output_flags, positive_int, read_json, select
 
+BLOCK_SIZE = 65536
+
 
 def add_tables(sub):
     for name, help_text, action in [
@@ -45,12 +47,24 @@ def input_path(args):
     return path
 
 
+def _finish_line(pending, part, reverse=False):
+    """Join a split line once and release its blocks before yielding to the parser."""
+    if not pending:
+        return part
+    pending.append(part)
+    if reverse:
+        pending.reverse()
+    line = b''.join(pending)
+    pending.clear()
+    return line
+
+
 def reverse_lines(f):
     """Yield (byte offset, line) from the end without reading earlier blocks."""
     pos = f.seek(0, 2)
     pending = []
     while pos:
-        size = min(65536, pos)
+        size = min(BLOCK_SIZE, pos)
         pos -= size
         f.seek(pos)
         data = f.read(size)
@@ -58,25 +72,31 @@ def reverse_lines(f):
             raise CopsError('file changed while reading its tail')
         end = size
         while (at := data.rfind(b'\n', 0, end)) >= 0:
-            yield pos + at + 1, data[at+1:end] + b''.join(reversed(pending))
-            pending.clear()
+            yield pos + at + 1, _finish_line(pending, data[at+1:end], reverse=True)
             end = at
         pending.append(data[:end])
-        if len(pending) > MAX_JSON_BYTES // 65536 + 1:
+        if len(pending) > MAX_JSON_BYTES // BLOCK_SIZE + 1:
             raise CopsError('JSON Lines record exceeds 32 MiB')
-    yield 0, b''.join(reversed(pending))
+    yield 0, _finish_line(pending, b'', reverse=True)
 
 
 def log_rows(f, tail):
     if tail:
         yield from reverse_lines(f)
-    else:
-        while True:
-            offset = f.tell()
-            line = f.readline(MAX_JSON_BYTES + 2)
-            if not line:
-                break
-            yield offset, line.removesuffix(b'\n')
+        return
+
+    offset = f.tell()
+    limit = MAX_JSON_BYTES + 2
+    chunk = min(BLOCK_SIZE, limit)
+    pending = []
+    while part := f.readline(chunk):
+        size = len(part)
+        while len(part) == chunk and size < limit and not part.endswith(b'\n'):
+            pending.append(part)
+            part = f.readline(min(chunk, limit - size))
+            size += len(part)
+        yield offset, _finish_line(pending, part.removesuffix(b'\n'))
+        offset += size
 
 
 def records(path, tail):
@@ -84,7 +104,7 @@ def records(path, tail):
         for offset, line in log_rows(f, tail):
             if len(line) > MAX_JSON_BYTES:
                 raise CopsError(f'{path} byte {offset}: JSON Lines record exceeds 32 MiB')
-            if line.strip():
+            if line and not line.isspace():
                 try:
                     yield json.loads(line)
                 except (ValueError, RecursionError) as error:
