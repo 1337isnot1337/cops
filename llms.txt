@@ -1,6 +1,8 @@
 # cops (Compact OPerationS)
 
-[Install in the agent shell](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#install-in-the-agent-shell). Keep the checkout, put the links on your PATH and run `23` to verify. For pytest projects, enable the [compact reporter](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#compact-feedback-for-ordinary-pytest-commands) in the agent’s test environment.
+For one-time setup, [install cops outside the project](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#install-in-the-agent-shell) and [save the default in your user instructions](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#use-cops-across-projects). Reuse an existing installation. Run `23` to verify, then check the commands from another project in a fresh shell.
+
+For pytest projects, enable the [compact reporter](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#compact-feedback-for-ordinary-pytest-commands) in the agent’s test environment.
 
 Run known IDs directly. Discover once with `8 fs mode`; results include operands. `8 123` adds options. Add 500 for JSON.
 

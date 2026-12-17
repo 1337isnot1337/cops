@@ -1,6 +1,6 @@
 <h1 align="center">cops</h1>
 
-<p align="center">Save tokens in Claude Code and Codex by trimming terminal output.</p>
+<p align="center">Set up cops once to save tokens across all your projects.</p>
 
 <p align="center">
   <a href="https://github.com/1337isnot1337/cops/releases/latest"><img src="https://img.shields.io/github/v/release/1337isnot1337/cops?style=flat-square&amp;label=release&amp;color=0088CC" alt="Latest release"></a>
@@ -18,10 +18,11 @@
 </p>
 
 <a name="agent-setup"></a>
-## Paste this into your agent
+## Paste this into Claude Code or Codex
 
 ```text
-Start with llms.txt in this repo.
-Install cops and use it on this project.
 https://github.com/1337isnot1337/cops
+Install cops using llms.txt.
+Save a global rule to use it by default
+in every project and future session.
 ```
