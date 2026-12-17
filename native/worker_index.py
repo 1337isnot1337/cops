@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cops import parser
-from cops_remote import worker_digest
+from cops_remote import module_path, worker_digest
 
 
 def handlers(p):
@@ -23,7 +23,7 @@ def handlers(p):
 
 @functools.cache
 def definitions(name):
-    source = (ROOT / (name + '.py')).read_text(encoding='utf-8')
+    source = module_path(ROOT, name).read_text(encoding='utf-8')
     nodes = {}
     for node in ast.parse(source).body:
         if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
@@ -34,7 +34,8 @@ def definitions(name):
             names = [target.id for target in node.targets]
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
             continue
-        elif isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+        elif isinstance(node, ast.If) and ast.unparse(node.test) in (
+                "__name__ == '__main__'", 'os.path.isabs(__file__)'):
             continue
         else:
             raise ValueError(f'unhandled worker statement in {name} at {node.lineno}')

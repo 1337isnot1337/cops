@@ -427,6 +427,7 @@ def read_symbols(args, plain, git=None):
 
 
 def source_cli():
+    sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
     # Native source dispatch skips loading the general CLI and third-party
     # site packages. Non-Python parsers live in this installation's build.
     candidates = None

@@ -216,8 +216,12 @@ def worker_digest(source, spans):
     return hashlib.sha256(source.encode() + json.dumps(spans).encode()).hexdigest()
 
 
+def module_path(directory, name):
+    return directory / 'cops.py' if name == 'cops' else directory / 'src' / f'{name}.py'
+
+
 def worker_sources(directory, module, handler):
-    sources = {name: (directory / f'{name}.py').read_text(encoding='utf-8')
+    sources = {name: module_path(directory, name).read_text(encoding='utf-8')
                for name in dict.fromkeys(('cops', module))}
     # A source-only installation or any local edits must still work. Never
     # mix a freshly edited handler with a subset of its old dependencies.
@@ -237,7 +241,7 @@ def worker_sources(directory, module, handler):
 
 def worker_script(args):
     import zlib
-    directory = Path(__file__).resolve().parent
+    directory = Path(__file__).resolve().parents[1]
     module = args.handler.__module__.replace('__main__', 'cops')
     sources = worker_sources(directory, module, args.handler.__name__)
     values = {k: v for k, v in vars(args).items() if k not in ['handler', 'save']}

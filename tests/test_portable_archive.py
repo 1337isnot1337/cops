@@ -17,18 +17,18 @@ ROOT = Path(__file__).resolve().parents[1]
 def cli_sources():
     """Follow even lazy imports so a new command can't silently miss a dependency."""
     pending = {'cops'}
-    seen = set()
+    sources = {}
     while pending:
         module = pending.pop()
-        seen.add(module)
-        tree = ast.parse((ROOT / f'{module}.py').read_bytes())
+        sources[module] = 'cops.py' if module == 'cops' else f'src/{module}.py'
+        tree = ast.parse((ROOT / sources[module]).read_bytes())
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 pending.update(item.name for item in node.names if item.name.startswith('cops_'))
             elif isinstance(node, ast.ImportFrom) and (node.module or '').startswith('cops_'):
                 pending.add(node.module)
-        pending.difference_update(seen)
-    return sorted(f'{name}.py' for name in seen)
+        pending.difference_update(sources)
+    return sorted(sources.values())
 
 
 class PortableArchiveTests(unittest.TestCase):
@@ -64,6 +64,7 @@ class PortableArchiveTests(unittest.TestCase):
         shutil.copyfile(ROOT / 'tools/portable.py', self.work / 'tools/portable.py')
         os.utime(self.work / 'cops.py', (1000000000, 1000000000))
         (self.work / 'cops_personal.py').write_text('raise RuntimeError()')
+        (self.work / 'src/cops_private.py').write_text('raise RuntimeError()')
         (self.work / 'build').mkdir()
         (self.work / 'build/cops.py').write_text('stale')
         second = self.work / 'second.zip'

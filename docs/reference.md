@@ -176,16 +176,16 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 ```sh
 28 -l -m diff cops.py
-29 -s diff_scopes,read_diff cops.py cops_review.py
+29 -s diff_scopes,read_diff cops.py src/cops_review.py
 10 -wC2 read_diff cops.py
-10 -lc read_diff cops.py cops_review.py
-114 cops.py:1,7-10 cops_review.py:1-4 -C1
+10 -lc read_diff cops.py src/cops_review.py
+114 cops.py:1,7-10 src/cops_review.py:1-4 -C1
 113 docs/reference.md 'Concise local QA'
 115 results.json workflows
 116 results.json -p workflows task tokens.output -n3
 117 results.json -p workflows
-125 cops.py cops_source.py
-126 -lH cops.py cops_source.py
+125 cops.py src/cops_source.py
+126 -lH cops.py src/cops_source.py
 ```
 
 ### Source navigation

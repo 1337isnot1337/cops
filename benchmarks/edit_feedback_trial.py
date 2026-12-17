@@ -79,7 +79,7 @@ def plan(args):
             for f in ('atomic_check.py', 'observer.py', 'click-candidate.patch')
         },
         pytest_sha256={
-            f: file_sha(HERE.parent / f)
+            f: file_sha(HERE.parent / 'src' / f)
             for f in ('cops_pytest_agent.py', 'cops_pytest.py')
         },
         requirements_sha256={
@@ -114,7 +114,7 @@ def assets(out, source, hook):
     modules = out / 'modules'
     modules.mkdir()
     for n in ('cops_pytest.py', 'cops_pytest_agent.py'):
-        shutil.copyfile(HERE.parent / n, modules / n)
+        shutil.copyfile(HERE.parent / 'src' / n, modules / n)
     shutil.copyfile(SPEC / 'observer.py', modules / '_run_observer.py')
 
 

@@ -30,7 +30,7 @@ class PortableTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX control sockets')
     def test_ssh_sharing_only_with_short_socket_paths(self):
-        with patch.object(sys, 'path', [str(CLI.parent), *sys.path]):
+        with patch.object(sys, 'path', [str(CLI.parent), str(CLI.parent / 'src'), *sys.path]):
             import cops_remote
         with patch.dict(os.environ, XDG_RUNTIME_DIR='/tmp'), patch.object(cops_remote, 'private_dir') as private:
             argv, reuse = cops_remote.ssh_argv('fixture')

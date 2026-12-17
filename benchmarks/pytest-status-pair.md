@@ -25,7 +25,7 @@ In the eight retained dotenv outputs that already included a child diagnosis, th
 Use the prepared python-dotenv repair fixture and an extracted Click 8.2.1 source distribution. The driver copies their source into temporary workspaces and adds one subprocess assertion per package. Supply two reporter checkouts and a Python executable with pytest and Click. The driver requires `tiktoken`. [Dotenv fixture setup](child-trace-repair/README.md) · [Click 8.2.1 source pin](agent_click_task.py)
 
 ```sh
-python benchmarks/pytest_status_pair.py --before /path/to/3872e38 --after . \
+python benchmarks/pytest_status_pair.py --before /path/to/3872e38 --after src \
     --dotenv /path/to/prepared-dotenv --click /path/to/click-8.2.1 \
     --python /path/to/python-with-pytest
 ```

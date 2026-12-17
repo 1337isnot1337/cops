@@ -9,11 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # Only the Python entry point and its dependencies. Local cops_*.py files
 # may include private commands, so do not discover modules by globbing.
 MODULES = (
-    'cops.py', 'cops_brief.py', 'cops_codes.py', 'cops_frame.py',
-    'cops_github.py', 'cops_github_reads.py', 'cops_index.py', 'cops_inspect.py',
-    'cops_local_reads.py', 'cops_lookup.py', 'cops_mail.py', 'cops_pytest.py',
-    'cops_reads.py', 'cops_remote.py', 'cops_review.py', 'cops_sections.py',
-    'cops_source.py', 'cops_symbol.py', 'cops_tables.py', 'cops_trees.py',
+    'cops.py', 'src/cops_brief.py', 'src/cops_codes.py', 'src/cops_frame.py',
+    'src/cops_github.py', 'src/cops_github_reads.py', 'src/cops_index.py', 'src/cops_inspect.py',
+    'src/cops_local_reads.py', 'src/cops_lookup.py', 'src/cops_mail.py', 'src/cops_pytest.py',
+    'src/cops_reads.py', 'src/cops_remote.py', 'src/cops_review.py', 'src/cops_sections.py',
+    'src/cops_source.py', 'src/cops_symbol.py', 'src/cops_tables.py', 'src/cops_trees.py',
 )
 
 

@@ -7,9 +7,10 @@ import sys
 import tempfile
 import unittest
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
 from cops_index import DIRECTORY, sha256
 
-ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / 'build/cops'
 
 
@@ -49,7 +50,7 @@ class NativeSymbols(unittest.TestCase):
             (self.directory / 'bin/rg').symlink_to(shutil.which('rg'))
 
     def command(self, words, *, reference=False, native=False):
-        cli = [sys.executable, '-S', ROOT / 'cops_symbol.py'] if reference else [BINARY]
+        cli = [sys.executable, '-S', ROOT / 'src/cops_symbol.py'] if reference else [BINARY]
         env = dict(self.env)
         if reference:
             env['COPS_SOURCE_CACHE'] = '0'
@@ -388,7 +389,7 @@ class Another:
         build.mkdir()
         for name in ('cops', 'new'):
             shutil.copy2(BINARY, build / name)
-        (self.directory / 'cops_symbol.py').symlink_to(ROOT / 'cops_symbol.py')
+        (self.directory / 'cops_symbol.py').symlink_to(ROOT / 'src/cops_symbol.py')
         old = (build / 'cops').stat()
         rg = self.directory / 'bin/rg'
         rg.unlink(missing_ok=True)

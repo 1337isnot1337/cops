@@ -15,7 +15,7 @@ CLI = Path(__file__).resolve().parents[1] / 'cops.py'
 
 class PortableGitTests(unittest.TestCase):
     def test_drive_letters_are_local_on_windows(self):
-        with patch.object(sys, 'path', [str(CLI.parent), *sys.path]):
+        with patch.object(sys, 'path', [str(CLI.parent), str(CLI.parent / 'src'), *sys.path]):
             from cops_symbol import is_git_path
         with patch.object(os.path, 'splitdrive', ntpath.splitdrive):
             for path in (r'C:\work\a.py', 'D:/work/a.py', r'\\?\C:\work\a.py', 'a.py'):

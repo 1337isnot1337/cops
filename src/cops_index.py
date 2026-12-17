@@ -23,7 +23,7 @@ PARSER_CORE = 'tree_sitter/_binding' + extension_suffixes()[0]
 def parser_identity(lang):
     # A source file can parse differently under another grammar or after an
     # installer swap. Require both the core and the language library to exist.
-    root = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'build', 'grammars')
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'build', 'grammars')
     core = os.stat(os.path.join(root, PARSER_CORE))
     package = 'tree_sitter_' + ('typescript' if lang == 'tsx' else lang)
     binding = os.path.join(root, package, '_binding.abi3.so')
