@@ -20,7 +20,7 @@ class AutomaticPytestTests(unittest.TestCase):
         self.test.write_text('def test_ok(): pass\n')
         self.logs = self.root / 'logs'
         self.logs.mkdir()
-        self.env = {**os.environ, 'PYTHONPATH': str(ROOT), 'PYTEST_PLUGINS': 'cops_pytest_agent',
+        self.env = {**os.environ, 'PYTHONPATH': str(ROOT / 'src'), 'PYTEST_PLUGINS': 'cops_pytest_agent',
                     'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1', 'TMPDIR': str(self.logs)}
         self.env.pop('PYTEST_ADDOPTS', None)
         self.env.pop('PYTEST_CURRENT_TEST', None)

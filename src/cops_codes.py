@@ -219,7 +219,7 @@ def install_links(args):
     import tempfile
     directory = args.directory.expanduser()
     directory.mkdir(parents=True, exist_ok=True)
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parents[1]
     script, binary = root / 'cops.py', root / 'build/cops'
     built = binary.is_file() and os.access(binary, os.X_OK)
     use_native = args.native or (built and Path(os.path.realpath(directory / 'c')) == binary)

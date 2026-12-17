@@ -2,12 +2,14 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
 from cops_frame import GUIDE, POSITIONAL_GUIDE
 
-ROOT = Path(__file__).resolve().parents[1]
 POSITIONAL = (POSITIONAL_GUIDE + '\n').encode()
 PORTABLE = ROOT / 'cops.py'
 NATIVE = ROOT / 'build/cops'

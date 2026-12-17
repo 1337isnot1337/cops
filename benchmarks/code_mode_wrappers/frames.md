@@ -1,6 +1,6 @@
 # Compact full shell results
 
-Run `9` or `c frame` for the current 77-token Codex Code Mode guide. The historical replay below measures its original 87-token onboarding text. Both register the same encoder. [Measured guide change](onboarding.md) An agent registers a literal function in an unused Code Mode slot and reuses it for ordinary shell calls. Keep the original argument object, including intentional limits. The first line of a complete reply holds every metadata field as JSON. The text after its first newline is the exact shell output, including trailing newlines. A running process keeps its session ID, and a completed process keeps its exit code. [Native and portable guide source](../../cops_frame.py)
+Run `9` or `c frame` for the current 77-token Codex Code Mode guide. The historical replay below measures its original 87-token onboarding text. Both register the same encoder. [Measured guide change](onboarding.md) An agent registers a literal function in an unused Code Mode slot and reuses it for ordinary shell calls. Keep the original argument object, including intentional limits. The first line of a complete reply holds every metadata field as JSON. The text after its first newline is the exact shell output, including trailing newlines. A running process keeps its session ID, and a completed process keeps its exit code. [Native and portable guide source](../../src/cops_frame.py)
 
 For example, once the recipe has been registered in slot `x`, a subsequent cell can use
 

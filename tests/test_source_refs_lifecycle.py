@@ -134,7 +134,7 @@ class SourceReferenceReport(unittest.TestCase):
                 "--fixture",
                 str(fixture),
                 "--candidate",
-                str(ROOT),
+                str(ROOT / "src"),
             ]
 
             def call(action, *opts):

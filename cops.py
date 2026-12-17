@@ -3,6 +3,10 @@
 import os
 import sys
 
+# SSH workers get their modules in memory and have no checkout to search.
+if os.path.isabs(__file__):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'src'))
+
 # Ordinary source reads only need the language parser and a bounded text result.
 if __name__ == '__main__':
     name = os.path.basename(os.environ.get('_COPS_NATIVE_ARGV0', sys.argv[0]))

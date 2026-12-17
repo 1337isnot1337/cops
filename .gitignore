@@ -1,4 +1,4 @@
 __pycache__/
 *.pyc
 /build/
-/cops_pytest_agent.egg-info/
+cops_pytest_agent.egg-info/

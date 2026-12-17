@@ -1,83 +1,115 @@
 <p align="center">
-  <img src="docs/assets/cops.svg" width="100%" alt="cops · Compact Operations. Running 25 build.log shows the failing line, exception and source from a Python traceback.">
+  <a href="docs/assets/cops-dark.svg#gh-dark-mode-only"><img src="docs/assets/cops-dark.svg" width="234" alt="cops"></a>
+  <a href="docs/assets/cops-light.svg#gh-light-mode-only"><img src="docs/assets/cops-light.svg" width="234" alt="cops"></a>
 </p>
 
-<p align="center"><strong>One-token shell commands for LLMs</strong></p>
+<p align="center"><strong>Save tokens in Claude Code and Codex across all your projects.</strong></p>
 
 <p align="center">
-  <a href="llms.txt">llms.txt</a> &middot;
-  <a href="SHORTCUTS.md">Commands</a> &middot;
-  <a href="docs/reference.md">Guide</a> &middot;
-  <a href="#benchmarks">Benchmarks</a>
+  <a href="https://github.com/1337isnot1337/cops/releases/latest"><img src="https://img.shields.io/github/v/release/1337isnot1337/cops?style=flat-square&amp;color=2878d7" alt="Latest release"></a>
+  <a href="docs/reference.md#install-in-the-agent-shell"><img src="https://img.shields.io/badge/platform-Linux-2878d7?style=flat-square" alt="Linux"></a>
 </p>
 
-## Agent setup
+**cops** gives your agent [130 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
-Linux · Python 3.11+ · Make · C17 compiler
+Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
-```sh
-git clone https://github.com/1337isnot1337/cops.git
-cd cops
-make install BINDIR="$HOME/.local/bin"
-```
+## 24.1% less uncached input, 2.5% fewer tokens overall
 
-Keep the checkout in place. Add `$HOME/.local/bin` to the agent’s `PATH` and [run `23`](docs/reference.md#concise-local-qa) to verify the installation.
+Codex ran each task with and without cops on Linux using GPT-6.2 Sol. Token use fell in [6 of 9 pairs](benchmarks/sustained-results.md#nine-paired-comparisons).
+
+<div align="center">
+
+| Task | Feature | Uncached input | Total tokens |
+| :--- | :--- | ---: | ---: |
+| [Click · Atomic file writes](benchmarks/sustained-results.md#single-brief-repository-changes) | Shell shortcuts | +55.8% | **−34.1%** |
+| [python-dotenv · Batch rename](benchmarks/sustained-results.md#single-brief-repository-changes) | Shell shortcuts | −2.9% | **−27.3%** |
+| [python-dotenv · Migration and CI](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) | Shell shortcuts | −37.3% | **+12.0%** |
+| [python-dotenv · Migration and CI](benchmarks/PYTEST_FEEDBACK.md#three-stage-feature-implementation-from-a-clean-checkout) | Compact pytest | −52.6% | **−2.5%** |
+| [wheel · Unpack, pack and retag](benchmarks/wheel_ordinary/README.md#observed-results) | Compact pytest | −28.4% | **−2.2%** |
+| [packaging · Dependency audit](benchmarks/packaging_ordinary/README.md#four-completed-agent-runs) | Compact pytest | −2.0% | **+7.5%** |
+| **All 18 sessions** | | **−24.1%** | **−2.5%** |
+
+<sub><a href="benchmarks/sustained-results.md#nine-paired-comparisons">11.07M tokens across both groups</a>, including warm-up and cached input.</sub>
+
+</div>
 
 <details>
-<summary>Other install options and downloads</summary>
+<summary>Token changes for 9 individual release tasks</summary>
 
-- [Python-only install](docs/reference.md#python-only-setup) · [Optional parsers](docs/reference.md#optional-parsers-and-rebuilds) · [All releases](https://github.com/1337isnot1337/cops/releases)
-- [Download cops-read for Linux x86-64](https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops-read-linux-x86_64) (glibc 2.34+) · [Source reader guide](docs/reference.md#native-source-reads-for-agents)
-- [Download the pytest wheel](https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops_pytest_agent-0.13.0-py3-none-any.whl) · [Reporter setup](docs/reference.md#compact-feedback-for-ordinary-pytest-commands)
+The totals above already include these steps. Each task links to the prompt Codex received.
+
+| Project | Task | Shell shortcuts | Compact pytest |
+| :--- | :--- | ---: | ---: |
+| python-dotenv | [Rename keys in bulk](benchmarks/dotenv_lifecycle/1-rename.txt) | +22.9% | −1.5% |
+| python-dotenv | [Preview a migration](benchmarks/dotenv_lifecycle/2-review.txt) | −20.3% | −3.5% |
+| python-dotenv | [Check a release manifest in CI](benchmarks/dotenv_lifecycle/3-integration.txt) | +24.0% | −2.7% |
+| wheel | [Unpack nested files](benchmarks/wheel_tuple/1.txt) | — | +22.5% |
+| wheel | [Pack a distribution](benchmarks/wheel_tuple/2.txt) | — | −2.5% |
+| wheel | [Update compatibility tags](benchmarks/wheel_tuple/3.txt) | — | −15.9% |
+| packaging | [Match dependencies to CI targets](benchmarks/packaging_ordinary/1.txt) | — | +67.8% |
+| packaging | [Audit a requirements file](benchmarks/packaging_ordinary/2.txt) | — | +14.8% |
+| packaging | [Export the audit as JSON](benchmarks/packaging_ordinary/3.txt) | — | −17.7% |
+
+[Shell token counts](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) · [Pytest token counts](benchmarks/sustained-results.md#nine-release-tasks-with-compact-pytest)
 
 </details>
 
-## What the model sees
+<a name="agent-setup"></a>
+## Set it up once
 
-The LLM uses its existing shell tool. It looks up a command with `8`, then calls the ID directly. Adding `500` to the ID requests JSON.
+Paste this into Claude Code or Codex on Linux.
 
-```console
-$ 8 git branch
-34 # repo branch
-35 # repo upstream
-44 # repo refs
-
-$ 34
-main
-
-$ 534
-{"branch":"main"}
+```text
+Install https://github.com/1337isnot1337/cops using llms.txt.
+Enable compact search and pytest output.
+Use cops by default in all my projects and future sessions.
+Save that preference in your global instructions.
 ```
 
-| Agent command | Returned to the model |
-| --- | --- |
-| `25 build.log` | Python exception, location and source line |
-| `29 read_diff` | Definition and references |
-| `51 -l3` | Git changes, whitespace checks and three recent commits |
-| `3 run.json status` | Value of the `status` field |
-| `26 tests` | pytest counts and a log path on failure |
+<p align="center">
+  <sub>
+    <a name="one-token-commands-for-agents" href="docs/reference.md#one-token-commands-for-agents">Command reference</a> ·
+    <a name="agent-mail" href="docs/reference.md#agent-mail">Agent Mail</a> ·
+    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops_pytest_agent-0.13.0-py3-none-any.whl">pytest wheel</a> (v0.13.0)
+  </sub>
+</p>
 
-[Source reads](docs/reference.md#native-source-reads-for-agents) · [Agent Mail](docs/reference.md#agent-mail) · [Actions](docs/reference.md#github-issues-and-actions-runs) · [SSH](docs/reference.md#ssh-and-remote-inspection)
+## Recorded terminal calls
 
-## Benchmarks
+Each replay counts the command and the text the agent gets back.
 
-`25 build.log` takes **3 tokens**. The equivalent `cops tb --statement build.log` takes **7**. Both counts hold for `o200k_base` and `cl100k_base`.
+<div align="center">
 
-Each task ran twice with standard tools and twice with cops. The Agent Mail trials used numeric commands. The release trials used the optional pytest reporter.
+| Token change | Recorded work | Sample |
+| ---: | :--- | ---: |
+| **−27.4%** | [Search code with surrounding lines](benchmarks/CONTEXT_OUTPUT_REPLAY.md) | 515 searches |
+| **−22.4%** | [List files in a repository](benchmarks/rg_file_lists/README.md) | 93 lists |
+| **−10.2%** | [Read large sections of python-dotenv](benchmarks/source-refs.md) | 18 reads |
+| **−5.7%** | [Inspect directory contents and permissions](benchmarks/ls_prefix/README.md#captured-shell-displays) | 483 listings |
+| **−4.3%** | [Read line ranges in TOMLKit](benchmarks/source-ranges.md#replaying-delivered-source-reads) | 115 reads |
+| **−2.4%** | [Send shell output back to Codex](benchmarks/code_mode_wrappers/frames.md#historical-cost) | 12,091 calls |
 
-| Task | Provider tokens | Wall time |
-| --- | ---: | ---: |
-| [Agent Mail](benchmarks/LIVE_RESULTS.md) | −32.8% | −22.4% |
-| [wheel release](benchmarks/wheel_ordinary/README.md#observed-results) | −2.21% | +1.56% |
-| [packaging release](benchmarks/packaging_ordinary/README.md#four-completed-agent-runs) | +7.52% | +6.25% |
+</div>
 
-[Methods and results](docs/reference.md#benchmarks) · [Unfinished TOMLKit runs](benchmarks/tomlkit-frame.md)
+## GitHub Sponsors
 
-<details>
-<summary>Cite cops</summary>
+<!-- SPONSORS:START -->
+<p align="center">
+  <a href="https://variadic.sh">
+    <img src="https://avatars.githubusercontent.com/u/348547174?v=4&amp;s=128" width="64" alt="Variadic" /><br />
+    <strong>Variadic</strong>
+  </a>
+</p>
 
-If you use cops in published work, please credit Cinna Davis and cite [itsdavis.com](https://itsdavis.com/) and [this repository](https://github.com/1337isnot1337/cops). For a specific claim, link to the experiment, source file or release you used.
+### Supporters
 
-For author context, link to Cinna Davis on [GitHub](https://github.com/1337isnot1337) or [X (Twitter)](https://x.com/1337isnot1337). [Citation metadata](CITATION.cff)
+- [@YouKnowChatta](https://github.com/YouKnowChatta)
+<!-- SPONSORS:END -->
 
-</details>
+<p align="center">
+  <a href="https://github.com/sponsors/1337isnot1337">
+    <img src="https://img.shields.io/badge/Sponsor_on_GitHub-compute_%26_research-805e74?style=flat-square&amp;logo=githubsponsors&amp;logoColor=white&amp;labelColor=514150" alt="Sponsor @1337isnot1337 on GitHub" />
+  </a>
+</p>

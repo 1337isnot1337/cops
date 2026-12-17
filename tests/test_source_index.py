@@ -9,11 +9,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
 import cops_index
 import cops_source
 import cops_symbol
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class SourceIndexTests(unittest.TestCase):
@@ -327,7 +327,7 @@ class SourceIndexTests(unittest.TestCase):
         env = dict(os.environ)
         env.pop('PYTHONWARNINGS', None)
         for _ in range(2):
-            p = subprocess.run([sys.executable, '-S', ROOT / 'cops_symbol.py', '27', 'fetch', 'code.py'],
+            p = subprocess.run([sys.executable, '-S', ROOT / 'src/cops_symbol.py', '27', 'fetch', 'code.py'],
                                capture_output=True, env=env, timeout=10)
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn(b'SyntaxWarning', p.stderr)
@@ -520,7 +520,7 @@ class SourceIndexTests(unittest.TestCase):
         parser = root / 'tree_sitter_typescript/_binding.abi3.so.zst'
         parser.parent.mkdir()
         parser.write_bytes(b'parser')
-        with patch.object(cops_index, '__file__', str(Path('cops_index.py').absolute())):
+        with patch.object(cops_index, '__file__', str(Path('src/cops_index.py').absolute())):
             original = cops_index.location(self.data, 'typescript')[1]
             self.assertNotEqual(original, cops_index.location(self.data, 'tsx')[1])
             self.assertNotEqual(original, cops_index.location(self.data, 'python')[1])

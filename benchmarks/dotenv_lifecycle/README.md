@@ -65,10 +65,10 @@ The verifier saves individual JUnit receipts and full failure details. Inspect t
 
 The four fresh conversations receive the three unmodified release briefs, with no practice or command suggestions. Their order is ordinary shell, compact pytest, compact pytest, ordinary shell. All four have the ordinary shell tool schema and the same filesystem permissions. A read-only Bubblewrap overlay on the system Python site-packages directory contains a receipt-only observer and the candidate modules. In the compact arms pytest also loads the opt-in reporting plugin. Each run checks both pytest entry points with `PYTHONPATH=src` before starting the conversation. Agents retain ordinary control over pytest arguments and can inspect their environment.
 
-Build a candidate containing `cops_pytest_agent.py` and `cops_pytest.py`. Supply the same prepared repository as above, an unused output directory, and the standalone Codex executable and account environment described in the warm-workflow guide.
+Pass the directory containing `cops_pytest_agent.py` and `cops_pytest.py` as the candidate (`src/` in this checkout). Supply the same prepared repository as above, an unused output directory, and the standalone Codex executable and account environment described in the warm-workflow guide.
 
 ```bash
-args=(--fixture /path/to/prepared-dotenv --candidate /path/to/candidate --out /path/to/private-results)
+args=(--fixture /path/to/prepared-dotenv --candidate src --out /path/to/private-results)
 python3 benchmarks/pytest_lifecycle.py plan "${args[@]}"
 python3 benchmarks/pytest_lifecycle.py check "${args[@]}"
 python3 benchmarks/pytest_lifecycle.py run "${args[@]}"

@@ -8,7 +8,7 @@ def tree_binding(package):
     """Only load the requested binding. TS and TSX share one library."""
     from importlib.machinery import PathFinder
     from importlib.util import module_from_spec, spec_from_file_location
-    local = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'build', 'grammars')
+    local = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'build', 'grammars')
 
     def load(spec):
         if not spec:
@@ -81,7 +81,7 @@ def tree_parser(lang):
         return core.Parser(core.Language(getattr(module, getter)()))
     except (ImportError, AttributeError, ValueError) as error:
         from pathlib import Path
-        raise ValueError(f'{lang} parser unavailable; run make parsers in {Path(__file__).resolve().parent}') from error
+        raise ValueError(f'{lang} parser unavailable; run make parsers in {Path(__file__).resolve().parents[1]}') from error
 
 
 FUNCTIONS = set('''function_declaration function_definition function_item method_definition
