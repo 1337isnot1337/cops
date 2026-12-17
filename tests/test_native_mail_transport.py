@@ -224,6 +224,21 @@ class MailTransportTests(unittest.TestCase):
         self.assertNotIn(b'mail_transport.so', result.stderr)
         self.assertNotIn(b'libcurl', result.stderr)
 
+    def test_compression_keeps_decoded_limit_and_does_not_replay(self):
+        import gzip
+        self.set_json({'structuredContent': {'ok': True}})
+        self.assertEqual(self.invoke().returncode, 0)
+        if 'gzip' not in self.server.requests[-1][1].get('Accept-Encoding', ''):
+            self.skipTest('libcurl has no gzip support')
+        def compressed(data):
+            self.server.reply = (200, 'application/json', gzip.compress(data), {'Content-Encoding': 'gzip'})
+            return self.invoke()
+        self.assertEqual(json.loads(compressed(rpc({'structuredContent': {'ok': True}})).stdout), {'ok': True})
+        response = compressed(b' ' * (8 * 1024 * 1024 + 1))
+        self.assertEqual((response.returncode, response.stdout), (2, b''))
+        self.assertIn(b'exceeds 8 MiB', response.stderr)
+        self.assertEqual(len(self.server.requests), 3)
+
     def test_oversize_response_fails_without_a_second_request(self):
         self.server.reply = (200, 'application/json', b' ' * (8 * 1024 * 1024 + 1), {})
         response = self.invoke()

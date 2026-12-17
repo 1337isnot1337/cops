@@ -23,12 +23,7 @@ static int mail_next(int id, int argc, char **argv, bool json, struct output *ou
     if (!previews) {
         fputs("cops: unexpected Agent Mail inbox response\n", stderr);
         /* A consuming request cannot be retried. Keep the recovery IDs. */
-        size_t i;
-        json_t *row;
-        json_array_foreach(rows, i, row) {
-            json_int_t number = mail_number(row, "id");
-            if (number > 0) fprintf(stderr, "cops: recover with 171 %" JSON_INTEGER_FORMAT "\n", number);
-        }
+        mail_recover(rows, 0);
         json_decref(rows);
         return 2;
     }

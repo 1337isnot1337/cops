@@ -135,6 +135,14 @@ class NativeMailTests(unittest.TestCase):
         # A malformed row, even below the cutoff, remains a malformed server response.
         bad = self.invoke(170, '@20', replies=[[{'id': 17}]], status=2)
         self.assertIn(b'unexpected', bad.stderr)
+        bad = self.invoke(670, '@17', replies=[[row(20), {'id': 19}, row(17)]], status=2)
+        self.assertEqual(bad.stdout, b'')
+        self.assertIn(b'recover with 171 20', bad.stderr)
+        self.assertIn(b'recover with 171 19', bad.stderr)
+        self.assertNotIn(b'171 17', bad.stderr)
+        self.assertFalse(self.tool()[1]['mark_read'])
+        self.invoke(170, '@15', 2, replies=[[row(20), row(19), {'id': 18}]], status=2)
+        self.assertFalse(self.tool()[1]['mark_read'])
         self.invoke(170, '@0', replies=[], status=2)
 
     def test_exact_read_large_body_and_ack(self):
@@ -180,7 +188,7 @@ class NativeMailTests(unittest.TestCase):
 
     def test_broadcast_read_uses_scoped_nonconsuming_inbox(self):
         broadcast = self.resource(recipients=['project:fixture'])
-        row = {'id': 17, 'project_id': 9, 'kind': 'project', 'read_ts': 'already read'}
+        row = {'id': 17, 'project_id': 9, 'kind': 'project', 'read_ts': None}
         receipt = {'message_id': 17, 'read': True}
         self.assertEqual(self.invoke(171, 17, replies=[broadcast, [dict(row, id=18), row], receipt]).stdout,
                          b'body\n')
@@ -194,6 +202,34 @@ class NativeMailTests(unittest.TestCase):
             self.assertEqual(self.invoke(171, 17, replies=[broadcast, bad], status=2).stdout, b'')
         self.assertEqual(self.invoke(171, 17, replies=[broadcast, [row], dict(receipt, message_id=18)],
                                      status=2).stdout, b'')
+
+    def test_broadcast_reread_requires_matching_server_receipt(self):
+        broadcast = self.resource(recipients=['project:fixture'])
+        row = {'id': 17, 'project_id': 9, 'kind': 'project', 'read_ts': '2026-12-17T09:00:00.123456Z'}
+        self.assertEqual(self.invoke(171, 17, replies=[broadcast, [row]]).stdout, b'body\n')
+        self.assertEqual(self.tool()[0], 'fetch_inbox')
+        for other in (dict(row, id=18), dict(row, project_id=10), dict(row, kind='to')):
+            self.assertEqual(self.invoke(171, 17, replies=[broadcast, [other], {}], status=2).stdout, b'')
+            self.assertEqual(self.tool()[0], 'get_message_delivery_receipt')
+        for stamp in (True, '', 'already read', '2026-02-31T12:34:56.000000Z', '2026-12-17T09:00:00.123456Z\x00'):
+            self.assertEqual(self.invoke(171, 17, replies=[broadcast, [dict(row, read_ts=stamp)], {}],
+                                         status=2).stdout, b'')
+            self.assertEqual(self.tool()[0], 'mark_message_read')
+
+    def test_broadcast_filter_preserves_inclusive_boundary(self):
+        for stamp, bound in [('2026-12-17T09:00:00.000001Z', '2026-12-17T09:00:00Z'),
+                             ('2026-12-17T09:00:00.1Z', '2026-12-17T09:00:00Z'),
+                             ('2026-02-31T09:00:00.123456Z', None), ('invalid.123Z', None),
+                             ('2026-12-17T09:00:00.000000Z', None), ('2026-12-17T09:00:00Z', None)]:
+            broadcast = self.resource(recipients=['project:fixture'])
+            item = broadcast['contents'][0]
+            item['text'] = json.dumps(dict(json.loads(item['text']), topic='news', created_ts=stamp))
+            row = {'id': 17, 'project_id': 9, 'kind': 'project'}
+            self.invoke(171, 17, replies=[broadcast, [row], {'message_id': 17, 'read': True}])
+            _, query = self.tool(1)
+            self.assertEqual(query['topic'], 'news')
+            self.assertEqual(query.get('since_ts'), bound)
+            self.assertFalse(query['mark_read'])
 
     def test_send_reply_idempotency_and_failure_never_replay(self):
         response = {'deliveries': [{'payload': {'id': 44}}]}
