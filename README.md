@@ -26,6 +26,76 @@ Run `build/cops --native-ids` to see the base IDs compiled on your host. Other o
 
 Run `23` to verify the installation. Individual operations use the corresponding local tools, including Git, ripgrep, OpenSSH and systemd. GitHub operations use an authenticated `gh`.
 
+## Source navigation and review shortcuts
+
+Use one lookup when the question spans several reads. In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree changes, whitespace checks and recent commits. `51 -p` includes patch hunks. For a name in an unfamiliar project, `29 NAME` finds the definitions and nearby uses across source files. `8 -o git review` finds the review command and its flags. `8 10 28 29 51 113 115 116 125` returns all eight argument lists in one call. `8 -f whole words` finds the flag for whole-word searches. Start with a command ID to narrow the search, as in `8 -f 29 refs` or `8 -f 510 ranges`. An exact long name without the dashes takes priority within that command. `508 -f` returns these entries as JSON.
+
+These examples run from the cops checkout. `results.json` stands for any JSON file with a `workflows` array.
+
+```sh
+28 -l -m diff cops.py
+29 -s diff_scopes,read_diff cops.py cops_review.py
+10 -wC2 read_diff cops.py
+10 -lc read_diff cops.py cops_review.py
+114 cops.py:1,7-10 cops_review.py:1-4 -C1
+113 README.md 'Concise local QA'
+115 results.json workflows
+116 results.json -p workflows task tokens.output -n3
+117 results.json -p workflows
+125 cops.py cops_source.py
+126 -lH cops.py cops_source.py
+```
+
+### Source navigation
+
+- `4 -f FILE -f OTHER build failed` finds paragraphs containing both words, even across lines. A blank line ends the paragraph. Use `-l` for ranges you can pass to `114`, `-n N` for page size, `-s N` to skip matches and `-c N` for excerpt length. `--save FILE` keeps all matching paragraphs. Without `-f` it searches the Markdown notes in `$XDG_CONFIG_HOME/cops/context` (default `~/.config/cops/context`) or `--dir DIR`. Select one note with `-t NAME` and add the active Codex memory file with `-m`.
+- `10 -wC2 WORD PATH...` searches whole words and merges neighboring windows within a file. A heading like `@@20-26:22,24` means lines 20 through 26 with hits on lines 22 and 24. `510` returns blocks with line ranges, match locations and source lines. `-n` caps matching lines across files, preserving trailing context. Common explicit-file literal searches run in-process. Regexes, traversal and Unicode word or case rules use ripgrep.
+- `10 -S PATTERN PATH...` returns the smallest enclosing declaration for each matching source line. Use `10 -Sl retry src` to find names and ranges first. For example, `12-28:15,21 Client.fetch` means that `Client.fetch` contains hits on lines 15 and 21. Its body appears once with `-S`. File-level matches show the matched line as `<module>`. Directory searches use the languages supported by `28`. Counts, limits and offsets apply to matching lines before grouping. Use `510 -S` for structured blocks and `--save FILE` with `-c` for all pages.
+- `10 -f PATTERN DIR` lists paths whose contents match. Use `10 -fc` for a count and a page, `10 -fn0` for the count alone or `510 -fc` for JSON. Counting, `-s` and `-n` operate on the matching paths. `--save FILE` keeps the full list on a counted search. Use `21` to search filenames.
+- `10 -L PATTERN FILE` merges consecutive matching lines. A result like `FILE:2-8,12` works directly as `114 -b FILE:2-8,12`. Counts and pages use matching lines before merging. `510 -L` returns inclusive `[first, last]` pairs in `locations[].ranges`. Use `-l` for individual line numbers.
+- `10 -tn5 ERROR build.log` returns the last five matching lines in their original order. Add `-c` for the total and a continuation, or `-s5` to skip the last five and read the preceding page. `-t` also works with context, column previews, locations, enclosing declarations and searches for matching paths. Order follows the input paths and line numbers. Use `-p` to cap hits per file before selecting the page.
+- `10 -p1 PATTERN DIR` shows one example per file in path order. `-p N` caps matching lines in each input before `-n`, `-c`, `-s` and `--save`. Use `10 -lp1` for the first location in each file or `10 -Slp1` for its enclosing declaration. Additional hits inside trailing context are shown as neighbors.
+- `10 -W24 PATTERN FILE` shows the first hit on each matching line as `LINE:COLUMN:TEXT`. The column counts bytes starting at 1. `-W N` keeps up to N characters before the hit and N starting at it. An ellipsis marks each cut. Use `510 -W24` for JSON, `-p1` for one sample per file and `--save FILE` for complete matching lines. Use `-C`, `-S`, `-l` and `-f` separately.
+- `10 -n0 PATTERN DIR` counts matching lines across files. `21 -n0 PATTERN DIR` counts matching paths. Both omit sample rows, preserve the no-match exit status and can write all matches with `--save FILE`.
+- `11 -t20 FILE` reads the last 20 physical lines. Use `11 -nt20 FILE` to include absolute line numbers or `511 -t20 FILE` for the first line number and a JSON array. Plain text without line numbers can skip the prefix of a large log. Numbered output, JSON and saves also count earlier lines.
+- `114 -b FILE:1-3,-5` reads the first three and last five lines, merging any overlap. `-5` selects up to five lines at the end. Use `-C0` for labels or `614 -C0` for JSON. The usual two lines of context also apply to suffixes when you omit `-b` and `-C`. Git examples include `114 -Gb HEAD:FILE:-3 :FILE:-3 FILE:-3`. Enclosing declaration queries (`-s` and `-l`) require explicit line numbers.
+- `10 -lc WORD PATH...` counts matching lines and groups a page of locations by path. `21 -cn20 '' DIR` counts files and returns the first 20 paths. For either search, `-s N` skips N results in path order and implies `-c`. With counting enabled, `--save FILE` keeps the entire result. An empty page returns 1.
+- `114 FILE:12,16-20 OTHER:42` reads all requested windows with two lines of context. Overlap is merged within each file. Copy individual locations from `10 -l`, quoting each filename as needed. Use `-C0` for exact ranges and `614` for structured blocks. `11 FILE` and `30 REV:PATH` accept zero, one or two line numbers for the full input, one line or an inclusive range.
+- `114 -G HEAD:FILE:42 :FILE:43 FILE:43` reads the committed, staged and working copies together. Each location has its own line number or range list. With `-G`, the revision and index paths follow Git’s `REV:PATH` syntax. Use paths from the repository root for these and ordinary local paths for working files. `114 -Gl` shows the enclosing declarations, `114 -Gs` reads their bodies and `614 -G` returns JSON. Git inputs use `git cat-file` with NUL-delimited requests and responses. Without `-G`, colons in filenames remain literal.
+- `29 -Gr0 Client.read HEAD:FILE :FILE FILE` compares a definition across committed, staged and working files when the line numbers differ. Drop `-r0` to include lexical references in the requested versions. `28 -Gl REV:FILE` lists declarations by range. `27 -G NAME HEAD:FILE FILE` reads Python bodies. Use explicit files with `-G`. Git inputs have the same 4 MiB per-file source limit as `28` and `29`.
+- `114 -b FILE:4,9-11 OTHER:3` prints just the requested lines. It groups files in order of first appearance, then prints each selected line once in source order. Use `114 -Gb HEAD:FILE:3,7 FILE:3,7` to compare exact lines without headers. Bare text requires a complete read. JSON and saved blocks retain paths and line numbers.
+- When you have a line number from a test or search, `114 -s FILE:42,50-51` reads the smallest named declaration enclosing each request, including decorators in Python. Multiple hits in the same declaration return one copy. `114 -l` gives just the ranges and names. Both use the languages and 4 MiB per-file limit of `28`. At module level or across declarations, you get the exact requested range labeled `<module>` (a null name in `614`). If several declarations occupy the same lines the last one in parser order wins. A `?` after the range marks a partial parse.
+- `28 [PATH ...]` lists signatures and ranges. Use `28 -l` for names and coordinates only. `-m TEXT` filters qualified names, ignoring case. Use `-s N` for the next page of 60 declarations or change the page size with `-n`.
+- `29 NAME[,NAME...] [PATH ...]` accepts a short name or a qualified suffix such as `Client.read` or `Client::read`. It shows up to six bodies and eight reference lines outside matching bodies. Use `-n N` for more bodies, `-r0` to skip references or `-a` for all reference lines. `29 -l` groups reference locations by scope and omits source text. `29 -s` prints signatures and reference lines. `529` includes paths and enclosing names. References match the final identifier lexically, so comments, strings and unrelated uses can appear. Use `27` for a known Python file when only the definition matters.
+- `28` and `29` read current files without importing the inspected program. Directory searches use ripgrep ignore rules. Narrow the search with paths, `-g GLOB` or `--hidden`. Explicit files are read directly. Python uses its AST. Local Tree-sitter parsers cover C, C++, Go, Rust, Java, JavaScript, TypeScript, TSX, C#, Ruby and Bash. Ranges cover physical lines, which may include another declaration on the same line. Syntax trees are best effort for macros and incomplete code. A `?` after a range marks an incomplete parse. There is a 4 MiB limit per source file.
+- `--save FILE` on `28` or `29` keeps all matches before paging or limits. `-r0` still disables reference collection. Missing names return 1. Unreadable, oversized or invalid Python input returns 2 with partial results when available.
+
+To size a change, `28 -c -m TERM DIR` counts matching declarations. `29 -c NAME DIR` counts definitions and lexical reference lines outside the selected bodies, including matches in comments or strings. Add `-r0` to skip references. Counts cover all results before paging, and `--save FILE` retains the full rows. Use `528 -c` or `529 -c` for named JSON totals.
+
+The local `27`, `28`, `29`, `10 -S`, `51 -S` and `114 -s` or `-l` readers can reuse declaration coordinates. Every hit checks the current file or Git blob contents with SHA-256. The index keeps qualified names, line numbers and locations of header fragments. It stores no file paths, function bodies or parameter defaults. If a whole document is too large for one entry, the index can keep complete matches for one `27` name, one `28 -m` filter, one `29 -r0` name or up to 64 exact line ranges for a scope query. For large Python files, a compact entry can also cover all names and line ranges for up to 4,096 declarations, so changing the query can reuse the same parse. It stores distances between declarations and can recover names from the verified source. Requests that need uncached signatures still use the parser. The index uses up to 256 files of 8 KiB each under `$XDG_RUNTIME_DIR`, in a directory named for the index format and Python implementation, such as `cops-spans-v5-cpython-314`. If the runtime directory is missing, shared or unsafe, the reader parses directly. Set `COPS_SOURCE_CACHE=0` to disable reads and writes. Removing the index only makes the next lookup cold.
+
+For large Python modules, COPS can parse one section at a time and release function bodies as it goes. If a section fails to parse or raises a warning, COPS retries the original module to report its exact line numbers. Repeated reads support UTF-8 files with a byte-order mark or CRLF line endings. Encoding declarations still go through Python.
+
+### Reviews and structured data
+
+- `51 [DIR]` checks staged and unstaged changes separately, reports untracked paths and leaves the index alone. `-l N` appends abbreviated commit IDs and subjects. `-p` adds hunks with two context lines. `-U N` selects the context size. `--staged` limits the review to the index. For a large staged change, `51 --staged -p -n3` previews three patches while checking whitespace and counting changes across the entire selection. `--range BASE..HEAD` compares endpoints and `--range BASE...HEAD` starts at the merge base. With a range, `-l N` lists commits reachable from HEAD but outside BASE. Conflicts and whitespace failures return 1. `551 -p` includes the original Git patches and `--save FILE` retains all rows and diagnostics.
+- `51 -L` adds exact line ranges without patch text. `-4,6-8 +4-7` means old lines 4 and 6–8 were removed and new lines 4–7 were added. The old and new sides are HEAD and index for staged edits, index and working file for unstaged edits, or the two sides of `--range`. Use `551 -L` for inclusive `lines.old` and `lines.new` pairs. Binary files and unresolved patch boundaries have `lines: null`. Use `-p` or `-U` separately.
+- `51 -S` groups these ranges by the smallest enclosing declaration on each side of the diff. For example, `-18 +20 Client.read` means a deletion at line 18 and an addition at line 20 within `Client.read`. Renamed declarations get separate entries. `<module>` means outside a declaration. `?` marks a partial parse. `<unresolved>` keeps the ranges when a source exceeds 4 MiB, parsing fails or the working copy no longer matches Git’s content. Other file types keep the plain ranges. `551 -S` adds `symbols` with `name`, `old`, `new` and any `incomplete` or `unresolved` flags. Use `--staged`, `--range` and `-g` as with `-L`.
+- `51 -g src -g tests -p -l2` limits status, changes, checks, patch and history to the selected Git pathspecs. Paths are relative to the worktree root, even from a subdirectory. Quote globs. The `paths` heading and `pathspecs` JSON field identify the scope of a clean or passing result. The same filter works with `50` and `153`.
+- `12 42` lists paths in a PR, `12 @main` lists those changed by a remote commit and `13 HEAD` lists the local Git tree. Add a literal substring to filter names. Add `-n20` for the total and first page, `-n0` for only the total, or `-s20 -n20` for the next page. `-s` alone uses a page of 40. A final `+ -s N` gives the next offset. `--save FILE` keeps all matching paths. On a GitHub file limit warning, counts cover only the paths GitHub returned.
+- `37 HEAD HEAD~1 HEAD:README.md` resolves several objects in order. Use `42 -f` or `51 -f` for full commit IDs. In a full review, `@` in the history stands for the reviewed commit already printed in the heading.
+- `113 FILE` lists Markdown sections with inclusive line ranges. Add one or more headings to read them with nested content in source order. Exact case-insensitive title matches win over substrings. Fenced examples and quoted headings stay out of the outline.
+- `115 FILE [FIELD]` inspects JSON keys, types and lengths without printing scalar values. Arrays include a description of one item. `116 FILE COLUMN...` projects tab-separated fields. Use dot paths, `-p FIELD` for nested arrays and repeated `-w KEY=VALUE` for exact scalar matches. `?` denotes a missing column. `616` preserves JSON types and omits missing fields. Both readers detect `.jsonl` and `.ndjson` or accept `--jsonl`. `-n N` changes the default of 12 and `-t` selects from the end, keeping the original order. `--save FILE` on `116` keeps the selected rows with complete cells.
+- `116 -ctn5 -wstate=failed FILE id message` gives the exact number of matching rows and the last five examples. `117 FILE` counts rows. `117 FILE state` ranks groups by frequency, breaking ties in first-seen order. `617` distinguishes missing fields, nulls, numbers, strings, arrays and objects. Use the same `-p` and `-w` as for `116`. `117 --save FILE` saves every group.
+- `7 -f DIR` prints filesystem capacity without walking the directory. `121 -la DIR 5` includes hidden names and prints modification time in nanoseconds, size, octal mode, type and name.
+- `125 FILE...` counts physical lines per file, including an unterminated last line. `625` pairs each operand with its count.
+- `126 PATH...` prints modification time in nanoseconds, bytes, octal mode, type and the supplied path. Add `-l` for physical lines or `-H` for SHA-256. `-lH` computes both in one pass over each regular file and inserts them before the path. Add `-L` to follow symbolic links. `626` returns named JSON fields in input order.
+
+Text beyond the 6,000-character preview gets a recovery path and a `tail -c+N` byte offset. Substitute the quoted path for `FILE` to read only the unseen suffix, even when the preview contains multibyte characters. Use `--save` for full selected fields when individual values were abbreviated.
+
+For large JSON line reads (`511` and `530`), the native reader holds the result until it has checked the selected bytes and any Git exit status. A private temporary file limits process memory. On a memory-backed temporary filesystem its contents also consume RAM. When liblz4 is available the reader compresses repetitive blocks. It only loads this library on a large read.
+
+
 ## One-token commands for agents
 
 Search by topic. For example, `8 fs mode` returns `123 file # fs mode`. Run `123 /dev/null` to get its permissions. Use `8 123` when you need additional options. In signatures, the text after `#` is the operation name. Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
@@ -49,7 +119,7 @@ Set `GIT_PROGRESS_DELAY=10` in the agent’s shell environment to delay Git’s 
 
 ## Native source reads for agents
 
-`cops-read FILE [FIRST [LAST]]` writes source bytes. Lines are one-based and inclusive. A single bound reads through EOF. Read several files or ranges in order with `r src/main.py 40 80 tests/test_main.py 1 20`. The reader concatenates the results and stops on the first error. Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. [Command costs and timings](benchmarks/source-ranges.md). Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.12.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+`cops-read FILE [FIRST [LAST]]` writes source bytes. Lines are one-based and inclusive. A single bound reads through EOF. Read several files or ranges in order with `r src/main.py 40 80 tests/test_main.py 1 20`. The reader concatenates the results and stops on the first error. Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](benchmarks/source-ranges.md). Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -72,7 +142,7 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.12.0/cops_pytest_agent-0.12.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**. With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops_pytest_agent-0.13.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**. With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 
 Set `COPS_PYTEST=warnings` to include one bounded warning example on a successful run. The full warning report remains available through the printed log path. An explicit `--disable-warnings` suppresses the example. [Measured cost on a release task](benchmarks/pytest_warnings.md)
 
@@ -90,11 +160,11 @@ In four fresh Click repair sessions, all four agents passed. The two agents with
 
 ## Agent Mail
 
-`178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. After a peek, use its highest ID in `170 @ID [N]` to return only higher IDs in the recent unread page. An unchanged page produces zero bytes. If another newer row follows a full page, the command returns status 1 and asks for a larger limit. Keep the same ID while increasing the limit. Plain `170` shows the current unread page, including older messages. A server can silently cap either page. In a replay of 34 repeat checks, the ID filter saved 907 command-plus-output tokens. Three other checks needed previously unseen older headers. [Historical polling replay](benchmarks/mail-peek-history.md) `174` acknowledges a message explicitly.
+`178` takes one unread message in one server call. It prints the sender, subject, and up to 320 characters of the body. When the body continues, the last line is the exact command to read it in full. `170` peeks at unread headers without changing their read status. `170 -b 3` includes up to 320 characters of each of three bodies in the same request and leaves them unread. `670 -b` includes a `truncated` flag. Repeat peeks can use `170 @ID [N]` to show only higher message IDs. An unchanged page produces zero bytes. On a page overflow, keep the cutoff and raise N. Plain `170` also shows older unread messages. A server can silently cap either page. In a replay of 34 repeat checks, the ID filter saved 907 command-plus-output tokens. Three other checks needed previously unseen older headers. [Historical polling replay](benchmarks/mail-peek-history.md) `174` acknowledges a message explicitly.
 
 | Agent command | Operation |
 | --- | --- |
-| `170 [@ID] [N]` · `178 [N]` | Peek at unread headers (default 20), or take unread messages (default 1). |
+| `170 [-b] [@ID] [N]` · `178 [N]` | Peek at unread messages (default 20) or take them (default 1). `-b` adds body previews to a peek. |
 | `179` · `179 CURSOR [N]` | Position at the delivery tail, or fetch the following delivery headers (default 20, maximum 1000). |
 | `171 ID` · `172 ID BODY` | Read a delivered message in full, or reply in its thread. |
 | `173 TO SUBJECT BODY` | Send a message. Add `--thread` or `--topic` when needed. Send and reply accept `--key` for server idempotency. |
@@ -150,7 +220,7 @@ The cops-owned profile uses batch authentication, an 8-second connection timeout
 
 SSH previews default to 4,000 bytes per stream (`--chars`). Full binary stdout/stderr logs are retained under `$XDG_STATE_HOME/cops/ssh` (default `~/.local/state/cops/ssh`), in private directories with mode-0600 files. Results include the log paths. These logs may be removed when no longer needed; no automatic log-deletion job is installed. `--save` on `ssh` saves the structured result and log references.
 
-Add `--host HOST` to job, JSON, repository, process, service, and disk inspection. The local source is sent to a Python 3.9+ worker and loaded in memory; no remote cops installation or persistent source files are needed. Remote results identify hostname, user, home, OS, and release. Input paths resolve on the target; quote `~/…` to prevent local shell expansion. `--save FILE` always writes locally, with full fetched data. Remote watch results stream as they change. Transport failures expose stderr and full log paths, including failures after a stream has begun.
+Add `--host HOST` to job, JSON, repository, process, service, and disk inspection. A Python 3.9+ worker loads compressed local code in memory. The build records the source spans needed by each handler. If the source digest or index is stale, the worker can use the full module instead. Large, compressible responses use zlib. A decoded record must fit within 64 MiB. This requires no remote cops installation or persistent source files. Remote results identify hostname, user, home, OS, and release. Input paths resolve on the target; quote `~/…` to prevent local shell expansion. `--save FILE` always writes locally, with full fetched data. Remote watch results stream as they change. Transport failures expose stderr and full log paths, including failures after a stream has begun.
 
 ## Job inspection
 
@@ -202,6 +272,7 @@ Compare both the command text and the returned output on equivalent inputs when 
 | `98 NUMBER` | State, full head SHA, merge SHA and PR URL. An empty third column means there is no merge commit. |
 | `67 [RESOURCE ...]` | Remaining requests, limit, used requests and reset epoch. Defaults to core, search and graphql. Use `core --remaining` for a single count. |
 | `144 UNIT ...` | Unit ID, active state, substate and main exit status. Missing units are identified and return exit 1. |
+| `144 -u api.service db.service` | Get state and resource use for both units with one systemctl query. Appends main PID, memory bytes, cumulative CPU nanoseconds and task count. Absent properties leave empty columns. Use `644 -u` for named JSON fields. |
 | `145 UNIT -n N` | The last N journal messages in order, default 20. Supports `--since`. |
 | `132 PID` | Elapsed process time, lifetime CPU percentage and resident KiB, in that order. An absent PID returns exit 1. |
 | `6 URL` | Final HTTP status after a GET and redirects. Use `152 URL` to include the final URL. A received 404 is a successful status read. Transport failures return an error. |
@@ -209,6 +280,8 @@ Compare both the command text and the returned output on equivalent inputs when 
 Both service reads default to the user manager and accept `--system`. They and `process usage` also support `--host HOST`. The selected source range or matching lines are available through `--save FILE` when a text preview reaches the output limit.
 
 ## GitHub issues and Actions runs
+
+`68 issue NUMBER` combines state, title, label names and assignee logins. `68 pr NUMBER` combines state, commit IDs, URL and branches. `68 run ID` combines run and job outcomes. Pass fields to choose the reply, for example `68 issue 42 title labels.name` or `568 run 42 jobs.0.status`. Each view invokes `gh` once. `76 NUMBER -cu -n2 -m160` gets the comment total, permalinks and two short bodies. `--save FILE` keeps the fetched bodies in full. `62 PATH 31 34 -n` prints four numbered lines of a GitHub file. The requested range limits displayed output, while GitHub still supplies the file contents.
 
 ```sh
 79 OWNER/REPO 123 --last 2
@@ -219,6 +292,8 @@ Both service reads default to the user manager and accept `--system`. They and `
 `issue inspect` reads the issue body and the newest comments in one GitHub query. The default is three comments, oldest first within the selected tail. `--last 0` returns the issue and total comment count. `--chars` controls each body's preview length. `--save FILE` includes the full bodies of the issue and the selected comments.
 
 `run inspect` shows the run ID, attempt, commit, status, job totals, and active or unsuccessful steps. It puts unsuccessful and active jobs first. `--limit` bounds the displayed jobs. Omit the ID to select the latest run, optionally filtered by `--workflow`, `--branch`, or `--commit`. `run watch` selects the ID once, then prints the initial summary and subsequent changes. The interval defaults to ten seconds and the deadline to five minutes. Use `--json` for one object per update or `--save FILE` for the most recently emitted full GitHub snapshot.
+
+Use `85 owner/repo 42 -q` to find the failing job and step, or `86 owner/repo -q -w ci.yml -b main` to watch the latest matching run. `-c` selects a commit and `-n` sets the job limit. Brief mode shows the run ID and attempt, overall state and counts for every job state. Rows contain the state, job ID, name and relevant steps for unsuccessful or active jobs. `+N` counts additional jobs in those two categories. The watch selects the run once and keeps its ID even if another run starts. Selection and polling share the `--timeout` budget. A brief text watch repeats a row only when it changes or a new attempt starts. Brief JSON updates include the current visible rows and `jobs_more` each time. `--save` still keeps the full response.
 
 Inspecting a run returns 0 after a successful read, including for a failed run. Watching returns 0 on success, 3 for other completed conclusions, and 124 on timeout. An empty latest-run search returns 1.
 
@@ -243,6 +318,18 @@ Repository inspection collects branch/upstream/ahead/behind metadata, dirty path
 Context search uses literal case-insensitive words, requiring every word in the same paragraph. Pass `--dir PATH` to search Markdown files directly inside a directory. By default, cops reads `$XDG_CONFIG_HOME/cops/context` or `~/.config/cops/context`. Use `--topic NAME` to search just `NAME.md`. `--memory` includes the active `$CODEX_HOME/memories/MEMORY.md` (default `~/.codex`). An explicitly requested topic or memory file must exist; missing sources are read failures rather than empty search results. Results include source line numbers; no generated memory database is edited.
 
 JSON selection supports dot paths and numeric array indexes, for example `source.record_url` and `events.0.start`. Missing fields are listed explicitly. JSON input is capped at 32 MiB. Selected or saved non-finite numbers (`NaN`/infinities) fail with exit code 2 rather than producing invalid JSON. A failed save preserves the previous destination and removes the temporary file. Use existing tools such as `jq` for more complex transformations.
+
+## Optional parsers and rebuilds
+
+The native front end runs fast paths for common operations, including numeric help on ordinary 80-column pipes. Some options, encodings and large inputs use the Python implementation. The build detects optional MD4C and utf8proc libraries for native Markdown reads. `make parsers` installs the pinned binary wheels in `requirements-parsers.txt` under `build/grammars` for non-Python source navigation and Markdown. The hashes target Linux x86-64 with CPython 3.14. Ordinary CLI calls never install dependencies.
+
+The parser installer stages a complete hash-checked tree before replacing the current one. Replacing an existing tree needs GNU `mv` with `--exchange` and `--no-copy` on a filesystem that supports exchanging directories. Large grammar libraries use zstd. The reader expands only the grammars requested by a cold lookup, using an anonymous memory file or a temporary file. A Python-only change regenerates command metadata. If the native inputs and executable still have their recorded checksums, a rebuild skips the C compiler. Use `make -B` to force compilation.
+
+```sh
+make parsers
+make install BINDIR="$HOME/.local/bin"
+23 --json
+```
 
 ## Exit codes
 

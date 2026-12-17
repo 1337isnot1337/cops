@@ -1,14 +1,38 @@
+/* Keep each result aligned with a single input, including repeated refs.
+ * The path after a colon can contain characters that would denote a range. */
+static bool git_single_object(const char *ref) {
+    if (*ref == '^') return false;
+    for (const char *p = ref; *p && *p != ':'; ++p)
+        if ((p[0] == '.' && p[1] == '.') || (p[0] == '^' && p[1] && strchr("@!-", p[1]))) return false;
+    return true;
+}
+
+static int git_object_list(const char *value, int count, bool json, struct output *out) {
+    out->capacity = 8192;
+    out->json = json;
+    if (json) append(out, "{\"shas\":[");
+    for (int i = 0; i < count; ++i) {
+        size_t n = strspn(value, "0123456789abcdef");
+        if ((n != 40 && n != 64) || value[n] != (i + 1 < count ? '\n' : '\0')) return DEFER;
+        if (json) append(out, "%s\"%.*s\"", i ? "," : "", (int)n, value);
+        else append(out, "%.*s\n", (int)n, value);
+        value += n + 1;
+    }
+    if (json) append(out, "]}\n");
+    return 0;
+}
+
 /* Ask Git itself so worktrees, packed refs and SHA-256 repositories retain Git semantics. */
 static int git_scalar(int id, int argc, char **argv, bool json, struct output *out) {
-    if (argc > (id >= 37 ? 1 : 0)) return DEFER;
+    enum { MAX_REFS = 256 };
+    if (argc > (id == 37 ? MAX_REFS : id == 38 ? 1 : 0)) return DEFER;
+    bool batch = argc > 1;
     const char *ref = argc ? argv[0] : "HEAD";
-    if (!*ref || *ref == '-' ||
-        strspn(ref, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/@{}~^:-") !=
-            strlen(ref))
-        return DEFER;
+    for (int i = 0; i < argc; ++i)
+        if (!*argv[i] || argv[i][0] == '-' || !valid_utf8(argv[i])) return DEFER;
     static const char *const labels[] = {"root", "branch", "upstream", "origin", "sha", "count"};
     const char *field = labels[id - 33];
-    const char *cmd[8] = {"git"};
+    const char *cmd[MAX_REFS + 6] = {"git"};
     switch (id) {
     case 33:
         cmd[1] = "rev-parse";
@@ -30,9 +54,19 @@ static int git_scalar(int id, int argc, char **argv, bool json, struct output *o
         break;
     case 37:
         cmd[1] = "rev-parse";
-        cmd[2] = "--verify";
+        cmd[2] = batch ? "--revs-only" : "--verify";
         cmd[3] = "--end-of-options";
         cmd[4] = ref;
+        if (batch) {
+            for (int i = 0; i < argc; ++i) {
+                if (!git_single_object(argv[i])) {
+                    fputs("cops: expected one object ID per revision\n", stderr);
+                    return 2;
+                }
+                cmd[4 + i] = argv[i];
+            }
+            cmd[4 + argc] = "--";
+        }
         break;
     case 38:
         cmd[1] = "rev-list";
@@ -51,7 +85,7 @@ static int git_scalar(int id, int argc, char **argv, bool json, struct output *o
     result = DEFER;
     if (cap.status < 0) goto done;
     bool success = cap.status == 0;
-    char value[TEXT_LIMIT + 2];
+    char value[MAX_REFS * 65 + 2];
     ssize_t size = pread(success ? cap.out_fd : cap.err_fd, value, sizeof(value) - 1, 0);
     if (size < 0 || size == (ssize_t)sizeof(value) - 1) goto done;
     value[size] = 0;
@@ -68,6 +102,10 @@ static int git_scalar(int id, int argc, char **argv, bool json, struct output *o
         if (strlen(s) > 1200) goto done;
         fprintf(stderr, "cops: %s %s %s: %s\n", cmd[0], cmd[1], cmd[2], *s ? s : "command failed");
         result = 2;
+        goto done;
+    }
+    if (batch) {
+        result = git_object_list(s, argc, json, out);
         goto done;
     }
     if (id == 38 && (!*s || strspn(s, "0123456789") != strlen(s))) goto done;

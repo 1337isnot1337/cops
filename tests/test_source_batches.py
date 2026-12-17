@@ -1,3 +1,4 @@
+import concurrent.futures
 import os
 from pathlib import Path
 import re
@@ -58,6 +59,40 @@ class SourceBatches(unittest.TestCase):
         self.assertEqual(self.read('@1', '@2', '@3').stdout, wanted)
         (self.root / '2-4').write_bytes(b'literal')
         self.assertEqual(self.read('a', '25-30', '--', '2-4').stdout, b'literal')
+
+    def test_late_slices_and_out_of_order_recovery(self):
+        lines = [f'{i}: this is source text large enough to refer to in a later call\r\n'.encode()
+                 for i in range(10000)]
+        lines[-1] = lines[-1].rstrip()
+        full = b''.join(lines)
+        (self.root / 'a').write_bytes(full)
+        self.assertEqual(self.read('a').stdout, full)
+        ranges = ('320-329', '5080-5090', '9990-11000')
+        repeat = self.read('a', *ranges)
+        self.assertEqual(repeat.stdout, b'@1:320-329\n@1:5080-5090\n@1:9990-10000\n')
+        self.assertEqual(repeat.stderr, b'')
+        (self.root / 'a').unlink()
+        recovered = self.read('@1:9990-10000', '@1:320-329', '@1:5080-5090', '@1')
+        self.assertEqual(recovered.stdout, b''.join(lines[9989:] + lines[319:329] + lines[5079:5090]) + full)
+
+    def test_concurrent_batches_and_history_limit(self):
+        lines = self.data * 30
+        (self.root / 'a').write_bytes(b''.join(lines))
+        ranges = [f'{i}-{i}' for i in range(1, 513)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            first = list(pool.map(lambda _: self.read('a', *ranges[:32]).stdout, range(6)))
+        self.assertEqual(first.count(b''.join(lines[:32])), 1)
+        self.assertEqual(first.count(b''.join(f'@{i}\n'.encode() for i in range(1, 33))), 5)
+        more = self.read('a', *ranges[32:], '513-540')
+        self.assertEqual(more.stdout, b''.join(lines[32:]))
+        self.assertEqual(self.read('@1', '@512').stdout, lines[0] + lines[511])
+        self.assertNotEqual(self.read('@513', check=False).returncode, 0)
+
+    def test_no_repeated_raw_warning_for_empty_ranges(self):
+        (self.root / 'a').write_bytes(b'line\n@1')
+        result = self.read('a', '1-2', '3-4', '5-6', '8-8')
+        self.assertEqual(result.stdout, b'line\n@1')
+        self.assertEqual(result.stderr, b'cops-read: raw bytes [0,7)\n')
 
     def test_streamed_spans_across_buffers(self):
         lines = [b'x' * 40000 + b'\n', b'\0\n', b'k' * 70000 + b'\n', b'end']

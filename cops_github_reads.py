@@ -29,6 +29,12 @@ COLUMNS = {
     ('run', 'status'): ('status', 'conclusion'),
 }
 
+VIEW_DEFAULTS = {
+    'issue': ('state', 'title', 'labels.name', 'assignees.login'),
+    'pr': ('state', 'headRefOid', 'mergeCommit.oid', 'url', 'baseRefName', 'headRefName'),
+    'run': ('status', 'conclusion', 'jobs.name', 'jobs.status', 'jobs.conclusion'),
+}
+
 
 def add_github_reads(sub, domain):
     def parser(name, description, handler):
@@ -47,6 +53,9 @@ def add_github_reads(sub, domain):
         p = parser('recent', 'last N comments with date, author and full body', recent_comments)
         p.add_argument('number', type=positive_int)
         p.add_argument('-n', '--limit', type=positive_int, default=3, help='1–100 (default 3)')
+        p.add_argument('-c', '--count', action='store_true', help='include the total number of comments')
+        p.add_argument('-u', '--url', action='store_true', help='include a link before each body')
+        p.add_argument('-m', '--chars', type=positive_int, help='preview characters per body (--save keeps full bodies)')
     elif domain == 'pr':
         for name, description, handler in [
             ('files', 'paths changed by a PR', pr_files),
@@ -71,8 +80,11 @@ def add_github_reads(sub, domain):
         p.add_argument('path', nargs='?', default='.')
         p.add_argument('--ref', help='branch, tag or commit')
         p.set_defaults(contents_type='dir')
-        p = parser('file', 'UTF-8 contents of a GitHub file', repo_contents)
+        p = parser('file', 'UTF-8 GitHub file or inclusive line range', repo_contents)
         p.add_argument('path')
+        p.add_argument('first', nargs='?', type=positive_int, help='read just this line unless LAST is given')
+        p.add_argument('last_line', nargs='?', type=positive_int, metavar='last')
+        p.add_argument('-n', '--number', action='store_true', help='include line numbers')
         p.add_argument('--ref', help='branch, tag or commit')
         p.set_defaults(contents_type='file')
         for name, field, description in [
@@ -85,6 +97,56 @@ def add_github_reads(sub, domain):
         ).add_argument('number', type=positive_int)
         p = parser('workflows', 'workflow IDs, names and states, including disabled workflows', workflow_list)
         p.add_argument('-n', '--limit', type=positive_int, default=50)
+        p = parser('view', 'select multiple fields in one GitHub view request', selected_view)
+        p.add_argument('domain', choices=VIEW_DEFAULTS)
+        p.add_argument('number', type=positive_int)
+        p.add_argument('columns', nargs='*', metavar='FIELD',
+                       help='gh JSON field or dotted path, e.g. title labels.name jobs.0.status')
+        p.epilog = 'Defaults by view. ' + '. '.join(
+            key + ' → ' + ' '.join(values) for key, values in VIEW_DEFAULTS.items()) + (
+            '. Run defaults print one row per job after the run status.')
+
+
+def view_path(value, path):
+    if not path or value is None:
+        return value
+    key = path[0]
+    if isinstance(value, list):
+        if not key.isdigit():
+            return [view_path(item, path) for item in value]
+        index = int(key)
+        value = value[index] if index < len(value) else None
+    elif isinstance(value, dict):
+        value = value.get(key)
+    else:
+        return None
+    return view_path(value, path[1:])
+
+
+def selected_view(args):
+    columns = {}
+    for field in args.columns or VIEW_DEFAULTS[args.domain]:
+        if not re.fullmatch(r'[A-Za-z_]\w*(?:\.(?:[A-Za-z_]\w*|[0-9]{1,18})){0,63}', field, re.ASCII):
+            raise CopsError(f'invalid view field: {field}')
+        columns[field] = field.split('.')
+    fields = dict.fromkeys(path[0] for path in columns.values())
+    obj = gh_json(args, [args.domain, 'view', str(args.number)], fields)
+    if not isinstance(obj, dict) or not fields.keys() <= obj.keys():
+        raise CopsError('missing fields in gh view response')
+    row = {field: view_path(obj, path) for field, path in columns.items()}
+    if args.domain == 'run' and not args.columns:
+        jobs = obj['jobs']
+        if not isinstance(jobs, list) or not all(isinstance(job, dict) for job in jobs):
+            raise CopsError('invalid jobs in gh view response')
+        lines = ['\t'.join(tsv_cell(obj[k]) for k in ('status', 'conclusion'))]
+        lines.extend('\t'.join(tsv_cell(job.get(k)) for k in ('name', 'status', 'conclusion')) for job in jobs)
+    else:
+        cells = [tsv_cell(v) if isinstance(v, str)
+                 else json.dumps(v, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+                 for v in row.values()]
+        lines = ['\t'.join(cells)]
+    emit(args, row, lines, raw=obj)
+    return 0
 
 
 def show_value(args, field, value):
@@ -109,16 +171,36 @@ def view_columns(args):
     return emit_rows(args, [row], args.fields)
 
 
+def recent_query(count, url):
+    total = 'totalCount ' if count else ''
+    link = 'url ' if url else ''
+    return ('query($owner:String!,$repo:String!,$number:Int!,$last:Int!){repository(owner:$owner,name:$repo)'
+            '{issue(number:$number){comments(last:$last){' + total +
+            'nodes{createdAt author{login} ' + link + 'body}}}}}')
+
+
 def recent_comments(args):
     if args.limit > 100:
         raise CopsError('maximum comment count is 100')
-    query = (
-        'query($owner:String!,$repo:String!,$number:Int!,$last:Int!){repository(owner:$owner,name:$repo)'
-        '{issue(number:$number){comments(last:$last){nodes{createdAt author{login} body}}}}}'
-    )
-    nodes = read_issue(args, query, '-F', f'last={args.limit}')['comments']['nodes']
-    rows = [{**node, 'author': (node['author'] or {}).get('login')} for node in nodes]
-    return emit_rows(args, rows, ('createdAt', 'author', 'body'))
+    query = recent_query(args.count, args.url)
+    comments = read_issue(args, query, '-F', f'last={args.limit}')['comments']
+    rows, lines = [], []
+    result = {'total': comments['totalCount']} if args.count else {}
+    if args.count:
+        lines.append(f"{result['total']} comments")
+    for node in comments['nodes']:
+        row = dict(createdAt=node['createdAt'], author=(node['author'] or {}).get('login'))
+        if args.url:
+            row['url'] = node['url']
+        rows.append({**row, 'body': node['body']})
+        text = node['body'][:args.chars]
+        row['body'] = text + ('…' if text != node['body'] else '')
+        lines.append('\t'.join(map(tsv_cell, row.values())))
+    shown = rows if not args.chars else [
+        {**r, 'body': r['body'][:args.chars], 'body_truncated': len(r['body']) > args.chars} for r in rows]
+    if lines or getattr(args, 'json', False) or getattr(args, 'save', None):
+        emit(args, dict(result, rows=shown), lines, raw=dict(result, rows=rows))
+    return 0
 
 
 def api_repo(args):
@@ -160,6 +242,8 @@ def api_paths(args, endpoint, projection):
 
 
 def repo_contents(args):
+    if args.contents_type == 'file' and args.last_line is not None and args.first > args.last_line:
+        raise CopsError('first line must be at most the last line')
     repository = api_repo(args)
     path = PurePosixPath(args.path)
     if path.is_absolute() or '..' in path.parts:
@@ -171,10 +255,16 @@ def repo_contents(args):
         endpoint += '?' + urlencode({'ref': args.ref})
     raw = run(['gh', 'api', '-H', 'Accept: application/vnd.github.object+json', endpoint])
     content = json.loads(raw.stdout)
+    if not isinstance(content, dict) or not isinstance(content.get('type'), str):
+        raise CopsError('expected a GitHub contents response')
     if content['type'] != args.contents_type or content.get('submodule_git_url'):
         raise CopsError(f'expected {args.contents_type}, got {content["type"]} at {args.path}')
     if args.contents_type == 'dir':
-        entries = [{'type': e['type'], 'name': e['name']} for e in content['entries']]
+        members = content.get('entries')
+        if not isinstance(members, list) or any(not isinstance(e, dict) or not isinstance(e.get('type'), str)
+                                                or not isinstance(e.get('name'), str) for e in members):
+            raise CopsError('expected GitHub directory entries')
+        entries = [{'type': e['type'], 'name': e['name']} for e in members]
         lines = [e['type'] + '\t' + tsv_cell(e['name']) for e in entries]
         result = {'entries': entries}
         if len(entries) >= 1000:
@@ -183,9 +273,11 @@ def repo_contents(args):
         if entries or getattr(args, 'json', False) or getattr(args, 'save', None):
             emit(args, result, lines)
         return 0
-    if content['encoding'] == 'base64':
+    if not isinstance(content.get('sha'), str):
+        raise CopsError('expected a GitHub file SHA')
+    if content.get('encoding') == 'base64' and isinstance(content.get('content'), str):
         data = base64.b64decode(''.join(content['content'].split()), validate=True)
-    elif content['encoding'] == 'none' and re.fullmatch(r'(?:[a-f0-9]{40}|[a-f0-9]{64})', content['sha']):
+    elif content.get('encoding') == 'none' and re.fullmatch(r'(?:[a-f0-9]{40}|[a-f0-9]{64})', content['sha']):
         # Larger files use a second request. Pin it to the blob from the metadata response.
         blob = repository + '/git/blobs/' + content['sha']
         raw = run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw+json', blob])
@@ -198,8 +290,15 @@ def repo_contents(args):
         text = data.decode('utf-8')
     except UnicodeDecodeError:
         raise CopsError(f'{args.path}: expected a UTF-8 text file') from None
+    full = {'path': args.path, 'sha': content['sha'], 'text': text}
+    if args.first is not None or args.number:
+        from io import BytesIO
+        from cops_reads import emit_lines, slice_lines
+        args.last_line = args.last_line or args.first or len(data) + 1
+        args.first = args.first or 1
+        return emit_lines(args, slice_lines(args, BytesIO(data)), path=args.path, sha=content['sha'], raw=full)
     if text or getattr(args, 'json', False) or getattr(args, 'save', None):
-        emit(args, {'path': args.path, 'sha': content['sha'], 'text': text}, [text], end='')
+        emit(args, full, [text], end='')
     return 0
 
 

@@ -3,31 +3,29 @@
 import os
 import sys
 
-# The ordinary symbol read needs only the Python parser and a bounded text result.
+# Ordinary source reads only need the language parser and a bounded text result.
 if __name__ == '__main__':
     name = os.path.basename(os.environ.get('_COPS_NATIVE_ARGV0', sys.argv[0]))
-    if name == '27' or (not name[:1].isdigit() and sys.argv[1:2] in (['symbol'], ['27'])):
-        from cops_symbol import plain_symbol
-        code = plain_symbol(sys.argv[1:] if name == '27' else sys.argv[2:])
+    words = [name, *sys.argv[1:]] if name[:1].isdigit() else sys.argv[1:]
+    if words and words[0] in ('27', '28', '29', '527', '528', '529', 'symbol', 'outline', 'focus'):
+        from cops_symbol import plain_read
+        code = plain_read(words[0], words[1:])
         if code is not None:
             sys.exit(code)
 
 import argparse
-from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
 import shlex
-import socket
 import subprocess
-import tempfile
 import time
 
 if __name__ == '__main__':
     sys.modules['cops'] = sys.modules[__name__]
 
 REMOTE_CHANNEL = None
-CAPTURED_ISSUE = None
+CAPTURED_VIEW = None
 OP_DEADLINE = None
 HUMAN_OUTPUT_CHARS = 6000
 
@@ -43,7 +41,7 @@ class CopsError(Exception):
     pass
 
 
-def run(argv, *, check=True, timeout=30, cwd=None):
+def run(argv, *, check=True, timeout=30, cwd=None, input_bytes=None, binary=False):
     env = {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'} if argv[0] == 'git' else None
     if argv[0] in ['ps', 'du', 'systemctl', 'journalctl']:
         env = {**os.environ, 'LC_ALL': 'C'}
@@ -51,15 +49,16 @@ def run(argv, *, check=True, timeout=30, cwd=None):
         timeout = min(timeout, OP_DEADLINE - time.monotonic())
         if timeout <= 0:
             raise subprocess.TimeoutExpired(argv, 0)
-    global CAPTURED_ISSUE
-    if CAPTURED_ISSUE is None:
-        result = subprocess.run(argv, capture_output=True, timeout=timeout, env=env, cwd=cwd)
+    global CAPTURED_VIEW
+    if CAPTURED_VIEW is None:
+        result = subprocess.run(argv, capture_output=True, timeout=timeout, env=env, cwd=cwd, input=input_bytes)
     else:
-        result, CAPTURED_ISSUE = CAPTURED_ISSUE, None
+        result, CAPTURED_VIEW = CAPTURED_VIEW, None
         if result.args != argv:
-            raise CopsError('captured issue response does not match command')
+            raise CopsError('captured view response does not match command')
     # Preserve NUL-delimited Git paths, including CR and non-UTF-8 filesystem bytes.
-    result.stdout = result.stdout.decode('utf-8', errors='surrogateescape')
+    if not binary:
+        result.stdout = result.stdout.decode('utf-8', errors='surrogateescape')
     result.stderr = result.stderr.decode('utf-8', errors='replace')
     if check and result.returncode:
         raise CopsError(f'{shlex.join(argv[:3])}: {result.stderr.strip()[:1200] or "command failed"}')
@@ -72,7 +71,10 @@ def read_json(path, *, with_mtime=False):
         stamp = os.fstat(f.fileno()).st_mtime if with_mtime else None
     if len(data) > MAX_JSON_BYTES:
         raise CopsError(f'{path}: exceeds the 32 MiB JSON input limit')
-    value = json.loads(data)
+    try:
+        value = json.loads(data)
+    except RecursionError as error:
+        raise CopsError(f'{path}: JSON nesting too deep') from error
     return (value, stamp) if with_mtime else value
 
 
@@ -95,6 +97,7 @@ def bounded(value, limit=1600):
 
 
 def save_json(path, value):
+    import tempfile
     path = Path(path).expanduser().absolute()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f'.{path.name}.', dir=path.parent)
@@ -110,6 +113,7 @@ def save_json(path, value):
 
 
 def output_artifact(text, prefix='text-'):
+    import tempfile
     from cops_remote import private_dir
     directory = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'cops/output'
     private_dir(directory)
@@ -124,12 +128,17 @@ def emit(args, result, lines, *, raw=None, end='\n'):
         REMOTE_CHANNEL(result, lines, raw)
         return
     if getattr(args, 'save', None):
+        import socket
         destination = Path(args.save).expanduser().resolve()
         sources = [result['file']] if 'file' in result else result.get('searched', [])
         remote = result.get('remote')
         same_machine = not remote or remote.get('hostname') == socket.gethostname()
         if same_machine and getattr(args, 'host', None) and args.command == 'job':
             validate_job_save(args)
+        if same_machine and isinstance(raw, dict) and 'diffs' in raw and 'root' in raw:
+            # The saved check can include renames and files beyond the displayed page.
+            sources = (Path(raw['root']) / change[key] for group in raw['diffs']
+                       for change in group['files'] for key in ('path', 'old_path') if key in change)
         if same_machine and any(destination == Path(source).resolve() for source in sources):
             raise CopsError('--save must not overwrite an input file')
         result['saved_to'] = save_json(args.save, raw if raw is not None else result)
@@ -145,26 +154,33 @@ def emit(args, result, lines, *, raw=None, end='\n'):
         if len(text) + len(end) > HUMAN_OUTPUT_CHARS:
             end = '\n'
             path = output_artifact(text)
-            footer = f'\n[Rendered output: {len(text)} characters; showing a bounded preview.]\nFull text: {path}'
-            text = text[:max(0, HUMAN_OUTPUT_CHARS - len(footer) - 1)] + footer
+            # Fixed width keeps the byte offset independent of the footer length.
+            footer = f'\n[Rendered output: {len(text)} characters. Rest: tail -c+00000 FILE]\nFull text: {path}'
+            preview = text[:max(0, HUMAN_OUTPUT_CHARS - len(footer) - 1)]
+            text = preview + footer.replace('+00000', f'+{len(preview.encode()) + 1:05d}', 1)
         print(text, end=end, flush=True)
 
 
-def emit_search(args, field, rows, lines, *, sources, error=''):
-    if error and not rows:
+def emit_search(args, field, rows, lines, *, sources, error='', total=None, full=None):
+    from cops_source import search_page
+    if error and not (rows or total):
         raise CopsError(error)
     if getattr(args, 'save', None):
         dest = Path(args.save).expanduser().resolve()
         if any(dest == Path(source).resolve() for source in sources):
             raise CopsError('--save must not overwrite an input file')
-    result = {field: rows}
+    result, lines, status = search_page(args, field, rows, lines, total)
     if error:
         result.update(partial=True, diagnostic=error)
-    if rows or getattr(args, 'json', False) or getattr(args, 'save', None):
-        emit(args, result, lines)
+    if rows or total is not None or getattr(args, 'json', False) or getattr(args, 'save', None):
+        raw = None
+        if full is not None and getattr(args, 'save', None):
+            raw = {**result, field: full}
+            raw.pop('next', None)
+        emit(args, result, lines, raw=raw)
     if error:
         raise CopsError(error)
-    return 0 if rows else 1
+    return status
 
 
 def pytest_command(args):
@@ -233,6 +249,7 @@ def job_summary(raw):
 
 
 def job_snapshot(path, pid=None, *, process_timeout=30):
+    from datetime import datetime, timezone
     path = Path(path).expanduser().absolute()
     if path.is_dir():
         path = next((path / f for f in JOB_FILES
@@ -444,10 +461,7 @@ def diff_files(text):
     return files
 
 
-def repo_check(args):
-    path = Path(args.path).expanduser()
-    root = run(['git', '-C', str(path), 'rev-parse', '--show-toplevel']).stdout.removesuffix('\n')
-    git = ['git', '-C', root]
+def diff_scopes(git, args):
     scopes = [('staged', ['--cached'])]
     revisions = {}
     if args.rev_range is not None:
@@ -460,13 +474,60 @@ def repo_check(args):
         scopes = [(args.rev_range, [revisions['base'] + dots + revisions['head']])]
     elif not args.staged:
         scopes.append(('unstaged', []))
+    return scopes, revisions
+
+
+def diff_paths(parser):
+    parser.add_argument('-g', '--pathspec', action='append', default=[], metavar='PATH',
+                        help='limit to a Git pathspec relative to the worktree root (repeatable)')
+
+
+def show_pathspecs(result, lines, paths):
+    if paths:
+        result['pathspecs'] = paths
+        lines.insert(0, 'paths ' + json.dumps(paths, ensure_ascii=False, separators=(',', ':')))
+
+
+def read_diff(git, spec, context=None, *, unmerged=False, paths=(), locations=False):
+    # Git can refresh timestamps in the index even with GIT_OPTIONAL_LOCKS=0.
+    diff = [*git, '-c', 'diff.autoRefreshIndex=false', 'diff', '--no-color', '--no-ext-diff',
+            '--no-textconv', '--no-relative']
+    options = [] if context is None else [f'--unified={context}', '--submodule=short']
+    # Git can emit combined diffs instead of NUL-terminated statistics for
+    # unresolved paths. Ask for the two streams separately in that case.
+    selection = [*spec, '--', *paths]
+    stats = run([*diff, '--numstat', '-z', *([] if unmerged else options), *selection],
+                binary=locations).stdout
+    patch = b'' if locations else ''
+    if context is not None:
+        if unmerged:
+            patch = run([*diff, *options, *selection], binary=locations).stdout
+        elif locations:
+            # The range reader needs only ASCII headers. Avoid copying the
+            # patch or decoding an entire diff to the width of its widest line.
+            split = stats.find(b'\0\0')
+            if split >= 0:
+                patch = memoryview(stats)[split + 2:]
+                stats = stats[:split]
+        else:
+            stats, _, patch = stats.partition('\0\0')
+    if locations:
+        stats = stats.decode('utf-8', 'surrogateescape')
+    files = diff_files(stats)
+    check = run([*diff, '--check', *selection], check=False)
+    if check.returncode not in (0, 2) or (check.returncode and not check.stdout):
+        raise CopsError(check.stderr.strip()[:1200] or f'git diff --check exited {check.returncode}')
+    return files, check, patch
+
+
+def repo_check(args):
+    path = Path(args.path).expanduser()
+    root = run(['git', '-C', str(path), 'rev-parse', '--show-toplevel']).stdout.removesuffix('\n')
+    git = ['git', '-C', root]
+    scopes, revisions = diff_scopes(git, args)
     groups, raw_groups, lines = [], [], []
     for name, spec in scopes:
-        diff = [*git, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative']
-        files = diff_files(run([*diff, '--numstat', '-z', *spec, '--']).stdout)
-        check = run([*diff, '--check', *spec, '--'], check=False)
-        if check.returncode not in (0, 2) or (check.returncode and not check.stdout):
-            raise CopsError(check.stderr.strip()[:1200] or f'git diff --check exited {check.returncode}')
+        files, check, _ = read_diff(git, spec, paths=args.pathspec)
         group = {'scope': name, 'passed': check.returncode == 0, 'files_total': len(files),
                  'added': sum(f['added'] or 0 for f in files), 'deleted': sum(f['deleted'] or 0 for f in files)}
         raw_groups.append({**group, 'files': files, 'diagnostics': check.stdout})
@@ -484,21 +545,44 @@ def repo_check(args):
             if groups[-1]['diagnostics_truncated']:
                 lines.append('  … additional diagnostics available with --save')
     result = {'root': root, 'passed': all(g['passed'] for g in groups), 'revisions': revisions, 'diffs': groups}
+    show_pathspecs(result, lines, args.pathspec)
     emit(args, result, lines, raw={**result, 'diffs': raw_groups})
     return 0 if result['passed'] else 1
+
+
+def passages(stream):
+    paragraph, start = [], 1
+    for number, line in enumerate(stream, 1):
+        if line.strip():
+            paragraph.append(line.rstrip('\n'))
+        else:
+            if paragraph:
+                yield start, '\n'.join(paragraph)
+                paragraph.clear()
+            start = number + 1
+    if paragraph:
+        yield start, '\n'.join(paragraph)
 
 
 def context_search(args):
     terms = ' '.join(args.terms).casefold().split()
     if not terms:
         raise CopsError('provide at least one nonblank search term')
-    base = args.directory
-    if base is None:
-        base = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'cops/context'
-    if args.topic is not None and (not args.topic or Path(args.topic).name != args.topic):
-        raise CopsError('--topic expects a note name without a directory')
-    paths = [base / f'{args.topic}.md'] if args.topic else sorted(base.glob('*.md'))
-    required = paths.copy() if args.topic else []
+    if args.skip is not None and args.skip < 0:
+        raise CopsError('skip must be nonnegative')
+    skip = args.skip or 0
+    if args.file:
+        if args.directory is not None or args.topic is not None:
+            raise CopsError('--file replaces the notes directory; omit --dir and --topic')
+        paths = list(dict.fromkeys(path.expanduser() for path in args.file))
+    else:
+        base = args.directory
+        if base is None:
+            base = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'cops/context'
+        if args.topic is not None and (not args.topic or Path(args.topic).name != args.topic):
+            raise CopsError('--topic expects a note name without a directory')
+        paths = [base / f'{args.topic}.md'] if args.topic else sorted(base.glob('*.md'))
+    required = paths.copy() if args.file or args.topic else []
     if args.memory:
         memory = Path(os.environ.get('CODEX_HOME', str(Path.home() / '.codex'))).expanduser() / 'memories/MEMORY.md'
         required.append(memory)
@@ -507,29 +591,34 @@ def context_search(args):
     for path in required:
         if not path.is_file():
             raise CopsError(f'context source not found: {path}')
-    matches, searched = [], []
+    page, searched = [], []
+    full = [] if getattr(args, 'save', None) else None
+    total = 0
     for path in paths:
         if not path.is_file():
             continue
         searched.append(str(path))
-        paragraph, start = [], 1
-        def flush():
-            text = '\n'.join(paragraph)
-            folded = text.casefold()
-            if text and all(term in folded for term in terms):
-                matches.append({'file': str(path), 'line': start, 'text': text})
         with path.open() as f:
-            for number, line in enumerate(f, 1):
-                if not line.strip():
-                    flush(); paragraph = []; start = number + 1
-                else:
-                    paragraph.append(line.rstrip('\n'))
-            flush()
+            for start, text in passages(f):
+                folded = text.casefold()
+                if not all(term in folded for term in terms):
+                    continue
+                total += 1
+                shown = skip < total <= skip + args.limit
+                if shown or full is not None:
+                    match = {'file': str(path), 'line': start, 'text': text}
+                    if full is not None:
+                        full.append(match)
+                    if shown:
+                        page.append(match)
     if not searched:
         raise CopsError('no context sources found')
     excerpts = []
-    for match in matches[:args.limit]:
+    for match in page:
         text = match['text']
+        if args.locations:
+            excerpts.append(dict(file=match['file'], line=match['line'], last=match['line'] + text.count('\n')))
+            continue
         folded = text.casefold()
         pos = min(folded.index(term) for term in terms)
         if len(folded) != len(text):
@@ -543,11 +632,22 @@ def context_search(args):
         excerpts.append({**match, 'line': match['line'] + text[:offset].count('\n'),
                          'text': text[offset:offset + args.chars],
                          'truncated': offset > 0 or len(text) > offset + args.chars})
-    result = {'query': ' '.join(args.terms), 'searched': searched, 'matches_total': len(matches), 'matches': excerpts}
-    lines = [f"{m['file']}:{m['line']}\n{m['text']}" + ('\n[excerpt truncated]' if m['truncated'] else '') for m in result['matches']]
-    lines.append(f'{len(matches)} matching passages; showing {len(result["matches"])}')
-    emit(args, result, lines, raw={**result, 'matches': matches})
-    return 0 if matches else 1
+    result = {'query': ' '.join(args.terms), 'searched': searched, 'matches_total': total, 'matches': excerpts}
+    raw = {**result, 'matches': full} if full is not None else None
+    if args.locations:
+        groups = {}
+        for m in excerpts:
+            a, b = m['line'], m['last']
+            groups.setdefault(m['file'], []).append(str(a) if a == b else f'{a}-{b}')
+        lines = [f"{path}:{','.join(spans)}" for path, spans in groups.items()]
+    else:
+        lines = [f"{m['file']}:{m['line']}\n{m['text']}" + ('\n[excerpt truncated]' if m['truncated'] else '') for m in excerpts]
+    lines.append(f'{total} matching passages; showing {len(excerpts)}')
+    if (args.skip is not None or args.locations) and skip + len(excerpts) < total:
+        result['next'] = skip + len(excerpts)
+        lines.append(f"+ -s {result['next']}")
+    emit(args, result, lines, raw=raw)
+    return 0 if page else 1
 
 
 def discussion_read(args):
@@ -600,6 +700,13 @@ def discussion_read(args):
     return 0
 
 
+def page_number(value):
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError('must be nonnegative')
+    return number
+
+
 def positive_int(value):
     number = int(value)
     if number <= 0:
@@ -627,156 +734,235 @@ def remote_flags(parser, *, timeout=True):
         parser.add_argument('--timeout', type=positive_float, default=30, help='operation budget seconds (default: 30)')
 
 
+class _ValidationFormatter(argparse.HelpFormatter):
+    # Argument validation checks metavar arity and help interpolation. Neither
+    # uses the terminal theme, which on Python 3.14 imports inspect/dataclasses.
+    def _set_color(self, color):
+        pass
+
+
+class CliParser(argparse.ArgumentParser):
+    if hasattr(argparse.ArgumentParser, '_get_validation_formatter'):
+        def _get_validation_formatter(self):
+            if self._cached_formatter is None:
+                self._cached_formatter = _ValidationFormatter(prog=self.prog, width=80)
+            return self._cached_formatter
+
+    def add_subparsers(self, **options):
+        # Without parent operands the default prefix is simply the program name.
+        if not self._get_positional_actions():
+            options.setdefault('prog', self.prog.strip())
+        return super().add_subparsers(**options)
+
+
 def parser(command=None):
-    from cops_mail import add_mail_parsers
-    from cops_codes import add_code_parsers
-    from cops_remote import ssh_run
-    from cops_inspect import process_inspect, service_inspect, disk_inspect, pr_inspect
-    from cops_github import add_github_parsers, add_pr_reads
-    from cops_inspect import file_search, remote_tip, repo_contains, search_scope_options, service_timers
-    from cops_inspect import process_usage, service_state, service_log
-    from cops_local_reads import add_file_shortcuts, add_repo_shortcuts, add_system_shortcuts
-    from cops_brief import add_brief_reads
-    from cops_lookup import add_lookups
-    from cops_reads import add_reads, add_repo_reads
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+    from cops_codes import COMMANDS, add_code_parsers
+
+    # Discovery and usage errors need the complete menu. Ordinary requests only
+    # load the module and argparse branch that will actually handle them.
+    if command == 'q' or command not in {route[0] for route in COMMANDS.values()} | {'id', 'link'}:
+        command = None
+    p = CliParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''cops [GROUP] lists commands. COMMAND --help lists options.
 cops link DIR installs IDs. c id GROUP VERB finds one. +500 for JSON.
 cops ssh HOST -- COMMAND ARG...''')
     output_flags(p)
     commands = p.add_subparsers(dest='command', metavar='COMMAND', required=True)
-    for register in (add_github_parsers, add_reads, add_brief_reads, add_lookups,
-                     add_code_parsers, add_mail_parsers, add_file_shortcuts):
-        register(commands)
-        # Each registrar completes its branches. Catalog queries inspect every branch.
-        if command != 'q' and command in commands.choices:
-            return p
-    q = commands.add_parser('frame', description='Codex Code Mode recipe for compact full shell results with named or positional metadata')
-    q.add_argument('format', nargs='?', choices=('p',), metavar='p', help='positional headers (default: named)')
-    output_flags(q); q.set_defaults(handler=shell_frame)
-    q = commands.add_parser('files', help='first matching paths from rg --files')
-    search_scope_options(q)
-    q.add_argument('pattern', nargs='?', help='path regex, optional for glob or hidden traversal')
-    q.add_argument('paths', nargs='*', metavar='DIR')
-    q.add_argument('-i', '--ignore-case', action='store_true')
-    q.add_argument('-n', '--limit', type=positive_int, default=30)
-    output_flags(q); q.set_defaults(handler=file_search)
-    q = commands.add_parser('pytest', help='compact pytest report')
-    q.add_argument('pytest_args', nargs=argparse.REMAINDER, metavar='PYTEST_ARG')
-    q.set_defaults(handler=pytest_command)
-    ssh = commands.add_parser('ssh', help='run commands/scripts over shared SSH')
-    ssh.add_argument('host'); ssh.add_argument('--cwd', help='remote working directory')
-    ssh.add_argument('--script', metavar='FILE', help='local Bash script, or - for stdin; otherwise use -- COMMAND ARG...')
-    ssh.add_argument('--timeout', type=positive_float, default=60)
-    ssh.add_argument('--connect-timeout', type=positive_float, default=8)
-    ssh.add_argument('--no-reuse', action='store_true')
-    ssh.add_argument('--chars', type=positive_int, default=4000, help='preview bytes per stdout/stderr stream (default: 4000)')
-    output_flags(ssh); ssh.set_defaults(handler=ssh_run)
-    job = commands.add_parser('job', help='job status and progress watching')
-    sub = job.add_subparsers(required=True)
-    for name, handler in [('status', job_status), ('watch', job_watch)]:
-        q = sub.add_parser(name, help='one snapshot' if name == 'status' else 'poll internally; print meaningful changes')
-        q.add_argument('path', help='JSON file or job directory (result.json, status.json, then progress.json)')
-        q.add_argument('--pid', type=positive_int, help='check this PID (otherwise use a top-level pid if present)')
-        if name == 'watch':
-            q.add_argument('--interval', type=positive_float, default=5, help='poll seconds (default: 5)')
-            q.add_argument('--timeout', type=positive_float, default=300, help='total seconds (default: 300)')
-            q.add_argument('--until', choices=['terminal', 'change'], default='terminal')
-        remote_flags(q, timeout=name != 'watch')
-        output_flags(q); q.set_defaults(handler=handler)
-    discussion = commands.add_parser('discussion', help='GitHub Discussion comments and cursors')
-    q = discussion.add_subparsers(required=True).add_parser('read')
-    q.add_argument('repo', metavar='OWNER/REPO'); q.add_argument('number', type=positive_int)
-    group = q.add_mutually_exclusive_group()
-    group.add_argument('--last', type=positive_int, help='last N comments, at most 100 (default: 5)')
-    group.add_argument('--since', metavar='CURSOR', help='read comments added after a previous next_cursor')
-    q.add_argument('--limit', type=positive_int, default=5, help='maximum new comments with --since (default: 5)')
-    q.add_argument('--chars', type=positive_int, default=1200, help='body characters per comment (default: 1200)')
-    output_flags(q); q.set_defaults(handler=discussion_read)
-    repo = commands.add_parser('repo', help='Git branch, changes, worktrees and diff checks')
-    sub = repo.add_subparsers(required=True)
-    add_repo_reads(sub)
-    add_repo_shortcuts(sub)
-    q = sub.add_parser('tip', help='print the full SHA of an exact remote branch')
-    q.add_argument('branch')
-    q.add_argument('--remote', default='origin')
-    output_flags(q); q.set_defaults(handler=remote_tip)
-    q = sub.add_parser('contains', help='is ANCESTOR in TIP? Quiet exit 0=yes, 1=no')
-    q.add_argument('ancestor', metavar='ANCESTOR')
-    q.add_argument('tip', metavar='TIP', nargs='?', default='HEAD')
-    output_flags(q); q.set_defaults(handler=repo_contains)
-    q = sub.add_parser('inspect')
-    q.add_argument('path', nargs='?', default='.')
-    q.add_argument('--limit', type=positive_int, default=20, help='maximum changed files/worktrees displayed (default: 20)')
-    remote_flags(q)
-    output_flags(q); q.set_defaults(handler=repo_inspect)
-    q = sub.add_parser('check', help='Git diff statistics and whitespace/conflict-marker checks')
-    q.add_argument('path', nargs='?', default='.')
-    scope = q.add_mutually_exclusive_group()
-    scope.add_argument('--staged', action='store_true', help='check only the staged diff')
-    scope.add_argument('--range', dest='rev_range', metavar='BASE...HEAD', help='check BASE..HEAD or BASE...HEAD')
-    q.add_argument('--limit', type=positive_int, default=12, help='file rows and diagnostic lines per diff')
-    remote_flags(q); output_flags(q); q.set_defaults(handler=repo_check)
-    context = commands.add_parser('context', help='find passages in notes/memory')
-    q = context.add_subparsers(required=True).add_parser('search', description='Literal, case-insensitive words; all words must occur in the same paragraph.')
-    q.add_argument('terms', nargs='+')
-    q.add_argument('--dir', dest='directory', type=Path, help='directory of Markdown notes (default: $XDG_CONFIG_HOME/cops/context or ~/.config/cops/context)')
-    q.add_argument('--topic', help='search one note by filename without the .md extension')
-    q.add_argument('--memory', action='store_true', help='also search the active CODEX_HOME memories/MEMORY.md')
-    q.add_argument('--limit', type=positive_int, default=5); q.add_argument('--chars', type=positive_int, default=1200)
-    output_flags(q); q.set_defaults(handler=context_search)
-    js = commands.add_parser('json', help='select JSON fields')
-    q = js.add_subparsers(required=True).add_parser('get')
-    q.add_argument('path'); q.add_argument('fields', nargs='+', help='dot paths; numeric components index arrays')
-    q.add_argument('--chars', type=positive_int, default=1600, help='maximum serialized characters per field before preview')
-    remote_flags(q)
-    output_flags(q); q.set_defaults(handler=json_get)
-    process = commands.add_parser('process', help='process tree, IO and cgroups')
-    sub = process.add_subparsers(required=True)
-    add_system_shortcuts(sub, 'process')
-    q = sub.add_parser('usage', help='elapsed time, CPU percent and resident KiB of one PID')
-    q.add_argument('pid', type=positive_int)
-    remote_flags(q); output_flags(q); q.set_defaults(handler=process_usage)
-    q = sub.add_parser('inspect')
-    q.add_argument('pid', type=positive_int); q.add_argument('--limit', type=positive_int, default=20)
-    remote_flags(q); output_flags(q); q.set_defaults(handler=process_inspect)
-    service = commands.add_parser('service', help='systemd properties and journal')
-    sub = service.add_subparsers(required=True)
-    add_system_shortcuts(sub, 'service')
-    q = sub.add_parser('state', help='unit ID, active state, substate and main exit status')
-    q.add_argument('units', nargs='+', metavar='UNIT')
-    q.add_argument('--system', action='store_true')
-    remote_flags(q); output_flags(q); q.set_defaults(handler=service_state)
-    q = sub.add_parser('log', help='newest journal messages for one unit')
-    q.add_argument('unit')
-    q.add_argument('-n', '--lines', type=positive_int, default=20)
-    q.add_argument('--since', help='journalctl time expression')
-    q.add_argument('--system', action='store_true')
-    remote_flags(q); output_flags(q); q.set_defaults(handler=service_log)
-    q = sub.add_parser('timers', help='matching user timers, one compact schedule per row')
-    q.add_argument('patterns', nargs='*', metavar='GLOB')
-    q.add_argument('--all', action='store_true', help='include inactive timers')
-    q.add_argument('--system', action='store_true')
-    remote_flags(q); output_flags(q); q.set_defaults(handler=service_timers)
-    q = sub.add_parser('inspect')
-    q.add_argument('unit'); q.add_argument('--system', action='store_true', help='inspect the system manager (default: user manager)')
-    q.add_argument('--lines', type=positive_int, default=20); q.add_argument('--since', default='1 hour ago')
-    q.add_argument('--chars', type=positive_int, default=600, help='message characters per journal entry')
-    remote_flags(q); output_flags(q); q.set_defaults(handler=service_inspect)
-    disk = commands.add_parser('disk', help='filesystem usage and largest entries')
-    q = disk.add_subparsers(required=True).add_parser('inspect')
-    q.add_argument('path', nargs='?', default='.'); q.add_argument('--limit', type=positive_int, default=20)
-    remote_flags(q); output_flags(q); q.set_defaults(handler=disk_inspect)
-    pr = commands.add_parser('pr', help='PR head, checks, reviews and changes')
-    sub = pr.add_subparsers(required=True)
-    add_pr_reads(sub)
-    q = sub.add_parser('inspect')
-    q.add_argument('repo', metavar='OWNER/REPO'); q.add_argument('number', type=positive_int)
-    q.add_argument('--limit', type=positive_int, default=20); q.add_argument('--timeout', type=positive_float, default=30)
-    output_flags(q); q.set_defaults(handler=pr_inspect)
-    q = commands.add_parser('check', help='local regression tests; short result + log')
-    q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
-    output_flags(q); q.set_defaults(handler=self_check)
+    if command in (None, 'gh', 'issue', 'run'):
+        from cops_github import add_github_parsers
+        add_github_parsers(commands)
+    if command in (None, 'match', 'lines', 'fold', 'http'):
+        from cops_reads import add_reads
+        add_reads(commands)
+    if command in (None, 'paths', 'tree', 'checks', 'steps', 'workflows', 'body'):
+        from cops_brief import add_brief_reads
+        add_brief_reads(commands)
+    if command in (None, 'symbol', 'where', 'at', 'windows', 'tb'):
+        from cops_lookup import add_lookups
+        add_lookups(commands)
+    if command in (None, 'outline', 'focus'):
+        from cops_source import add_source
+        add_source(commands)
+    if command in (None, 'id', 'link'):
+        add_code_parsers(commands)
+    if command in (None, 'mail'):
+        from cops_mail import add_mail_parsers
+        add_mail_parsers(commands)
+    if command in (None, 'text', 'fs'):
+        from cops_local_reads import add_file_shortcuts
+        add_file_shortcuts(commands)
+    if command in (None, 'frame'):
+        q = commands.add_parser('frame', description='Codex Code Mode recipe for compact full shell results with named or positional metadata')
+        q.add_argument('format', nargs='?', choices=('p',), metavar='p', help='positional headers (default: named)')
+        output_flags(q); q.set_defaults(handler=shell_frame)
+    if command in (None, 'files'):
+        from cops_inspect import file_search, search_scope_options
+        q = commands.add_parser('files', help='first matching paths from rg --files')
+        search_scope_options(q)
+        q.add_argument('pattern', nargs='?', help='path regex, optional for glob or hidden traversal')
+        q.add_argument('paths', nargs='*', metavar='DIR')
+        q.add_argument('-i', '--ignore-case', action='store_true')
+        q.add_argument('-n', '--limit', type=page_number, default=30,
+                       help='maximum paths (default 30, 0 for count only)')
+        q.add_argument('-c', '--count', action='store_true',
+                       help='count all matches and show one compact page in path order')
+        q.add_argument('-s', '--skip', type=int, metavar='N',
+                       help='skip N matches in path order (implies --count)')
+        output_flags(q); q.set_defaults(handler=file_search)
+    if command in (None, 'pytest'):
+        q = commands.add_parser('pytest', help='compact pytest report')
+        q.add_argument('pytest_args', nargs=argparse.REMAINDER, metavar='PYTEST_ARG')
+        q.set_defaults(handler=pytest_command)
+    if command in (None, 'ssh'):
+        from cops_remote import ssh_run
+        ssh = commands.add_parser('ssh', help='run commands/scripts over shared SSH')
+        ssh.add_argument('host'); ssh.add_argument('--cwd', help='remote working directory')
+        ssh.add_argument('--script', metavar='FILE', help='local Bash script, or - for stdin; otherwise use -- COMMAND ARG...')
+        ssh.add_argument('--timeout', type=positive_float, default=60)
+        ssh.add_argument('--connect-timeout', type=positive_float, default=8)
+        ssh.add_argument('--no-reuse', action='store_true')
+        ssh.add_argument('--chars', type=positive_int, default=4000, help='preview bytes per stdout/stderr stream (default: 4000)')
+        output_flags(ssh); ssh.set_defaults(handler=ssh_run)
+    if command in (None, 'job'):
+        job = commands.add_parser('job', help='job status and progress watching')
+        sub = job.add_subparsers(required=True)
+        for name, handler in [('status', job_status), ('watch', job_watch)]:
+            q = sub.add_parser(name, help='one snapshot' if name == 'status' else 'poll internally; print meaningful changes')
+            q.add_argument('path', help='JSON file or job directory (result.json, status.json, then progress.json)')
+            q.add_argument('--pid', type=positive_int, help='check this PID (otherwise use a top-level pid if present)')
+            if name == 'watch':
+                q.add_argument('--interval', type=positive_float, default=5, help='poll seconds (default: 5)')
+                q.add_argument('--timeout', type=positive_float, default=300, help='total seconds (default: 300)')
+                q.add_argument('--until', choices=['terminal', 'change'], default='terminal')
+            remote_flags(q, timeout=name != 'watch')
+            output_flags(q); q.set_defaults(handler=handler)
+    if command in (None, 'discussion'):
+        discussion = commands.add_parser('discussion', help='GitHub Discussion comments and cursors')
+        q = discussion.add_subparsers(required=True).add_parser('read')
+        q.add_argument('repo', metavar='OWNER/REPO'); q.add_argument('number', type=positive_int)
+        group = q.add_mutually_exclusive_group()
+        group.add_argument('--last', type=positive_int, help='last N comments, at most 100 (default: 5)')
+        group.add_argument('--since', metavar='CURSOR', help='read comments added after a previous next_cursor')
+        q.add_argument('--limit', type=positive_int, default=5, help='maximum new comments with --since (default: 5)')
+        q.add_argument('--chars', type=positive_int, default=1200, help='body characters per comment (default: 1200)')
+        output_flags(q); q.set_defaults(handler=discussion_read)
+    if command in (None, 'repo'):
+        from cops_inspect import remote_tip, repo_contains
+        from cops_local_reads import add_repo_shortcuts
+        from cops_reads import add_repo_reads
+        from cops_review import add_review
+        repo = commands.add_parser('repo', help='Git branch, changes, worktrees and diff checks')
+        sub = repo.add_subparsers(required=True)
+        add_repo_reads(sub)
+        add_repo_shortcuts(sub)
+        q = sub.add_parser('tip', help='print the full SHA of an exact remote branch')
+        q.add_argument('branch')
+        q.add_argument('--remote', default='origin')
+        output_flags(q); q.set_defaults(handler=remote_tip)
+        q = sub.add_parser('contains', help='is ANCESTOR in TIP? Quiet exit 0=yes, 1=no')
+        q.add_argument('ancestor', metavar='ANCESTOR')
+        q.add_argument('tip', metavar='TIP', nargs='?', default='HEAD')
+        output_flags(q); q.set_defaults(handler=repo_contains)
+        q = sub.add_parser('inspect')
+        q.add_argument('path', nargs='?', default='.')
+        q.add_argument('--limit', type=positive_int, default=20, help='maximum changed files/worktrees displayed (default: 20)')
+        remote_flags(q)
+        output_flags(q); q.set_defaults(handler=repo_inspect)
+        q = sub.add_parser('check', help='Git diff statistics and whitespace/conflict-marker checks')
+        q.add_argument('path', nargs='?', default='.')
+        scope = q.add_mutually_exclusive_group()
+        scope.add_argument('--staged', action='store_true', help='check only the staged diff')
+        scope.add_argument('--range', dest='rev_range', metavar='BASE...HEAD', help='check BASE..HEAD or BASE...HEAD')
+        diff_paths(q)
+        q.add_argument('--limit', type=positive_int, default=12, help='file rows and diagnostic lines per diff')
+        remote_flags(q); output_flags(q); q.set_defaults(handler=repo_check)
+        add_review(sub)
+    if command in (None, 'context'):
+        context = commands.add_parser('context', help='find passages in notes/memory')
+        q = context.add_subparsers(required=True).add_parser('search', description='Literal, case-insensitive words; all words must occur in the same paragraph.')
+        q.add_argument('terms', nargs='+')
+        q.add_argument('--dir', dest='directory', type=Path,
+                       help='directory of Markdown notes (default: $XDG_CONFIG_HOME/cops/context or ~/.config/cops/context)')
+        q.add_argument('-t', '--topic', help='search one note by filename without the .md extension')
+        q.add_argument('-f', '--file', type=Path, action='append',
+                       help='search this file in place of the notes directory (repeatable)')
+        q.add_argument('-m', '--memory', action='store_true', help='also search the active CODEX_HOME memories/MEMORY.md')
+        q.add_argument('-l', '--locations', action='store_true', help='group paragraph ranges by file for 114')
+        q.add_argument('-s', '--skip', type=int, help='skip N matches and include a continuation when available')
+        q.add_argument('-n', '--limit', type=positive_int, default=5); q.add_argument('-c', '--chars', type=positive_int, default=1200)
+        output_flags(q); q.set_defaults(handler=context_search)
+    if command in (None, 'json'):
+        js = commands.add_parser('json', help='select JSON fields')
+        from cops_tables import add_tables
+        sub = js.add_subparsers(required=True)
+        q = sub.add_parser('get')
+        q.add_argument('path'); q.add_argument('fields', nargs='+', help='dot paths; numeric components index arrays')
+        q.add_argument('--chars', type=positive_int, default=1600, help='maximum serialized characters per field before preview')
+        remote_flags(q)
+        output_flags(q); q.set_defaults(handler=json_get)
+        add_tables(sub)
+    if command in (None, 'process'):
+        from cops_inspect import process_inspect, process_usage
+        from cops_local_reads import add_system_shortcuts
+        process = commands.add_parser('process', help='process tree, IO and cgroups')
+        sub = process.add_subparsers(required=True)
+        add_system_shortcuts(sub, 'process')
+        q = sub.add_parser('usage', help='elapsed time, CPU percent and resident KiB of one PID')
+        q.add_argument('pid', type=positive_int)
+        remote_flags(q); output_flags(q); q.set_defaults(handler=process_usage)
+        q = sub.add_parser('inspect')
+        q.add_argument('pid', type=positive_int); q.add_argument('--limit', type=positive_int, default=20)
+        remote_flags(q); output_flags(q); q.set_defaults(handler=process_inspect)
+    if command in (None, 'service'):
+        from cops_inspect import service_inspect, service_log, service_state, service_timers
+        from cops_local_reads import add_system_shortcuts
+        service = commands.add_parser('service', help='systemd properties and journal')
+        sub = service.add_subparsers(required=True)
+        add_system_shortcuts(sub, 'service')
+        q = sub.add_parser('state', help='unit ID, active state, substate and main exit status')
+        q.add_argument('units', nargs='+', metavar='UNIT')
+        q.add_argument('-u', '--usage', action='store_true', help='append PID, memory bytes, CPU nanoseconds and task count')
+        q.add_argument('--system', action='store_true')
+        remote_flags(q); output_flags(q); q.set_defaults(handler=service_state)
+        q = sub.add_parser('log', help='newest journal messages for one unit')
+        q.add_argument('unit')
+        q.add_argument('-n', '--lines', type=positive_int, default=20)
+        q.add_argument('--since', help='journalctl time expression')
+        q.add_argument('--system', action='store_true')
+        remote_flags(q); output_flags(q); q.set_defaults(handler=service_log)
+        q = sub.add_parser('timers', help='matching user timers, one compact schedule per row')
+        q.add_argument('patterns', nargs='*', metavar='GLOB')
+        q.add_argument('--all', action='store_true', help='include inactive timers')
+        q.add_argument('--system', action='store_true')
+        remote_flags(q); output_flags(q); q.set_defaults(handler=service_timers)
+        q = sub.add_parser('inspect')
+        q.add_argument('unit'); q.add_argument('--system', action='store_true', help='inspect the system manager (default: user manager)')
+        q.add_argument('--lines', type=positive_int, default=20); q.add_argument('--since', default='1 hour ago')
+        q.add_argument('--chars', type=positive_int, default=600, help='message characters per journal entry')
+        remote_flags(q); output_flags(q); q.set_defaults(handler=service_inspect)
+    if command in (None, 'disk'):
+        from cops_inspect import disk_inspect
+        disk = commands.add_parser('disk', help='filesystem usage and largest entries')
+        q = disk.add_subparsers(required=True).add_parser('inspect')
+        q.add_argument('path', nargs='?', default='.')
+        q.add_argument('-n', '--limit', type=positive_int, default=20)
+        q.add_argument('-f', '--filesystem', action='store_true',
+                       help='only free, used and total bytes, without walking the directory')
+        remote_flags(q); output_flags(q); q.set_defaults(handler=disk_inspect)
+    if command in (None, 'pr'):
+        from cops_github import add_pr_reads
+        from cops_inspect import pr_inspect
+        pr = commands.add_parser('pr', help='PR head, checks, reviews and changes')
+        sub = pr.add_subparsers(required=True)
+        add_pr_reads(sub)
+        q = sub.add_parser('inspect')
+        q.add_argument('repo', metavar='OWNER/REPO'); q.add_argument('number', type=positive_int)
+        q.add_argument('--limit', type=positive_int, default=20); q.add_argument('--timeout', type=positive_float, default=30)
+        output_flags(q); q.set_defaults(handler=pr_inspect)
+    if command in (None, 'check'):
+        q = commands.add_parser('check', help='local regression tests; short result + log')
+        q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
+        output_flags(q); q.set_defaults(handler=self_check)
     return p
 
 
@@ -784,9 +970,10 @@ def root_help(choices):
     from cops_codes import JSON_OFFSET
     return '\n'.join((
         ' '.join(choices),
+        '10 -C2 search | 28 outline | 29 NAME definitions + refs | 51 -p Git review | 113 Markdown | 114 FILE:LINES | 115/116/117 JSON | 125 line counts | 126 file info',
         'cops GROUP lists subcommands',
-        'cops q KEY... finds signatures (8 KEY... with links)',
-        f'cops q ID shows options. ID+{JSON_OFFSET} selects JSON',
+        '8 KEY... or cops q KEY... finds signatures. Add -o for options. 8 -f 29 refs explains a flag',
+        f'cops q ID [ID ...] shows options. ID+{JSON_OFFSET} selects JSON',
         '--json JSON (watch JSONL)  --save FILE full local result (SSH log references)',
         'cops -hh full help',
     ))
@@ -820,12 +1007,19 @@ def main(argv=None):
                 if argv is None else expand_command(list(argv), ''))
     except CopsError as exc:
         parser().error(str(exc))
-    # Reading one definition should not construct the entire command catalog.
+    # Keep isolated reads independent of other commands in their group.
     if argv[:1] == ['symbol'] or argv[:2] == ['--json', 'symbol']:
         from cops_symbol import add_symbol
-        p = argparse.ArgumentParser(prog='cops')
+        p = CliParser(prog='cops')
         output_flags(p)
         add_symbol(p.add_subparsers(dest='command', required=True))
+        return execute(p.parse_args(argv))
+    if argv[:2] == ['repo', 'review'] or argv[:3] == ['--json', 'repo', 'review']:
+        from cops_review import add_review
+        p = CliParser()
+        output_flags(p)
+        repo = p.add_subparsers(dest='command', metavar='COMMAND', required=True).add_parser('repo')
+        add_review(repo.add_subparsers(required=True))
         return execute(p.parse_args(argv))
     # Pass pytest options, plugin arguments and separators literally.
     if argv[:1] == ['pytest'] or argv[:2] == ['--json', 'pytest']:
@@ -858,7 +1052,7 @@ def execute(args):
     previous = OP_DEADLINE
     if hasattr(args, 'timeout') and args.handler.__name__ != 'job_watch':
         OP_DEADLINE = time.monotonic() + args.timeout
-        if args.handler in (repo_check, repo_inspect):
+        if getattr(args, 'command', '') == 'repo':
             native = os.environ.pop('_COPS_NATIVE_REPO_DEADLINE_MS', '')
             if native.isascii() and native.isdecimal() and len(native) <= 20:
                 OP_DEADLINE = min(OP_DEADLINE, int(native) / 1000)
@@ -887,27 +1081,66 @@ def execute(args):
         OP_DEADLINE = previous
 
 
-if __name__ == '__main__':
+def cli():
+    global CAPTURED_VIEW
     native_argv0 = os.environ.pop('_COPS_NATIVE_ARGV0', None)
     if native_argv0 is None:
         os.environ.pop('_COPS_NATIVE_JOB_RESUME', None)
         os.environ.pop('_COPS_NATIVE_REPO_DEADLINE_MS', None)
     else:
         sys.argv[0] = native_argv0
-    # Private, single-use entry point for a gh response already fetched by the C frontend.
+    # The previous build may still be handing off an issue during an atomic upgrade.
+    command = None
     if (len(sys.argv) in (6, 7) and sys.argv[1] == '--_captured-issue'
             and sys.argv[2] in ('body', 'title', 'state', 'labels', 'assignees', 'dates')
             and sys.argv[3] in ('text', 'json') and sys.argv[4] in ('ok', 'error')):
         field, mode, outcome, number, *repo = sys.argv[2:]
         fields = 'createdAt,updatedAt,closedAt' if field == 'dates' else field
         command = ['gh', 'issue', 'view', number] + (['-R', *repo] if repo else []) + ['--json', fields]
-        data = sys.stdin.buffer.read()
-        failed = outcome == 'error'
-        CAPTURED_ISSUE = subprocess.CompletedProcess(command, int(failed),
-                                                    b'' if failed else data, data if failed else b'')
         sys.argv[1:] = ['issue', field, number]
         if repo:
             sys.argv.append('--repo=' + repo[0])
         if mode == 'json':
             sys.argv.append('--json')
+    # Pass the original gh command alongside the COPS arguments. run() checks
+    # that the Python handler asks for that exact request before consuming it.
+    elif (len(sys.argv) > 7 and sys.argv[1] == '--_captured-gh'
+          and (sys.argv[2] in ('ok', 'error') or re.fullmatch(r'checks[018]:[0-9]{1,20}', sys.argv[2]))
+          and sys.argv[3].isdecimal() and len(sys.argv[3]) <= 2 and sys.argv[4] == 'gh'):
+        outcome, count = sys.argv[2], int(sys.argv[3])
+        command, sys.argv[1:] = sys.argv[4:4 + count], sys.argv[4 + count:]
+        if (count < 3 or len(sys.argv) < 2 or len(sys.argv[1]) > 3 or not sys.argv[1].isdecimal()
+                or int(sys.argv[1]) % 500 not in (12, 14, 15, 16, 17, *range(60, 100), 150, 151)):
+            sys.exit('cops: invalid GitHub response handoff')
+    elif (len(sys.argv) > 7 and sys.argv[1] == '--_captured-service'
+          and re.fullmatch(r'-?[0-9]{1,3}:[0-9]{1,20}', sys.argv[2])
+          and sys.argv[3].isdecimal() and len(sys.argv[3]) <= 2):
+        outcome, count = sys.argv[2], int(sys.argv[3])
+        command, sys.argv[1:] = sys.argv[4:4 + count], sys.argv[4 + count:]
+        if (count < 3 or len(sys.argv) < 2 or len(sys.argv[1]) > 3 or not sys.argv[1].isdecimal()
+                or int(sys.argv[1]) % 500 not in range(140, 147)
+                or command[0] != ('journalctl' if int(sys.argv[1]) % 500 == 145 else 'systemctl')):
+            sys.exit('cops: invalid service response handoff')
+    if command:
+        data = sys.stdin.buffer.read()
+        resume = os.environ.pop('_COPS_NATIVE_RUN_RESUME', None)
+        if resume and command[:2] == ['gh', 'run'] and int(sys.argv[1]) % 500 in (85, 86):
+            deadline, size = resume.split(':')
+            data, previous = data[:int(size)], data[int(size):]
+            resume = float(deadline), json.loads(previous) if previous else None
+        else:
+            resume = None
+        if ':' in outcome:
+            status, size = map(int, outcome.removeprefix('checks').split(':'))
+            if size > len(data) or (outcome.startswith('checks') and int(sys.argv[1]) % 500 not in (14, 95)):
+                sys.exit('cops: invalid captured response handoff')
+            CAPTURED_VIEW = subprocess.CompletedProcess(command, status, data[:size], data[size:])
+        else:
+            failed = outcome == 'error'
+            CAPTURED_VIEW = subprocess.CompletedProcess(command, int(failed), b'' if failed else data, data if failed else b'')
+        CAPTURED_VIEW.watch_resume = resume
     sys.exit(main())
+
+
+if __name__ == '__main__':
+    cli()

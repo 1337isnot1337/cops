@@ -1,14 +1,65 @@
 # Short reads in cops
 
-Run a known number directly. For a topic lookup, `8 fs mode` returns `123 file # fs mode`. Use `123 /dev/null` for the answer, or `8 123` for extra options. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
+Run a known number directly. For a topic lookup, `8 fs mode` returns `123 file # fs mode`. Use `123 /dev/null` for the answer. `8 -o disk free` looks up the command with flags. `8 -f 10 tail` explains one flag. `8 -f whole words` finds a flag by its description. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
 
 In Codex Code Mode, `9` returns a recipe for full shell results with named metadata. `9 p` uses positional metadata on common receipts. Both preserve exit codes and live session IDs. [Named recipe](benchmarks/code_mode_wrappers/frames.md) · [Positional costs and break-even](benchmarks/code_mode_wrappers/positional.md).
 
 The first column gives the complete agent invocation. Run a command with `--help` for its options.
 
+## Common workflows
+
+Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace a number with that number plus 500 for structured output, for example `529`. Prefer a narrower path or field when the target is known.
+
+| Goal | Command |
+| --- | --- |
+| Read a function and see where its name occurs | `29 NAME` or `29 Class.method DIR` |
+| Check signatures and reference lines | `29 -sa NAME DIR` |
+| See only ranges and reference locations | `29 -l NAME DIR` |
+| Count definitions and matching lines outside their bodies | `29 -c NAME DIR` |
+| Count declarations whose name contains a term | `28 -c -m TERM DIR` |
+| Get all reference lines in one lookup | `29 -a NAME[,NAME...] DIR` |
+| Read several Python bodies in a known file | `27 NAME,NAME FILE` |
+| Compare a function in HEAD, the index and the working tree | `29 -Gr0 NAME HEAD:FILE :FILE FILE` |
+| List declarations in a Git revision | `28 -Gl REV:FILE` |
+| Map declarations and their line ranges | `28 FILE` or `28 -m TERM DIR` |
+| Find files containing text | `10 -f PATTERN DIR` or `10 -fc` for the total and first page |
+| Read the last five matching log lines | `10 -itn5 ERROR FILE` or `10 -ictn5 ERROR FILE` for the total too |
+| Read the last five lines of a file | `11 -t5 FILE` or `11 -nt5 FILE` with original line numbers |
+| Read both ends of files, merging overlaps | `114 -b FILE:1-3,-5 OTHER:1,-1` or `114 -C0 FILE:1-3,-5` for line numbers |
+| Merge consecutive matching line numbers | `10 -L PATTERN FILE`. Use `114 -b FILE:2-7,19` to read the lines. |
+| Sample the first hit in each file | `10 -p1 PATTERN DIR` or `10 -lp1` for locations |
+| Preview a hit on a long line | `10 -W24 PATTERN FILE` for its byte column and nearby text |
+| Find the functions containing a pattern | `10 -Sl PATTERN DIR` for names and ranges, `10 -S` for bodies |
+| See neighboring lines once per match group | `10 -wC3 WORD PATH...` |
+| Find a paragraph containing several words | `4 -f FILE -f OTHER build failed` |
+| Get matching paragraph ranges for `114` | `4 -l -f FILE build failed` |
+| Count matching lines or paths without a preview | `10 -n0 PATTERN DIR` or `21 -n0 PATTERN DIR` |
+| Count matching lines and get locations | `10 -lc WORD DIR` |
+| Read several locations, merging overlap | `114 FILE:3,7-12 OTHER:26` |
+| Compare a commit, index and working file in one read | `114 -G HEAD:FILE:42 :FILE:43 FILE:43` |
+| Count matching filenames and show the first page | `21 -cn20 PATTERN DIR` |
+| Count paths in a PR or a local tree | `12 42 -n0` or `13 HEAD -n0` |
+| Inspect failed and active jobs with their step names | `85 owner/repo 42 -q` |
+| Follow changes on a branch | `86 owner/repo -b main -q` |
+| Get changed line ranges without patch text | `51 -L` or `551 -L` for JSON |
+| Find which functions changed, including renamed or deleted ones | `51 -S` or `551 -S` for JSON |
+| Review only the paths you worked on | `51 -p -l2 -g PATH -g OTHER` |
+| Review a checkout with the latest three commits | `51 -l3` |
+| Review only staged changes with patch hunks | `51 -p --staged` |
+| Retrieve one or more Markdown sections | `113 FILE 'Heading' 'Other heading'` |
+| Discover JSON fields, then select a few | `115 FILE items` and `116 FILE -p items id status` |
+| Read five recent failures from a JSONL log | `116 -ctn5 -wstatus=failed FILE id error.message` |
+| Rank records by status | `117 FILE status` |
+| Check disk space without a directory walk | `7 -f DIR` |
+| See issue status, title, labels and assignees | `68 issue 42` |
+| Preview three unread messages and keep them unread | `170 -b 3` |
+| Get a count for each file in order | `125 FILE...` |
+
+Text previews over 6,000 characters give the first unread byte. Use the printed `tail -c+N` with the full text path to avoid repeating the preview. A per-command limit still applies. Use `--save FILE` to keep a structured result and check the exit status for missing data.
+
 ## Agent Mail
 
-`170 [@ID] [N]` peek (ID filters to newer message numbers), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 [-i] PATH...` reserve (`-i` prints just IDs when every path is granted in order), `176 ID...` release, `177` agents, `178 [N]` take unread. `179` positions at the delivery tail. `179 CURSOR [N]` pages deliveries, ending in `NEXT` or `NEXT+` when more follow. Pass either final line back to `179`. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](README.md#agent-mail).
+`170 [-b] [@ID] [N]` peek (`-b` includes the first 320 characters of each body, `@ID` filters the recent page to higher IDs), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 PATH...` reserve, `176 ID...` release, `177` agents, `178 [N]` take unread. `179` positions at the delivery tail. `179 CURSOR [N]` pages deliveries, ending in `NEXT` or `NEXT+` when more follow. Pass either final line back to `179`. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](README.md#agent-mail). With `175 -i`, an exact ordered grant prints only the IDs. Partial or conflicting responses retain their paths.
 
 ## Start with the smallest answer
 
@@ -16,13 +67,23 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 
 | Command | Answer |
 | --- | --- |
-| `8 WORD ...` · `8 ID` | Matching IDs and operands, or one full option signature. Add `-n N` to change the result limit. |
+| `8 WORD ...` · `8 ID [ID ...]` | Matching IDs and operands, or full signatures in the requested order. Add `-o` for flags on keyword results and `-n N` for more than eight. |
+| `10 -C N PATTERN [PATH ...]` | Merge overlapping or adjacent windows. `@@20-27:22,25` covers lines 20–27 with hits on 22 and 25. `-w` matches whole words, `-F` uses a literal, `-n N` caps hits globally. |
+| `10 -f PATTERN [PATH ...]` | Show only paths with matching contents. Use `-fc` to count and page by file, `-fn0` for just the total. |
+| `10 -p N PATTERN [PATH ...]` | Take the first N matching lines in each input before counting, paging and saving. Use `10 -cp1` to see how many files match, plus one example from each of the first 20. |
+| `10 -W N PATTERN [PATH ...]` | Show the first hit per line as `LINE:COLUMN:TEXT`. Count bytes from 1 for the column. Keep N characters before the hit and N from it, with `…` at cut edges. `--save FILE` keeps full lines. |
+| `10 -S PATTERN [PATH ...]` | Enclosing source declarations with matching line numbers. `-Sl` keeps just ranges and names. `-n`, `-c` and `-s` apply to hits before grouping. Use `-C` separately for fixed context. |
+| `10 -lc PATTERN [PATH ...]` | Total matching lines and the first page as `FILE:LINES`. Use `-l` alone for locations or `-c` alone for the count and source text. `-s N` skips N matching lines and implies `-c`. Use `-n0` for just the count. |
+| `11 FILE [FIRST [LAST]]` | Whole file, one line or an inclusive range. `-n` adds original line numbers. |
+| `21 -c PATTERN [DIR ...]` | Total matching paths and an ordered page. `-s N` skips N paths. Use `-n0` for the count only. With `-c`, `-s` or `-n0`, `--save FILE` retains all matching paths. |
+| `28 [PATH ...]` | Class and function signatures with ranges. `-l` omits signatures. Filter by name with `-m TEXT`. The final `+ -s N` gives the next offset. |
+| `29 NAME[,NAME...] [PATH ...]` | Up to six matching definitions and eight lexical references outside their bodies. `-s` gives signatures and references. `-l` gives locations only. `-n N` changes the definition limit. `-r0` skips references, `-r N` changes their limit, `-a` requests all references. Narrow by path, `-g GLOB` or a qualified name. |
 | `24 FILE [RANGE ...]` | Consecutive identical log lines with source coordinates. Combine ranges; `+N` gives the first unread selected line. |
 | `27 NAME[,NAME...] FILE...` | Python definitions with exact line ranges and decorators. A bare name finds all matches; use `Class.method` to select one. Text previews long bodies. `527` returns full source. For already-known ranges, `sed` or `11` avoids parsing. |
 | `25 LOG` | Innermost recorded location, exception headline and first displayed source line. Use `20 LOG` for the headline and location alone. |
-| `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. |
+| `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. Add `-n20` for a total and the first 20 matches. The file limit warning applies to the original list. |
 | `12 @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
-| `13 [REV] [TEXT]` | File paths in a local Git tree. For example, `13 HEAD .lean`. |
+| `13 [REV] [TEXT]` | File paths in a local Git tree. `13 HEAD .lean -s10 -n5` shows matches 11–15. On both `12` and `13`, `-n0` gives just the count and `--save FILE` retains all matches. |
 | `14 1192 [BUCKET]` | Check names and states. Select `fail`, `pending`, `cancel`, `pass` or `skipping`. A numeric prefix gives the number of consecutive identical checks. The command preserves the native check exit status. |
 | `15 RUN [STATE]` | Step numbers, names, statuses and conclusions. For example, `15 RUN failure`. A bracketed status and conclusion apply to the following two-column steps in that job. |
 | `16 [TEXT] [-n N]` | Workflow IDs, names and states. A case-insensitive name search includes every page, then returns the first N matches (default 50). Disabled workflows are included. |
@@ -51,19 +112,21 @@ Run these from the checkout. Paths in results containing control characters are 
 | --- | --- |
 | `33` | Absolute worktree root. |
 | `34` | Current local branch. A detached HEAD produces empty stdout and succeeds. |
-| `37 [REV]` | Full object ID. Defaults to HEAD. |
+| `37 [REV ...]` | Full object IDs in argument order, including duplicates. Defaults to HEAD. Pass individual references or blob names. |
 | `35` | Upstream of the current branch, such as `origin/main`. A missing upstream returns 2. |
 | `36` | Fetch URL configured for origin. |
 | `41 LEFT RIGHT` | Two tab-separated commit counts, unique to LEFT and unique to RIGHT. |
-| `42 [N] [--ref REV]` | Abbreviated commit IDs and subjects. Defaults to the latest five on HEAD. |
+| `42 [N] [--ref REV] [-f]` | Abbreviated commit IDs and subjects. Use `-f` for full hashes. Defaults to the latest five on HEAD. |
 | `43` | Untracked, non-ignored paths below the current directory. |
 | `39 [REV]` | Tracked paths in the specified tree below the current directory. Defaults to HEAD. |
 | `40 [REV]` | Paths changed by one commit, using Git's `show --name-only` merge behavior. Defaults to HEAD. |
 | `44` | Local branch names and full object IDs. |
 | `45` | Count of index entries below the current directory. Unmerged paths can have multiple stages. |
 | `38 [REV or RANGE]` | Number of reachable commits. For example, `38 main..topic` counts commits unique to topic relative to main. |
-| `30 REV:PATH FIRST LAST [-n]` · `30 -r REV:PATH FIRST LAST` | Inclusive physical lines from a Git blob. `-n` adds line numbers. `-r` streams the original bytes and delimiters, including long ranges and unterminated lines. [Measured costs](benchmarks/git_blob_raw.md). |
+| `30 REV:PATH [FIRST [LAST]]` | Whole Git blob, one line or an inclusive range. `-n` adds line numbers. `-r` streams the original bytes and delimiters, including long ranges and unterminated lines. [Measured costs](benchmarks/git_blob_raw.md). |
 | `46` | All registered worktree paths, including linked worktrees. |
+| `50 [DIR] [-g PATH]` | Diff statistics and whitespace checks. `-g` accepts a Git pathspec relative to the root. Repeat to select more paths. `153` applies the same check to staged changes. |
+| `51 [DIR]` | Branch and abbreviated commit, changed paths, staged and unstaged counts, untracked paths and whitespace checks. `-l N` adds recent commits, `-p` adds hunks, `-U0` shows zero context, `-L` gives old and new line ranges only. `-g PATH` limits the entire review, including history. `-f` prints full IDs and uses `@` for the reviewed commit in history. `--range BASE...HEAD` reviews a branch diff. Exit 1 flags conflicts or failed checks. |
 
 ## Source and filesystem
 
@@ -80,15 +143,22 @@ The three source searches use ripgrep’s file and ignore rules and return the f
 | `110 [PATH ...]` | Markdown headings starting with one to six hashes and a space. |
 | `111 [PATH ...]` | Python `def`, `async def` and `class` declarations. |
 | `112 [PATH ...]` | Lean `theorem`, `lemma`, `def`, `abbrev`, `structure` and `inductive` declarations. |
+| `113 FILE [HEADING ...]` | Markdown ranges, or sections including subsections. Exact titles take precedence over substring matches. |
+| `114 FILE:LINES ...` | Merge windows around comma-separated lines and inclusive ranges. `-C N` sets context per side (default 2). `-C0` keeps labels with no context. `-b` prints just the lines in file order. `-G` also accepts `REV:FILE:LINES` and `:FILE:LINES` for Git and index reads. `-s` gives enclosing declarations once each, `-l` their names and ranges. Both use the source formats of `28`. |
+| `115 FILE [FIELD]` | Type, lengths, keys and one array sample, with no scalar values. `-t` samples the last item. |
+| `116 FILE COLUMN...` | Tab-separated fields from JSON arrays or JSON Lines. `-p FIELD` selects a nested array. `-w KEY=VALUE` repeats for multiple conditions. `-t` selects the last page. `-c` adds the total. `?` means absent and `null` is a JSON null. |
+| `117 FILE [FIELD]` | Count matching records. With a field, show the top 12 groups by frequency. `-n N` changes that limit. `-w KEY=VALUE` filters and `-p FIELD` selects an array. `--save FILE` retains all groups. |
+| `7 -f [PATH]` | Total, used and free capacity without running `du`. |
 | `120 [DIR]` | Number of files that `rg --files` would list, including correct counts for names containing newlines. |
-| `121 [DIR] [N]` | Names of the newest non-hidden entries, in GNU `ls -t` order. Defaults to five. |
+| `121 [DIR] [N]` | Names of the newest non-hidden entries, in GNU `ls -t` order. Defaults to five. `-a` includes hidden names. `-l` adds modification time in ns, size, mode and type. |
 | `122 FILE` | SHA-256 digest of the contents. Follows symlinks. |
 | `123 FILE` | Permission bits in octal, including setuid, setgid and sticky bits. Reads the link itself for a symlink. |
 | `124 FILE` | Size in bytes from stat. For a symlink this is the length of the link target string. |
+| `125 FILE...` | Counts physical lines in input order, including an unterminated final line. `625` pairs paths with counts. |
 
 ## Services and processes
 
-Service reads default to the systemd user manager. Add `--system` for the system manager. All six commands accept `--host HOST` for an SSH read.
+Service reads default to the systemd user manager. Add `--system` for the system manager. All commands here accept `--host HOST` for an SSH read.
 
 | Command | Answer |
 | --- | --- |
@@ -96,6 +166,11 @@ Service reads default to the systemd user manager. Add `--system` for the system
 | `141 UNIT` | Active state, with the exit status returned by `systemctl is-active` for a reported state. |
 | `142 UNIT` | Enablement state and the corresponding `systemctl is-enabled` exit status. |
 | `143 UNIT PROPERTY ...` | Requested systemd properties as native `Name=value` rows. |
+| `144 UNIT...` | ID, active state, substate and main exit status. Missing units return exit 1. |
+| `144 -u UNIT...` | Append main PID, current memory in bytes, cumulative CPU time in ns and task count. One systemctl query for all units. `644 -u` includes property names. |
+| `145 UNIT [-n N]` | Last N journal messages (default 20). Add `--since TIME` to restrict the time range. |
+| `146 [GLOB...]` | Compact timer schedules. Add `--all` for inactive timers. |
+| `147 UNIT` | Service properties and recent journal entries. |
 | `130 PID` | Current working directory from Linux procfs. |
 | `131 PID` | Executable path from Linux procfs. |
 
@@ -105,6 +180,9 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 
 | Command | Answer |
 | --- | --- |
+| `68 issue NUMBER [FIELD ...]` | State, title, labels and assignees. Specify fields to replace the defaults, e.g. `68 issue 42 title labels.name`. |
+| `68 pr NUMBER [FIELD ...]` | State, head and merge IDs, URL and branches. |
+| `68 run ID [FIELD ...]` | Run status, conclusion and job outcomes. `568` returns JSON. Dotted fields can index lists, e.g. `jobs.0.status`. |
 | `70 NUMBER` | Full issue body. |
 | `71 NUMBER` | Issue title. |
 | `72 NUMBER` | Open or closed state. |
@@ -112,6 +190,8 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 | `73 NUMBER` | Label names, one per line. |
 | `74 NUMBER` | Assignee logins, one per line. |
 | `76 NUMBER [-n N]` | Last N comments in chronological order, with creation time, author and full body. Defaults to three, with a maximum of 100. |
+| `76 NUMBER -cu -n2 -m160` | Total, permalinks and two recent comment previews of up to 160 characters. `--save FILE` keeps the complete fetched comments. |
+| `79 OWNER/REPO NUMBER [-n N] [-m N]` | Issue details and recent comments with a configurable body preview. |
 | `90 NUMBER` | Full pull request body. |
 | `93 NUMBER` | Changed paths across the pages returned by GitHub’s pull request files endpoint. |
 | `94 NUMBER` | Reviewer, state and submission time per review returned by `gh pr view`. |
@@ -126,7 +206,7 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 | `64` | Canonical repository owner/name. |
 | `65 ID` | Full body of one issue or PR conversation comment, addressed by numeric comment ID. |
 | `61 [PATH] [--ref REV]` | Entry types and names in a remote directory. Defaults to the repository root on the default branch. |
-| `62 PATH [--ref REV]` | UTF-8 source text from GitHub. JSON includes the exact text and blob SHA. |
+| `62 PATH [FIRST [LAST]] [--ref REV]` | Whole GitHub file, one line or an inclusive range. `-n` numbers lines. JSON includes the SHA. `--save FILE` keeps the complete fetched file. |
 | `60 REV` | Changed paths across the pages returned for a remote commit. |
 | `66 [-n N]` | Workflow IDs and names grouped by state. Includes disabled workflows. Defaults to 50. |
 

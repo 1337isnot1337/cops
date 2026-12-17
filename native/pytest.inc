@@ -12,13 +12,11 @@ static int pytest_run(int id, int argc, char **argv, bool json, struct output *o
     int fd = mkstemp(log);
     if (fd < 0) { perror("cops pytest log"); return 2; }
     FILE *report = tmpfile();
-    char *exe = realpath("/proc/self/exe", NULL), *script = NULL;
+    char *script = sibling_path("../cops_pytest.py");
     char **args = calloc((size_t)argc + 6, sizeof(*args));
     char number[32];
     int status = 2;
-    if (!report || !exe || !args) goto setup_error;
-    *strrchr(exe, '/') = 0;
-    if (asprintf(&script, "%s/../cops_pytest.py", exe) < 0) goto setup_error;
+    if (!report || !script || !args) goto setup_error;
     snprintf(number, sizeof(number), "%d", fileno(report));
     args[0] = "python3";
     args[1] = script;
@@ -83,7 +81,6 @@ setup_error:
 done:
     if (report) fclose(report);
     close(fd);
-    free(exe);
     free(script);
     free(args);
     return status;

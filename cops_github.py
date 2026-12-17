@@ -42,8 +42,8 @@ def add_github_parsers(commands):
     p = sub.add_parser('inspect', help='read an issue and its comment tail')
     p.add_argument('repo', metavar='OWNER/REPO')
     p.add_argument('number', type=positive_int)
-    p.add_argument('--last', type=int, default=3, help='newest comments to fetch, 0–100 (default: 3)')
-    p.add_argument('--chars', type=positive_int, default=1000, help='preview characters per body')
+    p.add_argument('-n', '--last', type=int, default=3, help='newest comments to fetch, 0–100 (default: 3)')
+    p.add_argument('-m', '--chars', type=positive_int, default=1000, help='preview characters per body')
     output_flags(p)
     p.set_defaults(handler=issue_inspect)
 
@@ -62,9 +62,10 @@ def add_github_parsers(commands):
         p.add_argument('repo', metavar='OWNER/REPO')
         p.add_argument('run_id', type=positive_int, nargs='?', metavar='RUN_ID',
                        help='omit to select the latest matching run')
-        for field in ('workflow', 'branch', 'commit'):
-            p.add_argument('--' + field, help='filter the latest run by ' + field)
-        p.add_argument('--limit', type=positive_int, default=10, help='number of jobs to show (default: 10)')
+        for short, field in [('-w', 'workflow'), ('-b', 'branch'), ('-c', 'commit')]:
+            p.add_argument(short, '--' + field, help='filter the latest run by ' + field)
+        p.add_argument('-n', '--limit', type=positive_int, default=10, help='number of jobs to show (default: 10)')
+        p.add_argument('-q', '--brief', action='store_true', help='totals and failing or active jobs only')
         p.add_argument('--timeout', type=positive_float, default=300 if watch else 30, help='total time budget in seconds')
         if watch:
             p.add_argument('--interval', type=positive_float, default=10, help='seconds between reads (default: 10)')
@@ -81,11 +82,17 @@ def read_issue(args, query, *variables):
         location = ['-f', 'owner=' + owner, '-f', 'repo=' + name]
     reply = json.loads(run(['gh', 'api', 'graphql', '-f', 'query=' + query, *location,
                             '-F', f'number={args.number}', *variables]).stdout)
+    if not isinstance(reply, dict):
+        raise CopsError('expected a GitHub issue response')
     if reply.get('errors'):
         raise CopsError(str(reply['errors'])[:1200])
-    issue = (reply.get('data', {}).get('repository') or {}).get('issue')
+    data = reply.get('data')
+    repo = data.get('repository') if isinstance(data, dict) else None
+    issue = repo.get('issue') if isinstance(repo, dict) else None
     if not issue:
         raise CopsError('issue not found or inaccessible')
+    if not isinstance(issue, dict) or not isinstance(issue.get('comments'), dict):
+        raise CopsError('expected a GitHub issue response with comments')
     return issue
 
 
@@ -189,15 +196,17 @@ def emit_rows(args, rows, fields, *, group_by=()):
     return 0
 
 
+def comment_query(field):
+    selection = 'totalCount' if field == 'count' else 'nodes { ' + field + ' }'
+    return ('query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo)'
+            '{issue(number:$number){comments(last:1){' + selection + '}}}}')
+
+
 def issue_comment(args):
-    field = 'url' if args.url else 'body'
-    selection = 'totalCount' if args.count else 'nodes { ' + field + ' }'
-    query = ('query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo)'
-             '{issue(number:$number){comments(last:1){' + selection + '}}}}')
-    comments = read_issue(args, query)['comments']
+    field = 'count' if args.count else 'url' if args.url else 'body'
+    comments = read_issue(args, comment_query(field))['comments']
     if args.count:
         value = comments['totalCount']
-        field = 'count'
     else:
         value = comments['nodes'][0][field] if comments['nodes'] else None
     if value is not None or getattr(args, 'json', False) or getattr(args, 'save', None):
@@ -250,46 +259,95 @@ def select_run(args):
     return rows[0]['databaseId'] if rows else None
 
 
-def summarize_run(raw, limit):
-    jobs = []
+RUN_PRIORITY = {'in_progress': 1, 'queued': 2, 'pending': 2, 'waiting': 2, 'requested': 2,
+                'success': 3, 'skipped': 3, 'neutral': 3}
+
+
+def summarize_run(raw, limit, brief=False):
+    # Keep GitHub order within each priority. Only visible jobs need step details.
+    buckets = [[], [], [], []]
     totals = Counter()
+    visible = 0
     for job in raw['jobs']:
         state = job.get('conclusion') or job['status']
         totals[state] += 1
+        rank = RUN_PRIORITY.get(state, 0)
+        if brief and rank > 1:
+            continue
+        visible += 1
+        if len(buckets[rank]) < limit:
+            buckets[rank].append((job, state))
+    jobs = []
+    for job, state in (pair for bucket in buckets for pair in bucket):
+        if len(jobs) == limit:
+            break
         interesting = [s for s in job.get('steps', []) if s.get('status') == 'in_progress' or
                        s.get('conclusion') not in ('', None, 'success', 'skipped', 'neutral')]
-        jobs.append({'id': job['databaseId'], 'name': job['name'], 'state': state, 'url': job.get('url'),
-                     'steps': [{'name': s['name'], 'state': s.get('conclusion') or s['status']} for s in interesting]})
-    # Retain GitHub's order within each group while keeping failures and live jobs visible.
-    priority = {'in_progress': 1, 'queued': 2, 'pending': 2, 'waiting': 2, 'requested': 2,
-                'success': 3, 'skipped': 3, 'neutral': 3}
-    jobs.sort(key=lambda j: priority.get(j['state'], 0))
-    result = {**raw, 'jobs': jobs[:limit], 'jobs_total': len(jobs), 'job_totals': dict(totals)}
-    return result
+        row = dict(id=job['databaseId'], name=job['name'], state=state)
+        if not brief:
+            row['url'] = job.get('url')
+        row['steps'] = [{'name': s['name'], 'state': s.get('conclusion') or s['status']} for s in interesting]
+        jobs.append(row)
+    if brief:
+        result = {key: raw[key] for key in ('databaseId', 'attempt', 'status', 'conclusion')}
+        return dict(result, jobs=jobs, jobs_more=visible - len(jobs), job_totals=dict(totals))
+    return {**raw, 'jobs': jobs, 'jobs_total': visible, 'job_totals': dict(totals)}
+
+
+def run_lines(result, run_id, previous, brief):
+    state = result['conclusion'] or result['status']
+    if brief:
+        totals = ' '.join(f'{tsv_cell(s)}={n}' for s, n in result['job_totals'].items())
+        lines = [f"{run_id}.{result['attempt']}\t{tsv_cell(state)}" + ('\t' + totals if totals else '')]
+        old = {}
+        if previous and previous['attempt'] == result['attempt']:
+            old = {job['id']: job for job in previous['jobs']}
+        for job in result['jobs']:
+            if old.get(job['id']) == job:
+                continue
+            cells = [job['state'], job['id'], job['name']]
+            cells.extend(f"{s['name']} ({s['state']})" for s in job['steps'])
+            lines.append('\t'.join(map(tsv_cell, cells)))
+        if result['jobs_more']:
+            lines.append(f"+{result['jobs_more']}")
+        return lines
+    lines = [f"Run {run_id} attempt {result['attempt']}  {result['workflowName']}  {state}",
+             f"{result['headBranch']}  {result['headSha']}  {result['url']}",
+             'Jobs ' + json.dumps(result['job_totals'])]
+    for job in result['jobs']:
+        steps = ', '.join(f"{s['name']} ({s['state']})" for s in job['steps'])
+        lines.append(f"  {job['state']}  {job['name']}" + (f' — {steps}' if steps else ''))
+    if result['jobs_total'] > len(result['jobs']):
+        lines.append(f"Showing {len(result['jobs'])} of {result['jobs_total']} jobs")
+    return lines
 
 
 def actions_run(args):
+    from cops import CAPTURED_VIEW
     deadline = time.monotonic() + args.timeout
     result = raw = previous = run_id = None
+    pending = getattr(CAPTURED_VIEW, 'watch_resume', None)
+    if pending:
+        deadline, previous = pending
+        result = previous
     try:
-        run_id = select_run(args)
+        if pending and CAPTURED_VIEW.args[2] == 'view':
+            # The native reader already selected this run. Re-selecting the
+            # latest result could switch to a new run between polls.
+            run_id = int(CAPTURED_VIEW.args[3])
+        else:
+            run_id = select_run(args)
+            pending = None
         if run_id is None:
             emit(args, {'repository': args.repo, 'read_event': 'no_match'}, ['No matching Actions run'])
             return 1
-        while time.monotonic() < deadline:
+        while pending or (remaining := deadline - time.monotonic()) > 0:
             raw = json.loads(run(['gh', 'run', 'view', str(run_id), '--repo', args.repo, '--json', RUN_FIELDS],
-                                 timeout=args.timeout).stdout)
-            result = {**summarize_run(raw, args.limit), 'repository': args.repo}
+                                 timeout=args.timeout if pending else min(args.timeout, remaining)).stdout)
+            pending = None
+            result = {**summarize_run(raw, args.limit, args.brief), 'repository': args.repo}
             if result != previous:
-                state = result['conclusion'] or result['status']
-                lines = [f"Run {run_id} attempt {result['attempt']}  {result['workflowName']}  {state}",
-                         f"{result['headBranch']}  {result['headSha']}  {result['url']}",
-                         'Jobs ' + json.dumps(result['job_totals'])]
-                for job in result['jobs']:
-                    steps = ', '.join(f"{s['name']} ({s['state']})" for s in job['steps'])
-                    lines.append(f"  {job['state']}  {job['name']}" + (f' — {steps}' if steps else ''))
-                if result['jobs_total'] > args.limit:
-                    lines.append(f"Showing {args.limit} of {result['jobs_total']} jobs")
+                lines = [] if getattr(args, 'json', False) else run_lines(result, run_id, previous, args.brief)
                 event = 'change' if previous is not None else 'snapshot'
                 emit(args, {**result, 'read_event': event}, lines, raw=raw)
                 previous = result

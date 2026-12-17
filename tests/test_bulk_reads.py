@@ -86,6 +86,24 @@ class BulkReads(unittest.TestCase):
             for obj, first, last in [('HEAD:missing', 1, 2), ('HEAD:log', 3, 2), ('HEAD', 1, 2)]:
                 self.assertEqual(self.invoke('repo', 'lines', obj, first, last)[0], 2)
 
+    def test_resolve_revisions_in_order_with_one_git_invocation(self):
+        with tempfile.TemporaryDirectory() as d, chdir(d):
+            self.repo()
+            Path('a..b').write_text('value\n')
+            self.git('add', 'a..b')
+            self.git('commit', '-qm', 'first')
+            self.git('commit', '--allow-empty', '-qm', 'second')
+            refs = ['HEAD', 'HEAD~1', 'HEAD:a..b', 'HEAD', 'HEAD^{tree}']
+            expected = [self.git('rev-parse', '--verify', ref).decode().strip() for ref in refs]
+            with patch.object(local, 'run', wraps=local.run) as run:
+                self.assertEqual(self.invoke('37', *refs), (0, '\n'.join(expected) + '\n', ''))
+                run.assert_called_once()
+            self.assertEqual(self.data('repo', 'sha', *refs), {'shas': expected})
+            self.assertEqual(self.data('repo', 'sha', 'HEAD'), {'sha': expected[0]})
+            for invalid in ['missing', 'HEAD..HEAD', 'HEAD^@', 'HEAD^!', 'HEAD^-1', '^HEAD', '--all']:
+                with self.subTest(invalid=invalid):
+                    self.assertEqual(self.invoke('37', '--', 'HEAD', invalid)[:2], (2, ''))
+
     def test_directory_and_file_projections_include_literal_names(self):
         with tempfile.TemporaryDirectory() as d, chdir(d):
             self.assertEqual(self.data('fs', 'count')['count'], 0)

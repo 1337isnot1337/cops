@@ -22,7 +22,10 @@ DRIVER = r'''
 int main(int argc, char **argv) {
     if (argc < 3) return 2;
     struct capture c;
-    int rc = capture_argv((const char *const *)&argv[2], NULL, false, atoi(argv[1]), &c);
+    bool git = getenv("TEST_COPS_GIT") != NULL;
+    if (getenv("TEST_COPS_CLOSE_IN")) close(STDIN_FILENO);
+    int rc = capture_argv((const char *const *)&argv[2], NULL, git, atoi(argv[1]), &c);
+    if (git && (!getenv("GIT_OPTIONAL_LOCKS") || strcmp(getenv("GIT_OPTIONAL_LOCKS"), "1"))) return 3;
     printf("%d %d\n", rc, rc ? 0 : c.status);
     if (fflush(stdout) || rc) return 0;
     int fds[] = {c.out_fd, c.err_fd};
@@ -114,6 +117,11 @@ else:
             env = {**os.environ, 'PATH': os.pathsep.join([temp, str(second)])}
             self.assertEqual(self.capture('data', 'found', env=env),
                              ((0, 0), subprocess.check_output(['data', 'found'], env=env), b''))
+
+    def test_child_environment_is_isolated_with_closed_stdin(self):
+        env = {**os.environ, 'GIT_OPTIONAL_LOCKS': '1', 'TEST_COPS_GIT': '1', 'TEST_COPS_CLOSE_IN': '1'}
+        result = self.capture('/bin/sh', '-c', 'echo "$GIT_OPTIONAL_LOCKS"; echo message >&2', env=env)
+        self.assertEqual(result, ((0, 0), b'0\n', b'message\n'))
 
     def test_cli_distinguishes_real_git_127_from_missing_git(self):
         with tempfile.TemporaryDirectory() as folder:

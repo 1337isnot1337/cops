@@ -80,18 +80,41 @@ class NativeFsScanTests(unittest.TestCase):
         self.assertEqual(json.loads(latest.stdout)['names'][:2], ['broken', 'subdir'])
         self.assertEqual(len(json.loads(latest.stdout)['names']), 5)
         for args in [('121', 'sample dir', '20'), ('c', 'fs', 'latest', 'alias', '--json', '20'),
-                     ('c', '621', 'sample dir', '1')]:
+                     ('c', '621', 'sample dir', '1'), ('121', '-l', 'alias', '20'),
+                     ('121', '--all', 'alias', '20'), ('c', 'fs', 'latest', '--long', 'alias', '20')]:
             with self.subTest(args=args):
                 self.compare(*args)
+        details = json.loads(self.compare('621', '-al', 'alias', '3').stdout)['entries']
+        self.assertEqual([row['name'] for row in details], ['.hidden', 'broken', 'subdir'])
+        self.assertEqual([row['type'] for row in details], ['file', 'link', 'dir'])
+        self.assertEqual(details[1]['mtime_ns'], 1_700_000_000_000_000_003)
+        self.assertEqual(details[1]['size'], len('missing'))
+        self.assertEqual(details[1]['mode'], format((visible/'broken').lstat().st_mode & 0o7777, 'o'))
+
+    def test_latest_keeps_page_with_ties_and_long_names(self):
+        for i in range(370):
+            path = self.cwd / ('z' * 67 + str(i))
+            path.touch()
+            ns = 1_700_000_000_000_000_000 + (i * 11 % 9)
+            os.utime(path, ns=(ns, ns))
+        for limit in (1, 5, 128, 150):
+            with self.subTest(limit=limit):
+                result = self.compare('621', '-l', '.', str(limit), native_only=limit < 150)
+                rows = json.loads(result.stdout)['entries']
+                self.assertEqual(len(rows), limit)
+                self.assertEqual(rows, sorted(rows, key=lambda row: (-row['mtime_ns'], row['name'])))
 
     def test_unicode_and_non_utf8_listing(self):
         for name in ('café', 'no\u00a0break', 'a\u200db'):
             (self.cwd / name).touch()
         self.compare('621', '.', '20')
         self.compare('121', '.', '20')
+        self.compare('621', '-l', '.', '20')
+        self.compare('121', '-l', '.', '20')
         (self.cwd / os.fsdecode(b'\xff')).touch()
         for cmd in ('121', '621'):
             self.compare(cmd, '.', '20', native_only=False)
+            self.compare(cmd, '-l', '.', '20', native_only=False)
 
     def test_missing_directory_and_argument_handling(self):
         (self.cwd / 'file').touch()
@@ -123,3 +146,20 @@ class NativeFsScanTests(unittest.TestCase):
                 program.write_text(f"#!/bin/sh\nprintf 'item\\0'\nprintf '%s\\n' '{message}' >&2\nexit {status}\n")
                 program.chmod(0o755)
                 self.assertEqual(self.compare(cmd, command_dir=command_dir).returncode, expected)
+
+    def test_counts_stream_without_spooling_the_listing(self):
+        # The producer and consumer only need pipes, even under a small
+        # file-size limit. A truncated final path has no NUL to count.
+        for name in ('git', 'rg'):
+            shim = self.cwd / name
+            shim.write_text("#!/bin/sh\ntest \"$GIT_OPTIONAL_LOCKS\" = 0 || exit 2\n"
+                            "exec /bin/cat fixture\n")
+            shim.chmod(0o700)
+        (self.cwd / 'fixture').write_bytes(b'x\ny\xff\x00' * 200003 + b'unterminated')
+        for command in ('45', '545', '120', '620'):
+            with self.subTest(command=command):
+                result = subprocess.run(['/bin/sh', '-c', 'ulimit -f 16 && exec "$1"', 'sh', self.native_bin / command],
+                                        cwd=self.cwd, env={**os.environ, 'PATH': str(self.cwd), 'GIT_OPTIONAL_LOCKS': '1'},
+                                        capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, b'{"count":200003}\n' if int(command) >= 500 else b'200003\n')

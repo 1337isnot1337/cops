@@ -2,7 +2,9 @@
 
 import argparse
 import base64
-from itertools import groupby, islice
+import codecs
+from collections import deque
+from itertools import chain, groupby, islice
 import json
 import os
 from pathlib import Path
@@ -11,22 +13,44 @@ import subprocess
 import sys
 import tempfile
 
-from cops import CopsError, emit, emit_search, output_flags, positive_float, positive_int, run
-from cops_inspect import search_scope_args, search_scope_options
+from cops import CopsError, emit, emit_search, output_flags, page_number, positive_float, positive_int, run
+from cops_inspect import path_preview, search_scope_args, search_scope_options
 
 
 def add_reads(commands):
     p = commands.add_parser('match', help='first matching lines, grouped by path')
     p.add_argument('pattern', help='ripgrep search pattern')
     p.add_argument('-F', '--fixed-strings', action='store_true', help='search for literal text')
+    p.add_argument('-w', '--word-regexp', action='store_true', help='match whole words')
+    output = p.add_mutually_exclusive_group()
+    output.add_argument('-C', '--context', type=int, default=0, metavar='N',
+                        help='merge overlapping ranges with N lines before and after each hit')
+    output.add_argument('-l', '--locations', action='store_true',
+                        help='group matching line numbers as FILE:LINES for windows (114)')
+    output.add_argument('-L', '--ranges', action='store_true',
+                        help='group consecutive matching lines as FILE:2-8,12 for windows (114)')
+    output.add_argument('-f', '--files-with-matches', action='store_true',
+                        help='list paths containing a match, counting and paging by file')
+    output.add_argument('-W', '--window', type=positive_int, metavar='N',
+                        help='show 1-based byte column, N characters before and N from the first hit')
+    p.add_argument('-S', '--scope', action='store_true',
+                   help='read enclosing source declarations once per match group (-Sl for ranges and names)')
+    p.add_argument('-c', '--count', action='store_true', help='count every matching line and show one page')
+    p.add_argument('-p', '--per-file', type=positive_int, metavar='N',
+                   help='take the first N matching lines per file before counting or paging')
+    p.add_argument('-t', '--tail', action='store_true',
+                   help='take the last matching lines or paths, preserving order')
+    p.add_argument('-s', '--skip', type=int, help='skip N matches (from the end with --tail, implies --count)')
     search_scope_options(p)
     p.add_argument('paths', nargs='*', metavar='PATH')
     p.add_argument('-i', '--ignore-case', action='store_true')
-    p.add_argument('-n', '--limit', type=positive_int, default=20, help='total matching lines (default: 20)')
+    p.add_argument('-n', '--limit', type=page_number, default=20,
+                   help='maximum matching lines (default 20, 0 for count only)')
     output_flags(p)
     p.set_defaults(handler=text_match)
     p = commands.add_parser('lines', help='read an inclusive range of physical file lines')
     p.add_argument('file')
+    p.add_argument('-t', '--tail', type=positive_int, metavar='N', help='read the last N lines, in file order')
     line_options(p)
     p.set_defaults(handler=file_lines)
     p = commands.add_parser('fold', help='fold repeated log lines')
@@ -45,10 +69,19 @@ def add_reads(commands):
 
 
 def line_options(p):
-    p.add_argument('first', type=positive_int)
-    p.add_argument('last_line', type=positive_int)
+    p.add_argument('first', nargs='?', type=positive_int, help='single line or start of range (default entire file)')
+    p.add_argument('last_line', nargs='?', type=positive_int, metavar='last', help='inclusive end of range')
     p.add_argument('-n', '--number', action='store_true', help='include source line numbers')
     output_flags(p)
+
+
+def line_bounds(args):
+    if args.first is None:
+        args.first, args.last_line = 1, sys.maxsize
+    elif args.last_line is None:
+        args.last_line = args.first
+    elif args.first > args.last_line:
+        raise CopsError('first line must be at most the last line')
 
 
 def add_repo_reads(sub):
@@ -72,27 +105,35 @@ def add_repo_reads(sub):
 
 
 def slice_lines(args, source):
-    if args.first > args.last_line:
-        raise CopsError('first line must be at most the last line')
     return [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape')
             for s in islice(source, args.first - 1, args.last_line)]
 
 
-def emit_lines(args, lines, **source):
+def emit_lines(args, lines, *, raw=None, **source):
     rendered = [f'{n}\t{s}' for n, s in enumerate(lines, args.first)] if args.number else lines
     if lines or getattr(args, 'json', False) or getattr(args, 'save', None):
-        emit(args, {**source, 'first': args.first, 'lines': lines}, rendered)
+        emit(args, {**source, 'first': args.first, 'lines': lines}, rendered, raw=raw)
     return 0
 
 
 def file_lines(args):
     path = Path(args.file).expanduser()
+    if args.tail and args.first is not None:
+        raise CopsError('--tail cannot be combined with a positional line range')
     try:
+        if args.first is None and path.exists() and not path.is_file():
+            raise CopsError(f'{path}: expected a regular file')
         stream = path.open('rb')
     except FileNotFoundError:
         from cops_lookup import missing_file
         raise missing_file(path) from None
     with stream as source:
+        if args.tail:
+            page = deque(enumerate(source, 1), maxlen=min(sys.maxsize, args.tail))
+            args.first = page[0][0] if page else 1
+            lines = [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape') for _, s in page]
+            return emit_lines(args, lines, file=str(path.absolute()))
+        line_bounds(args)
         return emit_lines(args, slice_lines(args, source), file=str(path.absolute()))
 
 
@@ -154,8 +195,7 @@ def blob_lines(args):
         raise CopsError('expected REV:PATH')
     if args.raw and (args.number or getattr(args, 'json', False) or getattr(args, 'save', None) is not None):
         raise CopsError('raw Git lines cannot be numbered, saved or rendered as JSON')
-    if args.first > args.last_line:
-        raise CopsError('first line must be at most the last line')
+    line_bounds(args)
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
         ['git', 'cat-file', 'blob', args.blob], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
@@ -181,17 +221,159 @@ def rg_text(field):
     return field['text'] if 'text' in field else os.fsdecode(base64.b64decode(field['bytes']))
 
 
+def render_blocks(blocks, single_file):
+    previous = None
+    for block in blocks:
+        path = block['path']
+        if not single_file and path != previous:
+            yield path if path.isprintable() else json.dumps(path, ensure_ascii=False)
+            previous = path
+        yield f"@@{block['first']}-{block['last']}:" + ','.join(map(str, block['matches']))
+        yield from block['lines']
+
+
+def add_match(rows, field, path, number, line, match):
+    if field == 'ranges':
+        if not rows or rows[-1]['path'] != path:
+            rows.append(dict(path=path, ranges=[]))
+        spans = rows[-1]['ranges']
+        if spans and spans[-1][1] == number - 1:
+            spans[-1][1] = number
+        else:
+            spans.append([number, number])
+    elif field == 'locations':
+        if not rows or rows[-1]['path'] != path:
+            rows.append(dict(path=path, lines=[]))
+        rows[-1]['lines'].append(number)
+    elif field == 'blocks':
+        if not rows or path != rows[-1]['path'] or number != rows[-1]['last'] + 1:
+            rows.append(dict(path=path, first=number, last=number, matches=[], lines=[]))
+        rows[-1]['last'] = number
+        rows[-1]['lines'].append(line)
+        if match:
+            rows[-1]['matches'].append(number)
+    else:
+        rows.append(dict(path=path, line=number, text=line))
+
+
+def render_matches(rows, field, single):
+    if field == 'blocks':
+        yield from render_blocks(rows, single)
+        return
+    previous = None
+    for row in rows:
+        path = row['path']
+        if field in ('locations', 'ranges'):
+            name = path if path.isprintable() else json.dumps(path, ensure_ascii=False)
+            if field == 'ranges':
+                parts = (str(a) if a == b else f'{a}-{b}' for a, b in row['ranges'])
+            else:
+                parts = map(str, row['lines'])
+            yield name + ':' + ','.join(parts)
+        else:
+            if not single and path != previous:
+                yield path if path.isprintable() else json.dumps(path, ensure_ascii=False)
+                previous = path
+            column = f"{row['column']}:" if 'column' in row else ''
+            yield f"{row['line']}:{column}{row['text']}"
+
+
+def matched_paths(stream):
+    tail = b''
+    while chunk := stream.read1(65536):
+        parts = (tail + chunk).split(b'\0')
+        tail = parts.pop()
+        yield from map(os.fsdecode, parts)
+    if tail:
+        raise CopsError('incomplete path from rg')
+
+
+def match_window(line, offset, radius):
+    # A byte pattern can start inside a code point. Leave it in the right half.
+    index = offset
+    if not line.isascii():
+        prefix = codecs.getincrementaldecoder('utf-8')('surrogateescape')
+        index = len(prefix.decode(os.fsencode(line)[:offset]))
+    first, last = max(0, index - radius), index + radius
+    return ('…' if first else '') + line[first:last] + ('…' if last < len(line) else '')
+
+
 def text_match(args):
-    cmd = ['rg', '--no-config', '--json', '--line-number', '-e', args.pattern]
+    paths_only = getattr(args, 'files_with_matches', False)
+    ranges = getattr(args, 'ranges', False)
+    window = getattr(args, 'window', None)
+    mode = ['--files-with-matches', '--null'] if paths_only else ['--json', '--line-number']
+    cmd = ['rg', '--no-config', *mode, '-e', args.pattern]
+    context = getattr(args, 'context', 0)
+    if context < 0:
+        raise CopsError('context must be nonnegative')
+    scoped = getattr(args, 'scope', False)
+    per_file = getattr(args, 'per_file', None)
+    if paths_only and (scoped or per_file):
+        raise CopsError('--files-with-matches cannot be combined with --scope or --per-file')
+    if scoped:
+        if ranges:
+            raise CopsError('choose --scope or --ranges')
+        if window:
+            raise CopsError('choose --scope or --window')
+        if context:
+            raise CopsError('choose --scope or --context')
+        from cops_source import SOURCE_TYPES, language, searched_scopes
+        cmd.extend(SOURCE_TYPES)
+    skip = args.skip or 0
+    if skip < 0:
+        raise CopsError('skip must be nonnegative')
+    counted = args.count or args.skip is not None or not args.limit
+    tail = getattr(args, 'tail', False) and args.limit > 0
+    if context:
+        cmd.extend(['--context', str(context)])
+    if per_file:
+        cmd.extend(['--max-count', str(min(per_file, sys.maxsize))])
+    locations = args.locations or ranges or scoped
+    if tail or context or counted or locations or per_file or paths_only or window:
+        cmd.append('--sort=path')
+    if getattr(args, 'word_regexp', False):
+        cmd.append('--word-regexp')
     if getattr(args, 'fixed_strings', False):
         cmd.append('--fixed-strings')
     if args.ignore_case:
         cmd.append('--ignore-case')
     cmd.extend(search_scope_args(args))
-    hits, searched, rendered = [], set(args.paths), []
+    if scoped and not getattr(args, 'hidden', False):
+        cmd.append('-g!.*')  # A positive type filter otherwise includes hidden files.
+    hits, searched = [], set(args.paths)
+    full = [] if (counted or window) and getattr(args, 'save', None) else None
+    field = 'blocks' if context else 'matches'
+    if locations:
+        field = 'ranges' if ranges else 'locations'
+    count, end = 0, skip + args.limit
+    before = deque(maxlen=min(context, sys.maxsize))
+    recent = deque() if tail else None
+    leading = deque(maxlen=before.maxlen) if tail else None
+    active_path, through = None, 0
+
+    def show(rank, path, number, line, match, offset, low, high):
+        nonlocal active_path, through
+        if match and low < rank <= high:
+            if window:
+                if full is not None and not counted:
+                    full.append(dict(path=path, line=number, column=offset + 1, text=line))
+                hits.append(dict(path=path, line=number, column=offset + 1, text=match_window(line, offset, window)))
+                return
+            for n, text in before:
+                if n >= number - context:
+                    add_match(hits, field, path, n, text, False)
+            before.clear()
+            add_match(hits, field, path, number, line, True)
+            active_path, through = path, number + context
+        elif path == active_path and number <= through:
+            add_match(hits, field, path, number, line, False)
+        elif rank < high:
+            before.append((number, line))
+
     single_file = len(args.paths) == 1 and Path(args.paths[0]).is_file()
-    previous = None
-    # rg emits one JSON record per matching line. Stop at the global limit even across files.
+    # rg emits one record per matching line. Counted pages continue scanning
+    # past the limit, retaining only the selected rows and their context.
     with tempfile.TemporaryFile() as errors:
         with subprocess.Popen(
             [*cmd, '--', *(args.paths or ['.'])],
@@ -199,23 +381,79 @@ def text_match(args):
             stdin=subprocess.DEVNULL,
             stderr=errors,
         ) as proc:
-            exhausted = False
+            exhausted = ignored = False
+            file_hits = source = 0
             try:
-                for record in proc.stdout:
+                for record in matched_paths(proc.stdout) if paths_only else proc.stdout:
+                    if paths_only:
+                        count += 1
+                        if tail:
+                            recent.append(record)
+                            if len(recent) > end:
+                                recent.popleft()
+                        elif skip < count <= end:
+                            hits.append(record)
+                        if full is not None:
+                            full.append(record)
+                        if getattr(args, 'save', None):
+                            searched.add(record)
+                        if not tail and not counted and count >= end:
+                            break
+                        continue
+                    if not tail and not ignored and full is None and count >= end and not context and record.startswith(b'{"type":"match",'):
+                        count += 1
+                        continue
                     event = json.loads(record)
-                    if event['type'] != 'match':
+                    # A positive --glob can override ripgrep's type filter.
+                    # Keep explicit files, so unsupported inputs still report an error.
+                    if event['type'] == 'begin':
+                        source += 1
+                        file_hits = 0
+                        if scoped:
+                            path = rg_text(event['data']['path'])
+                            ignored = not language(path) and path not in args.paths
+                    if ignored:
+                        continue
+                    if event['type'] == 'end':
+                        if not tail and not counted and count >= end:
+                            break
+                        before.clear()
+                        active_path = None
+                    match = event['type'] == 'match'
+                    if not match and not (context and event['type'] == 'context'):
+                        continue
+                    # rg marks additional hits inside the trailing context
+                    # of --max-count. Keep those lines as context only.
+                    if match and per_file and context:
+                        file_hits += 1
+                        match = file_hits <= per_file
+                    count += match
+                    selected = match and skip < count <= end
+                    if not tail and full is None and not context and not selected:
                         continue
                     data = event['data']
                     path = rg_text(data['path'])
-                    line = rg_text(data['lines']).removesuffix('\n')
+                    line = '' if locations else rg_text(data['lines']).removesuffix('\n')
                     number = data['line_number']
-                    hits.append({'path': path, 'line': number, 'text': line})
-                    searched.add(path)
-                    if not single_file and path != previous:
-                        rendered.append(path if path.isprintable() else json.dumps(path, ensure_ascii=False))
-                        previous = path
-                    rendered.append(f'{number}:{line}')
-                    if len(hits) == args.limit:
+                    if getattr(args, 'save', None):
+                        searched.add(path)
+                    offset = 0
+                    if window:
+                        # rg omits the empty submatch at an unterminated EOF.
+                        parts = data['submatches']
+                        offset = parts[0]['start'] if parts else len(os.fsencode(line))
+                        if full is not None and counted:
+                            full.append(dict(path=path, line=number, column=offset + 1, text=line))
+                    elif full is not None:
+                        add_match(full, field, path, number, line, match)
+                    if tail:
+                        # Evicted hits can still fall inside the first hit's context.
+                        recent.append((source, count, path, number, line, match, offset))
+                        while recent and recent[0][1] <= count - end:
+                            leading.append(recent.popleft())
+                        continue
+                    show(count, path, number, line, match, offset, skip, end)
+                    if not counted and count >= end and number >= through:
                         break
                 else:
                     exhausted = True
@@ -226,9 +464,29 @@ def text_match(args):
             code = proc.wait()
         errors.seek(0)
         msg = errors.read(1200).decode(errors='replace').strip()
-    cut = len(hits) == args.limit and code in (-signal.SIGTERM, -signal.SIGPIPE)
+    if tail and paths_only:
+        hits = list(islice(recent, max(0, len(recent) - skip)))
+    elif tail:
+        previous = None
+        for source, rank, path, number, line, match, offset in chain(leading, recent):
+            if source != previous:
+                before.clear()
+                active_path = None
+                previous = source
+            show(rank, path, number, line, match, offset, count - end, count - skip)
+    cut = not tail and not counted and count >= end and code in (-signal.SIGTERM, -signal.SIGPIPE)
     error = msg or (f'rg exited {code}' if code not in (0, 1) and not cut else '')
-    return emit_search(args, 'matches', hits, rendered, sources=searched, error=error)
+    if scoped:
+        return searched_scopes(args, hits, single_file, searched, total=count if counted else None,
+                               full=full, error=error)
+    lines = []
+    if paths_only:
+        field = 'paths'
+        lines = path_preview(args, hits, counted)
+    elif not getattr(args, 'json', False):
+        lines = render_matches(hits, field, single_file)
+    return emit_search(args, 'locations' if ranges else field, hits, lines, sources=searched, error=error,
+                       total=count if counted else None, full=full)
 
 
 def last_commit(args):
@@ -258,7 +516,7 @@ def last_commit(args):
 def changed_paths(args):
     if len(args.refs) > (1 if args.staged else 2):
         raise CopsError('expected at most two revisions, or one with --staged')
-    cmd = ['git', 'diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv']
+    cmd = ['git', '-c', 'diff.autoRefreshIndex=false', 'diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv']
     if args.staged:
         cmd.append('--cached')
     if args.filter:

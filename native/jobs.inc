@@ -21,13 +21,6 @@ static double job_monotonic(void) {
     return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
-static bool job_seconds(const char *value, double *seconds) {
-    if (strspn(value, "+-0123456789.eE") != strlen(value)) return false;
-    char *end;
-    *seconds = strtod(value, &end);
-    return !*end && *seconds > 0 && *seconds <= 31536000;
-}
-
 static bool job_options(struct job_options *options, int id, int argc, char **argv) {
     *options = (struct job_options){.watch = id != 1, .until_change = id == 154,
                                     .timeout = id == 1 ? 30 : 300, .interval = 5};
@@ -35,7 +28,7 @@ static bool job_options(struct job_options *options, int id, int argc, char **ar
         const char *arg = argv[i];
         if (!strcmp(arg, "--timeout") || (options->watch && !strcmp(arg, "--interval"))) {
             double *seconds = !strcmp(arg, "--timeout") ? &options->timeout : &options->interval;
-            if (++i == argc || !job_seconds(argv[i], seconds)) return false;
+            if (++i == argc || !positive_seconds(argv[i], seconds)) return false;
         } else if (options->watch && !strcmp(arg, "--until")) {
             if (++i == argc || (strcmp(argv[i], "terminal") && strcmp(argv[i], "change"))) return false;
             options->until_change = !strcmp(argv[i], "change");
@@ -102,13 +95,6 @@ static bool job_iso(char *out, size_t capacity, time_t seconds, long micros) {
     return snprintf(out + size, capacity - size, "+00:00") < (int)(capacity - size);
 }
 
-static size_t job_characters(const char *value) {
-    size_t chars = 0;
-    for (const unsigned char *p = (const unsigned char *)value; *p; ++p)
-        if ((*p & 0xc0) != 0x80) ++chars;
-    return chars;
-}
-
 static bool job_summary(struct job_snapshot *sample, json_t *doc) {
     const char *fields[] = {"job_id", "status", "state", "stage", "phase", "progress", "decision",
                             "coverage.search_complete", "message", "error"};
@@ -120,7 +106,7 @@ static bool job_summary(struct job_snapshot *sample, json_t *doc) {
         if (!value) continue;
         struct output compact = {0};
         if (!render_value(&compact, value, true, 0) ||
-            job_characters(compact.bytes) > (!strcmp(field, "error") ? 1200 : 400) ||
+            render_chars(compact.bytes) > (!strcmp(field, "error") ? 1200 : 400) ||
             json_object_set(sample->summary, field, value)) return false;
     }
     json_t *status = json_object_get(sample->summary, "status");
@@ -139,7 +125,8 @@ static bool job_summary(struct job_snapshot *sample, json_t *doc) {
 static bool job_observe(const struct output *input, struct job_snapshot *sample) {
     if (!job_source(&sample->file, input)) return false;
     struct timespec modified;
-    json_t *doc = read_document(sample->file.bytes, &modified);
+    DOCUMENT_INPUT(source, sample->file.bytes);
+    json_t *doc = read_document(source, &modified);
     bool ok = false;
     if (json_is_object(doc) && json_integer_value(json_object_get(doc, "pid")) <= 0 &&
         job_summary(sample, doc)) {
@@ -182,28 +169,6 @@ static bool job_render(struct output *out, const struct job_snapshot *sample, bo
     return !out->overflow;
 }
 
-static void job_ascii_json(struct output *out, const char *text) {
-    const unsigned char *p = (const unsigned char *)text;
-    while (*p && !out->overflow) {
-        unsigned codepoint = *p++;
-        if (codepoint < 127) {
-            append(out, "%c", codepoint);
-            continue;
-        }
-        if (codepoint > 127) {
-            unsigned extra = codepoint >= 0xf0 ? 3 : codepoint >= 0xe0 ? 2 : 1;
-            codepoint &= 0x7f >> (extra + 1);
-            while (extra--) codepoint = (codepoint << 6) | (*p++ & 0x3f);
-        }
-        if (codepoint >= 0x10000) {
-            codepoint -= 0x10000;
-            append(out, "\\u%04x", 0xd800 | (codepoint >> 10));
-            codepoint = 0xdc00 | (codepoint & 0x3ff);
-        }
-        append(out, "\\u%04x", codepoint);
-    }
-}
-
 static bool job_timeout(struct output *out, const struct output *input, const struct job_snapshot *latest,
                         bool json, double timeout) {
     if (!json) {
@@ -214,7 +179,7 @@ static bool job_timeout(struct output *out, const struct output *input, const st
             append(&summary, "{}");
         }
         append(out, "Timed out after %gs; latest summary: ", timeout);
-        job_ascii_json(out, summary.bytes);
+        render_ascii_json(out, summary.bytes);
         append(out, "\n");
     } else if (latest) {
         return job_render(out, latest, true, "timeout");
@@ -225,8 +190,6 @@ static bool job_timeout(struct output *out, const struct output *input, const st
     }
     return !out->overflow;
 }
-
-static volatile sig_atomic_t job_interrupted;
 
 static void job_interrupt(int signal_number) {
     (void)signal_number;
@@ -248,14 +211,19 @@ static void job_sleep(double until) {
     sigprocmask(SIG_SETMASK, &original, NULL);
 }
 
-static int job_stream(const struct job_options *options, const struct output *input, bool json, struct output *out) {
-    double deadline = job_monotonic() + options->timeout;
+static bool watch_signals(void) {
     struct sigaction interrupt = {.sa_handler = job_interrupt};
     sigemptyset(&interrupt.sa_mask);
     struct sigaction inherited;
     if (sigaction(SIGINT, NULL, &inherited) ||
-        (inherited.sa_handler != SIG_IGN && sigaction(SIGINT, &interrupt, NULL))) return DEFER;
+        (inherited.sa_handler != SIG_IGN && sigaction(SIGINT, &interrupt, NULL))) return false;
     signal(SIGPIPE, SIG_IGN);
+    return true;
+}
+
+static int job_stream(const struct job_options *options, const struct output *input, bool json, struct output *out) {
+    double deadline = job_monotonic() + options->timeout;
+    if (!watch_signals()) return DEFER;
 
     struct job_snapshot latest = {0};
     struct output resume = {0};

@@ -6,7 +6,7 @@ import json
 from os.path import commonprefix
 from posixpath import dirname
 
-from cops import emit, output_flags, positive_int, run
+from cops import emit, output_flags, page_number, positive_int, run
 from cops_github import tsv_cell
 
 
@@ -35,6 +35,9 @@ def add_brief_reads(commands):
         p.set_defaults(handler=handler)
         if name != 'tree':
             p.add_argument('-R', '--repo', metavar='OWNER/REPO', help='defaults to the current gh repository')
+        if name in ('paths', 'tree'):
+            p.add_argument('-n', '--limit', type=page_number, help='show total and up to N paths, 0 for count only')
+            p.add_argument('-s', '--skip', type=page_number, help='skip N matches, show 40 unless -n is set')
         if name == 'paths':
             p.add_argument('source', type=path_source, metavar='PR|@REF')
         elif name == 'tree':
@@ -115,13 +118,26 @@ def path_lines(paths):
 
 def brief_paths(args, paths, limited=False):
     selected = [p for p in paths if args.match in p] if args.match else paths
-    result = {'paths': selected}
-    lines = [] if getattr(args, 'json', False) else list(path_lines(selected))
+    paged = args.limit is not None or args.skip is not None
+    start = args.skip or 0
+    limit = args.limit if args.limit is not None else 40
+    result = {'paths': selected[start:start + limit] if paged else selected}
+    lines = [] if getattr(args, 'json', False) else list(path_lines(result['paths']))
+    if paged:
+        total = result['total'] = len(selected)
+        lines.insert(0, f"{total} {'path' if total == 1 else 'paths'}")
+        if limit and start + limit < total:
+            result['next'] = start + limit
+            lines.append(f'+ -s {start + limit}')
     if limited:
         result['possibly_incomplete'] = True
         lines.append('[GitHub file limit reached]')
     if lines or getattr(args, 'json', False) or getattr(args, 'save', None):
-        emit(args, result, lines)
+        raw = None
+        if paged and getattr(args, 'save', None):
+            raw = dict(result, paths=selected)
+            raw.pop('next', None)
+        emit(args, result, lines, raw=raw)
     return 0
 
 

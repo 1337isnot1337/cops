@@ -1,0 +1,350 @@
+"""End-to-end navigation of untrusted working-tree text, without importing it."""
+from contextlib import chdir, redirect_stderr, redirect_stdout
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import cops
+import cops_source
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class NavigationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.enterContext(chdir(tmp.name))
+        Path('app.py').write_text(
+            "raise RuntimeError('must not be executed')\n"
+            "class Client:\n"
+            "    @staticmethod\n"
+            "    async def read(\n"
+            "        request: str, fallback='x'\n"
+            "    ) -> str:\n"
+            "        return request or fallback\n"
+            "\n"
+            "def caller(obj):\n"
+            "    return obj.read('now')\n"
+            "def reader(): pass\n")
+        Path('test_app.py').write_text("def test_read():\n    assert Client.read('ok')\n")
+
+    def invoke(self, *args, status=0):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            actual = cops.main(list(args))
+        self.assertEqual(actual, status, err.getvalue())
+        if int(args[0]) >= 500:
+            return json.loads(out.getvalue()) if out.getvalue() else {}
+        return out.getvalue()
+
+    def test_outline_filter_qualified_signatures_and_paging(self):
+        first = self.invoke('528', 'app.py', '-n', '2')
+        self.assertEqual(first['next'], 2)
+        self.assertEqual([(r['name'], r['start'], r['end']) for r in first['symbols']],
+                         [('Client', 2, 7), ('Client.read', 3, 7)])
+        self.assertIn('async Client.read(request: str', first['symbols'][1]['signature'])
+        self.assertEqual(self.invoke('28', '-s2', 'app.py'), '9-10 caller(obj)\n11 reader()\n')
+        data = self.invoke('528', '-mCLIENT', '-n1', 'app.py', '--save', 'index.json')
+        self.assertEqual(len(data['symbols']), 1)
+        self.assertEqual(len(json.loads(Path('index.json').read_text())['symbols']), 2)
+        self.assertEqual(self.invoke('28', '-mNothing', 'app.py', status=1), '')
+        self.assertEqual(self.invoke('28', '-s-1', 'app.py', status=2), '')
+
+    def test_count_all_before_paging_and_save_complete_results(self):
+        self.assertEqual(self.invoke('28', '-c', 'app.py', '-n1'), '4\n')
+        self.assertEqual(self.invoke('528', '--count', '-mCLIENT', '-s1', 'app.py'), {'symbols': 2})
+        self.assertEqual(self.invoke('28', '-c', '-mnot_here', 'app.py', status=1), '0\n')
+        self.assertEqual(self.invoke('29', '-c', 'read', 'app.py'), '1 definition, 1 reference\n')
+        self.assertEqual(self.invoke('29', '-c', 'read', 'app.py', '-r0'), '1 definition\n')
+        self.assertEqual(self.invoke('529', '-c', 'read,missing', 'app.py', status=1),
+                         {'definitions': 1, 'references': 1, 'missing': ['missing']})
+        data = self.invoke('529', '--count', 'read', 'app.py', 'test_app.py', '-r1', '--save', 'all.json')
+        self.assertEqual((data['definitions'], data['references']), (1, 2))
+        raw = json.loads(Path('all.json').read_text())
+        self.assertEqual(len(raw['references']), 2)
+        self.assertIn('return request', raw['definitions'][0]['source'])
+
+    def test_location_views_keep_ranges_and_group_consecutive_references(self):
+        self.assertEqual(self.invoke('28', '-l', 'app.py', '-m', 'Client'),
+                         '2-7 Client\n3-7 Client.read\n')
+        Path('uses.py').write_text("def run():\n    read('one')\n    read('two')\nread('three')\n")
+        output = self.invoke('29', '-la', 'read', 'app.py', 'uses.py')
+        self.assertEqual(output, 'app.py\n3-7 Client.read\nrefs\n10 caller\nuses.py\n2,3 run\n4\n')
+        data = self.invoke('529', '--locations', 'read', 'app.py', 'uses.py', '-r', '2', '--save', 'sites')
+        self.assertEqual(data['definitions'], [{'path': 'app.py', 'name': 'Client.read', 'start': 3, 'end': 7}])
+        self.assertEqual(data['more_references'], 2)
+        self.assertEqual(data['references'][0], {'path': 'app.py', 'line': 10, 'scope': 'caller'})
+        saved = json.loads(Path('sites').read_text())
+        self.assertEqual(len(saved['references']), 4)
+        self.assertNotIn('fallback', Path('sites').read_text())
+        index = self.invoke('528', '-l', 'app.py', '-s1', '-n1')
+        self.assertEqual(index['symbols'], data['definitions'])
+        self.assertEqual(index['next'], 2)
+
+    def test_signature_view_retains_reference_text_without_a_body(self):
+        result = self.invoke('529', '-s', 'read', 'app.py')
+        self.assertNotIn('source', result['definitions'][0])
+        signature = result['definitions'][0]['signature']
+        self.assertEqual(signature, "async Client.read(request: str, fallback='x') -> str")
+        self.assertEqual(result['references'][0]['text'], "    return obj.read('now')")
+        self.assertEqual(self.invoke('29', '--signatures', 'Client.read', 'app.py', '-r0'),
+                         f'3-7 {signature}\n')
+        self.assertIsNone(cops_source.plain_source('focus', ['-ls', 'read', 'app.py'], False))
+
+    def test_focus_bodies_references_missing_and_word_boundaries(self):
+        result = self.invoke('529', 'Client.read', 'app.py', 'test_app.py', 'app.py')
+        row, = result['definitions']
+        self.assertEqual(row['source'], '\n'.join(Path('app.py').read_text().splitlines()[2:7]))
+        self.assertEqual([(r['path'], r['line'], r['scope']) for r in result['references']],
+                         [('app.py', 10, 'caller'), ('test_app.py', 2, 'test_read')])
+        partial = self.invoke('529', 'absent,read', 'app.py', status=1)
+        self.assertEqual(partial['missing'], ['absent'])
+        self.assertIn('9-10\ndef caller', self.invoke('29', 'caller', 'app.py', '-r0'))
+        self.assertEqual(self.invoke('29', 'x..y', 'app.py', status=2), '')
+        self.assertEqual(self.invoke('29', 'read', '-r-1', 'app.py', status=2), '')
+
+    def test_all_references_language_boundaries_and_fast_cli(self):
+        Path('use.py').write_text('pattern = r"read$"\n' + 'read()\n' * 11)
+        args = ['read', 'app.py', 'use.py']
+        self.assertEqual(self.invoke('529', *args)['more_references'], 5)
+        rows = self.invoke('529', '-a', *args)['references']
+        self.assertEqual(len(rows), 13)
+        self.assertEqual(rows[1]['text'], 'pattern = r"read$"')
+        cli = ROOT / 'cops.py'
+        for number, words in [('27', args), ('527', args), ('28', ['app.py']), ('528', ['app.py']),
+                              ('29', args), ('529', args + ['-a']), ('29', ['-a'] + args),
+                              ('528', ['app.py', '-m', 're', '-s1', '-n2']),
+                              ('29', ['-r0', 'read', '-n1', 'app.py', 'use.py']),
+                              ('529', ['read', '-r', '1', 'app.py', 'use.py', '-n2'])]:
+            expected = self.invoke(number, *words)
+            for entry in (cli, ROOT / 'build/cops'):
+                if not entry.exists():
+                    continue
+                text = subprocess.check_output([entry, number, *words], text=True)
+                got = json.loads(text) if int(number) > 500 else text
+                self.assertEqual(got, expected)
+
+    def test_source_option_errors_match_full_cli(self):
+        for words in (['29', '-a', '-r0', 'read', 'app.py'], ['28', '-n0', 'app.py'],
+                      ['28', '-n0', '-n1', 'app.py'],
+                      ['29', 'read', 'app.py', '-a', 'test_app.py'], ['28', 'app.py', '--hidden', 'test_app.py']):
+            err = io.StringIO()
+            with redirect_stderr(err), self.assertRaises(SystemExit) as failure:
+                cops.main(words)
+            self.assertEqual(failure.exception.code, 2)
+            for entry in (ROOT / 'cops.py', ROOT / 'build/cops'):
+                if not entry.exists():
+                    continue
+                p = subprocess.run([entry, *words], text=True, capture_output=True)
+                self.assertEqual((p.returncode, p.stdout), (2, ''), words)
+                self.assertEqual(p.stderr.rsplit('error: ', 1)[-1], err.getvalue().rsplit('error: ', 1)[-1])
+
+    def test_directory_search_timeout(self):
+        with patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('rg', 30)):
+            self.assertEqual(self.invoke('29', 'read', status=124), '')
+
+    @unittest.skipUnless((ROOT / 'build/cops').is_file(), 'requires the compiled launcher')
+    def test_installed_python_definition_links(self):
+        subprocess.run([ROOT / 'cops.py', 'link', 'bin', '--native'], check=True, capture_output=True)
+        for number in ('27', '527'):
+            link = Path('bin') / number
+            self.assertTrue(link.samefile(ROOT / 'build/cops'))
+            for args in [('Client.read', 'app.py'), ('missing,caller', 'app.py'),
+                         ('read', '--', 'app.py'), ('caller', 'app.py', '--save', 'saved.json')]:
+                expected = subprocess.run([ROOT / 'cops.py', number, *args], capture_output=True)
+                actual = subprocess.run([link, *args], capture_output=True)
+                self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                                 (expected.returncode, expected.stdout, expected.stderr))
+        self.assertEqual(json.loads(Path('saved.json').read_text())['definitions'][0]['name'], 'caller')
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for JavaScript')
+    def test_dollar_is_a_javascript_identifier_character(self):
+        Path('use.js').write_text('function read() {}\n$read()\nread$()\nread()\n')
+        self.assertEqual([r['line'] for r in self.invoke('529', 'read', 'use.js')['references']], [4])
+
+    def test_single_reference_search_matches_unicode_word_boundaries(self):
+        import re
+        for dollar in (False, True):
+            edge = r'[\w$]' if dollar else r'\w'
+            for term in ('read', 'µ', '$', '$_a', 'a$a', '读', '_2'):
+                expected = re.compile(f'(?<!{edge}){re.escape(term)}(?!{edge})')
+                search = cops_source.reference_search({term}, dollar)
+                for left in ('', '_', 'ü', '²', ' ', '$', term):
+                    for right in ('', '7', '$', '读', '\u030a', '_', '() ' + term):
+                        line = left + term + right
+                        self.assertEqual(bool(search(line)), bool(expected.search(line)), (dollar, term, line))
+
+    def test_nested_definitions_in_python_statement_suites(self):
+        Path('nested.py').write_text(
+            'def run(value):\n'
+            '    try:\n'
+            '        match value:\n'
+            '            case True:\n'
+            '                def yes(): pass\n'
+            '    except ValueError:\n'
+            '        def fail(): pass\n'
+            '    else:\n'
+            '        def ok(): pass\n'
+            '    finally:\n'
+            '        def done(): pass\n')
+        items = self.invoke('528', 'nested.py')['symbols']
+        self.assertEqual([row['name'] for row in items], ['run', 'run.yes', 'run.fail', 'run.ok', 'run.done'])
+
+    def test_limits_preserve_full_saved_result_and_guard_inputs(self):
+        Path('other.py').write_text('def read(): pass\nread()\n')
+        args = ['read', 'app.py', 'other.py', '-n1', '-r1']
+        result = self.invoke('529', *args, '--save', 'result')
+        self.assertEqual((result['more_definitions'], result['more_references']), (1, 1))
+        saved = json.loads(Path('result').read_text())
+        self.assertEqual((len(saved['definitions']), len(saved['references'])), (2, 2))
+        Path('alias').symlink_to('other.py')
+        self.invoke('29', *args, '--save', 'alias', status=2)
+        self.assertTrue(Path('alias').is_symlink())
+        self.assertEqual(Path('other.py').read_text(), 'def read(): pass\nread()\n')
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_discovery_ignores_hidden_and_excluded_files_and_reads_live_edits(self):
+        Path('.ignore').write_text('excluded.py\n')
+        for name in ['excluded.py', '.hidden.py', 'sp ace.py']:
+            Path(name).write_text('def read(): pass\n')
+        found = self.invoke('529', 'read')
+        self.assertEqual({Path(d['path']).name for d in found['definitions']}, {'app.py', 'sp ace.py'})
+        filtered = self.invoke('529', '--hidden', '-g!test*', '-g!sp*', 'read', '.')
+        self.assertEqual({Path(d['path']).name for d in filtered['definitions']}, {'app.py', '.hidden.py'})
+        cli = ROOT / 'cops.py'
+        self.assertEqual(json.loads(subprocess.check_output(
+            [cli, '529', '--hidden', '-g!test*', '-g!sp*', 'read', '.'])), filtered)
+        self.assertEqual(subprocess.check_output([cli, '29', 'read', '-g', '*.py'], text=True),
+                         self.invoke('29', 'read', '-g', '*.py'))
+        Path('sp ace.py').write_text('def renamed(): pass\n')
+        renamed = self.invoke('529', 'renamed', '.')
+        self.assertEqual(renamed['definitions'][0]['source'], 'def renamed(): pass')
+        self.assertEqual(self.invoke('529', 'nomatch', '.', status=1)['missing'], ['nomatch'])
+        self.invoke('29', 'read', '.', '--save', 'sp ace.py', status=2)
+        self.assertIn('renamed', Path('sp ace.py').read_text())
+
+    def test_parse_errors_do_not_hide_valid_files_or_raise_tracebacks(self):
+        Path('bad.py').write_text('def broken(\n')
+        Path('data.py').write_bytes(b'# coding: latin-1\nclass Caf\xe9: pass\n')
+        result = self.invoke('528', 'bad.py', 'data.py', status=2)
+        self.assertTrue(result['partial'])
+        self.assertIn('bad.py', result['errors'][0])
+        self.assertEqual(result['symbols'][0]['name'], 'Café')
+        self.assertEqual(self.invoke('28', 'missing.py', status=2), '')
+        Path('unknown.zz').touch()
+        self.assertEqual(self.invoke('28', 'unknown.zz', status=2), '')
+        with patch.object(cops_source, 'MAX_BYTES', 8):
+            self.assertTrue(self.invoke('528', 'app.py', status=2)['partial'])
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for non-Python syntax trees')
+    def test_large_grammar_is_temporary_and_shared_by_typescript_and_tsx(self):
+        local = ROOT / 'build/grammars'
+        if not (local / 'tree_sitter_typescript/_binding.abi3.so.zst').is_file():
+            self.skipTest('make parsers to test the compressed installation')
+        self.assertFalse((local / 'tree_sitter_typescript/_binding.abi3.so').exists())
+        scratch = Path('scratch').absolute()
+        scratch.mkdir()
+        Path('a.ts').write_text('export function pick() { return 2; }\n')
+        Path('b.tsx').write_text('export function View() { return <span/>; }\n')
+        import os
+        run = subprocess.run([ROOT / 'cops.py', '528', 'a.ts', 'b.tsx'], capture_output=True,
+                             env=dict(os.environ, TMPDIR=str(scratch)))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual([v['name'] for v in json.loads(run.stdout)['symbols']], ['pick', 'View'])
+        self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_damaged_grammar_raises_import_error_and_cleans_up(self):
+        import cops_trees
+        import os
+        try:
+            from compression import zstd
+        except ImportError:
+            self.skipTest('requires the Python 3.14 zstd library')
+        scratch = Path('scratch').absolute()
+        scratch.mkdir()
+        packed = Path('build/grammars/tree_sitter_typescript/_binding.abi3.so.zst')
+        packed.parent.mkdir(parents=True)
+        for data in (b'broken', zstd.compress(b'example')[:-3], zstd.compress(b'x' * 131072) + b'trailing'):
+            packed.write_bytes(data)
+            handles = Path('/proc/self/fd')
+            before = len(os.listdir(handles)) if handles.is_dir() else None
+            with patch.object(cops_trees, '__file__', str(Path('cops_trees.py').absolute())), \
+                    patch.object(tempfile, 'tempdir', str(scratch)):
+                with self.assertRaises(ImportError):
+                    cops_trees.tree_binding.__wrapped__('tree_sitter_typescript')
+            if before is not None:
+                self.assertEqual(len(os.listdir(handles)), before)
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    @unittest.skipUnless((ROOT / 'build/grammars/tree_sitter_typescript/_binding.abi3.so.zst').is_file(),
+                         'make parsers to test the compressed installation')
+    def test_grammar_loading_without_memory_files(self):
+        import cops_trees
+        import os
+        scratch = Path('scratch').absolute()
+        scratch.mkdir()
+        with patch.object(os, 'memfd_create', create=True, side_effect=OSError('unavailable')), \
+                patch.object(tempfile, 'tempdir', str(scratch)):
+            module = cops_trees.tree_binding.__wrapped__('tree_sitter_typescript')
+            self.assertTrue(module.language_typescript())
+            self.assertEqual(Path(module.__file__).parent, scratch)
+        self.assertEqual(list(scratch.iterdir()), [])
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for non-Python syntax trees')
+    def test_sparse_outline_checks_each_grammar_and_keeps_diagnostics(self):
+        import os
+        import cops_trees
+        files = ['first.ts', 'other.ts', 'last.ts', 'lib.js', 'unrelated.js']
+        for i, path in enumerate(files):
+            Path(path).write_text(f'export function unrelated{i}() {{}}\n')
+        Path('last.ts').write_text('export class Client { Read() {} }\n')
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(Path.cwd()), COPS_SOURCE_CACHE='1'):
+            with patch.object(cops_trees, 'tree_symbols', wraps=cops_trees.tree_symbols) as parsed:
+                page = self.invoke('528', '-m', 'read', *files)
+                self.assertEqual([s['name'] for s in page['symbols']], ['Client.Read'])
+                self.assertEqual([c.args[0] for c in parsed.call_args_list], ['typescript', 'typescript', 'javascript'])
+            binary = ROOT / 'build/cops'
+            if binary.exists() and b'28' in subprocess.check_output([binary, '--native-ids']).split():
+                env = dict(os.environ, PATH='')
+                env.pop('PYTHONWARNINGS', None)
+                env.pop('PYTHONINTMAXSTRDIGITS', None)
+                output = subprocess.check_output([binary, '528', '-l', '-m', 'read', *files], env=env)
+                self.assertEqual([s['name'] for s in json.loads(output)['symbols']], ['Client.Read'])
+            self.assertEqual(self.invoke('528', '-m', 'Client.Read', *files), page)
+            Path('other.ts').write_text('export function Straße() {}\n')
+            names = self.invoke('528', '-m', 'STRASSE', *files)
+            self.assertEqual([s['name'] for s in names['symbols']], ['Straße'])
+            Path('other.ts').write_bytes(b'// bad \xff\n')
+            Path('bad.py').write_text('def broken(\n')
+            result = self.invoke('528', '-m', 'read', *files, 'bad.py', status=2)
+            self.assertEqual(result['symbols'], page['symbols'])
+            self.assertEqual([e.split(':')[0] for e in result['errors']], ['other.ts', 'bad.py'])
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for non-Python syntax trees')
+    def test_syntax_tree_ranges_cover_complete_bodies_and_scopes(self):
+        cases = [
+            ('a.c', 'pick', 'static const char *pick(void) {\n    return "}";\n}', 1, 3),
+            ('a.cpp', 'Box.pick', 'struct Box {\n int pick() {\n   return 2;\n }\n};', 2, 4),
+            ('a.go', 'Box.Pick', 'package hello\nfunc (b *Box) Pick() int {\n  return 2\n}', 2, 4),
+            ('a.rs', 'Box.pick', 'impl Box {\n pub fn pick(&self) -> i32 {\n  2\n }\n}', 2, 4),
+            ('a.js', 'pick', 'export const pick = x => {\n  return x + 1;\n};', 1, 3),
+            ('a.ts', 'Box.pick', 'class Box {\n async pick(x: number) {\n  return x;\n }\n}', 2, 4),
+            ('a.tsx', 'Pick', 'export function Pick() {\n return <em>OK</em>;\n}', 1, 3),
+            ('a.java', 'Box.pick', 'class Box {\n int pick() {\n  return 2;\n }\n}', 2, 4),
+            ('a.cs', 'Box.Pick', 'class Box {\n public int Pick() {\n  return 2;\n }\n}', 2, 4),
+            ('a.sh', 'pick', 'pick() {\n echo ok\n}', 1, 3),
+            ('a.rb', 'Box.pick', 'class Box\n def pick(x)\n  x\n end\nend', 2, 4),
+        ]
+        for path, name, source, start, end in cases:
+            with self.subTest(path=path):
+                Path(path).write_text(source + '\n')
+                row, = self.invoke('529', name, path)['definitions']
+                self.assertEqual((row['start'], row['end']), (start, end))
+                self.assertEqual(row['source'], '\n'.join(source.splitlines()[start-1:end]))
+                self.assertIn(name, [d['name'] for d in self.invoke('528', path)['symbols']])

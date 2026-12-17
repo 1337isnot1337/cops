@@ -1,0 +1,777 @@
+"""Read declarations, definitions and lexical references without importing the project."""
+
+import os
+import sys
+
+OUTLINE_LIMIT, FOCUS_LIMIT, REF_LIMIT = 60, 6, 8
+
+LANGUAGES = {
+    ext: language for language, extensions in {
+        'python': 'py pyi pyw', 'c': 'c h inc', 'cpp': 'cc cpp cxx hpp hxx hh',
+        'javascript': 'js jsx cjs mjs', 'typescript': 'ts cts mts', 'tsx': 'tsx',
+        'java': 'java', 'go': 'go', 'rust': 'rs', 'c_sharp': 'cs', 'ruby': 'rb', 'bash': 'sh bash',
+    }.items() for ext in extensions.split()
+}
+MAX_BYTES = 4 * 1024 * 1024
+SOURCE_TYPES = ('--type-add', 'copssrc:*.{' + ','.join(LANGUAGES) + '}', '-t', 'copssrc')
+SOURCE_SCAN = ('rg', '--no-config', '--null', '--sort=path', '--no-require-git', *SOURCE_TYPES)
+
+
+def add_source(commands):
+    from cops import output_flags, positive_int
+    from cops_inspect import search_scope_options
+    from cops_symbol import git_option
+    for name, help_text, limit in [
+        ('outline', 'map class, function and method signatures and source ranges', OUTLINE_LIMIT),
+        ('focus', 'find named definitions, read bodies and show lexical references across files', FOCUS_LIMIT),
+    ]:
+        p = commands.add_parser(name, description=help_text)
+        detail = p.add_mutually_exclusive_group()
+        detail.add_argument('-l', '--locations', action='store_true',
+                            help='names and line ranges only, group reference lines by scope')
+        detail.add_argument('-c', '--count', action='store_true',
+                            help='count matching declarations before paging' if name == 'outline' else
+                                 'count definitions and reference lines before paging (-r0 skips references)')
+        if name == 'outline':
+            p.add_argument('-m', '--match', default='', metavar='TEXT', help='case-insensitive part of a qualified name')
+            p.add_argument('-s', '--skip', type=int, default=0, help='skip this many matching definitions')
+        else:
+            detail.add_argument('-s', '--signatures', action='store_true',
+                                help='show signatures instead of bodies, keeping reference lines')
+            p.add_argument('names', metavar='NAME[,NAME...]', help='exact name or qualified name, e.g. Client.fetch')
+            refs = p.add_mutually_exclusive_group()
+            refs.add_argument('-r', '--refs', type=int, default=REF_LIMIT,
+                              help=f'reference lines outside selected bodies (default {REF_LIMIT}, 0 for none)')
+            refs.add_argument('-a', '--all-refs', dest='refs', action='store_const',
+                              const=sys.maxsize, help='include all reference lines')
+        p.add_argument('paths', nargs='*', metavar='PATH', help='files or directories (default current directory)')
+        p.add_argument('-n', '--limit', type=positive_int, default=limit, help=f'maximum definitions (default {limit})')
+        git_option(p)
+        search_scope_options(p)
+        output_flags(p)
+        p.set_defaults(handler=source_read)
+
+
+def plain_source(command, operands, json_mode):
+    """Use getopt for common lookups. Delegate unusual syntax or errors to argparse."""
+    from types import SimpleNamespace
+    focus = command == 'focus'
+    argv = list(operands)
+    args = SimpleNamespace(command=command, json=json_mode, limit=FOCUS_LIMIT if focus else OUTLINE_LIMIT,
+                           refs=REF_LIMIT, match='', skip=0, glob=[], hidden=False, locations=False,
+                           signatures=False, count=False, git=False)
+    if any(word.startswith('-') for word in argv):
+        long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
+        long_flags += ['signatures', 'refs=', 'all-refs'] if focus else ['match=', 'skip=']
+        allowed = {f.rstrip('=') for f in long_flags}
+        if any(word.startswith('--') and word[2:].partition('=')[0] not in allowed for word in argv):
+            return None
+        from getopt import GetoptError, getopt
+        flags = ('Glcn:g:' + ('asr:' if focus else 'm:s:'), long_flags)
+        try:
+            options, argv = getopt(argv, *flags)
+            if focus and argv:
+                name = argv.pop(0)
+                middle, argv = getopt(argv, *flags)
+                options += middle
+                argv.insert(0, name)
+            # argparse accepts one contiguous group of paths. Options may follow it.
+            stop = next((i for i, arg in enumerate(argv) if arg.startswith('-')), len(argv))
+            tail, extra = getopt(argv[stop:], *flags)
+            if extra:
+                return None
+            argv = argv[:stop]
+            options += tail
+        except GetoptError:
+            return None
+        short = {'--all-refs': '-a', '--refs': '-r', '--limit': '-n', '--match': '-m', '--skip': '-s'}
+        options = [(short.get(flag, flag), value) for flag, value in options]
+        if {'-r', '-a'} <= {flag for flag, _ in options}:
+            return None
+        for flag, value in options:
+            if value.startswith(('-', '=')):
+                return None
+            if flag == '-a':
+                args.refs = sys.maxsize
+            elif flag in ('-G', '--git'):
+                args.git = True
+            elif flag in ('-l', '--locations'):
+                args.locations = True
+            elif flag in ('-c', '--count'):
+                args.count = True
+            elif focus and flag in ('-s', '--signatures'):
+                args.signatures = True
+            elif flag == '--hidden':
+                args.hidden = True
+            elif flag == '--json':
+                args.json = True
+            elif flag in ('-g', '--glob'):
+                args.glob.append(value)
+            elif flag == '-m':
+                args.match = value
+            elif value.isdecimal() and len(value) <= 10:
+                number = int(value)
+                if flag == '-n' and not number:
+                    return None
+                setattr(args, {'-r': 'refs', '-s': 'skip', '-n': 'limit'}[flag], number)
+            else:
+                return None
+    if args.locations + args.signatures + args.count > 1:
+        return None
+    if focus:
+        if not argv:
+            return None
+        args.names = argv.pop(0)
+    args.paths = argv
+    return args
+
+
+def language(path):
+    return LANGUAGES.get(os.path.splitext(path)[1].lower().lstrip('.'))
+
+
+def source_paths(args, terms, candidates=None):
+    if candidates is not None:
+        return source_files(candidates)
+    if getattr(args, 'git', False):
+        for path in args.paths:
+            if ':' not in path and not os.path.isfile(path):
+                raise ValueError(f'{path}: -G requires explicit files')
+            if not language(path):
+                raise ValueError(f'{path}: unsupported source type')
+        return list(dict.fromkeys(args.paths))
+    for path in args.paths:
+        if not os.path.isdir(path):
+            if not os.path.isfile(path):
+                raise ValueError(f'{path}: expected a regular file or directory')
+            if not language(path):
+                raise ValueError(f'{path}: unsupported source type (use match for plain text)')
+    if args.paths and all(os.path.isfile(path) for path in args.paths):
+        return list(dict.fromkeys(args.paths))
+    import subprocess
+    # Let rg handle ignore files and hidden paths. Focus only parses files
+    # containing a requested name, including untracked working-tree edits.
+    cmd = list(SOURCE_SCAN)
+    if terms:
+        cmd += ['--files-with-matches', '-F']
+        for term in sorted(terms):
+            cmd += ['-e', term]
+    else:
+        cmd += ['--files']
+    if args.hidden:
+        cmd.append('--hidden')
+    for glob in args.glob:
+        cmd.extend(['--glob', glob])
+    # A positive type filter also whitelists dotfiles in ripgrep.
+    if not args.hidden:
+        cmd.append('-g!.*')
+    try:
+        found = subprocess.run([*cmd, '--', *(args.paths or ['.'])], capture_output=True, timeout=30)
+    except subprocess.TimeoutExpired as exc:
+        raise TimeoutError(str(exc)) from exc
+    if found.returncode not in (0, 1) or found.stderr:
+        raise ValueError(found.stderr.decode(errors='replace').strip()[:1200] or f'rg exited {found.returncode}')
+    return source_files(found.stdout)
+
+
+def source_files(data):
+    return list(dict.fromkeys(p for p in os.fsdecode(data).split('\0') if p and language(p)))
+
+
+def python_type(node, ast, simple):
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return node.value.id + '.' + node.attr
+    if isinstance(node, ast.Constant) and node.value is None:
+        return 'None'
+    return None if simple else ast.unparse(node)
+
+
+def python_parameters(params, ast, *, simple=False):
+    # Importing the AST formatter can dominate a short lookup. Only format
+    # names and plain literals ourselves. Leave all expressions to Python.
+    if (params.posonlyargs or params.vararg and params.vararg.annotation
+            or params.kwarg and params.kwarg.annotation):
+        return None if simple else ast.unparse(params)
+    if (not params.defaults and not params.kwonlyargs and not params.vararg and not params.kwarg
+            and not any(a.annotation for a in params.args)):
+        return ', '.join(a.arg for a in params.args)
+    parts = []
+    first = len(params.args) - len(params.defaults)
+    for i, arg in enumerate(params.args + params.kwonlyargs):
+        if i == len(params.args):
+            parts.append('*' + params.vararg.arg if params.vararg else '*')
+        text = arg.arg
+        if arg.annotation:
+            hint = python_type(arg.annotation, ast, True)
+            if hint is None:
+                return None if simple else ast.unparse(params)
+            text += ': ' + hint
+        if i >= first:
+            default = (params.defaults[i - first] if i < len(params.args)
+                       else params.kw_defaults[i - len(params.args)])
+            if default:
+                if (not isinstance(default, ast.Constant) or default.kind or
+                        type(default.value) not in (str, int, bool, bytes, type(None))):
+                    return None if simple else ast.unparse(params)
+                if simple and ((isinstance(default.value, int) and default.value.bit_length() > 1024)
+                               or isinstance(default.value, (str, bytes)) and len(default.value) > 2048):
+                    return None
+                text += '=' + repr(default.value)
+        parts.append(text)
+    if params.vararg and not params.kwonlyargs:
+        parts.append('*' + params.vararg.arg)
+    if params.kwarg:
+        parts.append('**' + params.kwarg.arg)
+    return ', '.join(parts)
+
+
+def python_symbols(nodes, wanted, match, *, simple=False, prefetch=False):
+    details = wanted is None or bool(wanted)
+    if details:
+        import ast
+    for name, start, end, node in nodes:
+        outside = match and match not in name.casefold()
+        if (not details or node is None or wanted is not None and node.name not in wanted
+                or outside and not prefetch):
+            yield dict(name=name, start=start, end=end)
+            continue
+        cheap = simple or outside
+        if isinstance(node, ast.ClassDef):
+            sig = 'class ' + name
+            if node.bases:
+                bases = [python_type(b, ast, cheap) for b in node.bases]
+                if None in bases:
+                    yield dict(name=name, start=start, end=end)
+                    continue
+                sig += '(' + ', '.join(bases) + ')'
+            kind = 'class'
+        else:
+            args = python_parameters(node.args, ast, simple=cheap)
+            result = python_type(node.returns, ast, cheap) if node.returns else ''
+            if args is None or result is None:
+                yield dict(name=name, start=start, end=end)
+                continue
+            sig = ('async ' if isinstance(node, ast.AsyncFunctionDef) else '') + name + '(' + args + ')'
+            if result:
+                sig += ' -> ' + result
+            kind = 'function'
+        yield dict(name=name, kind=kind, start=start, end=end, signature=sig)
+
+
+def document(path, wanted=None, batch=None, match='', *, focus_name='', ranges=()):
+    with open(path, 'rb') as stream:
+        data = stream.read(65536)
+        if len(data) == 65536:
+            data += stream.read(MAX_BYTES + 1 - len(data))
+    return source_document(path, data, wanted, batch, match, focus_name=focus_name, ranges=ranges)
+
+
+def source_document(path, data, wanted=None, batch=None, match='', *, focus_name='', ranges=()):
+    """The caller supplies the exact bytes being inspected, including Git blobs."""
+    import cops_index
+    lang = language(path)
+    if len(data) > MAX_BYTES:
+        raise ValueError('exceeds 4 MiB source limit')
+    if lang == 'python':
+        from cops_symbol import python_spans, python_text
+        text = python_text(data)
+    else:
+        text = data.decode('utf-8')
+        # Tree-sitter names come from source tokens joined by dots. After
+        # confirming this grammar works, a missing name rules out the file.
+        # Check the size and encoding first. Python still needs diagnostics.
+        if (match and batch and lang in batch.checked and '.' not in match
+                and text.isascii() and match not in text.lower()):
+            return (), ()
+    lines = text.split('\n')
+    slot = cops_index.location(data, lang, batch)
+    previous = cops_index.read(slot, len(lines)) if slot else None
+    selector = '?' + match if batch and match else ':' + focus_name if focus_name else ''
+    if slot and previous is None and ranges and len(ranges) <= 64:
+        ranges = sorted(ranges)
+        selector = '@' + ','.join(f'{a}-{b}' for a, b in ranges)
+    if previous is None and selector and slot and slot[2]:
+        previous = cops_index.read(cops_index.symbol_location(slot, selector), len(lines))
+    if (previous is None and slot and lang == 'python' and wanted == set()
+            and len(data) >= cops_index.COMPACT_MIN):
+        previous = cops_index.read(slot, len(lines), compact=data)
+    if previous is not None:
+        cached = cops_index.symbols(previous, lines, wanted, match)
+        if cached is not None:
+            if match and batch:
+                batch.checked.add(lang)
+            return lines, cached
+    oversized = False
+    if lang == 'python':
+        def keep(name):
+            if selector and match:
+                return match in name.casefold()
+            if focus_name:
+                return name == focus_name or name.endswith('.' + focus_name)
+            return wanted is None or name.rsplit('.', 1)[-1] in wanted
+        records, slot = python_spans(path, lines, text, slot, keep=keep)
+        all_records = records
+        oversized = slot and cops_index.oversize(records)
+        if oversized and (selector and match or focus_name):
+            records = (r for r in records if keep(r[0]))
+        # Reuse the same parse for a follow-up signature read. On a cheap
+        # location lookup skip expressions that would load the AST formatter.
+        if slot and wanted is not None and not wanted and (not oversized or match or focus_name):
+            nodes = python_symbols(records, None, match, simple=True)
+        else:
+            nodes = python_symbols(records, wanted, match, prefetch=bool(slot))
+    else:
+        from cops_trees import tree_symbols
+        nodes = tree_symbols(lang, data)
+    symbols = sorted(nodes, key=lambda x: x['start'])
+    if match and batch:
+        batch.checked.add(lang)
+    if slot and not any('incomplete' in s for s in symbols):
+        def spans(items):
+            for s in items:
+                yield s['name'], s['start'], s['end'], cops_index.header_span(s, lines, lang == 'python')
+        if oversized or not cops_index.write(slot, spans(symbols), previous):
+            if lang == 'python' and len(data) >= cops_index.COMPACT_MIN:
+                cops_index.write_compact(slot, all_records, data)
+            if not selector:
+                return lines, symbols
+            if ranges:
+                # A named scope may surround another. Keep every intersecting
+                # declaration so both a range lookup and a diff can choose.
+                i = 0
+                rows = []
+                for s in symbols:
+                    while i < len(ranges) and ranges[i][1] < s['start']:
+                        i += 1
+                    if i == len(ranges):
+                        break
+                    if ranges[i][0] <= s['end']:
+                        rows.append((s['name'], s['start'], s['end'], ''))
+                cops_index.write(cops_index.symbol_location(slot, selector), rows)
+                return lines, symbols
+            elif match:
+                selected = (s for s in symbols if match in s['name'].casefold())
+            else:
+                selected = (s for s in symbols if s['name'] == focus_name or s['name'].endswith('.' + focus_name))
+            cops_index.write(cops_index.symbol_location(slot, selector), spans(selected), previous)
+    return lines, symbols
+
+
+def display(path):
+    path = path.removeprefix('./')
+    if path.isprintable():
+        return path
+    import json
+    return json.dumps(path, ensure_ascii=False)
+
+
+def plain_output(args, plain_budget, result, text):
+    if plain_budget and args.json:
+        from cops_symbol import print_json
+        print_json(result)
+    elif plain_budget and sum(len(row) + 1 for row in text) <= plain_budget:
+        if text:
+            print('\n'.join(text).encode('utf-8', 'backslashreplace').decode('utf-8'), flush=True)
+    else:
+        return False
+    return True
+
+
+def plain_scope(operands, json_mode, budget, candidates=None):
+    """Common line lookups need neither the general CLI nor pathlib."""
+    from types import SimpleNamespace
+    grouped = {}
+    scope, trailing = None, False
+    blobs = None
+    if candidates is not None:
+        from cops_symbol import captured_blobs
+        blobs = captured_blobs(candidates)
+    for word in operands:
+        if word.startswith('-'):
+            trailing = bool(grouped)
+            if blobs is not None:
+                if word in ('-G', '--git'):
+                    continue
+                if word in ('-Gs', '-sG', '-Gl', '-lG'):
+                    word = word.replace('G', '')
+            if word == '--json':
+                json_mode = True
+            elif not scope and word in ('-s', '--scope', '-l', '--locations'):
+                scope = 'body' if word in ('-s', '--scope') else 'locations'
+            else:
+                return None
+            continue
+        path, _, numbers = word.rpartition(':')
+        if (trailing or not path or path.startswith('~') or '//' in path or path.endswith('/')
+                or '.' in path.split('/')):
+            return None
+        ranges = grouped.setdefault(path, [])
+        for pair in numbers.split(','):
+            start, dash, end = pair.partition('-')
+            if (not pair.isascii() or not start.isdecimal() or dash and not end.isdecimal()
+                    or len(pair) > 40):
+                return None
+            first, last = int(start), int(end or start)
+            if not 0 < first <= last:
+                return None
+            ranges.append((first, last))
+    if scope and grouped:
+        if blobs is not None and blobs.keys() != {path for path in grouped if ':' in path}:
+            return None
+        return scope_windows(SimpleNamespace(scope=scope, json=json_mode), grouped, plain_budget=budget,
+                             git=blobs.__getitem__ if blobs else None)
+
+
+def scope_blocks(grouped, body, *, mark=False, git=None):
+    from cops_index import Batch
+    batch = Batch()
+    blocks, errors = [], []
+    for path, ranges in grouped.items():
+        label = display(path)
+        try:
+            blob = git and ':' in path
+            if not blob and not os.path.isfile(path):
+                raise ValueError('expected a regular file')
+            lang = language(path)
+            if not lang:
+                raise ValueError('unsupported source type')
+            if blob:
+                data = git(path)
+                source, symbols = source_document(path, data, set(), batch, ranges=ranges)
+                if lang == 'python' and len(source) != data.count(b'\n') + 1:
+                    raise ValueError('Python and Git line numbers differ')
+            else:
+                source, symbols = document(path, set(), batch, ranges=ranges)
+        except (SyntaxError, ValueError, OSError, RecursionError) as error:
+            errors.append(f'{label}: {error}')
+            continue
+        count = len(source) - (source[-1] == '')
+        requested = max(last for _, last in ranges)
+        if requested > count:
+            errors.append(f'{label}: {count} lines (requested {requested})')
+        # Walk the sorted declarations once. Only containing scopes can
+        # still cover a later request, even if that request is shorter.
+        seen, active, cursor = {}, [], 0
+        for first, last in sorted(ranges):
+            if last > count:
+                continue
+            while cursor < len(symbols) and symbols[cursor]['start'] <= first:
+                active.append(symbols[cursor])
+                cursor += 1
+            active = [s for s in active if s['end'] >= first]
+            match = min((s for s in reversed(active) if s['end'] >= last),
+                        key=lambda s: s['end'] - s['start'], default=None)
+            hit, name = first, None
+            if match:
+                first, last, name = match['start'], match['end'], match['name']
+            key = first, last, name
+            if key in seen:
+                if mark:
+                    seen[key]['matches'].append(hit)
+                continue
+            block = seen[key] = dict(path=path, first=first, last=last, name=name)
+            if match and match.get('incomplete'):
+                block['incomplete'] = True
+            if mark:
+                block['matches'] = [hit]
+            if body:
+                block['lines'] = source[first-1:last]
+            blocks.append(block)
+    batch.flush()
+    return blocks, errors
+
+
+def render_scopes(blocks, single):
+    previous = None
+    for block in blocks:
+        path, first, last, name = (block[k] for k in ('path', 'first', 'last', 'name'))
+        if not single and path != previous:
+            yield display(path)
+            previous = path
+        body = 'lines' in block
+        span = f'@@{first}-{last}' if body else str(first) if first == last else f'{first}-{last}'
+        if block.get('incomplete'):
+            span += '?'
+        if 'matches' in block and first != last:
+            span += ':' + ','.join(map(str, block['matches']))
+        yield f'{span} {display(name) if name else "<module>"}'
+        yield from block.get('lines', ())
+
+
+def scope_windows(args, grouped, *, plain_budget=0, git=None):
+    blocks, errors = scope_blocks(grouped, args.scope == 'body', git=git)
+    return emit_scopes(args, blocks, errors, len(grouped) == 1, grouped, plain_budget)
+
+
+def searched_scopes(args, hits, single, sources, *, total=None, full=None, error='', plain_budget=0):
+    def expand(rows):
+        grouped = {}
+        for row in rows:
+            grouped.setdefault(row['path'], []).extend((n, n) for n in row['lines'])
+        return scope_blocks(grouped, not args.locations, mark=True)
+
+    blocks, errors = expand(hits)
+    if full is not None:
+        if full == hits:
+            full = blocks
+        else:
+            full, all_errors = expand(full)
+            errors = list(dict.fromkeys([*errors, *all_errors]))
+    if error:
+        errors.append(error)
+    return emit_scopes(args, blocks, errors, single, sources, plain_budget, total=total, full=full)
+
+
+def search_page(args, field, rows, lines, total):
+    """Share counted results between the lightweight reader and the full CLI."""
+    result = {field: rows}
+    if total is not None:
+        result['total'] = total
+        singular, plural = ('path', 'paths') if field == 'paths' else ('match', 'matches')
+        unit = singular if total == 1 else plural
+        lines = [f'{total} {unit}', *lines]
+        end = (args.skip or 0) + args.limit
+        if args.limit and end < total:
+            result['next'] = end
+            lines.append(f'+ -s {end}')
+    found = total > (args.skip or 0) if total is not None and not args.limit else bool(rows)
+    return result, lines, 0 if found else 1
+
+
+def emit_scopes(args, blocks, errors, single, sources, plain_budget, **page):
+    lines = [] if getattr(args, 'json', False) else list(render_scopes(blocks, single))
+    if plain_budget and not errors:
+        result, text, status = search_page(args, 'blocks', blocks, lines, page.get('total'))
+        if plain_output(args, plain_budget, result, text):
+            return status
+    from cops import CopsError, emit_search
+    try:
+        return emit_search(args, 'blocks', blocks, lines, sources=sources, error='\n'.join(errors), **page)
+    except CopsError as error:
+        raise ValueError(str(error)) from None
+
+
+def render(rows, refs, single):
+    previous = None
+    for row in rows:
+        if not single and row['path'] != previous:
+            yield display(row['path'])
+            previous = row['path']
+        span = str(row['start'])
+        if row['end'] != row['start']:
+            span += f"-{row['end']}"
+        if row.get('incomplete'):
+            span += '?'
+        if 'source' in row:
+            if '.' in row['name']:
+                span += ' ' + row['name']
+            yield span + '\n' + row['source']
+        else:
+            yield span + ' ' + row.get('signature', row['name'])
+    if refs:
+        yield 'refs'
+    if len({row['path'] for row in rows}) > 1:
+        previous = None
+    if refs and 'text' not in refs[0]:
+        from itertools import groupby
+        for (path, name), group in groupby(refs, key=lambda r: (r['path'], r['scope'])):
+            if not single and path != previous:
+                yield display(path)
+                previous = path
+            yield ','.join(str(r['line']) for r in group) + (' ' + name if name else '')
+        return
+    for ref in refs:
+        if not single and ref['path'] != previous:
+            yield display(ref['path'])
+            previous = ref['path']
+        scope = ' ' + ref['scope'] if ref['scope'] else ''
+        yield f"{ref['line']}{scope}: {ref['text'].strip()}"
+
+
+def reference_search(terms, dollar):
+    if len(terms) > 1:
+        import re
+        edge = r'[\w$]' if dollar else r'\w'
+        words = '|'.join(map(re.escape, sorted(terms)))
+        return re.compile(f'(?<!{edge})(?:{words})(?!{edge})').search
+
+    # Match the same Unicode word boundary without compiling a regex for a
+    # single literal. An embedded occurrence can precede a standalone one.
+    needle, = terms
+    extra = '_$' if dollar else '_'
+
+    def search(line):
+        pos = line.find(needle)
+        while pos >= 0:
+            stop = pos + len(needle)
+            if ((not pos or (line[pos - 1] not in extra and not line[pos - 1].isalnum()))
+                    and (stop == len(line) or (line[stop] not in extra and not line[stop].isalnum()))):
+                return True
+            pos = line.find(needle, pos + 1)
+        return False
+    return search
+
+
+def collect_references(path, lines, symbols, selected, search, refs, limit, locations):
+    # A selected declaration excludes its whole body, including nested scopes.
+    # Beyond the displayed page we only need the count, not the enclosing name.
+    active = []
+    index = excluded = count = 0
+    for n, line in enumerate(lines, 1):
+        if n <= excluded or not search(line):
+            continue
+        while index < len(symbols) and symbols[index]['start'] <= n:
+            item = symbols[index]
+            if id(item) in selected:
+                excluded = max(excluded, item['end'])
+            elif len(refs) < limit and item['end'] >= n:
+                active.append(item)
+            index += 1
+        if n <= excluded:
+            continue
+        count += 1
+        if len(refs) >= limit:
+            continue
+        while active and active[-1]['end'] < n:
+            active.pop()
+        scope = active[-1]['name'] if active else None
+        row = dict(path=path, line=n, scope=scope)
+        if not locations:
+            row['text'] = line
+        refs.append(row)
+    return count
+
+
+def source_read(args, *, plain_budget=0, candidates=None):
+    if getattr(args, 'git', False):
+        if not args.paths or args.hidden or args.glob:
+            raise ValueError('-G requires explicit files without --hidden or --glob')
+        from cops_symbol import git_sources
+        return git_sources(args.paths, candidates, lambda git: read_sources(args, plain_budget, None, git))
+    return read_sources(args, plain_budget, candidates)
+
+
+def read_sources(args, plain_budget, candidates, git=None):
+    focus = args.command == 'focus'
+    locations = args.locations
+    counting = args.count
+    signatures = focus and args.signatures
+    names, terms = [], set()
+    if focus:
+        names = list(dict.fromkeys(args.names.replace('::', '.').split(',')))
+        if any(not part.replace('$', '_').isidentifier() for name in names for part in name.split('.')):
+            raise ValueError('expected comma-separated symbol names, e.g. Client.fetch,parse')
+        if args.refs < 0:
+            raise ValueError('refs must be nonnegative')
+        terms = {name.rsplit('.', 1)[-1] for name in names}
+        if args.refs:
+            pattern = reference_search(terms, False)
+            dollar = reference_search(terms, True)
+    elif args.skip < 0:
+        raise ValueError('skip must be nonnegative')
+    save = getattr(args, 'save', None)
+    try:
+        paths = source_paths(args, terms, candidates)
+        if save:
+            from pathlib import Path
+            dest = Path(save).expanduser().resolve()
+            # A file without a match was still an input to the search.
+            inputs = source_paths(args, set()) if terms and dest.is_file() and language(dest) else paths
+            if any(Path(p).resolve() == dest for p in [*inputs, *args.paths]):
+                raise ValueError('--save must not overwrite an input file')
+    except TimeoutError as exc:
+        print(f'cops: {exc}', file=sys.stderr)
+        return 124
+    rows, refs, errors, found = [], [], [], set()
+    total_rows = total_refs = 0
+    wanted = terms if save or signatures or getattr(args, 'json', False) else set()
+    if locations or (counting and not save):
+        wanted = set()
+    elif not focus:
+        wanted = None
+    match = '' if focus else args.match.casefold()
+    # Reference scope labels require all declarations, even for one name.
+    focus_name = names[0] if focus and not args.refs and len(names) == 1 else ''
+    import cops_index
+    batch = cops_index.Batch()
+    for path in paths:
+        try:
+            if git and ':' in path:
+                lines, symbols = source_document(path, git(path), wanted, batch, match, focus_name=focus_name)
+            else:
+                lines, symbols = document(path, wanted, batch, match, focus_name=focus_name)
+        except (SyntaxError, ValueError, OSError, RecursionError) as error:
+            errors.append(f'{display(path)}: {error}')
+            continue
+        chosen = set()
+        for item in symbols:
+            name = item['name']
+            if focus:
+                matches = [key for key in names if name == key or name.endswith('.' + key)]
+                if not matches:
+                    continue
+                found.update(matches)
+                chosen.add(id(item))
+                total_rows += 1
+                if not save and (counting or total_rows > args.limit):
+                    continue
+                if not locations and not signatures:
+                    item['source'] = '\n'.join(lines[item['start'] - 1:item['end']])
+            elif match not in name.casefold():
+                continue
+            else:
+                total_rows += 1
+                if counting and not save:
+                    continue
+            if locations:
+                item = {k: v for k, v in item.items() if k in ('name', 'start', 'end', 'incomplete')}
+            rows.append(dict(path=path, **item))
+        if focus and args.refs:
+            expr = dollar if language(path) in ('javascript', 'typescript', 'tsx', 'java') else pattern
+            limit = sys.maxsize if save else 0 if counting else args.refs
+            total_refs += collect_references(path, lines, symbols, chosen, expr, refs, limit, locations)
+        if not focus and not save and not counting and len(rows) > args.limit + args.skip:
+            break
+    batch.flush()
+    single = len(args.paths) == 1 and (git is not None or os.path.isfile(args.paths[0]))
+    offset = 0 if focus else args.skip
+    shown = rows[offset:offset + args.limit]
+    field = 'definitions' if focus else 'symbols'
+    if counting:
+        result = {field: total_rows}
+        if focus and args.refs:
+            result['references'] = total_refs
+        text = [', '.join(f'{n} {key[:-1] if n == 1 else key}' for key, n in result.items())
+                if focus else str(total_rows)]
+    else:
+        result = {field: shown}
+        text = list(render(shown, refs[:args.refs] if focus else [], single))
+        if focus:
+            result['references'] = refs[:args.refs]
+            for key, count in [('definitions', total_rows), ('references', total_refs)]:
+                extra = count - len(result[key])
+                if extra:
+                    result['more_' + key] = extra
+                    text.append(f'+{extra} {key}')
+        elif len(rows) > offset + args.limit:
+            result['next'] = offset + args.limit
+            text.append(f"+ -s {result['next']}")
+    if focus:
+        missing = [key for key in names if key not in found]
+        if missing:
+            result['missing'] = missing
+            text.append('missing: ' + ','.join(missing))
+    if errors:
+        result.update(partial=True, errors=errors)
+    raw = {field: rows}
+    if focus:
+        raw['references'] = refs
+    raw.update({key: result[key] for key in ('missing', 'partial', 'errors') if key in result})
+    if not plain_output(args, plain_budget, result, text):
+        from cops import emit
+        emit(args, result, text, raw=raw, end='\n' if text else '')
+    if errors:
+        raise ValueError('\n'.join(errors[:4]) + (f'\n+{len(errors)-4} errors' if len(errors) > 4 else ''))
+    return 0 if (total_rows if counting else shown) and 'missing' not in result else 1

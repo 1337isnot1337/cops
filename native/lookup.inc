@@ -5,18 +5,6 @@ struct lookup_line {
     size_t capacity;
 };
 
-static void at_row(struct output *out, long number, const char *line, bool match, long previous,
-                   bool json) {
-    if (json) {
-        append(out, "%s{\"line\":%ld,\"text\":", previous ? "," : "", number);
-        write_json_string(out, line);
-        append(out, ",\"match\":%s}", match ? "true" : "false");
-    } else {
-        if (previous && number - previous > 1) append(out, "--\n");
-        append(out, "%ld%c%s\n", number, match ? ':' : '-', line);
-    }
-}
-
 /* pathlib drops empty components and "." but preserves ".." for symlink traversal.
    Whether a path is absolute depends only on its original first character. */
 static bool lookup_path(char dest[PATH_MAX], const char *path, size_t length) {
@@ -52,18 +40,31 @@ static int lookup_at(const char *source, const char *needle, long context, long 
     }
     char path[PATH_MAX];
     if (!lookup_path(path, source, path_len) || *path == '~') return DEFER;
+    out->capacity = 8192;
+    out->json = json;
+    if (json) {
+        append(out, "{\"file\":");
+        json_path(out, path);
+        append(out, ",\"lines\":[");
+    }
+#ifdef COPS_JANSSON
+    if (needle && *needle && valid_utf8(needle)) {
+        struct search_options o = {.pattern = needle, .context = context, .limit = limit};
+        struct text_window window = {.numbered = true};
+        long matches = 0;
+        if (!literal_file(&o, path, &matches, &window, out)) return DEFER;
+        if (json) append(out, "]}\n");
+        return matches ? 0 : 1;
+    }
+#endif
     FILE *stream = open_regular(path);
     if (!stream) return DEFER;
     size_t slots = (size_t)context + 1;
     struct lookup_line *ring = calloc(slots, sizeof(*ring));
     int status = DEFER;
     if (!ring) goto done;
-    if (json) {
-        append(out, "{\"file\":");
-        json_path(out, path);
-        append(out, ",\"lines\":[");
-    }
     long count = 0, hits = 0, last_hit = 0, emitted = 0;
+    if (target > context + 1 && !skip_lines(stream, &count, target - context - 1)) goto done;
     while (!out->overflow) {
         struct lookup_line *current = &ring[(size_t)count % slots];
         ssize_t length = getline(&current->text, &current->capacity, stream);
@@ -73,7 +74,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         }
         ++count;
         if (length && current->text[length - 1] == '\n') current->text[--length] = 0;
-        if (length > TEXT_LIMIT || (size_t)length != strlen(current->text) ||
+        if (length > 32768 || (size_t)length != strlen(current->text) ||
             !valid_utf8(current->text)) goto done;
         bool match = hits < limit &&
                      (needle ? strstr(current->text, needle) != NULL : count == target);
@@ -278,14 +279,11 @@ static int source_lookup(int id, int argc, char **argv, bool json, struct output
     size_t count = 0;
     long limit = id == 18 ? 10 : 3, context = 2;
     for (int i = 0; i < argc; ++i) {
-        if (!strcmp(argv[i], "-n") || !strcmp(argv[i], "--limit")) {
-            if (++i == argc || !positive(argv[i], &limit)) return DEFER;
-        } else if (id == 19 && (!strcmp(argv[i], "-C") || !strcmp(argv[i], "--context"))) {
-            if (++i == argc) return DEFER;
-            if (!strcmp(argv[i], "0"))
-                context = 0;
-            else if (!positive(argv[i], &context) || context > 512)
-                return DEFER;
+        const char *value = numeric_option(argc, argv, &i, 'n', "--limit");
+        if (value) {
+            if (!positive(value, &limit)) return DEFER;
+        } else if (id == 19 && (value = numeric_option(argc, argv, &i, 'C', "--context"))) {
+            if (!context_size(value, &context) || context > 512) return DEFER;
         } else if (!strcmp(argv[i], "--json")) {
             json = true;
         } else {

@@ -24,13 +24,41 @@ def search_scope_args(args):
     return result
 
 
+def path_preview(args, paths, counted):
+    if getattr(args, 'json', False):
+        return []
+    if counted:
+        from cops_brief import path_lines
+        return path_lines(paths)
+    return [p if p.isprintable() else json.dumps(p, ensure_ascii=False) for p in paths]
+
+
 def file_search(args):
     from cops import emit_search
-    if args.pattern is None and not (args.glob or args.hidden):
+    counted = args.count or args.skip is not None or not args.limit
+    if args.skip is not None and args.skip < 0:
+        raise CopsError('skip must be nonnegative')
+    if args.pattern is None and not (args.glob or args.hidden or counted):
         raise CopsError('expected a path regex, -g GLOB or --hidden')
-    listing = ['rg', '--files', '--null', *search_scope_args(args), '--', *args.paths]
+    listing = ['rg', '--files', '--null']
+    if counted:
+        listing.append('--sort=path')
+    elif len(args.paths) <= 1 and 'RIPGREP_CONFIG_PATH' not in os.environ:
+        # Avoid a whole worker pool for a likely leaf directory. Still let
+        # ripgrep determine discovery, ignores and traversal errors.
+        import stat
+        try:
+            info = os.stat(args.paths[0] if args.paths else '.')
+            if stat.S_ISDIR(info.st_mode) and info.st_nlink == 2:
+                listing.append('-j1')
+        except OSError:
+            pass
+    listing += [*search_scope_args(args), '--', *args.paths]
     matcher = ['rg', '--no-config', '--null-data', '--no-heading', '--no-filename', '--no-line-number',
-               '--color', 'never', '--max-count', str(args.limit), '-e', args.pattern or '']
+               '--color', 'never']
+    if not counted:
+        matcher += ['--max-count', str(args.limit)]
+    matcher += ['-e', args.pattern or '']
     if args.ignore_case:
         matcher.append('-i')
     with tempfile.TemporaryFile() as errors:
@@ -38,7 +66,7 @@ def file_search(args):
             stop_early = True
             try:
                 found = subprocess.run([*matcher, '-'], stdin=walker.stdout, capture_output=True, timeout=30)
-                stop_early = found.returncode not in (0, 1) or found.stdout.count(b'\0') >= args.limit
+                stop_early = found.returncode not in (0, 1) or (not counted and found.stdout.count(b'\0') >= args.limit)
             finally:
                 walker.stdout.close()
                 if stop_early and walker.poll() is None:
@@ -52,7 +80,13 @@ def file_search(args):
     paths = [os.fsdecode(p) for p in parts if p]
     interrupted = stop_early and code in (-signal.SIGTERM, -signal.SIGPIPE)
     error = diagnostic or (f'rg --files exited {code}' if code not in (0, 1) and not interrupted else '')
-    lines = [p if p.isprintable() else json.dumps(p, ensure_ascii=False) for p in paths]
+    if counted:
+        start = args.skip or 0
+        page = paths[start:start + args.limit]
+        lines = path_preview(args, page, counted)
+        return emit_search(args, 'paths', page, lines, sources=[*args.paths, *paths],
+                           error=error, total=len(paths), full=paths)
+    lines = path_preview(args, paths, counted)
     return emit_search(args, 'paths', paths, lines, sources=[*args.paths, *paths], error=error)
 
 
@@ -107,6 +141,8 @@ def process_usage(args):
 def service_state(args):
     scope = '--system' if args.system else '--user'
     fields = ('Id', 'ActiveState', 'SubState', 'ExecMainStatus')
+    if args.usage:
+        fields += ('MainPID', 'MemoryCurrent', 'CPUUsageNSec', 'TasksCurrent')
     result = run(['systemctl', scope, 'show', '--property=LoadState,' + ','.join(fields), '--', *args.units],
                  check=False, timeout=args.timeout)
     if result.returncode not in (0, 4):
@@ -256,37 +292,93 @@ def service_inspect(args):
     return 1 if properties.get('LoadState') == 'not-found' else (2 if errors else 0)
 
 
-def parse_du(text):
-    entries = []
-    for record in text.split('\0'):
-        size, sep, path = record.partition('\t')
-        if sep and size.isdecimal():
-            entries.append({'path': path, 'allocated_bytes': int(size)})
-    return entries
+def scan_du(root, limit, timeout):
+    """Drain both pipes within the operation budget. Retain only the largest
+    children, in du order for ties, unless a full result was requested."""
+    from cops import OP_DEADLINE
+    import codecs
+    import heapq
+    import selectors
+    import time
+
+    deadline = OP_DEADLINE or time.monotonic() + timeout
+    entries, allocated, total = [], None, 0
+    cmd = ['du', '-a', '-x', '-B1', '--max-depth=1', '--null', '--', root]
+    root_bytes = os.fsencode(root)
+
+    def retain(records):
+        nonlocal allocated, total
+        for record in records:
+            size, sep, name = record.partition(b'\t')
+            if not sep or not size.isdigit():
+                continue
+            n = int(size)
+            if name == root_bytes:
+                if allocated is None:
+                    allocated = n
+                continue
+            total += 1
+            if limit is None:
+                entries.append((n, -total, name))
+            elif len(entries) < limit:
+                heapq.heappush(entries, (n, -total, name))
+            elif n > entries[0][0]:
+                heapq.heapreplace(entries, (n, -total, name))
+
+    pending, error = b'', ''
+    decoder = codecs.getincrementaldecoder('utf-8')('replace')
+    truncated = timed_out = False
+    with selectors.PollSelector() as pipes, subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**os.environ, 'LC_ALL': 'C'}) as proc:
+        try:
+            pipes.register(proc.stdout, selectors.EVENT_READ)
+            pipes.register(proc.stderr, selectors.EVENT_READ)
+            while pipes.get_map():
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise subprocess.TimeoutExpired(cmd, timeout)
+                for key, _ in pipes.select(min(left, 3600)):
+                    data = os.read(key.fd, 65536)
+                    if not data:
+                        pipes.unregister(key.fd)
+                    if key.fileobj is proc.stderr:
+                        if not truncated:
+                            text = (error + decoder.decode(data, final=not data)).lstrip()
+                            error, truncated = text[:1200], bool(text[1200:].strip())
+                        continue
+                    if data:
+                        records = (pending + data).split(b'\0')
+                        pending = records.pop()
+                        retain(records)
+            code = proc.wait(timeout=deadline - time.monotonic())
+            # An interrupted record, even after stdout closes, must never count.
+            if pending:
+                retain((pending,))
+        except subprocess.TimeoutExpired:
+            timed_out, code, error = True, 124, 'directory scan timed out; entries are partial'
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    entries.sort(reverse=True)
+    children = [{'path': os.fsdecode(name), 'allocated_bytes': n} for n, _, name in entries]
+    return allocated, total, children, code, timed_out, error if truncated else error.rstrip()
 
 
 def disk_inspect(args):
     path = Path(args.path).expanduser().resolve(strict=True)
     usage = shutil.disk_usage(path)
-    timed_out = False
-    try:
-        command = run(['du', '-a', '-x', '-B1', '--max-depth=1', '--null', '--', str(path)],
-                      check=False, timeout=args.timeout)
-        text, stderr, code = command.stdout, command.stderr, command.returncode
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        output = exc.output or b''
-        if isinstance(output, bytes):
-            output = output.decode('utf-8', 'surrogateescape')
-        # The last record may be incomplete when du was interrupted.
-        text = output[:output.rfind('\0') + 1]
-        stderr, code = 'directory scan timed out; entries are partial', 124
-    entries = parse_du(text)
-    root = next((r for r in entries if r['path'] == str(path)), None)
-    children = sorted((r for r in entries if r['path'] != str(path)), key=lambda r: r['allocated_bytes'], reverse=True)
-    raw = {'path': str(path), 'filesystem': {'total_bytes': usage.total, 'used_bytes': usage.used, 'free_bytes': usage.free},
-           'allocated_bytes': root['allocated_bytes'] if root else None, 'entries': children, 'entries_total': len(children),
-           'complete': code == 0, 'timed_out': timed_out, 'error': stderr.strip()[:1200] or None}
+    fs = {'total_bytes': usage.total, 'used_bytes': usage.used, 'free_bytes': usage.free}
+    if args.filesystem:
+        result = {'path': str(path), 'filesystem': fs}
+        if path.is_file():
+            result['file'] = str(path)
+        emit(args, result, [f'{usage.free} free {usage.used} used {usage.total} total bytes'])
+        return 0
+    full = getattr(args, 'save', None) or getattr(args, '_full_output', False)
+    allocated, total, children, code, timed_out, error = scan_du(str(path), None if full else args.limit, args.timeout)
+    raw = {'path': str(path), 'filesystem': fs,
+           'allocated_bytes': allocated, 'entries': children, 'entries_total': total,
+           'complete': code == 0, 'timed_out': timed_out, 'error': error or None}
     result = {**raw, 'entries': children[:args.limit]}
     if path.is_file():
         result['file'] = str(path)

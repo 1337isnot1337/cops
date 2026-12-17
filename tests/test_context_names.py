@@ -82,7 +82,8 @@ class FilterNames(unittest.TestCase):
                 self.assertEqual((forwarded.returncode, forwarded.stdout), (0, b'--help'))
 
     def test_list_forwards_all_arguments_to_one_external_ls(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        # ls -la includes "..". Keep its metadata stable between both reads.
+        with tempfile.TemporaryDirectory() as parent, tempfile.TemporaryDirectory(dir=parent) as tmp:
             root = Path(tmp)
             self.assertEqual(self.install(root).returncode, 0)
             env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'])

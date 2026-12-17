@@ -41,14 +41,34 @@ class NativeTextTests(unittest.TestCase):
         (cls.work / '.ignore').write_text('ignored\n')
         (cls.work / 'ignored').write_text('# Ignored')
 
-    def compare(self, name, *args, standalone=True):
+    def compare(self, name, *args, standalone=True, in_process=False):
         args = list(map(str, args))
         expected = subprocess.run([self.python / name, *args], cwd=self.work, capture_output=True)
         env = {**os.environ, 'PATH': str(self.deps)} if standalone else None
+        if in_process:
+            env['PATH'] = ''
         actual = subprocess.run([self.native / name, *args], cwd=self.work, env=env, capture_output=True)
         self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
                          (expected.returncode, expected.stdout, expected.stderr))
         return actual
+
+    def test_single_file_presets_run_without_external_programs(self):
+        for name, path in [('110', 'notes'), ('111', 'api.py'), ('112', './sub/odd\tname')]:
+            for code in (name, str(int(name) + 500)):
+                self.compare(code, path, in_process=True)
+                self.compare(code, '-n1', path, in_process=True)
+                self.compare(code, 'empty', in_process=True)
+        source = self.work / 'spaced'
+        source.write_text('prefix\n' * 10000 + 'def hit():\nclass Match:\n  pass\nasync def end():')
+        self.addCleanup(source.unlink)
+        self.compare('611', 'spaced', '--limit=3', in_process=True)
+
+    def test_byte_order_mark_is_handled_by_ripgrep(self):
+        source = self.work / 'bom'
+        self.addCleanup(source.unlink)
+        for codec in ('utf-8-sig', 'utf-16'):
+            source.write_bytes('# Héading\nother\n## Last'.encode(codec))
+            self.compare('610', 'bom')
 
     def test_reference_parity_with_only_ripgrep_on_path(self):
         for args in [

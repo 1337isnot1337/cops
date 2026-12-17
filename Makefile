@@ -4,10 +4,25 @@ CFLAGS ?= -O2
 BINDIR ?= $(HOME)/.local/bin
 
 # Standard Linux build; use installed libraries for matching native operations.
+ifneq ($(shell pkg-config --atleast-version=1.7.0 liblz4 2>/dev/null && echo yes),)
+NATIVE_CFLAGS += -DCOPS_LZ4 $(shell pkg-config --cflags liblz4) -DLZ4_PATH='"$(shell pkg-config --variable=libdir liblz4)/liblz4.so"'
+NATIVE_LIBS += -ldl
+endif
+ifneq ($(shell pkg-config --exists md4c libutf8proc 2>/dev/null && echo yes),)
+NATIVE_CFLAGS += -DCOPS_MD4C $(shell pkg-config --cflags md4c libutf8proc)
+NATIVE_CFLAGS += -DMD4C_PATH='"$(shell pkg-config --variable=libdir md4c)/libmd4c.so"'
+NATIVE_CFLAGS += -DUTF8PROC_PATH='"$(shell pkg-config --variable=libdir libutf8proc)/libutf8proc.so"'
+NATIVE_LIBS += -ldl
+endif
 ifneq ($(shell pkg-config --atleast-version=2.14 jansson 2>/dev/null && echo yes),)
 EDIT_HOOK = build/cops-after-edit
 NATIVE_CFLAGS += -DCOPS_JANSSON $(shell pkg-config --cflags jansson)
 NATIVE_LIBS += $(shell pkg-config --libs jansson)
+ifneq ($(shell pkg-config --atleast-version=0.13 yyjson 2>/dev/null && echo yes),)
+NATIVE_CFLAGS += -DCOPS_YYJSON $(shell pkg-config --cflags yyjson)
+NATIVE_CFLAGS += -DYYJSON_PATH='"$(shell pkg-config --variable=libdir yyjson)/libyyjson.so"'
+NATIVE_LIBS += -ldl
+endif
 ifneq ($(shell pkg-config --atleast-version=7.63.0 libcurl 2>/dev/null && echo yes),)
 NATIVE_CFLAGS += -DCOPS_MAIL
 NATIVE_LIBS += -ldl
@@ -16,37 +31,61 @@ MAIL_CFLAGS = $(shell pkg-config --cflags jansson libcurl)
 MAIL_LIBS = $(shell pkg-config --libs jansson libcurl)
 endif
 endif
-ifneq ($(shell pkg-config --exists libcrypto 2>/dev/null && echo yes),)
-NATIVE_CFLAGS += -DCOPS_CRYPTO
-NATIVE_LIBS += -ldl
-HASH_PLUGIN = build/hash.so
+ifneq ($(shell pkg-config --atleast-version=4 nettle 2>/dev/null && echo yes),)
+HASH_CFLAGS = -DCOPS_NETTLE $(shell pkg-config --cflags nettle)
+HASH_LIBS = $(shell pkg-config --libs nettle)
+else ifneq ($(shell pkg-config --exists libcrypto 2>/dev/null && echo yes),)
 HASH_CFLAGS = $(shell pkg-config --cflags libcrypto)
 HASH_LIBS = $(shell pkg-config --libs libcrypto)
 endif
+ifneq ($(HASH_LIBS),)
+NATIVE_CFLAGS += -DCOPS_CRYPTO
+NATIVE_LIBS += -ldl
+HASH_PLUGIN = build/hash.so
+ifneq ($(shell pkg-config --atleast-version=1.2.9 zlib 2>/dev/null && echo yes),)
+NATIVE_CFLAGS += -DCOPS_ZLIB $(shell pkg-config --cflags zlib) -DZLIB_PATH='"$(shell pkg-config --variable=libdir zlib)/libz.so"'
+endif
+endif
 
 .PHONY: all install install-reader install-context install-filters install-edit-hook
-all: build/cops build/cops-read $(EDIT_HOOK)
+all: build/cops build/cops-read build/worker-index.json $(EDIT_HOOK)
+
+.PHONY: parsers
+# Optional, local-only syntax trees. Ordinary CLI use never installs packages.
+parsers:
+	python3 native/install_parsers.py
 
 build/commands.inc: native/generate.py $(wildcard cops*.py)
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/generate.py > "$$tmp"; mv "$$tmp" "$@"
 
+build/worker-index.json: native/worker_index.py $(wildcard cops*.py)
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/worker_index.py > "$$tmp"; mv "$$tmp" "$@"
+
 build/mail_transport.so: native/mail_transport.c Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(MAIL_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(MAIL_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
-build/hash.so: native/hash.c Makefile
+build/hash.so: native/hash.c native/lines.inc Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(HASH_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(HASH_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
+# Every Python edit regenerates the CLI table. If its contents are unchanged
+# and all native inputs and the executable still match, skip compilation.
 build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | $(MAIL_PLUGIN) $(HASH_PLUGIN)
-	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp" "$$tmp.sha256"' EXIT; \
+	if test "$?" = build/commands.inc && test -x "$@" && test -f "$@.sha256" && \
+	   sha256sum $^ "$@" | cmp -s "$@.sha256" -; then touch "$@"; exit 0; fi; \
+	sha256sum $^ > "$$tmp.sha256"; \
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; \
+	mv "$$tmp" "$@"; sha256sum "$@" >> "$$tmp.sha256"; mv "$$tmp.sha256" "$@.sha256"
 
 build/cops-after-edit: native/edit_feedback.c Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $(shell pkg-config --cflags jansson) $< $(LDFLAGS) $(shell pkg-config --libs jansson) -o "$$tmp"; mv "$$tmp" "$@"
 
-build/cops-read: native/source_read.c Makefile
+build/cops-read: native/source_read.c native/lines.inc Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
@@ -54,7 +93,7 @@ build/cops-context: native/context_output.c native/context_blocks.inc native/con
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
-install: build/cops build/cops-read $(EDIT_HOOK)
+install: all
 	@test ! -e "$(BINDIR)/cops-read" && test ! -L "$(BINDIR)/cops-read" || test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)"
 	./cops.py link "$(BINDIR)" --native
 	@test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)" || ln -sT -- "$$(realpath build/cops-read)" "$(BINDIR)/cops-read"

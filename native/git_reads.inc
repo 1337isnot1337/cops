@@ -1,3 +1,5 @@
+#include <sys/mman.h>
+
 /* Local Git projections. Keep byte delimiters until the output field is known. */
 enum { GIT_READ_LIMIT = 65536 };
 
@@ -6,9 +8,9 @@ struct git_bytes {
     char bytes[GIT_READ_LIMIT + 1];
 };
 
-static int git_collect(const char *const cmd[], struct git_bytes *data, bool timed) {
+static int git_collect(const char *const cmd[], struct git_bytes *data) {
     struct capture c;
-    int rc = capture_argv(cmd, NULL, true, timed ? 30000 : -1, &c);
+    int rc = capture_argv(cmd, NULL, true, 30000, &c);
     if (rc) return rc == 124 ? capture_timeout(cmd, 30) : rc;
     struct stat st;
     rc = DEFER;
@@ -26,77 +28,72 @@ static bool git_argument(const char *arg) {
     return *arg && *arg != '-' && valid_utf8(arg);
 }
 
-/* Advance through complete LF-delimited lines, retaining an unfinished line's count
-   across reads. The caller writes the original bytes, including CR and NUL. */
-static char *git_skip_lines(char *start, char *end, long *remaining) {
-    while (start < end && *remaining) {
-        char *lf = memchr(start, '\n', (size_t)(end - start));
-        if (!lf) return end;
-        start = lf + 1;
-        --*remaining;
+/* Forward exact committed bytes, including CR, NUL and an unterminated
+ * final line. Block counting also handles very late ranges. */
+static int git_raw_slice(int fd, struct range range, bool *complete) {
+    char buf[65536];
+    uint64_t skip = (uint64_t)(range.first - 1), keep = (uint64_t)(range.last - range.first) + 1;
+    while (keep) {
+        ssize_t n = read(fd, buf, sizeof(buf));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) return errno;
+        if (!n) break;
+        uint64_t lines;
+        size_t start = line_span(buf, (size_t)n, skip, &lines);
+        skip -= lines;
+        size_t end = start + line_span(buf + start, (size_t)n - start, keep, &lines);
+        keep -= lines;
+        while (start < end) {
+            ssize_t written = write(STDOUT_FILENO, buf + start, end - start);
+            if (written < 0 && errno == EINTR) continue;
+            if (written <= 0) return written < 0 ? errno : EIO;
+            start += (size_t)written;
+        }
     }
-    return start;
+    *complete = !keep;
+    return 0;
 }
 
-static int git_raw_lines(const char *blob, long first, long last) {
+/* Read the requested range from one cat-file process. A short read can
+ * close the pipe before Git finishes writing the rest of a large object. */
+static int git_stream(const char *blob, struct range range, bool raw, bool numbered, struct output *out) {
     int ends[2];
-    if (pipe2(ends, O_CLOEXEC)) {
-        perror("cops: pipe");
-        return 2;
-    }
-    pid_t child = fork();
-    if (child == 0) {
-        close(ends[0]);
-        if (dup2(ends[1], STDOUT_FILENO) < 0) _exit(126);
-        close(ends[1]);
-        signal(SIGPIPE, SIG_DFL);
-        execlp("git", "git", "cat-file", "blob", blob, (char *)NULL);
-        perror("cops: git");
-        _exit(127);
-    }
+    if (!capture_pipe(ends)) return DEFER;
+    const char *cmd[] = {"git", "cat-file", "blob", blob, NULL};
+    int null = capture_fd(open("/dev/null", O_RDWR | O_CLOEXEC));
+    pid_t child = null < 0 ? -1 : capture_launch(cmd, NULL, true, null, ends[1], raw ? -1 : null, NULL);
+    if (null >= 0) close(null);
     close(ends[1]);
     if (child < 0) {
-        perror("cops: fork");
         close(ends[0]);
-        return 2;
+        return DEFER;
     }
-    signal(SIGPIPE, SIG_IGN);
-    char buf[32768];
-    long skip = first - 1, keep = last - first + 1;
+    struct render_file rendered = {.fd = -1};
+    bool complete = false, ok = false;
     int error = 0;
-    while (keep && !error) {
-        ssize_t bytes = read(ends[0], buf, sizeof(buf));
-        if (bytes < 0 && errno == EINTR) continue;
-        if (bytes <= 0) {
-            if (bytes < 0) error = errno;
-            break;
-        }
-        char *start = git_skip_lines(buf, buf + bytes, &skip);
-        char *end = git_skip_lines(start, buf + bytes, &keep);
-        while (start < end) {
-            ssize_t written = write(STDOUT_FILENO, start, (size_t)(end - start));
-            if (written < 0 && errno == EINTR) continue;
-            if (written <= 0) {
-                error = written < 0 ? errno : EIO;
-                break;
-            }
-            start += written;
-        }
+    if (raw) {
+        signal(SIGPIPE, SIG_IGN);
+        error = git_raw_slice(ends[0], range, &complete);
+        close(ends[0]);
+    } else {
+        FILE *stream = fdopen(ends[0], "r");
+        if (stream) {
+            ok = read_range(stream, range, numbered ? range.first : 0, out, &rendered, &complete, NULL);
+            fclose(stream);
+        } else close(ends[0]);
     }
-    close(ends[0]);
     int status;
     pid_t ended;
     do ended = waitpid(child, &status, 0); while (ended < 0 && errno == EINTR);
-    if (ended < 0) {
-        perror("cops: waitpid");
-        return 2;
-    }
+    bool success = ended == child && ((WIFEXITED(status) && WEXITSTATUS(status) == 0) ||
+                   ((complete || error == EPIPE) && WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE));
+    if (!raw) return finish_range(&rendered, out, ok && success) ? 0 : DEFER;
+    /* Raw output may already be visible, so it must never be replayed. */
     if (error && error != EPIPE) {
         fprintf(stderr, "cops: raw Git lines: %s\n", strerror(error));
         return 2;
     }
-    if ((!keep || error == EPIPE) && WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE) return 0;
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 2;
+    return success ? 0 : 2;
 }
 
 static int git_blob_lines(int id, int argc, char **argv, bool json, struct output *out) {
@@ -114,61 +111,36 @@ static int git_blob_lines(int id, int argc, char **argv, bool json, struct outpu
         else
             words[count++] = argv[i];
     }
-    long first, last;
-    if (count != 3 || !strchr(words[0], ':') || !positive(words[1], &first) ||
-        !positive(words[2], &last) || first > last)
+    long first = 1, last = LONG_MAX;
+    if (!count || !strchr(words[0], ':') || (count >= 2 && !positive(words[1], &first)) ||
+        (count == 3 && (!positive(words[2], &last) || first > last)))
         return DEFER;
-    if (raw) {
-        if (numbered || json) {
-            fputs("cops: raw Git lines cannot be numbered or rendered as JSON\n", stderr);
-            return 2;
-        }
-        return git_raw_lines(words[0], first, last);
+    if (count == 2) last = first;
+    if (raw && (numbered || json)) {
+        fputs("cops: raw Git lines cannot be numbered or rendered as JSON\n", stderr);
+        return 2;
     }
-
-    /* Avoid capturing a whole large blob for a short slice. The backend streams those. */
-    struct git_bytes data;
-    const char *size_cmd[] = {"git", "cat-file", "-s", words[0], NULL};
-    int rc = git_collect(size_cmd, &data, false);
-    if (rc) return rc;
-    char *end;
-    unsigned long long size = strtoull(data.bytes, &end, 10);
-    if (end == data.bytes || strcmp(end, "\n") || size > GIT_READ_LIMIT) return DEFER;
-    const char *cmd[] = {"git", "cat-file", "blob", words[0], NULL};
-    rc = git_collect(cmd, &data, false);
-    if (rc) return rc;
+    out->capacity = 8192;
+    out->json = json;
     if (json) {
         append(out, "{\"blob\":");
         write_json_string(out, words[0]);
         append(out, ",\"first\":%ld,\"lines\":[", first);
     }
-    char *p = data.bytes, *stop = p + data.len;
-    for (long line = 1; p < stop && line <= last && !out->overflow; ++line) {
-        char *lf = memchr(p, '\n', (size_t)(stop - p));
-        char *next = lf ? lf + 1 : stop;
-        if (line >= first) {
-            if (lf) *lf = 0;
-            if (strlen(p) != (size_t)((lf ? lf : stop) - p) || !valid_utf8(p)) return DEFER;
-            if (json) {
-                if (line != first) append(out, ",");
-                write_json_string(out, p);
-            } else {
-                if (numbered) append(out, "%ld\t", line);
-                append(out, "%s\n", p);
-            }
-        }
-        p = next;
-    }
+    int rc = git_stream(words[0], (struct range){first, last}, raw, numbered, out);
     if (json) append(out, "]}\n");
-    return 0;
+    return rc;
 }
+
+struct tree_options;
+static int git_listing(const char *const cmd[], int id, const struct tree_options *opts, bool json, struct output *out);
 
 static int git_commits(int id, int argc, char **argv, bool json, struct output *out) {
     bool last = id == 31, full = false, have_word = false;
     const char *ref = "HEAD";
     long limit = 5;
     for (int i = 0; i < argc; ++i) {
-        if (last && !strcmp(argv[i], "--full")) {
+        if (!strcmp(argv[i], "--full") || (!last && !strcmp(argv[i], "-f"))) {
             full = true;
         } else if (!last && !strcmp(argv[i], "--ref")) {
             if (++i == argc || !git_argument(argv[i])) return DEFER;
@@ -186,13 +158,15 @@ static int git_commits(int id, int argc, char **argv, bool json, struct output *
         "--no-decorate", "--no-color", full ? "--format=%H%x00%s" : "--format=%h%x00%s",
         "--end-of-options", ref, "--", NULL};
     const char *cmd_history[] = {"git", "log", "-n", number, "--no-notes", "--no-show-signature",
-        "--no-decorate", "--no-color", "--format=%h%x00%s", "--end-of-options", ref, "--", NULL};
-    struct git_bytes data;
-    int rc = git_collect(last ? cmd_last : cmd_history, &data, true);
-    if (rc) return rc;
-    if (last && !data.len) return DEFER;
+        "--no-decorate", "--no-color", full ? "--format=%H%x00%s" : "--format=%h%x00%s",
+        "--end-of-options", ref, "--", NULL};
+    return git_listing(last ? cmd_last : cmd_history, id, NULL, json, out);
+}
+
+static int write_commits(char *data, size_t len, bool last, bool json, struct output *out) {
+    if (last && !len) return DEFER;
     if (json && !last) append(out, "{\"commits\":[");
-    char *p = data.bytes, *stop = p + data.len;
+    char *p = data, *stop = p + len;
     while (p < stop && !out->overflow) {
         char *sep = memchr(p, 0, (size_t)(stop - p));
         if (!sep) return DEFER;
@@ -202,7 +176,7 @@ static int git_commits(int id, int argc, char **argv, bool json, struct output *
         *lf = 0;
         if (!valid_utf8(p) || !valid_utf8(subject)) return DEFER;
         if (json) {
-            if (p != data.bytes) append(out, ",");
+            if (p != data) append(out, ",");
             append(out, "{\"sha\":");
             write_json_string(out, p);
             append(out, ",\"subject\":");
@@ -237,7 +211,7 @@ static int git_changed_args(int argc, char **argv, const char **cmd,
         if (nrefs) end_refs = true;
     }
     if (staged && nrefs > 1) return DEFER;
-    int n = 6;
+    int n = 8;
     if (staged) cmd[n++] = "--cached";
     if (filter && *filter) {
         int used = snprintf(filter_option, filter_capacity, "--diff-filter=%s", filter);
@@ -254,6 +228,8 @@ static size_t git_dir_prefix(const char *p) {
     return slash ? (size_t)(slash - p + 1) : 0;
 }
 
+#include "git_tree.inc"
+
 static bool git_display_path(struct output *out, const char *path) {
     if (!valid_utf8(path)) return false;
     if (py_printable(path))
@@ -263,10 +239,10 @@ static bool git_display_path(struct output *out, const char *path) {
     return true;
 }
 
-static int git_paths_output(struct git_bytes *data, int id, bool json, struct output *out) {
-    char *p = data->bytes, *stop = p + data->len;
+static int git_paths_output(char *p, size_t len, int id, bool json, struct output *out) {
+    char *stop = p + len;
     bool first = true;
-    if (data->len && stop[-1] != 0) return DEFER;
+    if (len && stop[-1] != 0) return DEFER;
     if (json) append(out, "{\"paths\":[");
     while (p < stop && !out->overflow) {
         char *next = p + strlen(p) + 1;
@@ -315,9 +291,11 @@ static int git_paths_output(struct git_bytes *data, int id, bool json, struct ou
 
 static int git_path_list(int id, int argc, char **argv, bool json, struct output *out) {
     const char *ref = argc ? argv[0] : "HEAD";
+    struct tree_options opts = {.limit = 40};
     struct git_bytes data;
     char suffix[PATH_MAX], filter[64], oid[65];
-    const char *changed[12] = {"git", "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv"};
+    const char *changed[14] = {"git", "-c", "diff.autoRefreshIndex=false", "diff",
+                               "--name-only", "-z", "--no-ext-diff", "--no-textconv"};
     const char *tree[] = {"git", "ls-tree", "-rz", "--name-only", ref, NULL};
     const char *show[] = {"git", "show", "-z", "--no-notes", "--no-show-signature", "--format=",
                           "--name-only", oid, "--", NULL};
@@ -327,6 +305,20 @@ static int git_path_list(int id, int argc, char **argv, bool json, struct output
     if (id == 32) {
         if (git_changed_args(argc, argv, changed, filter, sizeof(filter))) return DEFER;
         cmd = changed;
+    } else if (id == 13) {
+        ref = NULL;
+        for (int i = 0; i < argc; ++i) {
+            int option = tree_option(&opts, argc, argv, &i);
+            if (option < 0) return DEFER;
+            if (option) continue;
+            if (*argv[i] == '-' || !valid_utf8(argv[i])) return DEFER;
+            if (!ref) ref = argv[i];
+            else if (!opts.match) opts.match = argv[i];
+            else return DEFER;
+        }
+        if (ref && !git_argument(ref)) return DEFER;
+        tree[4] = ref ? ref : "HEAD";
+        cmd = tree;
     } else if (id == 39 || id == 40) {
         if (argc > 1 || !git_argument(ref)) return DEFER;
         cmd = tree;
@@ -334,7 +326,7 @@ static int git_path_list(int id, int argc, char **argv, bool json, struct output
             if (strlen(ref) + sizeof("^{commit}") > sizeof(suffix)) return DEFER;
             snprintf(suffix, sizeof(suffix), "%s^{commit}", ref);
             const char *resolve[] = {"git", "rev-parse", "--verify", "--end-of-options", suffix, NULL};
-            int rc = git_collect(resolve, &data, true);
+            int rc = git_collect(resolve, &data);
             if (rc) return rc;
             size_t digits = strspn(data.bytes, "0123456789abcdef");
             if ((digits != 40 && digits != 64) || data.len != digits + 1 || data.bytes[digits] != '\n')
@@ -347,8 +339,7 @@ static int git_path_list(int id, int argc, char **argv, bool json, struct output
         if (argc) return DEFER;
         cmd = id == 43 ? untracked : trees;
     }
-    int rc = git_collect(cmd, &data, true);
-    return rc ? rc : git_paths_output(&data, id, json, out);
+    return git_listing(cmd, id, &opts, json, out);
 }
 
 static int git_divergence(int id, int argc, char **argv, bool json, struct output *out) {
@@ -359,7 +350,7 @@ static int git_divergence(int id, int argc, char **argv, bool json, struct outpu
     if (used < 0 || (size_t)used >= sizeof(span)) return DEFER;
     const char *cmd[] = {"git", "rev-list", "--left-right", "--count", "--end-of-options", span, "--", NULL};
     struct git_bytes data;
-    int rc = git_collect(cmd, &data, true);
+    int rc = git_collect(cmd, &data);
     if (rc) return rc;
     char *left = data.bytes, *right = strchr(left, '\t');
     if (!right || !data.len || data.bytes[data.len - 1] != '\n') return DEFER;
@@ -372,27 +363,29 @@ static int git_divergence(int id, int argc, char **argv, bool json, struct outpu
 }
 
 static int git_branch_refs(int id, int argc, char **argv, bool json, struct output *out) {
-    (void)id;
     (void)argv;
     if (argc) return DEFER;
     const char *cmd[] = {"git", "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads", NULL};
-    struct git_bytes data;
-    int rc = git_collect(cmd, &data, true);
-    if (rc) return rc;
-    if (data.len != strlen(data.bytes) || !valid_utf8(data.bytes)) return DEFER;
-    if (!json) {
-        append(out, "%s", data.bytes);
-        return 0;
-    }
-    append(out, "{\"branches\":[");
-    for (char *p = data.bytes; *p && !out->overflow;) {
-        char *lf = strchr(p, '\n');
+    return git_listing(cmd, id, NULL, json, out);
+}
+
+static int write_branches(char *data, size_t len, bool json, struct output *out) {
+    if (memchr(data, 0, len)) return DEFER;
+    if (json) append(out, "{\"branches\":[");
+    for (char *p = data; p < data + len && !out->overflow;) {
+        char *lf = memchr(p, '\n', (size_t)(data + len - p));
         if (!lf) return DEFER;
         *lf = 0;
+        if (!valid_utf8(p)) return DEFER;
+        if (!json) {
+            append(out, "%s\n", p);
+            p = lf + 1;
+            continue;
+        }
         char *sha = strrchr(p, ' ');
         if (!sha) return DEFER;
         *sha++ = 0;
-        if (p != data.bytes) append(out, ",");
+        if (p != data) append(out, ",");
         append(out, "{\"name\":");
         write_json_string(out, p);
         append(out, ",\"sha\":");
@@ -400,8 +393,34 @@ static int git_branch_refs(int id, int argc, char **argv, bool json, struct outp
         append(out, "}");
         p = lf + 1;
     }
-    append(out, "]}\n");
+    if (json) append(out, "]}\n");
     return 0;
+}
+
+/* Git has already produced a complete, seekable capture. Use it in place
+ * even when path names or log entries exceed the scalar scratch buffer. */
+static int git_listing(const char *const cmd[], int id, const struct tree_options *opts, bool json, struct output *out) {
+    struct capture c;
+    int rc = capture_argv(cmd, NULL, true, 30000, &c);
+    if (rc) return rc == 124 ? capture_timeout(cmd, 30) : rc;
+    struct stat st;
+    rc = DEFER;
+    if (!c.status && !fstat(c.out_fd, &st) && st.st_size >= 0 && st.st_size <= 32 * 1024 * 1024) {
+        size_t len = (size_t)st.st_size;
+        char empty = 0;
+        char *data = len ? mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE, c.out_fd, 0) : &empty;
+        if (data != MAP_FAILED) {
+            out->capacity = 8192;
+            out->json = json;
+            if (id == 13) rc = tree_page(data, len, opts, false, out);
+            else if (id == 31 || id == 42) rc = write_commits(data, len, id == 31, json, out);
+            else if (id == 44) rc = write_branches(data, len, json, out);
+            else rc = git_paths_output(data, len, id, json, out);
+            if (len) munmap(data, len);
+        }
+    }
+    capture_close(&c);
+    return rc;
 }
 
 static int git_tracked_count(int id, int argc, char **argv, bool json, struct output *out) {
@@ -409,23 +428,7 @@ static int git_tracked_count(int id, int argc, char **argv, bool json, struct ou
     (void)argv;
     if (argc) return DEFER;
     const char *cmd[] = {"git", "ls-files", "-z", NULL};
-    struct capture c;
-    int rc = capture_argv(cmd, NULL, true, -1, &c);
-    if (rc) return rc;
-    struct stat st;
-    uint64_t total = 0;
-    if (c.status || fstat(c.err_fd, &st) || st.st_size) rc = DEFER;
-    char chunk[32768];
-    while (!rc) {
-        ssize_t n = read(c.out_fd, chunk, sizeof(chunk));
-        if (n < 0) rc = DEFER;
-        if (n <= 0) break;
-        for (ssize_t i = 0; i < n; ++i)
-            if (!chunk[i]) ++total;
-    }
-    capture_close(&c);
-    if (!rc) append(out, json ? "{\"count\":%" PRIu64 "}\n" : "%" PRIu64 "\n", total);
-    return rc;
+    return count_paths(cmd, true, json, out);
 }
 
 static int git_contains(int id, int argc, char **argv, bool json, struct output *out) {

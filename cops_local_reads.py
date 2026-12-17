@@ -9,7 +9,8 @@ import stat
 import subprocess
 import tempfile
 
-from cops import CopsError, emit, output_flags, positive_int, remote_flags, run
+from cops import CopsError, emit, run
+from cops import output_flags, positive_int, remote_flags
 
 
 def display(value):
@@ -45,9 +46,10 @@ GIT_VALUES = {
 def add_repo_shortcuts(sub):
     for name, (description, _) in GIT_VALUES.items():
         read_parser(sub, name, description, git_value)
+    p = read_parser(sub, 'sha', 'full object IDs in input order (default HEAD)', git_sha)
+    p.add_argument('refs', metavar='REV', nargs='*', help='a revision, or several single-object revisions')
     for name, description, handler in [
-        ('sha', 'full object ID of REV (default HEAD)', git_revision),
-        ('count', 'commit count reachable from REV or in RANGE (default HEAD)', git_revision),
+        ('count', 'commit count reachable from REV or in RANGE (default HEAD)', git_count),
         ('tree-files', 'paths in the revision tree below the current directory (default HEAD)', git_paths),
         ('commit-files', 'paths changed by one commit, as in git show --name-only (default HEAD)', git_paths),
     ]:
@@ -55,9 +57,10 @@ def add_repo_shortcuts(sub):
     p = read_parser(sub, 'divergence', 'commit counts unique to LEFT and RIGHT', git_divergence)
     p.add_argument('left')
     p.add_argument('right')
-    p = read_parser(sub, 'history', 'newest commits as abbreviated hash and subject', git_history)
+    p = read_parser(sub, 'history', 'newest commits as hash and subject', git_history)
     p.add_argument('limit', type=positive_int, nargs='?', default=5, help='commit count (default 5)')
     p.add_argument('--ref', default='HEAD')
+    p.add_argument('-f', '--full', action='store_true', help='show full commit IDs')
     for name, description, handler in [
         ('untracked', 'untracked, non-ignored paths below the current directory', git_paths),
         ('refs', 'local branch names and full object IDs', git_refs),
@@ -82,13 +85,24 @@ def revision(value):
     return value
 
 
-def git_revision(args):
-    command = ['rev-parse', '--verify'] if args.read == 'sha' else ['rev-list', '--count']
-    cmd = ['git', *command, '--end-of-options', revision(args.rev)]
-    if args.read == 'count':
-        cmd.append('--')
-    value = run(cmd).stdout.strip()
-    return scalar(args, args.read, int(value) if args.read == 'count' else value)
+def git_sha(args):
+    refs = [revision(ref) for ref in args.refs] or ['HEAD']
+    if len(refs) == 1:
+        value = run(['git', 'rev-parse', '--verify', '--end-of-options', refs[0]]).stdout.strip()
+        return scalar(args, 'sha', value)
+    # Set expressions like A^@ can yield zero or several objects. Even a
+    # matching total would not guarantee one result for each argument.
+    if any(re.search(r'^\^|\.\.|\^[@!-]', ref.partition(':')[0]) for ref in refs):
+        raise CopsError('expected one object ID per revision')
+    ids = run(['git', 'rev-parse', '--revs-only', '--end-of-options', *refs, '--']).stdout.splitlines()
+    if len(ids) != len(refs) or not all(re.fullmatch('[0-9a-f]{40}|[0-9a-f]{64}', oid) for oid in ids):
+        raise CopsError('expected one object ID per revision')
+    return listing(args, 'shas', ids)
+
+
+def git_count(args):
+    value = run(['git', 'rev-list', '--count', '--end-of-options', revision(args.rev), '--']).stdout
+    return scalar(args, 'count', int(value))
 
 
 def git_divergence(args):
@@ -101,26 +115,31 @@ def git_divergence(args):
     return 0
 
 
-def git_history(args):
+def history_rows(git, ref, limit, full=False, paths=()):
     raw = run(
         [
-            'git',
+            *git,
             'log',
             '-n',
-            str(args.limit),
+            str(limit),
             '--no-notes',
             '--no-show-signature',
             '--no-decorate',
             '--no-color',
-            '--format=%h%x00%s',
+            '--format=%H%x00%s' if full else '--format=%h%x00%s',
             '--end-of-options',
-            revision(args.ref),
+            revision(ref),
             '--',
+            *paths,
         ]
     ).stdout
-    rows = [
+    return [
         dict(zip(('sha', 'subject'), row.split('\0', 1))) for row in raw.removesuffix('\n').split('\n') if row
     ]
+
+
+def git_history(args):
+    rows = history_rows(['git'], args.ref, args.limit, args.full)
     if rows or getattr(args, 'json', False) or getattr(args, 'save', None):
         emit(args, {'commits': rows}, [r['sha'] + ' ' + r['subject'] for r in rows])
     return 0
@@ -202,7 +221,11 @@ def add_file_shortcuts(commands):
         p = read_parser(sub, name, description, text_match)
         p.add_argument('paths', nargs='*', metavar='PATH')
         p.add_argument('-n', '--limit', type=positive_int, default=20, help='maximum hits (default 20)')
-        p.set_defaults(ignore_case=False, pattern=pattern)
+        p.set_defaults(ignore_case=False, pattern=pattern, skip=None, count=False, locations=False)
+    from cops_sections import section
+    p = read_parser(sub, 'section', 'Markdown outline and named sections with nested headings', section)
+    p.add_argument('file', metavar='FILE')
+    p.add_argument('titles', nargs='*', metavar='HEADING', help='exact heading or substring, case-insensitive')
     sub = commands.add_parser(
         'fs', help='file counts, sizes, modes, hashes and recent entries'
     ).add_subparsers(required=True)
@@ -214,12 +237,90 @@ def add_file_shortcuts(commands):
         p.add_argument('directory', nargs='?', default='.')
         if name == 'latest':
             p.add_argument('limit', type=positive_int, nargs='?', default=5, help='entry count (default 5)')
+            p.add_argument('-a', '--all', action='store_true', help='include hidden names except . and ..')
+            p.add_argument('-l', '--long', action='store_true',
+                           help='show mtime_ns, size, octal mode, type and name without following links')
     for name, description in [
         ('hash', 'SHA-256 digest'),
         ('mode', 'octal permission bits'),
         ('size', 'size in bytes as reported by stat'),
     ]:
         read_parser(sub, name, description, fs_file).add_argument('file')
+    p = read_parser(sub, 'lines', 'count physical lines in each file, in input order', fs_lines)
+    p.add_argument('files', nargs='+', metavar='FILE')
+    p = read_parser(sub, 'info', 'mtime_ns, bytes, octal mode, type, optional lines and SHA-256, then path', fs_info)
+    p.add_argument('-l', '--lines', action='store_true', help='count physical lines')
+    p.add_argument('-H', '--hash', action='store_true', help='compute SHA-256 in the same pass')
+    p.add_argument('-L', '--follow', action='store_true', help='inspect link targets instead of links')
+    p.add_argument('files', nargs='+', metavar='FILE')
+
+
+def check_file_output(args):
+    if getattr(args, 'save', None):
+        dest = Path(args.save).expanduser().resolve()
+        if any(dest == Path(name).expanduser().resolve() for name in args.files):
+            raise CopsError('--save must not overwrite an input file')
+
+
+def fs_lines(args):
+    check_file_output(args)
+    rows = []
+    for name in args.files:
+        path = Path(name).expanduser()
+        if not path.is_file():
+            raise CopsError(f'{name}: expected a regular file')
+        count, last = 0, b''
+        with path.open('rb') as f:
+            while chunk := f.read(131072):
+                count += chunk.count(b'\n')
+                last = chunk[-1:]
+        rows.append({'path': name, 'lines': count + int(last not in (b'', b'\n'))})
+    emit(args, {'files': rows}, [' '.join(str(row['lines']) for row in rows)])
+    return 0
+
+
+def file_kind(mode):
+    return {stat.S_IFREG: 'file', stat.S_IFDIR: 'dir', stat.S_IFLNK: 'link'}.get(stat.S_IFMT(mode), 'other')
+
+
+def fs_info(args):
+    check_file_output(args)
+    rows, lines = [], []
+    for name in args.files:
+        path = Path(name).expanduser()
+        info = path.stat(follow_symlinks=args.follow)
+        if args.lines or args.hash:
+            if stat.S_ISLNK(info.st_mode):
+                raise CopsError(f'{name}: use -L to read a symbolic link target')
+            if not stat.S_ISREG(info.st_mode):
+                raise CopsError(f'{name}: expected a regular file')
+            flags = os.O_RDONLY | os.O_NONBLOCK | (0 if args.follow else os.O_NOFOLLOW)
+            with os.fdopen(os.open(path, flags), 'rb') as f:
+                info = os.fstat(f.fileno())
+                if not stat.S_ISREG(info.st_mode):
+                    raise CopsError(f'{name}: expected a regular file')
+                count, last = 0, b''
+                digest = hashlib.sha256() if args.hash else None
+                while chunk := f.read(131072):
+                    if args.lines:
+                        count += chunk.count(b'\n')
+                        last = chunk[-1:]
+                    if digest:
+                        digest.update(chunk)
+                end = os.fstat(f.fileno())
+                if (info.st_size, info.st_mtime_ns, info.st_ctime_ns) != (end.st_size, end.st_mtime_ns, end.st_ctime_ns):
+                    raise CopsError(f'{name}: file changed while reading')
+        row = dict(mtime_ns=info.st_mtime_ns, size=info.st_size, mode=format(stat.S_IMODE(info.st_mode), 'o'),
+                   type=file_kind(info.st_mode))
+        if args.lines:
+            row['lines'] = count + int(last not in (b'', b'\n'))
+        if args.hash:
+            row['hash'] = digest.hexdigest()
+        lines.append(' '.join(map(str, row.values())) + ' ' + display(name))
+        row['path'] = name
+        rows.append(row)
+    emit(args, {'files': rows}, lines)
+    return 0
 
 
 def fs_directory(args):
@@ -228,8 +329,21 @@ def fs_directory(args):
     if args.read == 'count':
         argv = ['rg', '--no-config', '--files', '--null', '--', args.directory]
         return scalar(args, 'count', count_paths(argv, empty_code=1))
-    names = nul_items(run(['ls', '-1t', '--zero', '--', args.directory.rstrip('/') + '/']).stdout)
-    return listing(args, 'names', names[: args.limit])
+    root = args.directory.rstrip('/') + '/'
+    cmd = ['ls', '-1t', '--zero'] + (['-A'] if args.all else []) + ['--', root]
+    names = nul_items(run(cmd).stdout)[:args.limit]
+    if not args.long:
+        return listing(args, 'names', names)
+    rows, lines = [], []
+    for name in names:
+        info = os.lstat(root + name)
+        mode = format(stat.S_IMODE(info.st_mode), 'o')
+        kind = file_kind(info.st_mode)
+        rows.append(dict(mtime_ns=info.st_mtime_ns, size=info.st_size, mode=mode, type=kind, name=name))
+        lines.append(f'{info.st_mtime_ns} {info.st_size} {mode} {kind} {display(name)}')
+    if rows or getattr(args, 'json', False) or getattr(args, 'save', None):
+        emit(args, {'entries': rows}, lines)
+    return 0
 
 
 def fs_file(args):

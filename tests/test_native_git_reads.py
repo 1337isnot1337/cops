@@ -1,4 +1,5 @@
 """Compare native Git projections byte-for-byte with the Python CLI."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -66,6 +67,26 @@ class NativeGitReads(unittest.TestCase):
         self.assertEqual(*results, msg=f'{cmds[1].name} {args}')
         return results[1]
 
+    def test_whole_blob_and_single_line(self):
+        self.assertEqual(self.compare(30, 'HEAD:blob', 1), (0, b'updated\n', b''))
+        self.assertEqual(self.compare(30, 'HEAD:blob', 2, '-r'), (0, b'\r\n', b''))
+        self.assertEqual(self.compare(30, 'HEAD:nul', '-r'), (0, b'a\x00b\n', b''))
+        self.assertEqual(self.compare(30, 'HEAD:blob', 3, '-r'), (0, 'café'.encode(), b''))
+        self.compare(530, 'HEAD:blob')
+        self.compare(530, 'HEAD:blob', 100)
+
+    def test_several_object_ids_in_one_request(self):
+        refs = ['HEAD', 'base', 'HEAD:some files/a', 'HEAD~1', 'HEAD^{tree}', 'HEAD']
+        for args in [('repo', 'sha', *refs), (37, *refs)]:
+            result = self.compare(*args)
+            self.assertEqual(result[0], 0)
+            self.assertEqual(len(result[1].splitlines()), len(refs))
+        status, out, err = self.compare(537, *refs * 32, symlink=True)
+        self.assertEqual((status, err), (0, b''))
+        self.assertEqual(len(json.loads(out)['shas']), len(refs) * 32)
+        for invalid in ['HEAD..base', 'HEAD^@', 'missing']:
+            self.assertEqual(self.compare(37, 'HEAD', invalid)[:2], (2, b''))
+
     def test_named_numeric_and_json_commands_without_python(self):
         cases = [
             ('lines', 30, ('HEAD:blob', 2, 5, '-n')),
@@ -129,3 +150,45 @@ class NativeGitReads(unittest.TestCase):
         result = self.compare(*args, python_free=False)
         self.assertEqual(result[0], 0)
         self.assertTrue((self.base / 'saved.json').is_file())
+
+    def test_large_tree_paths_keep_order_and_delimiters_without_a_second_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = [f'folder/task {i:05d}\t"yes"\n文.py' for i in range(3000)]
+            env = dict(self.env, PATH=tmp, XDG_STATE_HOME=tmp)
+            (root / 'names').write_bytes(b''.join(s.encode() + b'\0' for s in names))
+            git = root / 'git'
+            git.write_text('#!/bin/sh\necho call >> calls\nexec /bin/cat names\n')
+            git.chmod(0o700)
+            for command in ('539', '39'):
+                p = subprocess.run([NATIVE, command], cwd=root, env=env, capture_output=True, timeout=15)
+                self.assertEqual((p.returncode, p.stderr), (0, b''))
+                if command == '539':
+                    self.assertEqual(json.loads(p.stdout), {'paths': names})
+                else:
+                    full = Path(p.stdout.decode().rsplit('Full text: ', 1)[1].strip())
+                    self.assertEqual(full.read_text(), '\n'.join(json.dumps(s, ensure_ascii=False) for s in names))
+            self.assertEqual((root / 'calls').read_text().splitlines(), ['call', 'call'])
+
+    def test_compact_tree_uses_the_same_templates_for_unicode_and_quotes(self):
+        from cops_brief import path_lines
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = ['"quote', 'ambiguous…', 'folder/file\n🗂', 'folder/café\t"alpha"']
+            names += [f'folder/shared_suffix_names_{k}{i:02d}.png' for k in '文😄😃' for i in range(8)]
+            names += [f'module/path/long-file-{i}.py' for i in ('', '1', '2', '3', '4', '5')]
+            (root / 'names').write_bytes(b''.join(s.encode() + b'\0' for s in names))
+            git = root / 'git'
+            git.write_text('#!/bin/sh\necho call >> calls\nexec /bin/cat names\n')
+            git.chmod(0o700)
+            for query in ('', '文', '😄', 'module/', 'nothing', '.png', 'folder/'):
+                selected = [s for s in names if query in s]
+                for command in ('13', '513'):
+                    p = subprocess.run([NATIVE, command, 'HEAD', query], cwd=root, capture_output=True,
+                                       env=dict(self.env, PATH=tmp), timeout=10)
+                    self.assertEqual((p.returncode, p.stderr), (0, b''))
+                    if command == '513':
+                        self.assertEqual(json.loads(p.stdout), {'paths': selected})
+                    else:
+                        self.assertEqual(p.stdout.decode().splitlines(), list(path_lines(selected)))
+            self.assertEqual((root / 'calls').read_text().splitlines(), ['call'] * 14)

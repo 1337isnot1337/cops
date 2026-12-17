@@ -56,6 +56,7 @@ class SearchReadTests(unittest.TestCase):
         ]:
             with self.subTest(args=args):
                 self.compare(*args)
+        # Use a regex to exercise the stream, bypassing single-file literal searches.
         # An unbounded producer must not be drained after the first match.
         with tempfile.TemporaryDirectory() as folder:
             fake = Path(folder) / 'rg'
@@ -63,7 +64,7 @@ class SearchReadTests(unittest.TestCase):
                             '\'{"type":"match","data":{"path":{"text":"code"},"lines":{"text":"hit\\n"},'
                             '"line_number":1}}\'; done\n')
             fake.chmod(0o755)
-            result = subprocess.run([self.native/'10', '-n1', 'hit', 'code'], cwd=self.work,
+            result = subprocess.run([self.native/'10', '-n1', '^hit', 'code'], cwd=self.work,
                                     capture_output=True, env={**os.environ, 'PATH': folder}, timeout=4)
             self.assertEqual((result.returncode, result.stdout), (0, b'1:hit\n'))
 
@@ -126,3 +127,72 @@ class SearchReadTests(unittest.TestCase):
         self.addCleanup(path.unlink)
         self.compare('510', 'foo', invalid, standalone=False)
         self.compare('521', 'bad', invalid, standalone=False)
+
+    def test_literal_paths_need_only_the_walker_even_across_pipe_boundaries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            rg = root / 'rg'
+            rg.write_text('#!/bin/sh\necho "$1" >> calls\n'
+                          'if [ "$1" = "--files" ]; then exec /bin/cat listing; fi\n'
+                          f'exec "{shutil.which("rg")}" "$@"\n')
+            rg.chmod(0o700)
+            keep = [f'src/{i}/file_🌲\t{n}.py' for i, n in enumerate(range(1200))]
+            paths = [p for i, name in enumerate(keep) for p in ('x' * (i % 127 + 1), name, 'no')]
+            (root / 'listing').write_bytes(('\0'.join(paths) + '\0').encode())
+            for pattern, calls in [('file_🌲', 1), ('file_🌲.*', 2)]:
+                with self.subTest(pattern=pattern):
+                    (root / 'calls').write_bytes(b'')
+                    result = subprocess.run([self.native / '521', '-n1000', pattern], cwd=root,
+                                            env={**os.environ, 'PATH': folder}, capture_output=True, timeout=8)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)['paths'], keep[:1000])
+                    self.assertEqual(len((root / 'calls').read_text().splitlines()), calls)
+
+    def test_counted_search_pages_are_stable_and_preserve_every_name(self):
+        with tempfile.TemporaryDirectory(dir=self.work) as tmp:
+            root = Path(tmp)
+            files = [f'feature_for_agent_{n:03}.py' for n in range(37)] + ['feature_for_agent_🌲\n.py']
+            for name in reversed(files):
+                (root / name).touch()
+            (root / 'excluded.py').touch()
+            (root / '.feature_for_agent_hidden.py').touch()
+            wanted = [f'{root.name}/{name}' for name in files]
+            paths, skip = [], 0
+            while skip is not None:
+                result = self.compare('521', f'-s{skip}', '-n7', 'feature_for_agent', root.name)
+                data = json.loads(result.stdout)
+                self.assertEqual(data['total'], len(files))
+                self.assertEqual(data['paths'], wanted[skip:skip + 7])
+                paths.extend(data['paths'])
+                skip = data.get('next')
+                if skip is not None:
+                    self.assertEqual(skip, len(paths))
+            self.assertEqual(paths, wanted)
+            result = self.compare('21', '-cn7', 'feature_for_agent', root.name)
+            self.assertIn('38 paths\n', result.stdout.decode())
+            self.assertIn('…', result.stdout.decode())
+            self.assertTrue(result.stdout.endswith(b'+ -s 7\n'))
+            self.compare('521', '--hidden', '--skip=37', '-ic', 'FEATURE.*[.]py$', root.name)
+            self.compare('21', '-s35', 'feature', root.name)
+            self.compare('521', '--count', '-g', '*.py')
+            saved = root / 'result.json'
+            self.compare('521', '-cn7', 'feature_for_agent', root.name, '--save', str(saved), standalone=False)
+            self.assertEqual(json.loads(saved.read_bytes()), {'paths': wanted, 'total': len(wanted)})
+            self.assertEqual(self.compare('21', '-c', 'absent', root.name).stdout, b'0 paths\n')
+            self.assertEqual(self.compare('521', '-s99', 'feature', root.name).returncode, 1)
+            self.assertEqual(self.compare('21', '-s-2', 'feature', root.name, standalone=False).returncode, 2)
+
+    def test_counted_search_saves_all_and_protects_paths_outside_the_page(self):
+        with tempfile.TemporaryDirectory(dir=self.work) as tmp:
+            root = Path(tmp)
+            paths = [root / f'item{i}.py' for i in range(10)]
+            for p in paths:
+                p.write_text('keep me')
+            dest = root / 'save.json'
+            args = ('521', '-s2', '-n3', 'item', root.name, '--save')
+            result = self.compare(*args, str(dest), standalone=False)
+            self.assertEqual(json.loads(result.stdout)['total'], 10)
+            self.assertEqual(json.loads(dest.read_text()), {
+                'paths': [str(p.relative_to(self.work)) for p in paths], 'total': len(paths)})
+            self.assertEqual(self.compare(*args, str(paths[8]), standalone=False).returncode, 2)
+            self.assertEqual(paths[8].read_text(), 'keep me')

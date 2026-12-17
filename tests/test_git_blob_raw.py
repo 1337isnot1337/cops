@@ -1,4 +1,5 @@
 """Raw physical lines must match the committed bytes, including final delimiters."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -24,8 +25,10 @@ class RawBlobTests(unittest.TestCase):
                      ['config', 'user.name', 'Fixture']):
             subprocess.run([cls.git, *args], cwd=cls.repo, env=cls.env, check=True)
         (cls.repo / 'sample').write_bytes(b''.join(cls.body))
+        cls.text = ['first\r', '', '☀️ "escaped" \\ ' * 16000, 'final']
+        (cls.repo / 'text').write_bytes('\n'.join(cls.text).encode())
         (cls.repo / 'empty').touch()
-        for args in (['add', 'sample', 'empty'], ['commit', '-qm', 'fixture']):
+        for args in (['add', 'sample', 'text', 'empty'], ['commit', '-qm', 'fixture']):
             subprocess.run([cls.git, *args], cwd=cls.repo, env=cls.env, check=True)
         (cls.repo / 'sample').write_bytes(b'different\n')
 
@@ -52,6 +55,27 @@ class RawBlobTests(unittest.TestCase):
         bad = self.call('30', '-r', 'HEAD:missing', 1, 8)
         self.assertEqual((bad.returncode, bad.stdout), (2, b''))
         self.assertTrue(bad.stderr)
+
+    def test_one_git_process_for_formatted_and_json_reads_of_large_blobs(self):
+        with tempfile.TemporaryDirectory() as td:
+            bindir = Path(td)
+            count = bindir / 'calls'
+            git = bindir / 'git'
+            env = dict(self.env, PATH=td, CALLS=str(count), REAL_GIT=self.git, XDG_STATE_HOME=td)
+            git.write_text('#!/bin/sh\necho "$*" >>"$CALLS"\nexec "$REAL_GIT" "$@"\n')
+            git.chmod(0o755)
+            for lo, hi in ((1, 1), (2, 4), (3, 3), (4, 99), (5, 5)):
+                data = self.call('530', 'HEAD:text', lo, hi, env=env)
+                self.assertEqual(data.returncode, 0, data.stderr)
+                self.assertEqual(json.loads(data.stdout)['lines'], self.text[lo - 1:hi])
+            numbered = self.call('30', '-n', 'HEAD:text', 1, 2, env=env)
+            self.assertEqual((numbered.returncode, numbered.stdout, numbered.stderr), (0, b'1\tfirst\r\n2\t\n', b''))
+            long = self.call('30', 'HEAD:text', 2, 4, '-n', env=env)
+            self.assertEqual((long.returncode, long.stderr), (0, b''))
+            self.assertEqual(len(long.stdout.decode()), 6000)
+            full = Path(long.stdout.decode().rsplit('Full text: ', 1)[1].strip())
+            self.assertEqual(full.read_bytes(), ('2\t\n3\t' + self.text[2] + '\n4\tfinal').encode())
+            self.assertEqual(count.read_text().splitlines(), ['cat-file blob HEAD:text'] * 7)
 
     def test_one_git_process_even_after_output_or_early_close(self):
         with tempfile.TemporaryDirectory() as td:

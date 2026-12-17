@@ -88,7 +88,9 @@ class NativeTests(unittest.TestCase):
             subprocess.run([ROOT/'cops.py','link',folder,'--native'],check=True,stdout=subprocess.DEVNULL)
             self.assertEqual((folder/'cops').read_text(),'independent launcher')
             self.assertTrue((folder/'24').samefile(BINARY))
-            self.assertTrue((folder/'502').samefile(BINARY if '2' in self.ids else ROOT/'cops.py'))
+            self.assertTrue((folder/'502').samefile(BINARY))
+            self.assertTrue((folder/'85').samefile(BINARY))
+            self.assertTrue((folder/'585').samefile(BINARY))
             occupied = folder/'8'
             occupied.unlink()
             occupied.write_text('existing')

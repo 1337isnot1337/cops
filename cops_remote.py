@@ -16,6 +16,8 @@ import time
 
 from cops import CopsError, emit
 
+RECORD_LIMIT = 64 * 1024 * 1024
+
 
 def private_dir(path):
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -79,14 +81,14 @@ def transport(host, script, *, timeout=60, connect_timeout=8, reuse=True, chars=
             with target.open('wb') as output:
                 target.chmod(0o600)
                 while True:
-                    chunk = stream.readline(64 * 1024 * 1024 + 1) if index == 0 and on_line else stream.read(65536)
+                    chunk = stream.readline(RECORD_LIMIT + 1) if index == 0 and on_line else stream.read(65536)
                     if not chunk:
                         break
                     output.write(chunk)
                     counts[index] += len(chunk)
                     previews[index].extend(chunk[:max(0, chars - len(previews[index]))])
                     if index == 0 and on_line:
-                        if len(chunk) > 64 * 1024 * 1024:
+                        if len(chunk) > RECORD_LIMIT:
                             raise CopsError('remote result exceeded the 64 MiB protocol record limit')
                         on_line(chunk)
         except Exception as exc:
@@ -194,18 +196,41 @@ def ssh_run(args):
     return result['exit_code']
 
 
+def worker_digest(source, spans):
+    import hashlib
+    return hashlib.sha256(source.encode() + json.dumps(spans).encode()).hexdigest()
+
+
+def worker_sources(directory, module, handler):
+    sources = {name: (directory / f'{name}.py').read_text(encoding='utf-8')
+               for name in dict.fromkeys(('cops', module))}
+    # A source-only installation or any local edits must still work. Never
+    # mix a freshly edited handler with a subset of its old dependencies.
+    try:
+        plans = json.loads((directory / 'build/worker-index.json').read_bytes())[f'{module}.{handler}']
+        reduced = {}
+        for name, source in sources.items():
+            digest, spans = plans[name]
+            if worker_digest(source, spans) != digest:
+                return sources
+            lines = source.split('\n')
+            reduced[name] = '\n'.join(line for start, end in spans for line in lines[start:end]) + '\n'
+        return reduced
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return sources
+
+
 def worker_script(args):
+    import zlib
     directory = Path(__file__).resolve().parent
-    sources = {name: (directory / f'{name}.py').read_text() for name in ['cops', 'cops_remote', 'cops_inspect']}
-    if args.handler.__module__ == 'cops_local_reads':
-        sources['cops_local_reads'] = (directory / 'cops_local_reads.py').read_text()
+    module = args.handler.__module__.replace('__main__', 'cops')
+    sources = worker_sources(directory, module, args.handler.__name__)
     values = {k: v for k, v in vars(args).items() if k not in ['handler', 'save']}
     values['host'] = None
-    payload = {'sources': sources, 'args': values, 'module': args.handler.__module__.replace('__main__', 'cops'),
+    payload = {'sources': sources, 'args': values, 'module': module,
                'handler': args.handler.__name__, 'full': bool(getattr(args, 'save', None))}
-    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
-    program = '''import base64,json,sys,types,os,socket,getpass,platform
-p=json.loads(base64.b64decode(PAYLOAD))
+    program = rb'''import json,sys,types,os,socket,getpass,platform
+p=json.loads(data)
 for name in p['sources']:
     module=types.ModuleType(name); module.__file__='<cops-worker/'+name+'.py>';sys.modules[name]=module
 for name,source in p['sources'].items():
@@ -214,38 +239,68 @@ cops=sys.modules['cops']
 identity={'hostname':socket.gethostname(),'user':getpass.getuser(),'home':os.path.expanduser('~'),'system':platform.system(),'release':platform.release()}
 def send(result,lines,raw):
     result['remote']=identity
-    packet={'cops_packet':1,'result':result,'lines':lines}
-    if p['full']:
-        packet['raw']={**(raw if raw is not None else result),'remote':identity}
+    packet={'cops_packet':1,'result':result,'lines':[] if p['args'].get('json') else lines}
+    if p['full'] and raw is not None:
+        packet['raw']={**raw,'remote':identity}
     text=json.dumps(packet,ensure_ascii=False,allow_nan=False,separators=(',',':'))
-    print(text.encode('utf-8','backslashreplace').decode('utf-8'),flush=True)
+    data=text.encode('utf-8','backslashreplace')
+    if len(data)>=8192:
+        blob=zlib.compress(data,1)
+        if 2*len(blob)<len(data):
+            data=b'{"cops_zlib":"'+base64.b64encode(blob)+b'"}'
+    sys.stdout.buffer.write(data+b'\n')
+    sys.stdout.buffer.flush()
 cops.REMOTE_CHANNEL=send
 args=types.SimpleNamespace(**p['args'])
+args._full_output=p['full']
 args.handler=getattr(sys.modules[p['module']],p['handler'])
 sys.exit(cops.execute(args))
-'''.replace('PAYLOAD', repr(encoded))
-    command = 'exec python3 -I -c ' + shlex.quote(program) + '\n'
-    return command.encode()
+'''
+    # Keep data separate from the executable source. The here-document also
+    # avoids the OS limit on a single argument for large requests.
+    encoded = base64.b64encode(zlib.compress(program + b'\0' + json.dumps(payload).encode(), 6))
+    return (b"exec python3 -I -S - <<'COPS_WORKER'\nimport base64,zlib\n"
+            b"src,data=zlib.decompress(base64.b64decode(b'" + encoded + b"')).split(b'\\0',1)\n"
+            b"exec(src)\nCOPS_WORKER\n")
+
+
+def worker_packet(line):
+    import zlib
+    try:
+        packet = json.loads(line)
+        if isinstance(packet, dict) and 'cops_zlib' in packet:
+            if len(packet) != 1 or not isinstance(packet['cops_zlib'], str):
+                raise ValueError
+            decoder = zlib.decompressobj()
+            data = decoder.decompress(base64.b64decode(packet['cops_zlib'], validate=True), RECORD_LIMIT)
+            # Apply the same bound to decoded JSON, including its newline.
+            if len(data) >= RECORD_LIMIT:
+                raise CopsError('remote result exceeded the 64 MiB protocol record limit')
+            if not decoder.eof or decoder.unused_data:
+                raise ValueError
+            packet = json.loads(data)
+    except (ValueError, RecursionError, zlib.error) as exc:
+        raise CopsError('invalid remote inspection response') from exc
+    if (not isinstance(packet, dict) or packet.get('cops_packet') != 1
+            or not isinstance(packet.get('result'), dict) or not isinstance(packet.get('lines'), list)
+            or any(not isinstance(value, str) for value in packet['lines'])
+            or ('raw' in packet and not isinstance(packet['raw'], dict))
+            or (packet['result'].get('remote') is not None and not isinstance(packet['result']['remote'], dict))):
+        raise CopsError('unexpected remote inspection response')
+    return packet
 
 
 def remote_dispatch(args):
     last = [None]
     def receive(line):
-        try:
-            packet = json.loads(line)
-        except ValueError as exc:
-            raise CopsError('invalid remote inspection response') from exc
-        if (not isinstance(packet, dict) or packet.get('cops_packet') != 1
-                or not isinstance(packet.get('result'), dict) or not isinstance(packet.get('lines'), list)
-                or any(not isinstance(value, str) for value in packet['lines'])
-                or ('raw' in packet and not isinstance(packet['raw'], dict))
-                or (packet['result'].get('remote') is not None and not isinstance(packet['result']['remote'], dict))):
-            raise CopsError('unexpected remote inspection response')
+        packet = worker_packet(line)
         last[0] = packet
         emit(args, packet['result'], packet['lines'], raw=packet.get('raw'))
     result = transport(args.host, worker_script(args), timeout=args.timeout,
                        connect_timeout=args.connect_timeout, reuse=not args.no_reuse, on_line=receive)
     expected_codes = {0, 1, 3, 124, 130}
+    if args.command in ('disk', 'service') and last[0] and last[0]['result'].get('complete') is False:
+        expected_codes.add(2)  # A partial inspection is already a complete response packet.
     if args.command == 'service' and getattr(args, 'read', None) in ('active', 'enabled'):
         expected_codes.add(4)  # systemd can report a missing unit with a valid textual state.
     if result['timed_out'] and args.command == 'job' and args.handler.__name__ == 'job_watch':

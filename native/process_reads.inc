@@ -96,21 +96,8 @@ static int process_ps(const char *pid, enum process_query query, int64_t deadlin
     const char *const *cmd = query == PROCESS_USAGE ? usage : query == PROCESS_HEALTH ? health : tree;
     int64_t remaining = deadline - clock_ms();
     if (remaining <= 0) return capture_timeout(cmd, 0);
-    /* Match the reference ps locale and restore it before any fallback. */
-    const char *locale = getenv("LC_ALL");
-    char *saved = locale ? strdup(locale) : NULL;
-    if ((locale && !saved) || setenv("LC_ALL", "C", 1)) {
-        free(saved);
-        return DEFER;
-    }
     struct capture cap;
-    int rc = capture_argv(cmd, NULL, false, (int)remaining, &cap);
-    int restored = saved ? setenv("LC_ALL", saved, 1) : unsetenv("LC_ALL");
-    free(saved);
-    if (restored) {
-        if (!rc) capture_close(&cap);
-        return DEFER;
-    }
+    int rc = capture_c_locale(cmd, (int)remaining, &cap);
     if (rc) return rc == 124 ? capture_timeout(cmd, (int)((remaining + 999) / 1000)) : rc;
     if (!cap.status) {
         *text = process_captured(cap.out_fd, PROCESS_TABLE_LIMIT);
@@ -248,24 +235,6 @@ static void process_row_json(struct output *out, const struct process_row *row, 
     append(out, "}");
 }
 
-/* json.dumps in the human-readable view escapes Unicode, including DEL. */
-static void process_ascii_json(struct output *out, const char *text) {
-    const unsigned char *p = (const unsigned char *)text;
-    while (*p && !out->overflow) {
-        unsigned point = path_point(&p);
-        if (point < 127) {
-            append(out, "%c", point);
-        } else {
-            if (point >= 0x10000) {
-                point -= 0x10000;
-                append(out, "\\u%04x", 0xd800 | (point >> 10));
-                point = 0xdc00 | (point & 0x3ff);
-            }
-            append(out, "\\u%04x", point);
-        }
-    }
-}
-
 struct process_file {
     const char *name;
     char *value, *error;
@@ -380,7 +349,7 @@ static bool process_details(long pid, bool compact, struct output *out) {
         append(&bounded, compact ? ",\"total_chars\":%zu}" : ", \"total_chars\": %zu}", chars);
         if (bounded.overflow) goto done;
         if (compact) append(out, "%s", bounded.bytes);
-        else process_ascii_json(out, bounded.bytes);
+        else render_ascii_json(out, bounded.bytes);
         ok = !out->overflow;
         goto done;
     }
@@ -390,7 +359,7 @@ static bool process_details(long pid, bool compact, struct output *out) {
         struct output pretty = {0};
         process_details_json(&pretty, false, files, COUNT(files), cgroup_path);
         if (pretty.overflow) goto done;
-        process_ascii_json(out, pretty.bytes);
+        render_ascii_json(out, pretty.bytes);
     }
     ok = !out->overflow;
 done:
@@ -433,7 +402,7 @@ static int process_inspect_render(long pid, const struct process_row *root, bool
         process_row_json(&summary, root, false, alive, in_tree, true);
         if (summary.overflow) return DEFER;
         append(out, "PID %ld: ", pid);
-        process_ascii_json(out, summary.bytes);
+        render_ascii_json(out, summary.bytes);
         append(out, "\nDescendants: %zu\n", descendants);
         for (size_t i = 0; i < shown; ++i) {
             struct process_row *child = queue[i];

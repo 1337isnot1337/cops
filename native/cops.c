@@ -16,34 +16,104 @@
 
 struct entry {
     int id;
-    const char *name, *search, *brief, *full;
+    unsigned short search, brief, full, help;
+    const char *name;
 };
 struct menu {
-    const char *name, *children;
+    const char *name, *children, *help;
 };
 #include "commands.inc"
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
-enum { DEFER = 256, RESUME_JOB_WATCH, TEXT_LIMIT = 6000 };
+enum { DEFER = 256, RESUME_JOB_WATCH, SOURCE_READ, TEXT_LIMIT = 6000 };
 
-/* Publish only completed results. Larger responses use the regular artifact writer. */
+/* Set capacity only when a read can usefully grow past the display limit. */
 struct output {
     char bytes[TEXT_LIMIT + 1];
     size_t size;
     bool overflow;
+    char *large;
+    size_t capacity;
+    bool json;
+    bool pretty;
+    bool verbatim;
+    FILE *spool;
 };
+
+static const char *output_text(const struct output *out) {
+    return out->large ? out->large : out->bytes;
+}
+
+static void release_output(struct output *out) {
+    free(out->large);
+    if (out->spool) fclose(out->spool);
+}
+
+#define OUTPUT_BUFFER(name) struct output name __attribute__((cleanup(release_output))) = {.capacity = 8192}
+
+static char *output_space(struct output *out, size_t length) {
+    if (out->overflow) return NULL;
+    if (length < (out->large ? out->capacity : sizeof(out->bytes)) - out->size)
+        return out->large ? out->large : out->bytes;
+    if (!out->capacity || length >= 32 * 1024 * 1024 - out->size) {
+        out->overflow = true;
+        return NULL;
+    }
+    while (out->capacity < out->size + length + 1) out->capacity *= 2;
+    bool first = !out->large;
+    char *next = realloc(out->large, out->capacity);
+    if (!next) {
+        out->overflow = true;
+        return NULL;
+    }
+    if (first) memcpy(next, out->bytes, out->size);
+    out->large = next;
+    return next;
+}
+
+static void append_bytes(struct output *out, const char *s, size_t length) {
+    char *data = output_space(out, length);
+    if (!data) return;
+    memcpy(data + out->size, s, length);
+    out->size += length;
+    data[out->size] = 0;
+}
 
 static void append(struct output *out, const char *format, ...) {
     if (out->overflow) return;
     va_list args;
     va_start(args, format);
-    size_t left = sizeof(out->bytes) - out->size;
-    int n = vsnprintf(out->bytes + out->size, left, format, args);
+    char *data = out->large ? out->large : out->bytes;
+    size_t left = (out->large ? out->capacity : sizeof(out->bytes)) - out->size;
+    int n = vsnprintf(data + out->size, left, format, args);
     va_end(args);
-    if (n < 0 || (size_t)n >= left)
+    if (n < 0) {
         out->overflow = true;
-    else
-        out->size += (size_t)n;
+        return;
+    }
+    if ((size_t)n >= left) {
+        char *next = output_space(out, (size_t)n);
+        if (!next) return;
+        va_start(args, format);
+        int written = vsnprintf(next + out->size, out->capacity - out->size, format, args);
+        va_end(args);
+        if (written != n) out->overflow = true;
+    }
+    out->size += (size_t)n;
+}
+
+/* Known-length ranges can check eight ASCII bytes at a time without
+ * reading beyond the buffer. Non-ASCII input gets full UTF-8 validation. */
+static bool ascii_bytes(const char *s, size_t length) {
+    size_t i = 0;
+    for (; i + 8 <= length; i += 8) {
+        uint64_t word;
+        memcpy(&word, s + i, sizeof(word));
+        if (word & UINT64_C(0x8080808080808080)) return false;
+    }
+    for (; i < length; ++i)
+        if ((unsigned char)s[i] >= 128) return false;
+    return true;
 }
 
 static bool ascii(const char *s) {
@@ -68,39 +138,47 @@ static bool valid_utf8(const char *text) {
     return true;
 }
 
-static void write_json_string(struct output *out, const char *s) {
-    append(out, "\"");
-    for (; *s && !out->overflow; ++s) {
-        switch (*s) {
-        case '\\':
-            append(out, "\\\\");
-            break;
-        case '"':
-            append(out, "\\\"");
-            break;
-        case '\t':
-            append(out, "\\t");
-            break;
-        case '\n':
-            append(out, "\\n");
-            break;
-        case '\r':
-            append(out, "\\r");
-            break;
-        case '\b':
-            append(out, "\\b");
-            break;
-        case '\f':
-            append(out, "\\f");
-            break;
-        default:
-            if ((unsigned char)*s < 32)
-                append(out, "\\u%04x", (unsigned char)*s);
-            else
-                append(out, "%c", *s);
+/* Compact JSON and bounded previews must agree even mid-escape. */
+static size_t json_escape(char dst[6], unsigned char c) {
+    static const char short_escape[32] = {
+        ['\t'] = 't', ['\n'] = 'n', ['\r'] = 'r', ['\b'] = 'b', ['\f'] = 'f'
+    };
+    dst[0] = '\\';
+    if (c >= 32 || short_escape[c]) {
+        dst[1] = c >= 32 ? (char)c : short_escape[c];
+        return 2;
+    }
+    memcpy(dst + 1, "u00", 3);
+    dst[4] = (char)('0' + (c >> 4));
+    dst[5] = "0123456789abcdef"[c & 15];
+    return 6;
+}
+
+static void json_bytes(struct output *out, const char *s, bool lines) {
+    while (*s && !out->overflow) {
+        const char *start = s;
+        while ((unsigned char)*s >= 32 && *s != '"' && *s != '\\') ++s;
+        if (s > start) append_bytes(out, start, (size_t)(s - start));
+        if (lines && *s == '\n') {
+            ++s;
+            if (*s && out->pretty) append_bytes(out, "\",\n    \"", 8);
+            else append_bytes(out, "\",\"", *s ? 3 : 1);
+        } else if (*s) {
+            char escaped[6];
+            size_t len = json_escape(escaped, (unsigned char)*s++);
+            append_bytes(out, escaped, len);
         }
     }
-    append(out, "\"");
+}
+
+static void write_json_body(struct output *out, const char *s) {
+    json_bytes(out, s, false);
+}
+
+static void write_json_string(struct output *out, const char *s) {
+    append_bytes(out, "\"", 1);
+    write_json_body(out, s);
+    append_bytes(out, "\"", 1);
 }
 
 static bool positive(const char *s, long *n) {
@@ -108,6 +186,27 @@ static bool positive(const char *s, long *n) {
     errno = 0;
     *n = strtol(s, NULL, 10);
     return !errno && *n > 0 && *n < LONG_MAX;
+}
+
+static bool positive_seconds(const char *value, double *seconds) {
+    if (strspn(value, "+-0123456789.eE") != strlen(value)) return false;
+    char *end;
+    *seconds = strtod(value, &end);
+    return !*end && *seconds > 0 && *seconds <= 31536000;
+}
+
+/* Accept argparse's -n5, -n 5, -n=5 and --limit=5 spellings. Return
+ * an empty value for a missing operand so validation can defer it. */
+static const char *numeric_option(int argc, char **argv, int *index, char flag, const char *name) {
+    const char *arg = argv[*index];
+    if (flag && arg[0] == '-' && arg[1] == flag) {
+        if (arg[2]) return arg + 2 + (arg[2] == '=');
+    } else {
+        size_t n = strlen(name);
+        if (strncmp(arg, name, n) || (arg[n] && arg[n] != '=')) return NULL;
+        if (arg[n]) return arg + n + 1;
+    }
+    return *index + 1 == argc ? "" : argv[++*index];
 }
 
 static const struct entry *by_id(const char *s, bool *json) {
@@ -162,12 +261,39 @@ static int lookup(int argc, char **argv, struct output *out) {
 }
 
 struct hit {
-    const struct entry *entry;
-    int rank;
+    const char *text;
+    int id, rank;
 };
+
 static int priority(const void *ap, const void *bp) {
     const struct hit *a = ap, *b = bp;
-    return a->rank == b->rank ? a->entry->id - b->entry->id : a->rank - b->rank;
+    return a->rank == b->rank ? a->id - b->id : a->rank - b->rank;
+}
+
+static size_t query_flags(char **words, size_t count, struct hit *hits) {
+    const struct entry *selected = NULL;
+    bool offset = false;
+    if (count && strspn(words[0], "0123456789") == strlen(words[0])) {
+        selected = by_id(*words++, &offset);
+        if (!selected) return 0;
+        --count;
+    }
+    size_t n = 0;
+    for (size_t i = 0; i < COUNT(flag_rows); ++i) {
+        int id = flag_rows[i].id;
+        if (selected && id != selected->id) continue;
+        const char *name = flag_text[flag_rows[i].index];
+        const char *text = name + strlen(name) + 1;
+        struct hit h = {text, id + (offset ? json_offset : 0), 0};
+        if (selected && count == 1 && !strcmp(name, words[0])) {
+            hits[0] = h;
+            return 1;
+        }
+        size_t j = 0;
+        while (j < count && strcasestr(text, words[j])) ++j;
+        if (j == count) hits[n++] = h;
+    }
+    return n;
 }
 
 static int shell_frame(int id, int argc, char **argv, bool json, struct output *out) {
@@ -187,16 +313,33 @@ static int shell_frame(int id, int argc, char **argv, bool json, struct output *
 static int query(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     struct output terms = {0};
+    bool options = false, flags = false, terms_done = false;
     long limit = 8;
     for (int i = 0; i < argc; ++i) {
-        if (!strcmp(argv[i], "-n") || !strcmp(argv[i], "--limit")) {
-            if (++i == argc || !positive(argv[i], &limit)) return DEFER;
+        const char *arg = argv[i];
+        if (*arg != '-') {
+            if (terms_done || !ascii(arg)) return DEFER;
+            append(&terms, " %s", arg);
+            continue;
+        }
+        if (terms.size) terms_done = true;
+        if (!strcmp(arg, "--options")) options = true;
+        else if (!strcmp(arg, "--flags")) flags = true;
+        else if (arg[1] == 'f' || arg[1] == 'o') {
+            if (arg[1] == 'f') flags = true;
+            else options = true;
+            if (!arg[2]) continue;
+            if (arg[2] != 'n') return DEFER;
+            const char *value = arg + 3;
+            if (!*value && ++i < argc) value = argv[i];
+            else if (*value == '=') ++value;
+            if (!positive(value, &limit)) return DEFER;
         } else {
-            if (argv[i][0] == '-' || !ascii(argv[i])) return DEFER;
-            append(&terms, " %s", argv[i]);
+            const char *value = numeric_option(argc, argv, &i, 'n', "--limit");
+            if (!value || !positive(value, &limit)) return DEFER;
         }
     }
-    if (terms.overflow) return DEFER;
+    if (terms.overflow || (options && flags)) return DEFER;
     for (char *s = terms.bytes; *s; ++s)
         *s = (char)tolower((unsigned char)*s);
     struct output phrase = {0};
@@ -208,7 +351,7 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
         append(&phrase, "%s%s", count ? " " : "", w);
         words[count++] = w;
     }
-    if (!count) {
+    if (!count && !flags) {
         if (json) {
             append(out, "{\"groups\":[");
             for (const char *s = groups; *s;) {
@@ -222,31 +365,40 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
             append(out, "%s\n", groups);
         return 0;
     }
-    bool numeric = count == 1 && strspn(words[0], "0123456789") == strlen(words[0]);
-    bool offset = false;
-    const struct entry *exact = numeric ? by_id(words[0], &offset) : NULL;
-    struct hit hits[COUNT(entries)];
+    bool numeric = true;
+    for (size_t i = 0; i < count; ++i)
+        if (strspn(words[i], "0123456789") != strlen(words[i])) numeric = false;
+    struct hit hits[COUNT(entries) + COUNT(flag_rows)];
     size_t n = 0;
-    for (size_t i = 0; i < COUNT(entries); ++i) {
-        const struct entry *e = &entries[i];
-        if (numeric && exact != e) continue;
-        bool found = true, name_match = true;
-        for (size_t j = 0; !numeric && j < count; ++j) {
-            if (!strstr(e->search, words[j])) {
-                found = false;
-                break;
-            }
-            if (!strstr(e->name, words[j])) name_match = false;
+    if (flags) n = query_flags(words, count, hits);
+    else if (numeric) {
+        for (size_t i = 0; i < count; ++i) {
+            bool offset = false;
+            const struct entry *e = by_id(words[i], &offset);
+            if (!e && count > 1) return DEFER;
+            if (e) hits[n++] = (struct hit){e->name + e->full, e->id + (offset ? json_offset : 0), 0};
         }
-        if (found) hits[n++] = (struct hit){e, !strcmp(phrase.bytes, e->name) ? 0 : name_match ? 1 : 2};
+    } else {
+        for (size_t i = 0; i < COUNT(entries); ++i) {
+            const struct entry *e = &entries[i];
+            bool found = true, name_match = true;
+            for (size_t j = 0; j < count; ++j) {
+                if (!strstr(e->name + e->search, words[j])) {
+                    found = false;
+                    break;
+                }
+                if (!strstr(e->name, words[j])) name_match = false;
+            }
+            if (found) hits[n++] = (struct hit){e->name + (options ? e->full : e->brief), e->id,
+                                                !strcmp(phrase.bytes, e->name) ? 0 : name_match ? 1 : 2};
+        }
+        qsort(hits, n, sizeof(*hits), priority);
     }
-    qsort(hits, n, sizeof(*hits), priority);
     size_t show = n < (size_t)limit ? n : (size_t)limit;
     if (json) append(out, "{\"signatures\":[");
     for (size_t j = 0; j < show; ++j) {
-        const struct entry *e = hits[j].entry;
         struct output line = {0};
-        append(&line, "%d %s", e->id + (offset ? json_offset : 0), numeric ? e->full : e->brief);
+        append(&line, "%d %s", hits[j].id, hits[j].text);
         if (line.overflow) return DEFER;
         if (json) {
             if (j) append(out, ",");
@@ -314,8 +466,21 @@ struct range {
     long first, last;
 };
 static int range_order(const void *ap, const void *bp) {
-    long a = ((const struct range *)ap)->first, b = ((const struct range *)bp)->first;
-    return (a > b) - (a < b);
+    const struct range *a = ap, *b = bp;
+    if (a->first != b->first) return a->first > b->first ? 1 : -1;
+    return (a->last > b->last) - (a->last < b->last);
+}
+
+static size_t merge_ranges(struct range *ranges, size_t nr) {
+    qsort(ranges, nr, sizeof(*ranges), range_order);
+    size_t merged = 0;
+    for (size_t i = 0; i < nr; ++i) {
+        if (merged && ranges[i].first - 1 <= ranges[merged - 1].last) {
+            if (ranges[i].last > ranges[merged - 1].last) ranges[merged - 1].last = ranges[i].last;
+        } else
+            ranges[merged++] = ranges[i];
+    }
+    return merged;
 }
 
 static bool parse_range(const char *s, struct range *r) {
@@ -349,33 +514,281 @@ static void emit_run(struct output *out, long a, long b, const char *line, bool 
         append(out, "%ld-%ld\t%s\n", a, b, line);
 }
 
+static int regular_fd(const char *path, struct stat *st) {
+    if (stat(path, st) || !S_ISREG(st->st_mode)) return -1;
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return -1;
+    if (fstat(fd, st) || !S_ISREG(st->st_mode)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
 static FILE *open_regular(const char *path) {
     struct stat st;
-    if (stat(path, &st) || !S_ISREG(st.st_mode)) return NULL;
-    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    int fd = regular_fd(path, &st);
     if (fd < 0) return NULL;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
-        close(fd);
-        return NULL;
-    }
     FILE *f = fdopen(fd, "rb");
     if (!f) close(fd);
     return f;
 }
 
+#if defined(COPS_MD4C) || defined(COPS_JANSSON) || defined(COPS_CRYPTO)
+/* Small, finite inputs for readers that need a mutable copy. Reject partial
+ * reads and embedded NULs before any output is rendered. */
+static char *small_text(const char *path, size_t limit) {
+    struct stat st;
+    int fd = regular_fd(path, &st);
+    if (fd < 0) return NULL;
+    char *data = NULL;
+    if (st.st_size >= 0 && (uintmax_t)st.st_size <= limit) {
+        size_t size = (size_t)st.st_size;
+        data = malloc(size + 1);
+        /* Ask for one more byte to catch growing or virtual files. A short
+         * read goes to the compatibility handler before emitting anything. */
+        if (data && read(fd, data, size + 1) == st.st_size && !memchr(data, 0, size)) {
+            data[size] = 0;
+        } else {
+            free(data);
+            data = NULL;
+        }
+    }
+    close(fd);
+    return data;
+}
+#endif
+
+#include "lines.inc"
+#include "capture.inc"
+#include "render.inc"
+#include "save.inc"
+
+/* A trailing LF ends the last physical line. For a bare result we need
+ * only enough prefix lines to establish a gap after earlier ranges.
+ * Numbered results pass LONG_MAX for an exact first line. */
+static bool tail_position(int fd, long lines, long through, off_t *start, struct range *span) {
+    char block[65536];
+    struct stat st;
+    if (fstat(fd, &st) || st.st_size < 0 || st.st_size >= LONG_MAX) return false;
+    off_t end = st.st_size;
+    *start = 0;
+    *span = (struct range){1, 0};
+    if (!end) return pread(fd, block, 1, 0) == 0;
+    long want = lines;
+    size_t chunk = want < 256 ? 8192 : sizeof(block);
+    while (end) {
+        size_t n = end < (off_t)chunk ? (size_t)end : chunk;
+        if (pread(fd, block, n, end - n) != (ssize_t)n) return false;
+        if (end == st.st_size && block[n - 1] != '\n') --want;
+        end -= n;
+        long count = block_newlines(block, n);
+        if (count > want) {
+            uint64_t found;
+            *start = end + line_span(block, n, count - want, &found);
+            span->first += (long)found;
+            want = 0;
+            break;
+        }
+        want -= count;
+        chunk = sizeof(block);
+    }
+    for (off_t pos = 0; pos < end && span->first <= through; ) {
+        size_t n = end - pos < (off_t)sizeof(block) ? (size_t)(end - pos) : sizeof(block);
+        if (pread(fd, block, n, pos) != (ssize_t)n) return false;
+        span->first += block_newlines(block, n);
+        pos += n;
+    }
+    span->last = span->first - 1 + (lines - want);
+    return true;
+}
+
+/* Skip unrequested bytes without allocating a line-sized buffer. Retain the
+ * exact line count for out-of-bounds lookups, including a final partial line. */
+static bool skip_lines(FILE *stream, long *current, long through) {
+    char block[65536], last = '\n';
+    size_t size = through - *current < 256 ? 4096 : sizeof(block);
+    while (*current < through) {
+        size_t n = fread(block, 1, size, stream);
+        if (!n) {
+            if (last != '\n') ++*current;
+            return !ferror(stream);
+        }
+        uint64_t count;
+        size_t used = line_span(block, n, (uint64_t)(through - *current), &count);
+        *current += (long)count;
+        if (used < n) return !fseeko(stream, -(off_t)(n - used), SEEK_CUR);
+        last = block[n - 1];
+        size = sizeof(block);
+    }
+    return true;
+}
+
+static void append_number(struct output *out, long number) {
+    char digits[3 * sizeof(long) + 1];
+    char *p = digits + sizeof(digits);
+    *--p = '\t';
+    do {
+        *--p = (char)('0' + number % 10);
+        number /= 10;
+    } while (number);
+    append_bytes(out, p, (size_t)(digits + sizeof(digits) - p));
+}
+
+#include "json_spool.inc"
+
+#ifdef COPS_AVX2
+/* Find quotes, backslashes and ASCII controls in parallel. Only the selected
+ * bytes need escaping. This input is a validated block of at most 65539 bytes. */
+__attribute__((target("avx2")))
+static void json_line_vectors(struct output *out, const char *s, size_t len) {
+    char *data = output_space(out, (out->pretty ? 8 : 6) * len);
+    if (!data) return;
+    char *dst = data + out->size;
+    size_t plain = 0, i = 0;
+    const __m256i limit = _mm256_set1_epi8(31);
+    for (; i + 32 <= len; i += 32) {
+        __m256i b = _mm256_loadu_si256((const __m256i *)(s + i));
+        __m256i ctrl = _mm256_cmpeq_epi8(_mm256_max_epu8(b, limit), limit);
+        __m256i quote = _mm256_cmpeq_epi8(b, _mm256_set1_epi8('"'));
+        __m256i slash = _mm256_cmpeq_epi8(b, _mm256_set1_epi8('\\'));
+        unsigned mask = (unsigned)_mm256_movemask_epi8(_mm256_or_si256(ctrl, _mm256_or_si256(quote, slash)));
+        while (mask) {
+            size_t at = i + (size_t)__builtin_ctz(mask);
+            mask &= mask - 1;
+            memcpy(dst, s + plain, at - plain);
+            dst += at - plain;
+            plain = at + 1;
+            if (s[at] == '\n') {
+                *dst++ = '"';
+                if (plain < len) {
+                    *dst++ = ',';
+                    if (out->pretty) {
+                        memcpy(dst, "\n    ", 5);
+                        dst += 5;
+                    }
+                    *dst++ = '"';
+                }
+            } else dst += json_escape(dst, (unsigned char)s[at]);
+        }
+    }
+    memcpy(dst, s + plain, i - plain);
+    out->size = (size_t)(dst - data) + i - plain;
+    data[out->size] = 0;
+    json_bytes(out, s + i, true);
+}
+#endif
+
+static void range_json_block(struct output *out, const char *block, size_t len, bool lf, bool first) {
+    if (lf) {
+        if (out->pretty) append_bytes(out, first ? "\n    \"" : ",\n    \"", first ? 6 : 7);
+        else append_bytes(out, first ? "\"" : ",\"", first ? 1 : 2);
+    }
+#ifdef COPS_AVX2
+    if (len >= 256 && __builtin_cpu_supports("avx2")) json_line_vectors(out, block, len);
+    else
+#else
+    (void)len;
+#endif
+    json_bytes(out, block, true);
+}
+
+/* Sequential reads work for regular files and Git pipes. A line spanning
+ * several blocks gets one prefix or one pair of JSON quotes. A nonzero
+ * number gives the label of the first returned line. */
+static bool read_range(FILE *stream, struct range range, long number,
+                       struct output *out, struct render_file *rendered, bool *complete,
+                       struct local_save *save) {
+    uint64_t skip = (uint64_t)(range.first - 1);
+    uint64_t left = (uint64_t)(range.last - range.first) + 1;
+    char bytes[65536 + 4];
+    /* Most early windows need only a few pages. Grow quickly for long lines. */
+    size_t size = range.last <= 1024 ? 4096 : 65536;
+    bool lf = true, first = true;
+    while (left) {
+        size_t n = fread(bytes, 1, size, stream);
+        if (!n) break;
+        if (size < 65536) size *= 2;
+        char *block = bytes;
+        uint64_t lines;
+        if (skip) {
+            size_t offset = line_span(bytes, n, skip, &lines);
+            skip -= lines;
+            if (offset == n) continue;
+            block += offset;
+            n -= offset;
+        }
+        size_t len = line_span(block, n, left, &lines);
+        left -= lines;
+        if (memchr(block, 0, len)) return false;
+        block[len] = 0;
+        if (!ascii_bytes(block, len) && !valid_utf8(block)) {
+            /* A block boundary can cut through the final codepoint. */
+            if (!left || (unsigned char)block[len - 1] < 128) return false;
+            unsigned extra = 0;
+            do {
+                int c = fgetc(stream);
+                if (++extra > 3 || (c & 0xc0) != 0x80) return false;
+                block[len++] = (char)c;
+                block[len] = 0;
+            } while (!valid_utf8(block));
+        }
+        if (save) {
+            range_json_block(&save->buffer, block, len, lf, first);
+            if (!save_flush(save)) return false;
+        }
+        if (out->json) {
+            range_json_block(out, block, len, lf, first);
+            lf = block[len - 1] == '\n';
+            if (!spool_json(out)) return false;
+        } else if (number) {
+            for (char *p = block; p < block + len; ) {
+                char *next = memchr(p, '\n', (size_t)(block + len - p));
+                if (lf) append_number(out, number++);
+                append_bytes(out, p, (size_t)((next ? next + 1 : block + len) - p));
+                lf = next != NULL;
+                p = next ? next + 1 : block + len;
+            }
+        } else {
+            lf = block[len - 1] == '\n';
+            append_bytes(out, block, len);
+        }
+        first = false;
+        if (out->overflow || (!out->json && out->size >= 65536 && !render_flush(rendered, out))) return false;
+    }
+    if (save) {
+        if (!lf) append(&save->buffer, "\"");
+        append(&save->buffer, first ? "]\n}\n" : "\n  ]\n}\n");
+    }
+    if (!lf) append(out, out->json ? "\"" : "\n");
+    if (complete) *complete = !left;
+    return !ferror(stream) && !out->overflow && (!out->spool || !fseeko(out->spool, 0, SEEK_SET));
+}
+
+static bool finish_range(struct render_file *rendered, struct output *out, bool ok) {
+    if (rendered->fd < 0) return ok;
+    return render_close(rendered, out, ok && !out->overflow && render_flush(rendered, out));
+}
+
 static int file_lines(int id, int argc, char **argv, bool json, struct output *out) {
     bool fold = id == 24, numbered = false;
-    long limit = 40;
-    const char *path = NULL;
+    long limit = 40, tail = 0;
+    const char *path = NULL, *dest = fold ? NULL : save_tail(&argc, argv);
     struct range ranges[64];
     size_t nr = 0;
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
-        if (!strcmp(arg, "-n") || !strcmp(arg, fold ? "--limit" : "--number")) {
-            if (fold) {
-                if (++i == argc || !positive(argv[i], &limit)) return DEFER;
-            } else
-                numbered = true;
+        const char *value = fold ? numeric_option(argc, argv, &i, 'n', "--limit")
+                                 : numeric_option(argc, argv, &i, 't', "--tail");
+        if (!fold && !strncmp(arg, "-nt", 3)) {
+            numbered = true;
+            value = arg[3] ? arg + 3 : i + 1 < argc ? argv[++i] : "";
+        }
+        if (value) {
+            if (!positive(value, fold ? &limit : &tail)) return DEFER;
+        } else if (!fold && (!strcmp(arg, "-n") || !strcmp(arg, "--number"))) {
+            if (dest && path && i != argc - 1) return DEFER;
+            numbered = true;
         } else if (*arg == '-')
             return DEFER;
         else if (!path)
@@ -387,31 +800,50 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
             ++nr;
         }
     }
-    if (!path || !simple_path(path)) return DEFER;
+    if (!path || !simple_path(path) || (tail && nr)) return DEFER;
     if (!fold) {
-        if (nr != 2 || ranges[1].first < ranges[0].first) return DEFER;
-        ranges[0].last = ranges[1].first;
-        nr = 1;
-    } else if (!nr)
-        ranges[nr++] = (struct range){1, LONG_MAX};
-    qsort(ranges, nr, sizeof(*ranges), range_order);
-    size_t merged = 0;
-    for (size_t i = 0; i < nr; ++i) {
-        if (merged && ranges[i].first - 1 <= ranges[merged - 1].last) {
-            if (ranges[i].last > ranges[merged - 1].last) ranges[merged - 1].last = ranges[i].last;
-        } else
-            ranges[merged++] = ranges[i];
+        if (nr > 2 || (nr == 2 && ranges[1].first < ranges[0].first)) return DEFER;
+        if (nr == 2) {
+            ranges[0].last = ranges[1].first;
+            nr = 1;
+        }
     }
-    nr = merged;
+    if (!nr) ranges[nr++] = (struct range){1, LONG_MAX};
+    nr = merge_ranges(ranges, nr);
     FILE *stream = open_regular(path);
     if (!stream) return DEFER;
+    long label = ranges[0].first;
+    if (tail) {
+        off_t start;
+        struct range suffix;
+        long through = numbered || json || dest ? LONG_MAX : 0;
+        if (!tail_position(fileno(stream), tail, through, &start, &suffix) ||
+            fseeko(stream, start, SEEK_SET)) {
+            fclose(stream);
+            return DEFER;
+        }
+        label = suffix.first;
+        ranges[0].last = tail;
+    }
+    LOCAL_SAVE(saved, dest);
+    if (dest) {
+        if (!save_begin(saved, dest, fileno(stream))) {
+            fclose(stream);
+            return DEFER;
+        }
+        append(&saved->buffer, "{\n  \"file\": ");
+        json_path(&saved->buffer, path);
+        append(&saved->buffer, ",\n  \"first\": %ld,\n  \"lines\": [", label);
+    }
+    out->capacity = 8192;
+    out->json = json;
     if (json) {
         append(out, "{\"file\":");
         json_path(out, path);
         if (fold)
             append(out, ",\"runs\":[");
         else
-            append(out, ",\"first\":%ld,\"lines\":[", ranges[0].first);
+            append(out, ",\"first\":%ld,\"lines\":[", label);
     }
     char *line = NULL, *previous = NULL;
     size_t capacity = 0, at = 0;
@@ -419,28 +851,25 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
     bool old_lf = false;
     ssize_t size;
     int status = 0;
-    while (n < ranges[nr - 1].last && !out->overflow &&
-           (size = getline(&line, &capacity, stream)) >= 0) {
+    struct render_file rendered = {.fd = -1};
+    if (!fold && !read_range(stream, ranges[0], numbered ? label : 0, out, &rendered, NULL, saved))
+        status = DEFER;
+    while (fold && n < ranges[nr - 1].last && !out->overflow) {
+        if (n == ranges[at].last) ++at;
+        if (n < ranges[at].first - 1 && !skip_lines(stream, &n, ranges[at].first - 1)) {
+            status = DEFER;
+            break;
+        }
+        size = getline(&line, &capacity, stream);
+        if (size < 0) break;
         ++n;
-        while (at < nr && n > ranges[at].last)
-            ++at;
-        if (at == nr) break;
-        if (n < ranges[at].first) continue;
         bool lf = size && line[size - 1] == '\n';
         if (lf) line[--size] = '\0';
         if ((size_t)size != strlen(line) || !valid_utf8(line)) {
             status = DEFER;
             break;
         }
-        if (!fold) {
-            if (json) {
-                if (n != ranges[0].first) append(out, ",");
-                write_json_string(out, line);
-            } else {
-                if (numbered) append(out, "%ld\t", n);
-                append(out, "%s\n", line);
-            }
-        } else if (previous && n == last + 1 && lf == old_lf && !strcmp(previous, line)) {
+        if (previous && n == last + 1 && lf == old_lf && !strcmp(previous, line)) {
             last = n;
         } else {
             if (previous) emit_run(out, first, last, previous, json, runs == 1);
@@ -464,6 +893,18 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
     free(previous);
     free(line);
     fclose(stream);
+    if (dest && !status) {
+        if (json) {
+            append(out, "],\"saved_to\":");
+            write_json_string(out, saved->path);
+            append(out, "}\n");
+        } else {
+            append(out, "%sSaved: %s\n", out->size ? "" : "\n", saved->path);
+        }
+        if (out->overflow || !save_commit(saved)) status = DEFER;
+    }
+    if (!finish_range(&rendered, out, status == 0)) return DEFER;
+    if (dest) return status;
     if (json) {
         append(out, "]");
         if (fold) {
@@ -478,14 +919,12 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
     return status;
 }
 
-#if defined(COPS_MAIL) || defined(COPS_CRYPTO)
 #include "plugin.inc"
-#endif
 #include "files.inc"
 #include "json.inc"
 #include "jobs.inc"
 #include "trace.inc"
-#include "capture.inc"
+#include "json_rows.inc"
 #include "mail_config.inc"
 #include "fs_scan.inc"
 #ifdef COPS_MAIL
@@ -496,19 +935,43 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #endif
 #include "git.inc"
 #include "text.inc"
+#include "sections.inc"
 #include "search_reads.inc"
+#include "symbols.inc"
 static int64_t repo_deadline_ms;
 #include "git_reads.inc"
 #include "repo_check.inc"
+#include "review.inc"
 #include "lookup.inc"
+#include "windows.inc"
+#include "passages.inc"
 #include "issues.inc"
 #include "process_reads.inc"
+#include "service_reads.inc"
 #include "pytest.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
 
 static handler implementation(int id) {
+#ifdef COPS_JANSSON
+    if (id == 68 || ((unsigned)id < COUNT(gh_views) && gh_views[id].domain)) return view_read;
+    if (id == 76 || id == 78 || id == 79 || id == 150 || id == 151) return issue_comments;
+    if (id == 61 || id == 62) return gh_contents;
+    if (id == 12 || id == 60 || id == 93) return gh_paths;
+    if (id == 16 || id == 66 || id == 77 || id == 94 || id == 96 || id == 97) return gh_list;
+    if (id == 17 || id == 63 || id == 64 || id == 65) return gh_scalar;
+    if (id == 67) return gh_rate;
+    if (id == 14 || id == 15 || id == 82 || id == 84 || id == 95) return gh_actions;
+    if (id == 85 || id == 86) return run_inspect;
+    if (id >= 144 && id <= 146) return service_query;
+#endif
     switch (id) {
+    case 4:
+        return passage_search;
+#ifdef COPS_MD4C
+    case 113:
+        return markdown_sections;
+#endif
 #ifdef COPS_MAIL
     case 170:
     case 171:
@@ -531,19 +994,18 @@ static handler implementation(int id) {
         return job_read;
     case 3:
         return json_get;
+    case 115:
+    case 116:
+    case 117:
+        return table_read;
     case 10:
         return search_read;
+    case 114:
+        return source_windows;
     case 110:
     case 111:
     case 112:
         return text_search;
-    case 70:
-    case 71:
-    case 72:
-    case 73:
-    case 74:
-    case 75:
-        return issue_read;
 #endif
 #ifdef COPS_CRYPTO
     case 122:
@@ -551,6 +1013,8 @@ static handler implementation(int id) {
 #endif
     case 8:
         return query;
+    case 7:
+        return disk_read;
     case 9:
         return shell_frame;
     case 26:
@@ -571,6 +1035,7 @@ static handler implementation(int id) {
     case 31:
     case 42:
         return git_commits;
+    case 13:
     case 32:
     case 39:
     case 40:
@@ -588,6 +1053,8 @@ static handler implementation(int id) {
 #ifdef COPS_JANSSON
     case 49:
         return repo_inspect;
+    case 51:
+        return repo_review;
 #endif
     case 50:
     case 153:
@@ -602,6 +1069,10 @@ static handler implementation(int id) {
     case 120:
     case 121:
         return fs_scan;
+    case 125:
+        return file_line_counts;
+    case 126:
+        return file_info;
     case 123:
     case 124:
         return file_stat;
@@ -611,15 +1082,42 @@ static handler implementation(int id) {
     case 132:
     case 133:
         return process_read;
+    case 140:
+    case 141:
+    case 142:
+    case 143:
+        return service_read;
     default:
         return NULL;
     }
 }
 
+static bool plain_help(void) {
+    const char *width = getenv("COLUMNS"), *colors = getenv("PYTHON_COLORS");
+    return !isatty(STDOUT_FILENO) && !isatty(STDERR_FILENO) && (!width || !strcmp(width, "80")) &&
+           (!colors || !strcmp(colors, "0")) && !getenv("FORCE_COLOR");
+}
+
+static bool help_flag(const char *s) {
+    return !strcmp(s, "-h") || !strcmp(s, "--help");
+}
+
 static int dispatch(const char *name, int argc, char **argv, struct output *out) {
     bool json = false;
     const struct entry *entry = by_id(name, &json);
+    bool direct = entry != NULL;
     if (!entry) {
+        if (!strcmp(name, "cops") && argc == 1 && !strcmp(argv[0], "-hh") && plain_help()) {
+            append(out, "%s", full_help);
+            return 0;
+        }
+        if (!strcmp(name, "cops") && argc == 2 && help_flag(argv[1]) && plain_help()) {
+            for (size_t i = 0; i < COUNT(menus); ++i)
+                if (!strcmp(argv[0], menus[i].name)) {
+                    append(out, "%s", menus[i].help);
+                    return 0;
+                }
+        }
         if (isdigit((unsigned char)*name)) return DEFER;
         if (argc == 1 && (!strcmp(argv[0], "-h") || !strcmp(argv[0], "--help"))) {
             append(out, "%s\n", root_help);
@@ -649,6 +1147,18 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
         argc -= used;
         argv += used;
     }
+    if (entry->id != 26 && argc == 1 && help_flag(argv[0]) &&
+        (direct || !strcmp(name, "cops")) && plain_help()) {
+        /* Generated layout: common body, then named, numeric and JSON usages. */
+        const char *help = entry->name + entry->help;
+        const char *usage = help + strlen(help) + 1;
+        if (direct && entry->id != 27) {
+            usage += strlen(usage) + 1;
+            if (json) usage += strlen(usage) + 1;
+        }
+        append(out, "%s%s", usage, help);
+        return 0;
+    }
     bool separator = false;
     for (int i = 0; i < argc; ++i)
         if (!strcmp(argv[i], "--")) separator = true;
@@ -656,41 +1166,41 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
         json = true;
         --argc;
     }
+    if (entry->id >= 27 && entry->id <= 29) {
+#ifdef COPS_CRYPTO
+        return cached_symbols(entry->id, argc, argv, json, out);
+#endif
+        return SOURCE_READ;
+    }
     handler fn = implementation(entry->id);
     return fn ? fn(entry->id, argc, argv, json, out) : DEFER;
 }
 
-static int backend(char **argv, const char *job_resume) {
-    char *path = realpath("/proc/self/exe", NULL);
-    if (!path) {
-        perror("cops");
-        return 2;
+static int backend(char **argv, const char *job_resume, bool source) {
+    if (source) {
+        unsetenv("_COPS_NATIVE_SOURCE_FD");
+        if (source_candidates_fd >= 0) {
+            char number[32];
+            snprintf(number, sizeof(number), "%d", source_candidates_fd);
+            if (!fcntl(source_candidates_fd, F_SETFD, 0)) setenv("_COPS_NATIVE_SOURCE_FD", number, 1);
+        }
     }
-    char *slash = strrchr(path, '/');
-    if (!slash) {
-        free(path);
-        return 2;
-    }
-    *slash = '\0';
-    char *script = NULL;
     char deadline[32];
     snprintf(deadline, sizeof(deadline), "%" PRId64, repo_deadline_ms);
     if (repo_deadline_ms ? setenv("_COPS_NATIVE_REPO_DEADLINE_MS", deadline, 1)
                          : unsetenv("_COPS_NATIVE_REPO_DEADLINE_MS")) {
         perror("cops");
-        free(path);
         return 2;
     }
-    if (asprintf(&script, "%s/../cops.py", path) < 0 || setenv("_COPS_NATIVE_ARGV0", argv[0], 1) ||
+    char *script = python_entry(source);
+    if (!script || setenv("_COPS_NATIVE_ARGV0", argv[0], 1) ||
         (job_resume ? setenv("_COPS_NATIVE_JOB_RESUME", job_resume, 1) : unsetenv("_COPS_NATIVE_JOB_RESUME"))) {
         perror("cops");
-        free(path);
         free(script);
         return 2;
     }
     execv(script, argv);
     perror(script);
-    free(path);
     free(script);
     return 2;
 }
@@ -725,10 +1235,14 @@ int main(int argc, char **argv) {
     }
     struct output out = {0};
     int code = dispatch(slash ? slash + 1 : argv[0], argc - 1, argv + 1, &out);
-    if (code == RESUME_JOB_WATCH) return backend(argv, out.bytes);
-    if (code == DEFER || out.overflow) return backend(argv, NULL);
+    if (code == RESUME_JOB_WATCH) return backend(argv, out.bytes, false);
+    if (code == SOURCE_READ) return backend(argv, NULL, true);
+    if (code == DEFER || out.overflow || (out.large && !out.json && !render_preview(&out))) {
+        release_output(&out);
+        return backend(argv, NULL, false);
+    }
     signal(SIGPIPE, SIG_IGN);
-    if (fwrite(out.bytes, 1, out.size, stdout) != out.size || fflush(stdout))
-        return errno == EPIPE ? 0 : 2;
+    if (!publish_output(&out)) code = errno == EPIPE ? 0 : 2;
+    release_output(&out);
     return code;
 }

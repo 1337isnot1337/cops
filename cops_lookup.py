@@ -1,5 +1,6 @@
 """Locate source files and read bounded windows around literal anchors."""
 
+import argparse
 from collections import deque
 import json
 import os
@@ -29,6 +30,22 @@ def add_lookups(commands):
     p.add_argument('-n', '--limit', type=positive_int, default=3, help='maximum literal hits (default 3)')
     output_flags(p)
     p.set_defaults(handler=at)
+    p = commands.add_parser('windows', description='read and merge labeled source ranges across files')
+    p.add_argument('locations', nargs='+', type=location, metavar='FILE:LINES',
+                   help='line numbers, ranges or the last N lines, for example main.py:12,40-46 log:1-3,-5')
+    p.add_argument('-G', '--git', action='store_true',
+                   help='also accept REV:FILE:LINES and :FILE:LINES (index) alongside local files')
+    size = p.add_mutually_exclusive_group()
+    size.add_argument('-C', '--context', type=int, default=2, metavar='N',
+                      help='lines on each side (default 2, use -C0 for exact ranges)')
+    size.add_argument('-b', '--bare', action='store_true',
+                      help='exact lines without text labels, merged in file order (JSON keeps labels)')
+    size.add_argument('-s', '--scope', action='store_const', const='body',
+                      help='read the smallest declaration enclosing each range, or the exact lines at module level')
+    size.add_argument('-l', '--locations', dest='scope', action='store_const', const='locations',
+                      help='show enclosing names and ranges only')
+    output_flags(p)
+    p.set_defaults(handler=windows)
     p = commands.add_parser('tb', description='last Python exception and frame')
     p.add_argument('log', metavar='LOG')
     p.add_argument('--statement', action='store_true', help='include the first displayed source line of the innermost frame')
@@ -174,6 +191,207 @@ def at(args):
     if records or getattr(args, 'json', False) or getattr(args, 'save', None):
         emit(args, result, lines)
     return 0 if hits else 1
+
+
+def location(value):
+    from cops_reads import line_range
+    path, _, numbers = value.rpartition(':')
+    if not path or not numbers:
+        raise argparse.ArgumentTypeError('expected FILE:LINE or FILE:START-END[,LINE...]')
+    ranges = []
+    for part in numbers.split(','):
+        if part.startswith('-') and part.isascii() and part[1:].isdecimal() and int(part) < 0:
+            ranges.append((int(part), -1))
+        else:
+            ranges.append(line_range(part))
+    if any(last is None for _, last in ranges):
+        raise argparse.ArgumentTypeError('expected a line number or a closed range')
+    return Path(path).expanduser(), ranges
+
+
+class GitBlobs:
+    """One Git process for a mixed set of revision and index reads."""
+
+    def __init__(self, process, count):
+        self.input = process.stdin
+        self.output = process.stdout
+        self.pending = count
+        self.early = False
+
+    def request(self, cmd):
+        self.input.write(cmd + b'\0')
+        self.input.flush()
+        # Git quotes neither a missing object name nor embedded newlines.
+        header = bytearray()
+        while len(header) <= len(cmd) + 120:
+            c = self.output.read(1)
+            if not c:
+                raise EOFError
+            if c == b'\0':
+                return bytes(header)
+            header.extend(c)
+        raise CopsError('unexpected Git object header')
+
+    def open(self, name, limit=None):
+        self.pending -= 1
+        header = self.request(b'info ' + os.fsencode(name))
+        fields = header.split()
+        if len(fields) != 3 or fields[1] != b'blob' or not fields[2].isdigit():
+            raise ValueError('missing Git blob or not a file')
+        self.left = int(fields[2])
+        if limit is not None and self.left > limit:
+            raise ValueError('exceeds 4 MiB source limit')
+        # Pin the contents to the object just resolved, even if HEAD moves.
+        if self.request(b'contents ' + fields[0]) != header:
+            raise CopsError('Git object changed during read')
+        return self
+
+    def readline(self):
+        line = self.output.readline(self.left)
+        if self.left and not line:
+            raise EOFError
+        self.left -= len(line)
+        return line
+
+    def source(self, path):
+        from cops_source import MAX_BYTES
+        with self.open(path, MAX_BYTES):
+            data = self.output.read(self.left)
+            if len(data) != self.left:
+                raise EOFError
+            self.left = 0
+            return data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        # There is no following header to reach on the last file. Closing
+        # the pipe skips a potentially very large unrequested suffix.
+        if self.left and not self.pending:
+            self.early = True
+            self.output.close()
+            return
+        while self.left:
+            chunk = self.output.read(min(self.left, 131072))
+            if not chunk:
+                raise EOFError
+            self.left -= len(chunk)
+        if self.output.read(1) != b'\0':
+            raise EOFError
+
+
+def windows(args):
+    if args.bare:
+        args.context = 0
+    if args.context < 0:
+        raise CopsError('context must be nonnegative')
+    grouped = {}
+    for path, ranges in args.locations:
+        if args.scope and any(start < 0 for start, _ in ranges):
+            raise CopsError('enclosing declarations require explicit line numbers')
+        grouped.setdefault(path, []).extend(ranges)
+    refs = sum(':' in str(path) for path in grouped) if args.git else 0
+    if refs:
+        return read_git_blobs(refs, lambda blobs: read_windows(args, grouped, blobs))
+    return read_windows(args, grouped)
+
+
+def read_git_blobs(refs, read):
+    import signal
+    import tempfile
+    with tempfile.TemporaryFile() as errors:
+        with subprocess.Popen(
+            ['git', 'cat-file', '--batch-command', '-Z'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+        ) as proc:
+            blobs = GitBlobs(proc, refs)
+            try:
+                code = read(blobs)
+            except (EOFError, BrokenPipeError):
+                code = None
+        if code is None or proc.returncode and not (blobs.early and proc.returncode == -signal.SIGPIPE):
+            errors.seek(0)
+            raise CopsError(errors.read(1200).decode(errors='replace').strip() or 'Git blob read failed') from None
+        return code
+
+
+def read_windows(args, grouped, git=None):
+    if args.scope:
+        from cops_source import scope_windows
+        return scope_windows(args, {str(p): ranges for p, ranges in grouped.items()}, git=git.source if git else None)
+    blocks, lines, errors = [], [], []
+    for path, ranges in grouped.items():
+        spans = []
+        tail = 0
+        for start, end in sorted(ranges):
+            if start < 0:
+                tail = max(tail, args.context - start)
+                continue
+            start, end = max(1, start - args.context), end + args.context
+            if spans and start <= spans[-1][1] + 1:
+                spans[-1] = (spans[-1][0], max(spans[-1][1], end))
+            else:
+                spans.append((start, end))
+        try:
+            stream = git.open(str(path)) if git and ':' in str(path) else path.open('rb')
+        except OSError as error:
+            if git:
+                errors.append(f'{display(str(path))}: {error.strerror}')
+                continue
+            if isinstance(error, FileNotFoundError):
+                raise missing_file(path) from None
+            raise
+        except ValueError as error:
+            errors.append(f'{display(str(path))}: {error}')
+            continue
+        selected = []
+        recent = deque(maxlen=min(tail, sys.maxsize))
+        number = 0
+        with stream:
+            for first, last in spans:
+                rows = []
+                while number < last:
+                    raw = stream.readline()
+                    if not raw:
+                        break
+                    number += 1
+                    if tail:
+                        recent.append(raw)
+                    if number >= first:
+                        rows.append(os.fsdecode(raw.removesuffix(b'\n')))
+                if rows:
+                    selected.append((first, rows))
+                if number < last:
+                    break
+            if tail:
+                for raw in iter(stream.readline, b''):
+                    recent.append(raw)
+                    number += 1
+        if recent:
+            first = number - len(recent) + 1
+            suffix = [os.fsdecode(raw.removesuffix(b'\n')) for raw in recent]
+            while selected and selected[-1][0] >= first:
+                selected.pop()
+            if selected and selected[-1][0] + len(selected[-1][1]) >= first:
+                start, rows = selected[-1]
+                rows[first - start:] = suffix
+            else:
+                selected.append((first, suffix))
+        for i, (first, rows) in enumerate(selected):
+            last = first + len(rows) - 1
+            if not args.bare:
+                if len(grouped) > 1 and i == 0:
+                    lines.append(display(str(path)))
+                lines.append(f'@@{first}-{last}')
+            lines.extend(rows)
+            blocks.append(dict(path=str(path), first=first, last=last, lines=rows))
+        requested = max(end for _, end in ranges)
+        if number < requested:
+            errors.append(f'{display(str(path))}: {number} lines (requested {requested})')
+    if errors and args.bare and not getattr(args, 'json', False):
+        raise CopsError('\n'.join(errors))
+    return emit_search(args, 'blocks', blocks, lines, sources=grouped, error='\n'.join(errors))
 
 
 FRAME = re.compile(r'^  File "(.*)", line (\d+)(?:, in (.*))?$')

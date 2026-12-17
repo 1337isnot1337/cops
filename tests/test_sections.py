@@ -1,0 +1,74 @@
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import cops
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = ROOT / 'build/cops'
+
+
+@unittest.skipUnless((ROOT / 'build/grammars/markdown_it').is_dir() or importlib.util.find_spec('markdown_it'),
+                     'make parsers for Markdown')
+class SectionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.enterContext(contextlib.chdir(tmp.name))
+        self.source = ('Project\n=======\n## Build\nA\n### Local\nB\n'
+                       '~~~sh\n# not a heading\n~~~\n> ## quote\n'
+                       '## Build more\nC\n## Notes\nD')
+        Path('guide.md').write_bytes(self.source.replace('\n', '\r\n').encode())
+
+    def invoke(self, *args, status=0):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(cops.main(list(args)), status, err.getvalue())
+        return out.getvalue()
+
+    def test_outline_ignores_code_and_quotes_and_reads_setext(self):
+        self.assertEqual(self.invoke('113', 'guide.md'),
+                         '1-14 # Project\n3-10 ## Build\n5-10 ### Local\n11-12 ## Build more\n13-14 ## Notes\n')
+        self.assertEqual(self.invoke('text', 'section', 'guide.md', 'NOTES'), '@@13-14\n## Notes\nD\n')
+
+    def test_exact_wins_over_substrings_and_nested_body_is_not_repeated(self):
+        result = json.loads(self.invoke('613', 'guide.md', 'notes', 'local', 'BUILD', 'build'))
+        self.assertEqual([s['first'] for s in result['sections']], [3, 13])
+        self.assertEqual(result['sections'][0]['source'], '\n'.join(self.source.splitlines()[2:10]))
+        result = json.loads(self.invoke('613', 'guide.md', 'uild', 'missing', status=1))
+        self.assertEqual(result['missing'], ['missing'])
+        self.assertEqual([s['first'] for s in result['sections']], [3, 11])
+
+    def test_duplicate_titles_save_and_reject_input_overwrite(self):
+        Path('file').write_text('# One\n# One\n')
+        self.invoke('113', 'file', 'One', '--save', 'report')
+        self.assertEqual(len(json.loads(Path('report').read_text())['sections']), 2)
+        self.invoke('113', 'file', '--save', 'file', status=2)
+        self.assertEqual(Path('file').read_text(), '# One\n# One\n')
+        self.invoke('113', 'file', ' ', status=2)
+
+    @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
+    def test_native_scoped_markdown_with_fences_and_unicode(self):
+        if '113' not in subprocess.check_output([BINARY, '--native-ids'], text=True).split():
+            self.skipTest('requires md4c and utf8proc')
+        body = ('# Project\n## Straße ##\nBuild\n### Local\n~~~md\n## Example\n~~~\n'
+                '> # Quote\n\n<!--\n# Comment\n-->\n## Build more\n\n## Build\nOne\n## Build\nTwo\n')
+        for data in [body, '\ufeff' + body.rstrip('\n').replace('\n', '\r\n')]:
+            Path('file').write_bytes(data.encode())
+            for query in [[], ['build'], ['STRASSE'], ['local', 'straße', 'Local'], ['uil', 'Build']]:
+                for code in ['113', '613']:
+                    args = [code, 'file', *query]
+                    expected = self.invoke(*args)
+                    p = subprocess.run([BINARY, *args], env={**os.environ, 'PATH': ''}, capture_output=True)
+                    self.assertEqual((p.returncode, p.stdout, p.stderr), (0, expected.encode(), b''), args)
+
+    @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
+    def test_fallback_for_setext_and_nontrivial_headings(self):
+        for args in [['613', 'guide.md'], ['113', 'guide.md', 'Build']]:
+            self.assertEqual(subprocess.check_output([BINARY, *args], text=True), self.invoke(*args))

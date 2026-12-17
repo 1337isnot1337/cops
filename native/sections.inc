@@ -1,0 +1,193 @@
+#ifdef COPS_MD4C
+#include <dlfcn.h>
+#include <md4c.h>
+#include <utf8proc.h>
+
+/* Resolve optional libraries only for this command. The loader paths come
+ * from the same pkg-config installation as the compile-time headers. */
+static __typeof__(&md_parse) section_parse;
+static __typeof__(&utf8proc_map) section_map;
+
+static bool md_load(void) {
+    void *parser = dlopen(MD4C_PATH, RTLD_NOW | RTLD_LOCAL);
+    void *unicode = dlopen(UTF8PROC_PATH, RTLD_NOW | RTLD_LOCAL);
+    if (!parser || !unicode) return false;
+    void *a = dlsym(parser, "md_parse"), *b = dlsym(unicode, "utf8proc_map");
+    _Static_assert(sizeof(a) == sizeof(section_parse) && sizeof(b) == sizeof(section_map),
+                   "dlopen function pointer size");
+    memcpy(&section_parse, &a, sizeof(a));
+    memcpy(&section_map, &b, sizeof(b));
+    return section_parse && section_map;
+}
+
+/* Only accept top-level ATX headings we can locate in the original buffer.
+ * Setext, synthesized text and unusual whitespace use the full block parser. */
+struct md_section {
+    const char *position;
+    char *start, *title;
+    utf8proc_uint8_t *folded;
+    unsigned first, level;
+    bool selected;
+};
+
+struct md_document {
+    char *data;
+    size_t size, count;
+    int depth;
+    bool heading;
+    struct md_section sections[512];
+};
+
+static int md_begin(MD_BLOCKTYPE type, void *detail, void *arg) {
+    struct md_document *doc = arg;
+    if (doc->depth++ == 1 && type == MD_BLOCK_H) {
+        if (doc->count == COUNT(doc->sections)) return 1;
+        doc->heading = true;
+        doc->sections[doc->count++].level = ((MD_BLOCK_H_DETAIL *)detail)->level;
+    }
+    return 0;
+}
+
+static int md_end(MD_BLOCKTYPE type, void *detail, void *arg) {
+    (void)detail;
+    struct md_document *doc = arg;
+    if (--doc->depth == 1 && type == MD_BLOCK_H) doc->heading = false;
+    return 0;
+}
+
+static int md_span(MD_SPANTYPE type, void *detail, void *arg) {
+    (void)type; (void)detail; (void)arg;
+    return 0;
+}
+
+static int md_position(MD_TEXTTYPE type, const char *p, MD_SIZE len, void *arg) {
+    (void)type;
+    struct md_document *doc = arg;
+    if (!doc->heading || !len) return 0;
+    struct md_section *h = &doc->sections[doc->count - 1];
+    if (!h->position) {
+        uintptr_t offset = (uintptr_t)p - (uintptr_t)doc->data;
+        if (offset >= doc->size || len > doc->size - offset) return 1;
+        h->position = doc->data + offset;
+    }
+    return 0;
+}
+
+static bool md_fold(const char *s, utf8proc_uint8_t **dest) {
+    if (!*s || *s == ' ' || s[strlen(s) - 1] == ' ' || strstr(s, "  ") || !py_printable(s)) return false;
+    return section_map((const utf8proc_uint8_t *)s, 0, dest, UTF8PROC_NULLTERM | UTF8PROC_CASEFOLD) >= 0;
+}
+
+static int md_render(struct md_document *doc, int argc, char **argv, bool json, struct output *out) {
+    const MD_PARSER parser = {.enter_block = md_begin, .leave_block = md_end,
+        .enter_span = md_span, .leave_span = md_span, .text = md_position};
+    if (section_parse(doc->data, (MD_SIZE)doc->size, &parser, doc)) return DEFER;
+    struct md_section *rows = doc->sections;
+    char *line = doc->data;
+    unsigned number = 1;
+    for (size_t i = 0; i < doc->count; ++i) {
+        struct md_section *h = &rows[i];
+        if (!h->position || h->position < line || h->level < 1 || h->level > 6) return DEFER;
+        char *end;
+        while ((end = strchr(line, '\n')) && end < h->position) {
+            line = end + 1;
+            ++number;
+        }
+        if (!end) end = doc->data + doc->size;
+        h->start = line;
+        h->first = number;
+        char *s = line + strspn(line, " ");
+        if (s - line > 3 || strspn(s, "#") != h->level) return DEFER;
+        s += h->level;
+        if (*s != ' ' && *s != '\t') return DEFER;
+        s += strspn(s, " \t");
+        while (end > s && (end[-1] == ' ' || end[-1] == '\t')) --end;
+        char *closing = end;
+        while (closing > s && closing[-1] == '#') --closing;
+        if (closing < end && (closing == s || closing[-1] == ' ' || closing[-1] == '\t')) {
+            end = closing;
+            while (end > s && (end[-1] == ' ' || end[-1] == '\t')) --end;
+        }
+        h->title = strndup(s, (size_t)(end - s));
+        if (!h->title || !md_fold(h->title, &h->folded)) return DEFER;
+    }
+    for (char *p = line; *p; ++p) if (*p == '\n' && p[1]) ++number;
+    for (int k = 1; k < argc; ++k) {
+        utf8proc_uint8_t *key = NULL;
+        if (!md_fold(argv[k], &key)) return DEFER;
+        bool exact = false, found = false;
+        for (size_t i = 0; i < doc->count; ++i)
+            if (!strcmp((char *)rows[i].folded, (char *)key)) exact = true;
+        for (size_t i = 0; i < doc->count; ++i) {
+            const char *title = (char *)rows[i].folded;
+            if (exact ? !strcmp(title, (char *)key) : strstr(title, (char *)key) != NULL)
+                rows[i].selected = found = true;
+        }
+        free(key);
+        if (!found) return DEFER;
+    }
+    out->capacity = 8192;
+    out->json = json;
+    if (json) {
+        append(out, "{\"file\":");
+        json_path(out, argv[0]);
+        append(out, ",\"sections\":[");
+    }
+    unsigned shown = 0, through = 0;
+    for (size_t i = 0; i < doc->count; ++i) {
+        struct md_section *h = &rows[i];
+        if (argc > 1 && (!h->selected || h->first <= through)) continue;
+        size_t j = i + 1;
+        while (j < doc->count && rows[j].level > h->level) ++j;
+        through = j < doc->count ? rows[j].first - 1 : number;
+        if (json) {
+            append(out, "%s{\"heading\":", shown ? "," : "");
+            write_json_string(out, h->title);
+            append(out, ",\"level\":%u,\"first\":%u,\"last\":%u", h->level, h->first, through);
+        } else if (argc == 1) {
+            append(out, "%u-%u %.*s %s\n", h->first, through, (int)h->level, "######", h->title);
+        }
+        if (argc > 1) {
+            char *end = j < doc->count ? rows[j].start : doc->data + doc->size;
+            if (end > h->start && end[-1] == '\n') --end;
+            char saved = *end;
+            *end = 0;
+            if (json) {
+                append(out, ",\"source\":");
+                write_json_string(out, h->start);
+            } else append(out, "@@%u-%u\n%s\n", h->first, through, h->start);
+            *end = saved;
+        }
+        if (json) append(out, "}");
+        ++shown;
+    }
+    if (json) append(out, "]}\n");
+    return shown ? 0 : 1;
+}
+
+static int markdown_sections(int id, int argc, char **argv, bool json, struct output *out) {
+    (void)id;
+    if (!argc || !simple_path(argv[0])) return DEFER;
+    for (int i = 1; i < argc; ++i)
+        if (argv[i][0] == '-' || !valid_utf8(argv[i])) return DEFER;
+    if (!md_load()) return DEFER;
+    char *data = small_text(argv[0], 4 * 1024 * 1024);
+    if (!data) return DEFER;
+    struct md_document doc = {.data = data};
+    char *s = data + (!strncmp(data, "\xef\xbb\xbf", 3) ? 3 : 0);
+    while (*s) {
+        if (*s == '\r') {
+            data[doc.size++] = '\n';
+            s += s[1] == '\n' ? 2 : 1;
+        } else data[doc.size++] = *s++;
+    }
+    data[doc.size] = 0;
+    int rc = valid_utf8(data) ? md_render(&doc, argc, argv, json, out) : DEFER;
+    for (size_t i = 0; i < doc.count; ++i) {
+        free(doc.sections[i].title);
+        free(doc.sections[i].folded);
+    }
+    free(data);
+    return rc;
+}
+#endif

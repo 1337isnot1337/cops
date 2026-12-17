@@ -48,6 +48,18 @@ class NativeLookupTests(unittest.TestCase):
             (root / 'empty').touch()
             self.compare(root, ('519', 'empty:1'), direct=True)
 
+    def test_literal_context_across_blocks_and_final_partial_line(self):
+        with tempfile.TemporaryDirectory(dir=self.base) as d:
+            root = Path(d)
+            first = '\ufeffcafé\none\ntwo\n'.encode()
+            line = b'a' * (65526 - len(first)) + b'\nx\nx\nx\n'
+            (root / 'log').write_bytes(first + line + 'π!π\nx\nπ!π\n'.encode() +
+                                       b'y\n' * 50000 + 'π!π\nπ!π'.encode())
+            for words in (('19', 'log', 'π!π', '-C0'), ('519', 'log', 'π!π', '-C1'),
+                          ('19', 'log', 'π!π', '-C3', '-n1'), ('519', 'log', 'π!π', '-n4'),
+                          ('19', 'log', 'café', '-C0'), ('19', 'log', 'absent')):
+                self.compare(root, words, direct=True)
+
     def test_where_git_explicit_scopes_and_literal_paths(self):
         with tempfile.TemporaryDirectory(dir=self.base) as d:
             repo = Path(d)

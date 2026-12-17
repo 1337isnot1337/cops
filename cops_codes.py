@@ -2,7 +2,6 @@
 import argparse
 import os
 import subprocess
-import tempfile
 from pathlib import Path
 
 from cops import CopsError, emit, output_flags, positive_int
@@ -19,15 +18,17 @@ GROUPS = (
     (8, '', 'q'),
     (9, '', 'frame'),
     (24, '', 'fold'),
-    (26, '', 'pytest symbol'),
+    (26, '', 'pytest symbol outline focus'),
     (10, '', 'match lines paths tree checks steps workflows body where at tb files ssh check'),
-    (30, 'repo', 'lines last changed root branch upstream origin sha count tree-files commit-files divergence history untracked refs tracked-count trees tip contains inspect check'),
-    (60, 'gh', 'commit-files dir file default name comment workflows rate'),
+    (30, 'repo', 'lines last changed root branch upstream origin sha count tree-files commit-files divergence history untracked refs tracked-count trees tip contains inspect check review'),
+    (60, 'gh', 'commit-files dir file default name comment workflows rate view'),
     (70, 'issue', 'body title state labels assignees dates recent list comments inspect'),
     (80, 'run', 'status steps latest jobs list inspect watch'),
     (90, 'pr', 'body head branches files reviews checks find-head list state merge-sha inspect'),
-    (110, 'text', 'headings defs lean'),
-    (120, 'fs', 'count latest hash mode size'),
+    (110, 'text', 'headings defs lean section'),
+    (114, '', 'windows'),
+    (115, 'json', 'shape rows tally'),
+    (120, 'fs', 'count latest hash mode size lines info'),
     (130, 'process', 'cwd exe usage inspect'),
     (140, 'service', 'pid active enabled props state log timers inspect'),
     (170, 'mail', 'inbox read reply send ack reserve release agents next events'),
@@ -77,6 +78,41 @@ def command_ids(args):
     return 0 if matches else 1
 
 
+# Query words agents use before they know the CLI spelling.
+SEARCH_HINTS = {
+    4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
+    7: 'filesystem disk free space capacity usage du df',
+    10: 'grep ripgrep regex source code search context whole word count matches locations page scopes functions declarations per file examples files containing match column preview long lines tail last matching logs ranges',
+    11: 'source code read file single line range tail last lines numbered',
+    12: 'github pull request pr commit changed files paths count page',
+    13: 'git local revision tree paths files count page',
+    21: 'locate find files search filenames glob count paths page',
+    27: 'python source code method definition git revision index',
+    28: 'source code map methods functions classes symbols signatures api locations ranges count git revision index',
+    29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index',
+    30: 'git committed file lines range bytes',
+    37: 'git resolve multiple revisions commits full hashes object ids',
+    42: 'git log history commits hashes',
+    50: 'git staged unstaged changes diff check whitespace paths',
+    51: 'git status review staged unstaged changes patch diff check whitespace history log paths locations changed lines ranges symbols functions methods declarations',
+    62: 'github remote file lines range source',
+    68: 'github issue pr run view state title labels assignees checks jobs select multiple fields',
+    76: 'github issue comments count url link preview',
+    85: 'github actions run jobs steps summary failures inspect brief',
+    86: 'github actions run watch changes jobs steps failures brief',
+    113: 'markdown md outline headings chapters section contents',
+    114: 'source code read multiple files locations ranges lines snippets context batch enclosing function method class scope git windows revision index bare head tail first last',
+    115: 'inspect json schema keys fields length structure',
+    116: 'select records json lines jsonl ndjson table head tail filter columns count',
+    117: 'count frequency histogram aggregate group by top values log records jsonl ndjson filters',
+    121: 'newest recently changed modified files mtime timestamps size mode permissions hidden dotfiles',
+    125: 'wc line counts files',
+    126: 'stat file metadata batch mtime timestamps permissions mode size bytes lines sha256 checksum hash symlink',
+    144: 'service state units status usage pid memory ram cpu tasks',
+    170: 'unread messages preview bodies peek',
+}
+
+
 def command_metadata(root_menu):
     for number, command in COMMANDS.items():
         menu, name = root_menu, command[0]
@@ -90,15 +126,35 @@ def command_metadata(root_menu):
         operands = ' '.join(str(a.metavar or a.dest) for a in leaf._actions if not a.option_strings)
         handler = leaf.get_default('handler').__name__.replace('_', ' ')
         description = f'{label} {operands} {handler} {leaf.description or ""} {hint or ""}'.casefold()
-        yield number, command, description, leaf
+        yield number, command, description + ' ' + SEARCH_HINTS.get(number, ''), leaf
 
 
-def signature(shown, command, leaf, options):
-    # Retain argparse's grouping, choices and arity; fixed and global options are implicit.
+def fixed_options(command, leaf):
     fixed = {a for a in leaf._actions if set(command).intersection(a.option_strings)}
     for group in leaf._mutually_exclusive_groups:
         if fixed.intersection(group._group_actions):
             fixed.update(group._group_actions)
+    return fixed
+
+
+def flag_rows(menu):
+    """Generate the native and Python flag index from the same parser actions."""
+    for number, command, _, leaf in sorted(command_metadata(menu)):
+        fixed = fixed_options(command, leaf)
+        fmt = argparse.HelpFormatter(prog=str(number), width=10000)
+        for action in leaf._actions:
+            if (not action.option_strings or action in fixed or action.dest == 'help'
+                    or action.help == argparse.SUPPRESS):
+                continue
+            name = next((s[2:].casefold() for s in action.option_strings if s.startswith('--')), '')
+            label = fmt._format_action_invocation(action)
+            help_text = ' '.join(fmt._expand_help(action).split()) if action.help else ''
+            yield number, name, label + (' # ' + help_text if help_text else '')
+
+
+def signature(shown, command, leaf, options):
+    # Retain argparse's grouping, choices and arity; fixed and global options are implicit.
+    fixed = fixed_options(command, leaf)
     actions = [a for a in leaf._actions if a not in fixed and a.dest not in ('help', 'json', 'save')
                and (options or not a.option_strings or a.required)]
     groups = [g for g in leaf._mutually_exclusive_groups if all(a in actions for a in g._group_actions)]
@@ -112,33 +168,52 @@ def signature(shown, command, leaf, options):
 
 def query_commands(args, root_menu):
     terms = ' '.join(args.terms).casefold().split()
+    if args.flags:
+        key = terms.pop(0) if terms and terms[0].isascii() and terms[0].isdecimal() else ''
+        rows = []
+        for number, name, text in flag_rows(root_menu):
+            if key and key not in (str(number), str(number + JSON_OFFSET)):
+                continue
+            if key and terms == [name]:
+                return emit_signatures(args, [f'{key} {text}'], 0)
+            if all(term in text.casefold() for term in terms):
+                rows.append(f'{key or number} {text}')
+        return emit_signatures(args, rows[:args.limit], max(0, len(rows) - args.limit))
     if not terms:
         names = list(root_menu.choices)
         emit(args, {'groups': names}, [' '.join(names)])
         return 0
-    by_id = len(terms) == 1 and terms[0].isascii() and terms[0].isdecimal()
+    by_id = all(term.isascii() and term.isdecimal() for term in terms)
     matches = []
-    for number, command, description, leaf in command_metadata(root_menu):
-        shown = number
-        if by_id:
-            if terms[0] == str(number + JSON_OFFSET):
-                shown += JSON_OFFSET
-            elif terms[0] != str(number):
+    if by_id:
+        index = {str(n + offset): (0, n + offset, command, leaf)
+                 for n, command, _, leaf in command_metadata(root_menu) for offset in (0, JSON_OFFSET)}
+        for term in terms:
+            if term in index:
+                matches.append(index[term])
+            elif len(terms) > 1:
+                raise CopsError(f'unknown command ID: {term}')
+    else:
+        for number, command, description, leaf in command_metadata(root_menu):
+            if not all(t in description for t in terms):
                 continue
-        elif not all(t in description for t in terms):
-            continue
-        label = ' '.join(command)
-        rank = 0 if terms == list(command) else 1 if all(t in label for t in terms) else 2
-        matches.append((rank, shown, command, leaf))
-    matches.sort(key=lambda row: row[:2])
-    signatures = [signature(shown, command, leaf, by_id) for _, shown, command, leaf in matches[:args.limit]]
-    more = len(matches) - len(signatures)
+            label = ' '.join(command)
+            rank = 0 if terms == list(command) else 1 if all(t in label for t in terms) else 2
+            matches.append((rank, number, command, leaf))
+        matches.sort(key=lambda row: row[:2])
+    signatures = [signature(shown, command, leaf, by_id or args.options)
+                  for _, shown, command, leaf in matches[:args.limit]]
+    return emit_signatures(args, signatures, len(matches) - len(signatures))
+
+
+def emit_signatures(args, signatures, more):
     lines = [*signatures, *([f'+{more}'] if more else [])]
     emit(args, {'signatures': signatures, 'more': more}, lines, end='\n' if lines else '')
-    return 0 if matches else 1
+    return 0 if signatures else 1
 
 
 def install_links(args):
+    import tempfile
     directory = args.directory.expanduser()
     directory.mkdir(parents=True, exist_ok=True)
     root = Path(__file__).resolve().parent
@@ -147,10 +222,11 @@ def install_links(args):
     use_native = args.native or (built and Path(os.path.realpath(directory / 'c')) == binary)
     if args.native and not built:
         raise CopsError('build the native executable with make first')
-    native = set()
     if use_native:
-        reply = subprocess.run([binary, '--native-ids'], capture_output=True, text=True, check=True)
-        native = {int(word) for word in reply.stdout.split()}
+        # Verify the executable before replacing links. It serves cached help
+        # for every number and dispatches remaining handlers to Python.
+        subprocess.run([binary, '--native-ids'], stdout=subprocess.DEVNULL, check=True)
+    source = binary if use_native else script
     names = ['c', *(str(n + offset) for n in COMMANDS for offset in (0, JSON_OFFSET))]
     canonical = directory / 'cops'
     if not os.path.lexists(canonical) or (canonical.is_symlink() and Path(os.path.realpath(canonical)) in (script, binary)):
@@ -167,8 +243,6 @@ def install_links(args):
     with tempfile.TemporaryDirectory(dir=directory, prefix='.cops-link-') as tmp:
         replacement = Path(tmp) / 'link'
         for link in links:
-            use_c = use_native and (link.name in ('c', 'cops') or int(link.name) % JSON_OFFSET in native)
-            source = binary if use_c else script
             try:
                 link.symlink_to(source)
             except FileExistsError:
@@ -183,6 +257,10 @@ def install_links(args):
 def add_code_parsers(commands):
     q = commands.add_parser('q', help='search command signatures')
     q.add_argument('terms', nargs='*', metavar='TERM')
+    detail = q.add_mutually_exclusive_group()
+    detail.add_argument('-o', '--options', action='store_true', help='include option flags in keyword results')
+    detail.add_argument('-f', '--flags', action='store_true',
+                        help='find flags by name or meaning, optionally start with one command ID')
     q.add_argument('-n', '--limit', type=positive_int, default=8)
     output_flags(q)
     q.set_defaults(handler=lambda args: query_commands(args, commands))

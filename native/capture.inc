@@ -1,11 +1,20 @@
 #include <dirent.h>
 #include <poll.h>
+#include <spawn.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 
 struct capture {
     int out_fd, err_fd, status;
+};
+
+/* Optional consumers drain bounded summaries directly from the pipes.
+ * Unspecified streams remain seekable as before. */
+struct capture_sink {
+    void *context;
+    void (*out)(void *, const char *, size_t);
+    void (*err)(void *, const char *, size_t);
 };
 
 static void capture_close(struct capture *c) {
@@ -45,6 +54,34 @@ static unsigned path_point(const unsigned char **cursor) {
     return point;
 }
 
+/* The human-readable view escapes Unicode and DEL. Compact JSON uses
+ * UTF-8 and escapes only surrogate bytes in undecodable filenames. */
+static void render_path_bytes(struct output *out, const char *text, bool ascii_only) {
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p && !out->overflow) {
+        const unsigned char *start = p;
+        while (*p && *p < 127) ++p;
+        if (p > start) append(out, "%.*s", (int)(p - start), (const char *)start);
+        if (!*p) break;
+        start = p;
+        unsigned point = path_point(&p);
+        if (!ascii_only && (point < 0xdc80 || point > 0xdcff)) {
+            append_bytes(out, (const char *)start, (size_t)(p - start));
+            continue;
+        }
+        if (point >= 0x10000) {
+            point -= 0x10000;
+            append(out, "\\u%04x", 0xd800 | (point >> 10));
+            point = 0xdc00 | (point & 0x3ff);
+        }
+        append(out, "\\u%04x", point);
+    }
+}
+
+static void render_ascii_json(struct output *out, const char *text) {
+    render_path_bytes(out, text, true);
+}
+
 static inline bool py_printable(const char *text) {
     const unsigned char *s = (const unsigned char *)text;
     while (*s)
@@ -80,6 +117,8 @@ static int capture_timeout(const char *const argv[], double seconds) {
     fprintf(stderr, "]' timed out after %.12g seconds\n", seconds);
     return 124;
 }
+
+static volatile sig_atomic_t job_interrupted;
 
 static int64_t clock_ms(void) {
     struct timespec ts;
@@ -157,42 +196,112 @@ static void capture_exec(const char *const argv[]) {
     }
 }
 
+/* On recent glibc spawn can close inherited descriptors and report setup
+ * failures directly. Retain execv's PATH search for unsupported cases,
+ * including a non-executable format before the actual program in PATH. */
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || __GLIBC_MINOR__ >= 34) && !defined(COPS_NO_SPAWN)
+#define COPS_SPAWN
+static pid_t capture_spawn(const char *const argv[], bool git_no_locks, int in, int out, int err) {
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
+    if (posix_spawn_file_actions_init(&actions)) return -1;
+    if (posix_spawnattr_init(&attr)) {
+        posix_spawn_file_actions_destroy(&actions);
+        return -1;
+    }
+    pid_t pid = -1;
+    char **env = NULL;
+    if (git_no_locks) {
+        size_t n = 0;
+        while (environ[n]) ++n;
+        env = malloc((n + 2) * sizeof(*env));
+        if (!env) goto done;
+        n = 0;
+        for (char **p = environ; *p; ++p)
+            if (strncmp(*p, "GIT_OPTIONAL_LOCKS=", sizeof("GIT_OPTIONAL_LOCKS=") - 1)) env[n++] = *p;
+        env[n++] = "GIT_OPTIONAL_LOCKS=0";
+        env[n] = NULL;
+    }
+    sigset_t signals;
+    sigemptyset(&signals);
+    sigaddset(&signals, SIGPIPE);
+    sigaddset(&signals, SIGXFSZ);
+    if (posix_spawnattr_setsigdefault(&attr, &signals) ||
+        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF) ||
+        (in >= 0 && posix_spawn_file_actions_adddup2(&actions, in, STDIN_FILENO)) ||
+        posix_spawn_file_actions_adddup2(&actions, out, STDOUT_FILENO) ||
+        (err >= 0 && posix_spawn_file_actions_adddup2(&actions, err, STDERR_FILENO)) ||
+        posix_spawn_file_actions_addclosefrom_np(&actions, 3) ||
+        posix_spawnp(&pid, argv[0], &actions, &attr, (char *const *)argv, env ? env : environ))
+        pid = -1;
+done:
+    free(env);
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&actions);
+    return pid;
+}
+#endif
+
+/* A caller may have closed a standard descriptor. Keep the child mappings
+ * above stderr until all of them have been installed. */
+static int capture_fd(int fd) {
+    if (fd < 0 || fd > STDERR_FILENO) return fd;
+    int moved = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+    close(fd);
+    return moved;
+}
+
+static bool capture_pipe(int fds[2]) {
+    if (pipe2(fds, O_CLOEXEC)) return false;
+    fds[0] = capture_fd(fds[0]);
+    fds[1] = capture_fd(fds[1]);
+    if (fds[0] >= 0 && fds[1] >= 0) return true;
+    if (fds[0] >= 0) close(fds[0]);
+    if (fds[1] >= 0) close(fds[1]);
+    fds[0] = fds[1] = -1;
+    return false;
+}
+
+static pid_t capture_launch(const char *const argv[], const char *cwd, bool git_no_locks,
+                            int in, int out, int err, int failure[2]) {
+#ifdef COPS_SPAWN
+    if (!cwd) {
+        pid_t pid = capture_spawn(argv, git_no_locks, in, out, err);
+        if (pid > 0) return pid;
+    }
+#endif
+    if (failure && !capture_pipe(failure)) return -1;
+    pid_t pid = fork();
+    if (pid) return pid;
+    if ((in < 0 || dup2(in, STDIN_FILENO) >= 0) && dup2(out, STDOUT_FILENO) >= 0 &&
+        (err < 0 || dup2(err, STDERR_FILENO) >= 0) && (!cwd || chdir(cwd) == 0) &&
+        (!git_no_locks || setenv("GIT_OPTIONAL_LOCKS", "0", 1) == 0))
+        capture_exec(argv);
+    if (failure) {
+        char failed = 1;
+        while (write(failure[1], &failed, 1) < 0 && errno == EINTR) {}
+    } else if (err < 0) fprintf(stderr, "cops: %s: %s\n", argv[0], strerror(errno));
+    _exit(127);
+}
+
 /* Zero means the command ran, including nonzero exits. DEFER means setup/exec failed.
  * Drain both pipes to EOF under the same deadline, including inherited writer fds. */
 static int capture_argv_input(const char *const argv[], const char *cwd, bool git_no_locks,
-                              int timeout_ms, int input_fd, struct capture *c) {
-    *c = (struct capture){.out_fd = capture_file(), .err_fd = capture_file()};
+                              int timeout_ms, int input_fd, const struct capture_sink *sink, struct capture *c) {
+    bool output = !sink || !sink->out, error = !sink || !sink->err;
+    *c = (struct capture){.out_fd = output ? capture_file() : -1, .err_fd = error ? capture_file() : -1};
     int pipes[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}};
     int result = DEFER, pidfd = -1, status = 0;
     pid_t child = -1;
     bool reaped = false;
-    if (c->out_fd < 0 || c->err_fd < 0) goto done;
-    for (size_t i = 0; i < COUNT(pipes); ++i) {
-        if (pipe2(pipes[i], O_CLOEXEC) < 0) goto done;
-        /* Keep the child mappings valid even if the caller closed a standard descriptor. */
-        for (size_t j = 0; j < 2; ++j) {
-            if (pipes[i][j] > STDERR_FILENO) continue;
-            int fd = fcntl(pipes[i][j], F_DUPFD_CLOEXEC, 3);
-            if (fd < 0) goto done;
-            close(pipes[i][j]);
-            pipes[i][j] = fd;
-        }
-    }
+    if ((output && c->out_fd < 0) || (error && c->err_fd < 0)) goto done;
+    if (!capture_pipe(pipes[0]) || !capture_pipe(pipes[1])) goto done;
 
     int64_t deadline = clock_ms() + timeout_ms;
-    child = fork();
+    child = capture_launch(argv, cwd, git_no_locks, input_fd, pipes[0][1], pipes[1][1], pipes[2]);
     if (child < 0) goto done;
-    if (!child) {
-        if ((input_fd < 0 || dup2(input_fd, STDIN_FILENO) >= 0) &&
-            dup2(pipes[0][1], STDOUT_FILENO) >= 0 && dup2(pipes[1][1], STDERR_FILENO) >= 0 &&
-            (!cwd || chdir(cwd) == 0) && (!git_no_locks || setenv("GIT_OPTIONAL_LOCKS", "0", 1) == 0))
-            capture_exec(argv);
-        char failed = 1;
-        while (write(pipes[2][1], &failed, 1) < 0 && errno == EINTR) {}
-        _exit(127);
-    }
     for (size_t i = 0; i < COUNT(pipes); ++i) {
-        close(pipes[i][1]);
+        if (pipes[i][1] >= 0) close(pipes[i][1]);
         pipes[i][1] = -1;
     }
 #ifdef SYS_pidfd_open
@@ -205,6 +314,10 @@ static int capture_argv_input(const char *const argv[], const char *cwd, bool gi
             reaped = ended == child;
         }
         if (reaped && pipes[0][0] < 0 && pipes[1][0] < 0) break;
+        if (job_interrupted) {
+            result = 130;
+            goto done;
+        }
         int64_t left = deadline - clock_ms();
         if (timeout_ms >= 0 && left <= 0) {
             result = 124;
@@ -222,17 +335,23 @@ static int capture_argv_input(const char *const argv[], const char *cwd, bool gi
             char bytes[16384];
             ssize_t n = read(fds[i].fd, bytes, sizeof(bytes));
             if (n < 0 && errno == EINTR) continue;
-            if (n < 0 || (n && !capture_block(i ? c->err_fd : c->out_fd, bytes, (size_t)n))) goto done;
+            if (n < 0) goto done;
+            if (n && !i && !output) sink->out(sink->context, bytes, (size_t)n);
+            else if (n && i && !error) sink->err(sink->context, bytes, (size_t)n);
+            else if (n && !capture_block(i ? c->err_fd : c->out_fd, bytes, (size_t)n)) goto done;
             if (!n) {
                 close(pipes[i][0]);
                 pipes[i][0] = -1;
             }
         }
     }
-    char failed;
-    ssize_t n;
-    do { n = read(pipes[2][0], &failed, 1); } while (n < 0 && errno == EINTR);
-    if (n || lseek(c->out_fd, 0, SEEK_SET) < 0 || lseek(c->err_fd, 0, SEEK_SET) < 0) goto done;
+    if (pipes[2][0] >= 0) {
+        char failed;
+        ssize_t n;
+        do { n = read(pipes[2][0], &failed, 1); } while (n < 0 && errno == EINTR);
+        if (n) goto done;
+    }
+    if ((output && lseek(c->out_fd, 0, SEEK_SET) < 0) || (error && lseek(c->err_fd, 0, SEEK_SET) < 0)) goto done;
     c->status = WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
     result = 0;
 done:
@@ -250,5 +369,27 @@ done:
 
 static int capture_argv(const char *const argv[], const char *cwd, bool git_no_locks,
                         int timeout_ms, struct capture *c) {
-    return capture_argv_input(argv, cwd, git_no_locks, timeout_ms, -1, c);
+    return capture_argv_input(argv, cwd, git_no_locks, timeout_ms, -1, NULL, c);
+}
+
+/* Match the system utilities' reference locale and restore it before fallback. */
+static int capture_c_stream(const char *const argv[], int timeout_ms, const struct capture_sink *sink, struct capture *c) {
+    const char *locale = getenv("LC_ALL");
+    char *saved = locale ? strdup(locale) : NULL;
+    if ((locale && !saved) || setenv("LC_ALL", "C", 1)) {
+        free(saved);
+        return DEFER;
+    }
+    int rc = capture_argv_input(argv, NULL, false, timeout_ms, -1, sink, c);
+    int restored = saved ? setenv("LC_ALL", saved, 1) : unsetenv("LC_ALL");
+    free(saved);
+    if (restored) {
+        if (!rc) capture_close(c);
+        return DEFER;
+    }
+    return rc;
+}
+
+static int capture_c_locale(const char *const argv[], int timeout_ms, struct capture *c) {
+    return capture_c_stream(argv, timeout_ms, NULL, c);
 }

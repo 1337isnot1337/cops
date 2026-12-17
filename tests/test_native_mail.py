@@ -88,6 +88,26 @@ class NativeMailTests(unittest.TestCase):
         self.assertEqual(self.invoke(177, replies=[[{'name': 'Owner'}]]).stdout, b'Owner\n')
         self.assertEqual(self.tool(), ('list_agents', {'project_key': PROJECT}))
 
+    def test_body_peek_one_request_no_mark_and_no_unrelated_fields(self):
+        row = {'id': 19, 'from': 'Owner', 'subject': 'ready', 'ack_required': True}
+        prefix = 'é' * 319 + '🍏'
+        page = [dict(row, id=17, body_md='older'), dict(row, body_md=prefix + 'z', private='SECRET'),
+                dict(row, id=20, body_md='a\nb\n')]
+        for python, args in ((False, (670, '@18', '-b', 2)),
+                             (True, ('--json', 'mail', 'inbox', '--bodies', '@18', 2))):
+            result = self.invoke(*args, replies=[page], status=1, python=python)
+            self.assertEqual(json.loads(result.stdout), [dict(row, body_md=prefix, truncated=True)])
+            self.assertIn(b'170 -b @18', result.stderr)
+            self.assertEqual(self.tool(), ('fetch_inbox', {**IDENTITY, 'limit': 3, 'unread_only': True,
+                                                          'mark_read': False, 'include_bodies': True}))
+        result = self.invoke(170, '-b', '@18', 3, replies=[page])
+        expected = f'19\tOwner\tready\tACK\n{prefix}\n171 19\n20\tOwner\tready\tACK\na\nb\n'
+        self.assertEqual(result.stdout, expected.encode())
+        self.assertEqual(self.tool()[1]['mark_read'], False)
+        self.assertEqual(self.invoke(170, '-b', replies=[[page[0], row]], status=2).stdout, b'')
+        self.invoke(170, '-b', '@0', status=2)
+        self.invoke(170, '--', '-b', status=2)
+
     def test_incremental_peek(self):
         def row(message_id):
             return {'id': message_id, 'from': 'Owner', 'subject': 'ready', 'ack_required': True}

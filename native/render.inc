@@ -1,0 +1,125 @@
+#include <sys/random.h>
+
+/* Match emit(): count Unicode characters, omit just the final print newline
+ * in the artifact, and include the recovery footer inside the display budget. */
+static size_t render_chars(const char *s) {
+    size_t count = 0;
+    for (; *s; ++s) count += (*s & 0xc0) != 0x80;
+    return count;
+}
+
+static int render_directory(const char *path) {
+    if (mkdir(path, 0700) && errno != EEXIST) return -1;
+    int fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return -1;
+    struct stat st;
+    if (fstat(fd, &st) || st.st_uid != getuid() || fchmod(fd, 0700)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+struct render_file {
+    char directory[PATH_MAX], name[40];
+    int dir, fd;
+    size_t chars, kept;
+};
+
+/* The first command in a fresh profile may need to create the state home.
+ * Leave all existing ancestor permissions alone. */
+static bool render_parents(char *path) {
+    if (!mkdir(path, 0700) || errno == EEXIST) return true;
+    if (errno != ENOENT) return false;
+    for (char *slash = strchr(path + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
+        *slash = 0;
+        bool ok = !mkdir(path, 0700) || errno == EEXIST;
+        *slash = '/';
+        if (!ok) return false;
+    }
+    return !mkdir(path, 0700) || errno == EEXIST;
+}
+
+static bool render_open(struct render_file *file) {
+    const char *state = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
+    if (!state && !home) return false;
+    char parent[PATH_MAX];
+    int n = snprintf(parent, sizeof(parent), "%s%s/cops", state ? state : home, state ? "" : "/.local/state");
+    if (n <= 0 || (size_t)n >= sizeof(parent) || *parent != '/' || !valid_utf8(parent)) return false;
+    if (!render_parents(parent)) return false;
+    n = snprintf(file->directory, sizeof(file->directory), "%s/output", parent);
+    if (n <= 0 || (size_t)n >= sizeof(file->directory)) return false;
+    int dir = render_directory(file->directory);
+    if (dir < 0) return false;
+    uint64_t id;
+    int fd = -1;
+    if (getrandom(&id, sizeof(id), 0) == sizeof(id)) {
+        snprintf(file->name, sizeof(file->name), "text-%016" PRIx64 ".txt", id);
+        fd = openat(dir, file->name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    }
+    if (fd < 0) {
+        close(dir);
+        return false;
+    }
+    file->dir = dir;
+    file->fd = fd;
+    return true;
+}
+
+static bool render_footer(struct output *out, const struct render_file *file) {
+    char footer[PATH_MAX + 128];
+    int n = snprintf(footer, sizeof(footer),
+                     "\n[Rendered output: %zu characters. Rest: tail -c+00000 FILE]\nFull text: %s/%s\n",
+                     file->chars, file->directory, file->name);
+    if (n <= 0 || (size_t)n >= sizeof(footer) || strlen(file->directory) + strlen(file->name) + 1 >= PATH_MAX)
+        return false;
+    size_t keep = TEXT_LIMIT - render_chars(footer);
+    char *end = out->large;
+    while (keep--) {
+        do ++end; while ((*end & 0xc0) == 0x80);
+    }
+    char *offset = strchr(footer, '+') + 1;
+    size_t next = (size_t)(end - out->large) + 1;  /* tail uses one-based byte offsets. */
+    for (int i = 4; i >= 0; --i, next /= 10) offset[i] = '0' + next % 10;
+    if ((size_t)(end - out->large) + n >= out->capacity) return false;
+    memcpy(end, footer, (size_t)n + 1);
+    out->size = (size_t)(end - out->large) + n;
+    return true;
+}
+
+static bool render_close(struct render_file *file, struct output *out, bool ok) {
+    ok = !close(file->fd) && ok && render_footer(out, file);
+    if (!ok) unlinkat(file->dir, file->name, 0);
+    close(file->dir);
+    return ok;
+}
+
+static bool render_preview(struct output *out) {
+    char *data = out->large;
+    size_t trim = out->verbatim ? 0 : 1;
+    if (trim && (!out->size || data[out->size - 1] != '\n')) return false;
+    bool plain = ascii_bytes(data, out->size);
+    if (!plain && !valid_utf8(data)) return false;
+    size_t length = plain ? out->size : render_chars(data);
+    if (length <= TEXT_LIMIT) return true;
+    struct render_file file = {.chars = length - trim};
+    if (!render_open(&file)) return false;
+    return render_close(&file, out, capture_block(file.fd, data, out->size - trim));
+}
+
+/* Keep only the longest possible UTF-8 preview and the pending final newline.
+ * The latter is written only if more text arrives. Each flush is made at
+ * a complete UTF-8 character, even for lines spanning multiple buffers. */
+static bool render_flush(struct render_file *file, struct output *out) {
+    if (!file->kept && !render_open(file)) return false;
+    bool lf = out->size > file->kept && out->large[out->size - 1] == '\n';
+    size_t length = out->size - file->kept - lf;
+    char *pending = out->large + file->kept;
+    if (length && !capture_block(file->fd, pending, length)) return false;
+    file->chars += ascii_bytes(pending, length) ? length : render_chars(pending) - lf;
+    file->kept = 4 * TEXT_LIMIT;
+    out->size = file->kept;
+    if (lf) out->large[out->size++] = '\n';
+    out->large[out->size] = 0;
+    return true;
+}

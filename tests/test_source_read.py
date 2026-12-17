@@ -198,6 +198,31 @@ class SourceReads(unittest.TestCase):
         self.assertEqual(responses.count(b"@1\n"), 11)
         self.assertEqual(self.read("@1"), self.file.read_bytes())
 
+    def test_complete_line_required_at_end_of_prefix(self):
+        self.read(self.file)
+        partial = b"".join(self.lines[:9]) + self.lines[9][:-5]
+        self.file.write_bytes(partial)
+        changed = self.read(self.file, 1, 10)
+        self.assertIn(self.lines[9][:-5], changed)
+        self.assertEqual(self.expand(changed), partial)
+        self.assertEqual(self.read(self.file), b"@2\n")
+        self.assertEqual(self.read("@2"), partial)
+
+    def test_unicode_and_controls_across_scan_boundaries(self):
+        prefix = b"words words words\r\n\t\f" * 600
+        valid = prefix + b"a" * (31 - len(prefix) % 32) + "🍂".encode() + b"z" * 129
+        self.file.write_bytes(valid)
+        self.assertEqual(self.read(self.file), valid)
+        self.assertEqual(self.read(self.file), b"@1\n")
+        for i, bad in enumerate((b"\x00", b"\x0b", b"\x7f", b"\x80", b"\xc0\xaf", b"\xed\xa0\x80",
+                                 b"\xf4\x90\x80\x80", b"\xf0\x9f")):
+            with self.subTest(bad=bad):
+                body = prefix + b"a" * (31 + i - len(prefix) % 32) + bad + b"z" * 256
+                self.file.write_bytes(body)
+                self.assertEqual(self.read(self.file), body)
+                self.assertEqual(self.read(self.file), body)
+        self.assertNotEqual(self.invoke("@2", check=False).returncode, 0)
+
     def test_raw_for_binary_large_or_cheap_text(self):
         for body in [b"\0", b"\xff", b"\x1b", b"\xed\xa0\x80", b" " * 160, b"a", b"",
                      b"z" * (2 << 20)]:

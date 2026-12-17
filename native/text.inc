@@ -1,47 +1,377 @@
+static void at_row(struct output *out, long number, const char *line, bool match, long previous,
+                   bool json) {
+    if (json) {
+        append(out, "%s{\"line\":%ld,\"text\":", previous ? "," : "", number);
+        write_json_string(out, line);
+        append(out, ",\"match\":%s}", match ? "true" : "false");
+    } else {
+        if (previous && number - previous > 1) append(out, "--\n");
+        append(out, "%ld%c%s\n", number, match ? ':' : '-', line);
+    }
+}
+
+struct search_options {
+    const char *pattern, *paths[64], *globs[64];
+    size_t paths_count, globs_count;
+    long limit, context, skip, per_file, window;
+    long *scope_total;
+    bool fixed, word, ignore_case, json, hidden, counted, locations, ranges, scope, paths_only, tail;
+};
+
+/* The last K hits and their neighbors occupy at most K*(2*C+1) rows.
+ * Reuse slots on dense input. Large requests can use the Python reader. */
+struct recent_row {
+    char *data;
+    size_t capacity, offset, dropped;
+    long number;
+    bool match;
+};
+
+struct recent_page {
+    struct recent_row *rows;
+    size_t count, next, capacity, bytes;
+    long omitted, probe;
+};
+
+static void recent_free(struct recent_page *p) {
+    for (size_t i = 0; i < p->count; ++i) free(p->rows[i].data);
+    free(p->rows);
+}
+
+static bool recent_begin(struct recent_page *p, const struct search_options *o,
+                         struct search_options *scan) {
+    if (o->limit > 16384 || o->skip > 16384 - o->limit || o->context > 256) return false;
+    p->capacity = (size_t)(o->limit + o->skip) * (2 * o->context + 1);
+    if (!p->capacity || p->capacity > 16384) return false;
+    p->rows = calloc(p->capacity, sizeof(*p->rows));
+    if (scan) {
+        *scan = *o;
+        scan->counted = true;
+        scan->skip = 0;
+        scan->limit = LONG_MAX;
+    }
+    return p->rows != NULL;
+}
+
+static bool recent_add(struct recent_page *p, const char *path, long number, bool match,
+                       const char *line, size_t size, size_t offset, size_t dropped) {
+    struct recent_row *r = &p->rows[p->next];
+    size_t prefix = strlen(path) + 1, need = prefix + size + 1;
+    if (need > r->capacity) {
+        if (need - r->capacity > 16 * 1024 * 1024 - p->bytes) return false;
+        char *data = realloc(r->data, need);
+        if (!data) return false;
+        r->data = data;
+        p->bytes += need - r->capacity;
+        r->capacity = need;
+    }
+    if (p->count < p->capacity) ++p->count;
+    else p->omitted += r->match;
+    memcpy(r->data, path, prefix);
+    if (size) memcpy(r->data + prefix, line, size);
+    r->data[prefix + size] = 0;
+    r->match = match;
+    r->number = number;
+    r->offset = offset;
+    r->dropped = dropped;
+    if (++p->next == p->capacity) p->next = 0;
+    return true;
+}
+
 #ifdef COPS_JANSSON
 #include <jansson.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 
+static const char *source_language(const char *s);
+
+/* Explicit files can still produce an unsupported-language diagnostic.
+ * A broad positive glob can include other types during traversal. */
+static bool scope_path(const struct search_options *o, const char *path) {
+    if (source_language(path)) return true;
+    for (size_t i = 0; i < o->paths_count; ++i)
+        if (!strcmp(path, o->paths[i])) return true;
+    return false;
+}
+
+/* With context, only the current contiguous range needs to be buffered.
+ * Its header includes the last line and all selected matching line numbers. */
+struct text_window {
+    char path[TEXT_LIMIT + 1];
+    json_int_t first, last, range;
+    struct output lines, matches;
+    bool emitted, numbered;
+    struct recent_page *recent;
+};
+
+static void text_flush(struct text_window *w, struct output *out) {
+    if (w->range) {
+        if (out->json) append(out, "[%" JSON_INTEGER_FORMAT ",%" JSON_INTEGER_FORMAT "]", w->range, w->last);
+        else if (w->range == w->last) append(out, "%" JSON_INTEGER_FORMAT, w->range);
+        else append(out, "%" JSON_INTEGER_FORMAT "-%" JSON_INTEGER_FORMAT, w->range, w->last);
+        w->range = 0;
+        return;
+    }
+    if (!w->first) return;
+    const char *lines = w->lines.large ? w->lines.large : w->lines.bytes;
+    const char *numbers = w->matches.large ? w->matches.large : w->matches.bytes;
+    if (out->json) {
+        append(out, "%s{\"path\":", w->emitted ? "," : "");
+        write_json_string(out, w->path);
+        append(out, ",\"first\":%" JSON_INTEGER_FORMAT ",\"last\":%" JSON_INTEGER_FORMAT,
+               w->first, w->last);
+        if (w->matches.size) append(out, ",\"matches\":[%s]", numbers);
+        append(out, ",\"lines\":[%s]}", lines);
+    } else {
+        append(out, "@@%" JSON_INTEGER_FORMAT "-%" JSON_INTEGER_FORMAT, w->first, w->last);
+        if (w->matches.size) append(out, ":%s", numbers);
+        append(out, "\n%s", lines);
+    }
+    w->first = 0;
+    w->emitted = true;
+    w->lines.size = w->matches.size = 0;
+}
+
+static void text_add_line(struct text_window *w, struct output *out, json_int_t number,
+                          const char *line, bool match) {
+    if (!w->first) w->first = number;
+    w->last = number;
+    if (match)
+        append(&w->matches, "%s%" JSON_INTEGER_FORMAT, w->matches.size ? "," : "", number);
+    if (out->json) {
+        if (w->lines.size) append(&w->lines, ",");
+        write_json_string(&w->lines, line);
+    } else {
+        append(&w->lines, "%s\n", line);
+    }
+    if (w->matches.overflow || w->lines.overflow) out->overflow = true;
+}
+
+static void text_emit_match(struct output *out, const char *path, json_int_t number,
+                            const char *line, bool first, size_t column) {
+    if (out->json) {
+        append(out, "%s{\"path\":", first ? "" : ",");
+        write_json_string(out, path);
+        if (column) append(out, ",\"line\":%" JSON_INTEGER_FORMAT ",\"column\":%zu,\"text\":", number, column);
+        else append(out, ",\"line\":%" JSON_INTEGER_FORMAT ",\"text\":", number);
+        write_json_string(out, line);
+        append(out, "}");
+    } else if (column) {
+        append(out, "%" JSON_INTEGER_FORMAT ":%zu:%s\n", number, column, line);
+    } else {
+        append(out, "%" JSON_INTEGER_FORMAT ":%s\n", number, line);
+    }
+}
+
+/* Columns count bytes. Walk complete UTF-8 characters in either direction. */
+static bool match_window(struct output *out, const char *path, json_int_t number, const char *line,
+                         size_t length, size_t offset, size_t dropped, long radius, bool first) {
+    if (offset > length) return false;
+    size_t column = dropped + offset + 1;
+    while (offset && offset < length && (line[offset] & 0xc0) == 0x80) --offset;
+    size_t left = offset, right = offset;
+    for (long i = 0; left && i < radius; ++i)
+        do --left; while (left && (line[left] & 0xc0) == 0x80);
+    for (long i = 0; right < length && i < radius; ++i)
+        do ++right; while (right < length && (line[right] & 0xc0) == 0x80);
+    char text[4 * TEXT_LIMIT + 7];
+    if (right - left > 4 * TEXT_LIMIT) return false;
+    size_t used = 0;
+    if (left) {
+        memcpy(text, "…", 3);
+        used += 3;
+    }
+    memcpy(text + used, line + left, right - left);
+    used += right - left;
+    if (right < length) {
+        memcpy(text + used, "…", 3);
+        used += 3;
+    }
+    text[used] = 0;
+    if (!valid_utf8(text)) return false;
+    text_emit_match(out, path, number, text, first, column);
+    return !out->overflow;
+}
+
+static bool text_path(struct text_window *w, struct output *out, const char *path, bool single) {
+    if (!strcmp(w->path, path)) return true;
+    if (strlen(path) > TEXT_LIMIT) return false;
+    strcpy(w->path, path);
+    if (!out->json && !single) {
+        if (py_printable(path)) append(out, "%s", path);
+        else write_json_string(out, path);
+        append(out, "\n");
+    }
+    return true;
+}
+
+static void text_begin(const struct search_options *o, struct output *out) {
+    out->capacity = 8192;
+    out->json = o->json;
+    if (o->scope_total) return;
+    if (o->json) append(out, o->locations ? "{\"locations\":[" :
+                             o->context ? "{\"blocks\":[" : "{\"matches\":[");
+}
+
+static bool text_location(struct text_window *w, struct output *out, const char *path,
+                          json_int_t number, const struct search_options *o) {
+    if (w->recent) return recent_add(w->recent, path, number, true, NULL, 0, 0, 0);
+    bool changed = !w->emitted || strcmp(w->path, path);
+    if (w->range) {
+        if (!changed && w->last == number - 1) {
+            w->last = number;
+            return true;
+        }
+        text_flush(w, out);
+    }
+    if (changed) {
+        if (!text_path(w, out, path, true)) return false;
+        if (o->scope) {
+            /* Share a page of path NUL line,line,... pairs with either parser. */
+            if (w->emitted) append_bytes(out, "", 1);
+            append_bytes(out, path, strlen(path) + 1);
+        } else {
+            if (w->emitted) append(out, out->json ? "]}," : "\n");
+            if (out->json) append(out, "{\"path\":");
+            if (out->json || !py_printable(path)) write_json_string(out, path);
+            else append(out, "%s", path);
+            if (out->json) append(out, o->ranges ? ",\"ranges\":[" : ",\"lines\":[");
+            else append(out, ":");
+        }
+        w->emitted = true;
+    } else append(out, ",");
+    if (o->ranges) w->range = w->last = number;
+    else append(out, "%" JSON_INTEGER_FORMAT, number);
+    return !out->overflow;
+}
+
+static int text_finish(const struct search_options *o, struct output *out, long total) {
+    if (o->scope_total) {
+        *o->scope_total = total;
+        return total > o->skip ? 0 : 1;
+    }
+    if (o->locations && o->limit && total > o->skip) append(out, o->json ? "]}" : "\n");
+    if (o->json) append(out, "]");
+    if (o->counted) {
+        if (o->json) append(out, ",\"total\":%ld", total);
+        else {
+            char title[64];
+            size_t n = (size_t)snprintf(title, sizeof(title), "%ld match%s\n", total, total == 1 ? "" : "es");
+            char *data = output_space(out, n);
+            if (!data) return DEFER;
+            memmove(data + n, data, out->size);
+            memcpy(data, title, n);
+            out->size += n;
+            data[out->size] = 0;
+        }
+        if (o->limit && total - o->skip > o->limit)
+            append(out, o->json ? ",\"next\":%ld" : "+ -s %ld\n", o->skip + o->limit);
+    }
+    if (o->json) append(out, "}\n");
+    return total > o->skip ? 0 : 1;
+}
+
 /* Keep ripgrep's file discovery, ignores, encoding detection and match ordering. */
-static int text_match_record(json_t *event, bool json, bool single, bool first,
-                             char *previous, struct output *out) {
+static int text_match_record(json_t *event, bool single, bool first, const struct search_options *o, bool tail,
+                             struct text_window *w, struct output *out) {
     const char *type, *path, *source;
     json_int_t number;
     if (json_unpack(event, "{s:s}", "type", &type)) return DEFER;
-    if (strcmp(type, "match")) return 0;
+    bool match = !strcmp(type, "match");
+    bool context = o->context != 0;
+    if (!match && (!context || strcmp(type, "context")))
+        return tail && !strcmp(type, "end") ? -1 : 0;
+    if (o->locations) {
+        if (json_unpack(event, "{s:{s:{s:s},s:I}}", "data", "path", "text", &path,
+                        "line_number", &number) || number < 1) return DEFER;
+        return text_location(w, out, path, number, o) ? 1 : DEFER;
+    }
     if (json_unpack(event, "{s:{s:{s:s},s:{s:s},s:I}}", "data", "path", "text", &path,
-                    "lines", "text", &source, "line_number", &number))
+                    "lines", "text", &source, "line_number", &number) || number < 1)
         return DEFER; /* Invalid UTF-8 is base64 encoded by rg. */
-    char line[TEXT_LIMIT + 1];
+    bool changed = strcmp(w->path, path) != 0;
+    if (context && (changed || w->last != number - 1)) text_flush(w, out);
+    if (changed && !text_path(w, out, path, single)) return DEFER;
     size_t n = strlen(source);
     if (n && source[n - 1] == '\n') --n;
+    if (o->window) {
+        json_t *parts = json_object_get(json_object_get(event, "data"), "submatches");
+        json_int_t pos = (json_int_t)n;
+        if (!json_is_array(parts) || (json_array_size(parts) &&
+            json_unpack(json_array_get(parts, 0), "{s:I}", "start", &pos))) return DEFER;
+        return match_window(out, path, number, source, n, (size_t)pos, 0, o->window, first) ? 1 : DEFER;
+    }
+    char line[4 * TEXT_LIMIT];
     if (n >= sizeof(line)) return DEFER;
     memcpy(line, source, n);
     line[n] = '\0';
-    if (json) {
-        append(out, "%s{\"path\":", first ? "" : ",");
-        write_json_string(out, path);
-        append(out, ",\"line\":%" JSON_INTEGER_FORMAT ",\"text\":", number);
-        write_json_string(out, line);
-        append(out, "}");
-    } else {
-        if (!single && strcmp(previous, path)) {
-            if (strlen(path) > TEXT_LIMIT) return DEFER;
-            strcpy(previous, path);
-            if (py_printable(path))
-                append(out, "%s", path);
-            else
-                write_json_string(out, path);
-            append(out, "\n");
-        }
-        append(out, "%" JSON_INTEGER_FORMAT ":%s\n", number, line);
-    }
-    return 1;
+    if (context)
+        text_add_line(w, out, number, line, match && !tail);
+    else
+        text_emit_match(out, path, number, line, first, 0);
+    return match ? 1 : 0;
 }
 
-static int text_search_stream(const char *const cmd[], bool single, long limit, bool json,
-                              struct output *out);
+enum { RETRY_JSON = -1 };
+enum rg_format { RG_JSON, RG_COLUMNS, RG_COUNTS };
+static int text_search_stream(const char *const cmd[], bool single, enum rg_format format,
+                              const struct search_options *o, struct output *out);
+
+/* Match only the three fixed, column-one ASCII patterns in text_search. */
+static bool text_prefix(int id, const char *line) {
+    if (id == 110) {
+        if (*line != '#') return false;
+        int n = 1;
+        while (n < 6 && line[n] == '#') ++n;
+        return line[n] == ' ';
+    }
+    if (*line == 'd') return !strncmp(line, "def ", 4);
+    if (id == 111)
+        return (*line == 'a' && !strncmp(line, "async def ", 10)) ||
+               (*line == 'c' && !strncmp(line, "class ", 6));
+    switch (*line) {
+    case 't': return !strncmp(line, "theorem ", 8);
+    case 'l': return !strncmp(line, "lemma ", 6);
+    case 'a': return !strncmp(line, "abbrev ", 7);
+    case 's': return !strncmp(line, "structure ", 10);
+    case 'i': return !strncmp(line, "inductive ", 10);
+    default: return false;
+    }
+}
+
+static int text_prefixes(int id, const char *path, long limit, bool json, struct output *out) {
+    if (!valid_utf8(path)) return DEFER;
+    char *data = small_text(path, 1024 * 1024);
+    if (!data) return DEFER;
+    if (!strncmp(data, "\xef\xbb\xbf", 3) || !valid_utf8(data)) {
+        free(data);
+        return DEFER;
+    }
+    out->capacity = 8192;
+    out->json = json;
+    if (json) append(out, "{\"matches\":[");
+    long number = 1, hits = 0;
+    char *p = data;
+    while (p && hits < limit && !out->overflow) {
+        /* A literal space is mandatory in every prefix. Count intervening
+         * lines in bulk, even in a file with hundreds of thousands of rows. */
+        char *space = strchr(p, ' ');
+        if (!space) break;
+        char *prev = memrchr(p, '\n', (size_t)(space - p));
+        if (prev) {
+            number += block_newlines(p, (size_t)(prev + 1 - p));
+            p = prev + 1;
+        }
+        char *next = strchr(space, '\n');
+        if (next) *next++ = 0;
+        if (text_prefix(id, p)) text_emit_match(out, path, number, p, hits++ == 0, 0);
+        p = next;
+        ++number;
+    }
+    free(data);
+    if (json) append(out, "]}\n");
+    return hits ? 0 : 1;
+}
 
 static int text_search(int id, int argc, char **argv, bool json, struct output *out) {
     static const char *const patterns[] = {"^#{1,6} ", "^(async def |def |class )",
@@ -53,8 +383,9 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
     bool single = false, paths_ended = false;
     long limit = 20;
     for (int i = 0; i < argc; ++i) {
-        if (!strcmp(argv[i], "-n") || !strcmp(argv[i], "--limit")) {
-            if (++i == argc || !positive(argv[i], &limit)) return DEFER;
+        const char *value = numeric_option(argc, argv, &i, 'n', "--limit");
+        if (value) {
+            if (!positive(value, &limit)) return DEFER;
             paths_ended = args > first_path;
         } else {
             if (argv[i][0] == '-' || paths_ended || args == COUNT(cmd) - 1) return DEFER;
@@ -65,52 +396,358 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
         }
     }
     if (args == first_path) cmd[args] = ".";
-    return text_search_stream(cmd, single, limit, json, out);
+    if (single) {
+        int rc = text_prefixes(id, cmd[first_path], limit, json, out);
+        if (rc != DEFER) return rc;
+    }
+    struct search_options opts = {.limit = limit, .json = json};
+    return text_search_stream(cmd, single, RG_JSON, &opts, out);
 }
 
-static int text_search_stream(const char *const cmd[], bool single, long limit, bool json,
-                              struct output *out) {
-    int errors = memfd_create("cops-rg-errors", MFD_CLOEXEC), ends[2];
+enum { MAX_PRIOR_LINES = 256 };
+struct context_page {
+    struct text_window window;
+    char *long_line;
+    char path[TEXT_LIMIT + 1];
+    char *before[MAX_PRIOR_LINES];
+    long previous, kept, remaining;
+    char match_path[TEXT_LIMIT + 1];
+    long last_match, file_hits;
+};
+
+static bool context_row(struct context_page *page, const struct search_options *o, struct output *out,
+                        bool single, const char *path, long number, bool match, const char *line, long *count) {
+    bool tail = *count - o->skip >= o->limit;
+    *count += match;
+    if ((tail && !page->remaining) || o->skip - *count >= o->context) return true;
+    if (!valid_utf8(path) || !valid_utf8(line)) return false;
+    bool contiguous = page->previous == number - 1 && !strcmp(page->path, path);
+    if (*count <= o->skip) {
+        if (!contiguous) {
+            if (strlen(path) > TEXT_LIMIT) return false;
+            strcpy(page->path, path);
+            page->kept = 0;
+        }
+        size_t slot = (size_t)(number % o->context);
+        free(page->before[slot]);
+        if (!(page->before[slot] = strdup(line))) return false;
+        if (page->kept < o->context) ++page->kept;
+        page->previous = number;
+        return true;
+    }
+    struct text_window *w = &page->window;
+    if (strcmp(w->path, path) || w->last != number - 1) {
+        if (tail) {
+            page->remaining = 0;
+            return true;
+        }
+        text_flush(w, out);
+        if (!text_path(w, out, path, single)) return false;
+    }
+    if (contiguous)
+        for (long n = number - page->kept; n < number; ++n)
+            text_add_line(w, out, n, page->before[n % o->context], false);
+    page->kept = 0;
+    text_add_line(w, out, number, line, match && !tail);
+    if (tail) --page->remaining;
+    else if (match) page->remaining = o->context;
+    return !out->overflow;
+}
+
+/* With -C, ':' marks a match and '-' a neighbor. Only the first selected
+ * match can need lines from a skipped page. Save at most C of those, and
+ * never mark skipped or trailing matches in the rendered window. */
+static bool context_column(struct context_page *page, const struct search_options *o, struct output *out,
+                           bool single, char *path, char *digits, long *count) {
+    char *delimiter;
+    errno = 0;
+    long number = strtol(digits, &delimiter, 10);
+    bool match = *delimiter == ':';
+    if (errno || number <= 0 || (!match && *delimiter != '-')) return false;
+    /* rg reports further matches inside the final context window. */
+    if (match && o->per_file) {
+        if (number <= page->last_match || strcmp(path, page->match_path)) {
+            if (strlen(path) > TEXT_LIMIT) return false;
+            strcpy(page->match_path, path);
+            page->file_hits = 0;
+        }
+        page->last_match = number;
+        match = ++page->file_hits <= o->per_file;
+    }
+    if (page->window.recent) {
+        *count += match;
+        return recent_add(page->window.recent, path, number, match, delimiter + 1, strlen(delimiter + 1), 0, 0);
+    }
+    return context_row(page, o, out, single, path, number, match, delimiter + 1, count);
+}
+
+static void context_clear(struct context_page *page) {
+    free(page->long_line);
+    free(page->window.lines.large);
+    free(page->window.matches.large);
+    for (size_t i = 0; i < COUNT(page->before); ++i) free(page->before[i]);
+}
+
+/* Translate a backward offset once the final count is known. Replay just
+ * the retained records through the ordinary forward renderers. */
+static bool recent_emit(const struct recent_page *p, const struct search_options *o, bool single,
+                        struct output *out, long total) {
+    if (total <= o->skip) return true;
+    struct search_options selected = *o;
+    long end = total - o->skip, count = p->omitted;
+    selected.limit = o->limit < end ? o->limit : end;
+    selected.skip = end - selected.limit;
+    struct context_page page = {.window = {.lines.capacity = 8192, .matches.capacity = 8192}};
+    struct text_window *w = &page.window;
+    bool ok = true;
+    size_t pos = p->count == p->capacity ? p->next : 0;
+    for (size_t i = 0; ok && i < p->count; ++i) {
+        const struct recent_row *r = &p->rows[pos];
+        if (++pos == p->capacity) pos = 0;
+        const char *path = r->data, *line = path + strlen(path) + 1;
+        if (o->context) {
+            ok = context_row(&page, &selected, out, single, path, r->number, r->match, line, &count);
+            continue;
+        }
+        if (++count <= selected.skip) continue;
+        if (count > end) break;
+        bool first = count == selected.skip + 1;
+        if (!valid_utf8(path)) ok = false;
+        else if (o->locations) ok = text_location(w, out, path, r->number, o);
+        else if (!text_path(w, out, path, single)) ok = false;
+        else if (o->window) ok = match_window(out, path, r->number, line, strlen(line), r->offset,
+                                               r->dropped, o->window, first);
+        else if (!valid_utf8(line)) ok = false;
+        else text_emit_match(out, path, r->number, line, first, 0);
+    }
+    if (ok) text_flush(w, out);
+    context_clear(&page);
+    return ok && !out->overflow;
+}
+
+/* With --column the fields are path\0number\0[column\0]text. A final
+ * zero-width hit can omit the column, even on a line like 12:34. */
+static char *window_field(char *p, char *end, size_t dropped, size_t *offset) {
+    char *sep = memchr(p, 0, (size_t)(end - p));
+    if (!sep) {
+        *offset = (size_t)(end - p);
+        return p;
+    }
+    char *stop;
+    errno = 0;
+    long col = strtol(p, &stop, 10);
+    if (errno || col < 1 || stop != sep || (size_t)col <= dropped) return NULL;
+    *offset = (size_t)col - 1 - dropped;
+    return sep + 1;
+}
+
+/* For counts, locations and rows outside the page, only the header is
+ * needed. Keep it until LF so a long line still counts exactly once. */
+static bool trim_columns(char *buffer, size_t *used, size_t *dropped,
+                         const struct search_options *o, long count) {
+    if (o->limit && o->context) return false;
+    char *end = buffer + *used, *path = memchr(buffer, 0, *used);
+    if (!path || path - buffer > TEXT_LIMIT) return false;
+    char *number = memchr(path + 1, o->window ? 0 : ':', (size_t)(end - path - 1));
+    if (!number || number - path > 21) return false;
+    if (o->locations || count < o->skip || count - o->skip >= o->limit) {
+        *used = (size_t)(number - buffer) + 1;
+        return true;
+    }
+    /* Keep up to four bytes per character around the first hit and one
+     * extra character on either side for the clipping markers. */
+    if (!o->window || o->window > TEXT_LIMIT) return false;
+    size_t offset;
+    char *line = window_field(number + 1, end, *dropped, &offset);
+    if (!line || line - number > 22 || memchr(line, 0, (size_t)(end - line))) return false;
+    size_t keep = 4 * ((size_t)o->window + 1), length = (size_t)(end - line);
+    size_t first = offset > keep ? offset - keep : 0;
+    if (first > length) first = length;
+    if (length > offset + keep) length = offset + keep;
+    *dropped += first;
+    memmove(line, line + first, length - first);
+    *used = (size_t)(line - buffer) + length - first;
+    return true;
+}
+
+/* --null --with-filename -n produces path\0number:line\n. Count the
+ * whole stream without requesting match offsets or parsing submatches.
+ * A filename containing LF or a binary notice needs the JSON reader. */
+static bool read_columns(int fd, bool single, const struct search_options *o, struct output *out,
+                         long *count, struct context_page *page) {
+    char local[64 * 1024], *buffer = local;
+    size_t capacity = sizeof(local), used = 0, dropped = 0;
+    struct text_window *w = &page->window;
+    while (!out->overflow && used < capacity) {
+        ssize_t n = read(fd, buffer + used, capacity - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return !n && !used;
+        char *p = buffer, *end = buffer + used + n, *lf;
+        for (lf = memchr(p + used, '\n', n); lf; lf = memchr(p, '\n', (size_t)(end - p))) {
+            char *sep = memchr(p, 0, (size_t)(lf - p));
+            if (!sep || sep == p || sep + 1 == lf || !isdigit((unsigned char)sep[1]) ||
+                *count == LONG_MAX) return false;
+            if (o->scope && !scope_path(o, p)) {
+                p = lf + 1;
+                continue;
+            }
+            if (o->context && o->limit) {
+                *lf = 0;
+                if (memchr(sep + 1, 0, (size_t)(lf - sep - 1)) ||
+                    !context_column(page, o, out, single, p, sep + 1, count)) return false;
+                if (!o->counted && *count >= o->limit && !page->remaining) return true;
+                p = lf + 1;
+                continue;
+            }
+            if (*count >= o->skip && *count - o->skip < o->limit) {
+                *lf = 0;
+                char *colon;
+                errno = 0;
+                long number = strtol(sep + 1, &colon, 10);
+                if (errno || number <= 0 || !valid_utf8(p)) return false;
+                if (o->window) {
+                    if (colon >= lf || *colon) return false;
+                    size_t offset;
+                    char *line = window_field(colon + 1, lf, dropped, &offset);
+                    if (!line || memchr(line, 0, (size_t)(lf - line))) return false;
+                    if (w->recent) {
+                        if (!recent_add(w->recent, p, number, true, line, lf - line, offset, dropped)) return false;
+                    } else if (!text_path(w, out, p, single) ||
+                               !match_window(out, p, number, line, (size_t)(lf - line), offset, dropped,
+                                             o->window, *count == o->skip)) return false;
+                } else if (*colon != ':') return false;
+                else if (o->locations) {
+                    if (!text_location(w, out, p, number, o)) return false;
+                } else if (w->recent) {
+                    size_t size = (size_t)(lf - colon - 1);
+                    if (memchr(colon + 1, 0, size) ||
+                        !recent_add(w->recent, p, number, true, colon + 1, size, 0, 0)) return false;
+                } else {
+                    if (memchr(colon + 1, 0, (size_t)(lf - colon - 1)) ||
+                        !valid_utf8(colon + 1) || !text_path(w, out, p, single)) return false;
+                    text_emit_match(out, p, number, colon + 1, *count == o->skip, 0);
+                }
+            }
+            ++*count;
+            dropped = 0;
+            if (!o->counted && *count >= o->limit) return true;
+            p = lf + 1;
+        }
+        used = (size_t)(end - p);
+        if (p != buffer) memmove(buffer, p, used);
+        if (used == capacity && !trim_columns(buffer, &used, &dropped, o, *count)) {
+            if (capacity >= 1024 * 1024) return false;
+            char *next = realloc(page->long_line, 2 * capacity);
+            if (!next) return false;
+            if (capacity == sizeof(local)) memcpy(next, local, used);
+            capacity *= 2;
+            page->long_line = buffer = next;
+        }
+    }
+    return false;
+}
+
+static bool text_columns(int fd, bool single, const struct search_options *o, struct output *out, long *count) {
+    struct context_page page = {.window = {.lines.capacity = 8192, .matches.capacity = 8192}};
+    struct recent_page recent __attribute__((cleanup(recent_free))) = {0};
+    struct search_options scan;
+    if (o->tail) {
+        if (!recent_begin(&recent, o, &scan)) return false;
+        page.window.recent = &recent;
+    }
+    bool ok = read_columns(fd, single, o->tail ? &scan : o, out, count, &page);
+    if (ok && o->tail) ok = recent_emit(&recent, o, single, out, *count);
+    else if (ok) text_flush(&page.window, out);
+    context_clear(&page);
+    return ok;
+}
+
+static int text_search_stream(const char *const cmd[], bool single, enum rg_format format,
+                              const struct search_options *o, struct output *out) {
+    bool compact = format == RG_COLUMNS;
+    if (o->tail && !compact) return DEFER;
+    if (!compact && (o->skip || o->per_file) && o->context && o->limit) return DEFER;
+    text_begin(o, out);
+    int errors = capture_fd(memfd_create("cops-rg-errors", MFD_CLOEXEC)), ends[2];
     if (errors < 0) return DEFER;
-    if (pipe2(ends, O_CLOEXEC)) {
+    if (!capture_pipe(ends)) {
         close(errors);
         return DEFER;
     }
-    pid_t child = fork();
-    if (!child) {
-        int input = open("/dev/null", O_RDONLY | O_CLOEXEC);
-        if (input < 0 || dup2(input, STDIN_FILENO) < 0 ||
-            dup2(ends[1], STDOUT_FILENO) < 0 || dup2(errors, STDERR_FILENO) < 0)
-            _exit(127);
-        capture_exec(cmd);
-        _exit(127);
-    }
+    int input = capture_fd(open("/dev/null", O_RDONLY | O_CLOEXEC));
+    pid_t child = input < 0 ? -1 : capture_launch(cmd, NULL, false, input, ends[1], errors, NULL);
+    if (input >= 0) close(input);
     close(ends[1]);
-    FILE *stream = child >= 0 ? fdopen(ends[0], "r") : NULL;
-    if (!stream) close(ends[0]);
-    bool complete = stream != NULL;
     long count = 0;
+    FILE *stream = child >= 0 && !compact ? fdopen(ends[0], "r") : NULL;
+    bool complete = stream || (child >= 0 && compact && text_columns(ends[0], single, o, out, &count));
+    if (!stream) close(ends[0]);
     if (stream) {
-        char record[4 * TEXT_LIMIT], previous[TEXT_LIMIT + 1] = "";
-        if (json) append(out, "{\"matches\":[");
-        while (count < limit && !out->overflow && fgets(record, sizeof(record), stream)) {
+        char record[4 * TEXT_LIMIT];
+        struct text_window w = {.lines.capacity = 8192, .matches.capacity = 8192};
+        long remaining = o->limit ? o->context : 0;
+        bool ignored = false;
+        while ((o->counted || count < o->limit || remaining) && !out->overflow &&
+               fgets(record, sizeof(record), stream)) {
+            bool tail = count - o->skip >= o->limit;
+            bool omit = count < o->skip || (tail && !remaining);
+            char *lf = strchr(record, '\n');
+            if (count == LONG_MAX || !lf) {
+                complete = false;
+                break;
+            }
+            if (format == RG_COUNTS) {
+                *lf = 0;
+                long n;
+                if (!positive(record, &n) || n > LONG_MAX - count) {
+                    complete = false;
+                    break;
+                }
+                count += n;
+                continue;
+            }
+            if (omit && !strncmp(record, "{\"type\":\"match\",", 16)) {
+                if (!ignored) ++count;
+                continue;
+            }
             /* Bound memory even if a single source line is arbitrarily long. */
-            json_t *event = strchr(record, '\n') ? json_loads(record, 0, NULL) : NULL;
-            int match = event ? text_match_record(event, json, single, count == 0, previous, out)
-                              : DEFER;
+            json_t *event = json_loads(record, o->locations ? JSON_ALLOW_NUL : 0, NULL);
+            if (o->scope && event) {
+                const char *type = json_string_value(json_object_get(event, "type"));
+                if (type && !strcmp(type, "begin")) {
+                    const char *path;
+                    ignored = !json_unpack(event, "{s:{s:{s:s}}}", "data", "path", "text", &path)
+                              && !scope_path(o, path);
+                }
+            }
+            int match = DEFER;
+            if (event && ignored) match = 0;
+            else if (event && omit) {
+                const char *type = json_string_value(json_object_get(event, "type"));
+                if (type) match = !strcmp(type, "match");
+            } else if (event)
+                match = text_match_record(event, single, count == o->skip, o, tail, &w, out);
             json_decref(event);
             if (match == DEFER) {
                 complete = false;
                 break;
             }
+            if (match < 0) {
+                if (!o->counted) break;
+                remaining = 0;
+                continue;
+            }
+            if (tail && remaining) --remaining;
             count += match;
         }
+        if (complete && !out->overflow) text_flush(&w, out);
+        free(w.lines.large);
+        free(w.matches.large);
         if (ferror(stream) || out->overflow) complete = false;
         fclose(stream);
-        if (json) append(out, "]}\n");
     }
 
-    bool cut = count == limit;
+    bool cut = !o->tail && !o->counted && count >= o->limit;
     int status = 0;
     if (child > 0) {
         if (!complete || cut) kill(child, SIGTERM);
@@ -121,12 +758,13 @@ static int text_search_stream(const char *const cmd[], bool single, long limit, 
         if (ended != child) complete = false;
     }
     struct stat st;
-    if (fstat(errors, &st) || st.st_size) complete = false;
+    bool diagnostic = fstat(errors, &st) || st.st_size;
     close(errors);
-    if (!complete) return DEFER;
+    if (diagnostic || child < 0 || out->overflow) return DEFER;
+    if (!complete) return format == RG_JSON ? DEFER : RETRY_JSON;
     if ((WIFEXITED(status) && WEXITSTATUS(status) <= 1) ||
         (cut && WIFSIGNALED(status) && (WTERMSIG(status) == SIGTERM || WTERMSIG(status) == SIGPIPE)))
-        return count ? 0 : 1;
+        return text_finish(o, out, count);
     return DEFER;
 }
 #endif

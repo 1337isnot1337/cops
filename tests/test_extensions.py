@@ -5,6 +5,7 @@ import json
 import os
 import select
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -104,6 +105,119 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(json.loads(saved.read_text())['values']['text'], 'x' * 4000)
         self.assertFalse((self.root / '.local/lib/cops').exists())
 
+    def test_worker_large_fields_are_not_limited_by_one_exec_argument(self):
+        import random
+        source = self.root / "data '🌲'.json"
+        key = random.Random(17).randbytes(110000).hex() + "\n' café"
+        source.write_text(json.dumps({key: 42}))
+        args = cops.parser('json').parse_args(['json', 'get', str(source), key, '--host', 'fixture', '--json'])
+        script = cops_remote.worker_script(args)
+        result = subprocess.run(['bash', '-s'], input=script, capture_output=True, env=self.env, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr[:200])
+        packet = json.loads(result.stdout)
+        self.assertEqual(packet['result']['values'], {key: 42})
+        self.assertEqual(packet['lines'], [])
+
+    def test_large_worker_save_keeps_values_and_bounds_transport(self):
+        source = self.root / 'many.json'
+        rows = [{'id': i, 'status': 'complete', 'name': '🌲\nlog'} for i in range(4000)]
+        source.write_text(json.dumps({'rows': rows}))
+        dest = self.root / 'all.json'
+        r = self.invoke('503', source, 'rows', '--host', 'fixture', '--chars', '10', '--save', dest)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(json.loads(r.stdout)['values']['rows']['truncated'])
+        self.assertEqual(json.loads(dest.read_text())['values']['rows'], rows)
+        log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
+        self.assertLess(log.stat().st_size, source.stat().st_size // 3)
+        self.assertEqual(cops_remote.worker_packet(log.read_bytes())['raw']['values']['rows'], rows)
+
+    def test_worker_packet_rejects_damaged_and_oversized_records(self):
+        import base64
+        import zlib
+        plain = json.dumps(dict(cops_packet=1, result={'data': 'a' * 512}, lines=[])).encode()
+        packed = zlib.compress(plain)
+        def wrap(data):
+            return json.dumps({'cops_zlib': base64.b64encode(data).decode()})
+        self.assertEqual(cops_remote.worker_packet(wrap(packed)), json.loads(plain))
+        for line in [wrap(packed[:-1]), wrap(packed + packed), wrap(zlib.compress(b'{}')),
+                     '{"cops_zlib":1}', '{"cops_zlib":"!"}', '{"cops_zlib":"","other":1}']:
+            with self.subTest(line=line), self.assertRaises(cops.CopsError):
+                cops_remote.worker_packet(line)
+        with patch.object(cops_remote, 'RECORD_LIMIT', len(plain)):
+            with self.assertRaisesRegex(cops.CopsError, 'protocol record limit'):
+                cops_remote.worker_packet(wrap(packed))
+
+    def test_worker_index_falls_back_as_a_unit_after_edits_or_damage(self):
+        source = Path(cops.__file__).resolve().parent
+        index = self.root / 'build/worker-index.json'
+        index.parent.mkdir()
+        index.write_bytes(subprocess.check_output([sys.executable, source / 'native/worker_index.py']))
+        modules = ('cops', 'cops_inspect')
+        for name in modules:
+            shutil.copyfile(source / (name + '.py'), self.root / (name + '.py'))
+
+        def load():
+            return cops_remote.worker_sources(self.root, 'cops_inspect', 'service_state')
+
+        original = {name: (self.root / (name + '.py')).read_text() for name in modules}
+        for name, subset in load().items():
+            self.assertLess(len(subset), len(original[name]) // 2)
+            compile(subset, name, 'exec')
+        for name in modules:
+            path = self.root / (name + '.py')
+            path.write_text('# edited\n' + original[name])
+            self.assertEqual(load(), {**original, name: path.read_text()})
+            path.write_text(original[name])
+        data = json.loads(index.read_bytes())
+        data['cops_inspect.service_state']['cops'][1].pop()
+        for contents in (json.dumps(data), '{', '[]'):
+            index.write_text(contents)
+            self.assertEqual(load(), original)
+        index.unlink()
+        self.assertEqual(load(), original)
+
+    def test_system_worker_routes_without_installed_helpers(self):
+        (self.bin / 'python3').symlink_to(sys.executable)
+        for name, script in {
+            'systemctl': """case "$2" in
+is-active) echo active ;;
+is-enabled) echo enabled ;;
+list-timers) echo '[]' ;;
+show) case "$3" in
+  --property=MainPID) echo MainPID=12 ;;
+  --property=LoadState,*TasksCurrent) echo Id=fixture; echo MainPID=12; echo TasksCurrent=7 ;;
+  *) echo Id=fixture ;;
+  esac ;;
+*) exit 2 ;;
+esac""",
+            'journalctl': 'echo ready',
+            'ps': 'echo 00:01 1.5 22',
+        }.items():
+            path = self.bin / name
+            path.write_text('#!/bin/sh\n' + script + '\n')
+            path.chmod(0o700)
+        for query, key, expected in [
+            ('service active fixture', 'active', 'active'),
+            ('service enabled fixture', 'enabled', 'enabled'),
+            ('service props fixture Id', 'lines', ['Id=fixture']),
+            ('service pid fixture', 'pid', 12),
+            ('service state fixture', 'units', [{'Id': 'fixture'}]),
+            ('service state fixture -u', 'units', [{'Id': 'fixture', 'MainPID': '12', 'TasksCurrent': '7'}]),
+            ('service timers', 'timers', []),
+            ('service log fixture', 'text', 'ready'),
+            ('process usage 1', 'rss_kib', 22),
+            (f'process cwd {os.getpid()}', 'cwd', os.getcwd()),
+            (f'process exe {os.getpid()}', 'exe', os.readlink('/proc/self/exe')),
+        ]:
+            with self.subTest(query=query):
+                words = query.split()
+                args = cops.parser(words[0]).parse_args([*words, '--json', '--host', 'fixture'])
+                script = cops_remote.worker_script(args)
+                result = subprocess.run(['/bin/bash', '-s'], input=script, capture_output=True,
+                                        env={**self.env, 'PATH': str(self.bin)}, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr[:200])
+                self.assertEqual(json.loads(result.stdout)['result'][key], expected)
+
     def test_remote_job_exit_and_read_errors(self):
         source = self.root / 'result.json'; source.write_text('{"status":"cancelled"}')
         result = self.invoke('job', 'status', source, '--host', 'fixture', '--json')
@@ -188,6 +302,13 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertFalse(json.loads(result.stdout)['passed'])
         self.assertIn('trailing whitespace', json.loads(saved.read_text())['diffs'][0]['diagnostics'])
+        filtered = self.invoke('50', project, '--host', 'fixture', '-g', 'elsewhere', '--json')
+        self.assertEqual(filtered.returncode, 0, filtered.stderr)
+        self.assertEqual(json.loads(filtered.stdout)['pathspecs'], ['elsewhere'])
+        self.assertTrue(json.loads(filtered.stdout)['passed'])
+        blocked = self.invoke('50', project, '--host', 'fixture', '-g', 'sample', '--save', project / 'sample')
+        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+        self.assertEqual((project / 'sample').read_text(), 'test  \n')
 
     def test_remote_process_and_disk_inspection(self):
         for args in [('process', 'inspect', os.getpid()), ('disk', 'inspect', self.root)]:
@@ -224,6 +345,63 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(data['entries_total'], 2); self.assertEqual(len(data['entries']), 1)
         self.assertTrue(data['complete']); self.assertGreater(data['filesystem']['total_bytes'], 0)
         self.assertEqual(data['entries'][0]['path'], str(directory / 'directory'))
+
+    def test_capacity_skips_du_and_bounded_inspections_save_the_full_order(self):
+        directory = self.root / 'capacity'
+        directory.mkdir()
+        with patch.object(cops_inspect, 'scan_du', side_effect=AssertionError('unexpected walk')):
+            code, out, _ = self.main('7', '-f', directory, '--json')
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['filesystem']['total_bytes'], shutil.disk_usage(directory).total)
+        tool = self.bin / 'du'
+        tool.write_text("#!/bin/sh\nprintf '%s\\0' '9\tfirst' '5\tsmall' '9\tsecond' '17\tlarge' '1\tlate'\n")
+        tool.chmod(0o700)
+        for flags in ([], ['--host', 'fixture']):
+            dest = self.root / 'all.json'
+            cmd = ['disk', 'inspect', directory, '-n2', '--json', *flags]
+            for save in ([], ['--save', dest]):
+                result = self.invoke(*cmd, *save)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                view = json.loads(result.stdout)
+                self.assertEqual(view['entries_total'], 5)
+                self.assertEqual([v['path'] for v in view['entries']], ['large', 'first'])
+            self.assertEqual([v['path'] for v in json.loads(dest.read_text())['entries']],
+                             ['large', 'first', 'second', 'small', 'late'])
+            fs = self.invoke(*cmd, '-f')
+            self.assertEqual(fs.returncode, 0, fs.stderr)
+            self.assertNotIn('entries', json.loads(fs.stdout))
+
+    def test_disk_partial_records_errors_and_timeouts(self):
+        tool = self.bin / 'du'
+        tool.write_text(f'#!{sys.executable}\n' + r'''
+import os, sys
+assert os.environ['LC_ALL'] == 'C'
+os.write(1, b'bad\0' + b'11\tfirst\0' * 20000 + b'31\tlong\t')
+os.write(2, b' ' * 100000 + b'\xc3')
+os.write(1, 'µ\nlast\0'.encode() + b'99\t' + os.fsencode(sys.argv[-1]) + b'\0')
+os.write(2, b'\xa9' + b'!' * 120000)
+sys.exit(1)
+''')
+        tool.chmod(0o700)
+        for extra in ([], ['--host', 'fixture']):
+            r = self.invoke('507', self.root, '-n2', *extra)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            data = json.loads(r.stdout)
+            self.assertEqual(data['allocated_bytes'], 99)
+            self.assertFalse(data['complete'])
+            self.assertFalse(data['timed_out'])
+            self.assertEqual(data['error'], 'é' + '!' * 1199)
+            self.assertEqual(data['entries_total'], 20001)
+            self.assertEqual([e['path'] for e in data['entries']], ['long\tµ\nlast', 'first'])
+
+        tool.write_text("#!/bin/sh\nprintf '8\\tok\\000900\\tunfinished'\nexec 1>&-\nexec /bin/sleep 10\n")
+        r = self.invoke('507', self.root, '--timeout', '0.5')
+        self.assertEqual(r.returncode, 124, r.stderr)
+        data = json.loads(r.stdout)
+        self.assertTrue(data['timed_out'])
+        self.assertFalse(data['complete'])
+        self.assertEqual(data['entries_total'], 1)
+        self.assertEqual(data['entries'], [{'path': 'ok', 'allocated_bytes': 8}])
 
     def test_service_properties_journal_and_partial_failure(self):
         properties = SimpleNamespace(returncode=0, stdout='Id=test.service\nLoadState=loaded\nActiveState=inactive\n', stderr='')
