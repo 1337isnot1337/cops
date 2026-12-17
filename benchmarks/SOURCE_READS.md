@@ -1,6 +1,6 @@
 # Repeated source reads in coding-agent sessions
 
-A compact range command can save invocation tokens on its first use. References can also save output when the agent rereads unchanged code. The relevant decision is whether recovering omitted code costs another model request. We measured both the shell interaction and complete independent coding tasks. [Reader setup and syntax](../README.md#native-source-reads-for-agents) · [Earlier pytest and source-read audit](PYTEST_FEEDBACK.md)
+A compact range command can save invocation tokens on its first use. References can also save output when the agent rereads unchanged code. The relevant decision is whether recovering omitted code costs another model request. We measured both the shell interaction and complete independent coding tasks. [Reader setup and syntax](../docs/reference.md#native-source-reads-for-agents) · [Earlier pytest and source-read audit](PYTEST_FEEDBACK.md)
 
 ## Recorded source reads
 

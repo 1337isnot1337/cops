@@ -1,6 +1,6 @@
 # Short reads in cops
 
-Run a known number directly. For a topic lookup, `8 fs mode` lists `123 file # fs mode` first. Use `123 /dev/null` for the answer. `8 -o disk free` looks up the command with flags. `8 -f 10 tail` explains one flag. `8 -f whole words` finds a flag by its description. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#one-token-commands-for-agents).
+Run a known number directly. For a topic lookup, `8 fs mode` lists `123 file # fs mode` first. Use `123 /dev/null` for the answer. `8 -o disk free` looks up the command with flags. `8 -f 10 tail` explains one flag. `8 -f whole words` finds a flag by its description. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#agent-setup).
 
 In Codex Code Mode, `9` returns a recipe for full shell results with named metadata. `9 p` uses positional metadata on common receipts. Both preserve exit codes and live session IDs. [Named recipe](benchmarks/code_mode_wrappers/frames.md) · [Positional costs and break-even](benchmarks/code_mode_wrappers/positional.md).
 
@@ -59,7 +59,7 @@ Text previews over 6,000 characters give the first unread byte. Use the printed 
 
 ## Agent Mail
 
-`170 [-b] [@ID] [N]` peek (`-b` includes the first 320 characters of each body, `@ID` filters the recent page to higher IDs), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 PATH...` reserve, `176 ID...` release, `177` agents, `178 [N]` take unread. `179` positions at the delivery tail. `179 CURSOR [N]` pages deliveries, ending in `NEXT` or `NEXT+` when more follow. Pass either final line back to `179`. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](README.md#agent-mail). With `175 -i`, an exact ordered grant prints only the IDs. Partial or conflicting responses retain their paths.
+`170 [-b] [@ID] [N]` peek (`-b` includes the first 320 characters of each body, `@ID` filters the recent page to higher IDs), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 PATH...` reserve, `176 ID...` release, `177` agents, `178 [N]` take unread. `179` positions at the delivery tail. `179 CURSOR [N]` pages deliveries, ending in `NEXT` or `NEXT+` when more follow. Pass either final line back to `179`. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](docs/reference.md#agent-mail). With `175 -i`, an exact ordered grant prints only the IDs. Partial or conflicting responses retain their paths.
 
 ## Start with the smallest answer
 
@@ -102,7 +102,7 @@ In a compact path list, a line such as `src/Report….py` is a template. Insert 
 - `match -F` searches literal text across paths. When `match` or `files` encounters an error after finding useful rows, it emits the rows, writes the diagnostic to stderr and exits 2. JSON and saved results include `partial: true` and the diagnostic. A clean empty search exits 1.
 - `tb` returns 1 when there is no traceback. An incomplete, unrecognized or grouped final traceback returns 2. It reads ordinary, unprefixed traceback text and reports the exception's first line.
 
-In an agent environment with the optional source reader, `r FILE [FIRST [LAST]] ...` returns selected source and `r @ID ...` retrieves earlier bytes. [Setup and range syntax](README.md#native-source-reads-for-agents)
+In an agent environment with the optional source reader, `r FILE [FIRST [LAST]] ...` returns selected source and `r @ID ...` retrieves earlier bytes. [Setup and range syntax](docs/reference.md#native-source-reads-for-agents)
 
 ## Git
 
