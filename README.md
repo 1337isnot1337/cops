@@ -1,28 +1,67 @@
-<h1 align="center">cops</h1>
-
-<p align="center">Set up cops once to save tokens across all your projects.</p>
-
 <p align="center">
-  <a href="https://github.com/1337isnot1337/cops/releases/latest"><img src="https://img.shields.io/github/v/release/1337isnot1337/cops?style=flat-square&amp;label=release&amp;color=0088CC" alt="Latest release"></a>
-  <a href="docs/reference.md#install-in-the-agent-shell"><img src="https://img.shields.io/badge/platform-Linux-0088CC?style=flat-square" alt="Linux"></a>
-  <a href="SHORTCUTS.md"><img src="https://img.shields.io/badge/one--token_commands-130-0088CC?style=flat-square" alt="130 one-token commands"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cops-dark.svg">
+    <img src="docs/assets/cops-light.svg" width="234" alt="cops">
+  </picture>
 </p>
 
-<p align="center">
-  <a href="benchmarks/wheel_ordinary/README.md#observed-results"><img src="docs/assets/pytest-output.svg" width="100%" alt="93.8% fewer tokens in test output. Across ten pytest runs per group, the agents received 3,312 tokens without cops and 205 with cops."></a>
-</p>
+<p align="center"><strong>Save tokens in Claude Code and Codex across all your projects.</strong></p>
 
 <p align="center">
-  <a href="benchmarks/wheel_ordinary/README.md#observed-results">View benchmark</a> &middot;
-  <a href="llms.txt">Agent instructions</a>
+  <a href="https://github.com/1337isnot1337/cops/releases/latest"><img src="https://img.shields.io/github/v/release/1337isnot1337/cops?style=flat-square&amp;color=2878d7" alt="Latest release"></a>
+  <a href="docs/reference.md#install-in-the-agent-shell"><img src="https://img.shields.io/badge/platform-Linux-2878d7?style=flat-square" alt="Linux"></a>
 </p>
+
+**cops** gives your agent [130 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
+
+Your agent also spends tokens reading the results. cops prints the file path once per block of matches. When several tests fail the same way, it shows the error once and keeps the full failure log on disk.
+
+## 167,987 fewer tokens
+
+Codex ran each task with and without cops on Linux using GPT-6.2 Sol. [All six runs passed.](benchmarks/sustained-results.md#full-sessions-on-click-and-python-dotenv)
+
+<div align="center">
+
+| Task | Without cops | With cops | Token change |
+| :--- | ---: | ---: | ---: |
+| [Click · atomic file writes](benchmarks/sustained-results.md#single-brief-repository-changes) | 562,873 | 370,807 | −34.1% |
+| [python-dotenv · batch rename](benchmarks/sustained-results.md#single-brief-repository-changes) | 294,622 | 214,152 | −27.3% |
+| [python-dotenv · three-stage release](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) | 874,230 | 978,779 | +12.0% |
+| **Total tokens** | **1,731,725** | **1,563,738** | **−9.7%** |
+
+<sub>3.30 million tokens across six sessions, including warm-up and cached input. Tested with cops v0.4.0.</sub>
+
+</div>
 
 <a name="agent-setup"></a>
-## Paste this into Claude Code or Codex
+## Set it up once
+
+Paste this into Claude Code or Codex on Linux.
 
 ```text
-https://github.com/1337isnot1337/cops
-Install cops using llms.txt.
-Save a global rule to use it by default
-in every project and future session.
+Install https://github.com/1337isnot1337/cops using llms.txt.
+Enable compact search and pytest output.
+Use cops by default in all my projects and future sessions.
+Save that preference in your global instructions.
 ```
+
+## GitHub Sponsors
+
+<!-- SPONSORS:START -->
+<p align="center">
+  <a href="https://variadic.sh">
+    <img src="https://avatars.githubusercontent.com/u/348547174?v=4&amp;s=128" width="64" alt="Variadic" /><br />
+    <strong>Variadic</strong>
+  </a>
+</p>
+
+### Supporters
+
+- [@YouKnowChatta](https://github.com/YouKnowChatta)
+<!-- SPONSORS:END -->
+
+<p align="center">
+  <a href="https://github.com/sponsors/1337isnot1337">
+    <img src="https://img.shields.io/badge/Sponsor_on_GitHub-compute_%26_research-805e74?style=flat-square&amp;logo=githubsponsors&amp;logoColor=white&amp;labelColor=514150" alt="Sponsor @1337isnot1337 on GitHub" />
+  </a>
+</p>

@@ -6,6 +6,23 @@ In the longest comparison, two trained agents carried a real python-dotenv chang
 
 [Full release workflow](#three-stage-upstream-release-workflow) · [Single-brief repository changes](#single-brief-repository-changes)
 
+## Full sessions on Click and python-dotenv
+
+The [README](../README.md) counts all three upstream tasks in the cops v0.4.0 source-reading study. Each pair used the same starting files and task description in fresh Codex CLI 0.173.0 sessions on Linux x86-64. GPT-6.2 Sol ran at low reasoning effort. Both agents practiced reading source first, one with ordinary shell tools and one with cops. All six submissions passed their task checks.
+
+Each cell adds the practice turn to the task itself. These are provider input and output tokens, including cached input on each request.
+
+| Task | Ordinary shell | With cops | Difference |
+| --- | ---: | ---: | ---: |
+| [Click 8.2.1 atomic file writes](results/sustained-oss.json) | 21,394 + 541,479 = 562,873 | 21,480 + 349,327 = 370,807 | −192,066 |
+| [python-dotenv 1.0.1 batch rename](results/sustained-oss.json) | 21,395 + 273,227 = 294,622 | 21,482 + 192,670 = 214,152 | −80,470 |
+| [python-dotenv 1.0.1 three-stage release](results/dotenv-lifecycle.json) | 21,391 + 852,839 = 874,230 | 21,505 + 957,274 = 978,779 | +104,549 |
+| **All three tasks** | **1,731,725** | **1,563,738** | **−167,987 (−9.7%)** |
+
+The release starts the rename again in a new session, then adds a migration planner and a CI check. The agent using cops made three extra model requests during the CI step. That step accounts for 94,737 of the 104,549 extra tokens on the release.
+
+The [install-only comparison](RUNTIME_COMPARISON.md) and the [pytest reporter studies](PYTEST_FEEDBACK.md) test different ways of using cops. The tables below separate practice from the scored work.
+
 ## Three-stage workflows
 
 The first two treatment agents below successfully used their assigned cops operations in practice and were asked to use those operations on real reads during the task. Controls practiced ordinary shell equivalents. Practice and all three scored milestones took place in the same conversation. All twelve scored milestones across the four agents passed.
