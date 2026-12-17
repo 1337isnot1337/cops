@@ -898,6 +898,8 @@ cops ssh HOST -- COMMAND ARG...''')
         q.add_argument('--limit', type=positive_int, default=12, help='file rows and diagnostic lines per diff')
         remote_flags(q); output_flags(q); q.set_defaults(handler=repo_check)
         add_review(sub)
+        from cops_brief import add_task_brief
+        add_task_brief(sub)
     if command in (None, 'context'):
         context = commands.add_parser('context', help='find passages in notes/memory')
         q = context.add_subparsers(required=True).add_parser('search', description='Literal, case-insensitive words; all words must occur in the same paragraph.')

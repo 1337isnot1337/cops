@@ -21,6 +21,7 @@ GROUPS = (
     (26, '', 'pytest symbol outline focus'),
     (10, '', 'match lines paths tree checks steps workflows body where at tb files ssh check'),
     (30, 'repo', 'lines last changed root branch upstream origin sha count tree-files commit-files divergence history untracked refs tracked-count trees tip contains inspect check review'),
+    (52, 'repo', 'brief'),
     (60, 'gh', 'commit-files dir file default name comment workflows rate view'),
     (70, 'issue', 'body title state labels assignees dates recent list comments inspect'),
     (80, 'run', 'status steps latest jobs list inspect watch'),
@@ -80,6 +81,7 @@ def command_ids(args):
 
 # Query words agents use before they know the CLI spelling.
 SEARCH_HINTS = {
+    52: 'task prompt source files implementation documentation tests project context',
     4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
     7: 'filesystem disk free space capacity usage du df',
     10: 'grep ripgrep regex source code search context whole word count matches locations page scopes functions declarations per file examples files containing match column preview long lines tail last matching logs ranges',

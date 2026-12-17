@@ -10,6 +10,106 @@ from cops import emit, output_flags, page_number, positive_int, run
 from cops_github import tsv_cell
 
 
+def add_task_brief(sub):
+    from cops import positive_int
+    p = sub.add_parser('brief', help='find implementation, docs and tests named in a task using the Git index')
+    p.add_argument('words', nargs='+', metavar='WORD', help='names, paths, or - for a task on stdin')
+    p.add_argument('-n', '--limit', type=positive_int, default=16, help='maximum file names (default 16)')
+    p.add_argument('-c', '--chars', type=positive_int, help='include whole indexed text files up to this total')
+    output_flags(p)
+    p.set_defaults(handler=task_brief)
+
+
+def task_brief(args):
+    """Use the index for both names and bytes. Never follow a worktree symlink."""
+    import heapq
+    import re
+    import sys
+    from cops import CopsError
+    from cops_review import review_blobs
+    from cops_source import LANGUAGES
+
+    if args.words == ['-']:
+        sys.stdin.reconfigure(encoding='utf-8')
+        text = sys.stdin.read(65537)
+    else:
+        text = ' '.join(args.words)
+    if len(text) > 65536 or args.limit > 100 or (args.chars or 0) > 100000:
+        raise CopsError('brief accepts up to 65536 task characters, 100 paths and 100000 source characters')
+    # Match dotted module references as well as relative paths. A matching
+    # directory alone must not pull every child into the brief.
+    names = set()
+    modules = set()
+    for ref in re.findall(r'[\w-]+(?:[./\\][\w-]+)*', text.casefold()):
+        parts = re.split(r'[./\\]', ref)
+        names.update(part for part in parts if len(part) >= 3)
+        modules.update(zip(parts, parts[1:]))
+    kinds = LANGUAGES.keys() | {'md', 'rst'}
+    qualified = {right for _, right in modules}
+    names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
+
+    def candidates():
+        entries = run(['git', 'ls-files', '--stage', '-z'], binary=True).stdout
+        for entry in entries.split(b'\0'):
+            if not entry.startswith(b'100'):
+                continue
+            meta, _, raw = entry.partition(b'\t')
+            if not meta.endswith(b' 0'):
+                continue
+            path = raw.decode('utf-8', 'replace')
+            if not path.isprintable() or '\ufffd' in path:
+                continue
+            base, _, ext = path.casefold().rpartition('.')
+            if ext not in kinds:
+                continue
+            parts = base.split('/')
+            if parts[-1] == '__init__' and len(parts) > 1:
+                parts.pop()
+            stem = parts[-1]
+            exact = len(parts) >= 2 and tuple(parts[-2:]) in modules
+            if exact:
+                score = 0
+            elif stem in qualified:
+                score = 1
+            elif set(re.split('[-_]', stem)) & qualified:
+                score = 2
+            elif stem in names:
+                score = 3
+            elif set(re.split('[-_]', stem)) & names:
+                score = 4
+            else:
+                continue
+            test = 'tests' in parts or stem.startswith('test_') or stem.endswith('_test')
+            vendor = any(part in ('vendor', 'vendored', 'third_party') for part in parts)
+            yield vendor, score, test, len(parts), path, meta.split()[1].decode('ascii')
+
+    selected = heapq.nsmallest(args.limit + 1, candidates())
+    more = len(selected) > args.limit
+    selected = selected[:args.limit]
+    left = args.chars or 0
+    blobs = dict(review_blobs('.', {row[-1] for row in selected}, left * 4)) if left else {}
+    paths, files, lines = [], [], []
+    for *_, path, oid in selected:
+        paths.append(path)
+        lines.append(path)
+        data = blobs.get(oid)
+        if data is None or b'\0' in data:
+            continue
+        try:
+            body = data.decode()
+        except UnicodeDecodeError:
+            continue
+        if len(body) <= left:
+            files.append(dict(path=path, text=body))
+            left -= len(body)
+    if more:
+        lines.append('+ more')
+    for file in files:
+        lines.extend(('@@ ' + file['path'], file['text'].removesuffix('\n')))
+    emit(args, dict(source='index', searched=paths, files=files, more=more), lines)
+    return 0 if paths else 1
+
+
 def path_source(value):
     if value.startswith('@') and len(value) > 1:
         return value[1:]
