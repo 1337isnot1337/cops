@@ -38,6 +38,49 @@ def task_prompt(task, paths, files):
     return '\n\n'.join(parts)
 
 
+def index_entries():
+    """Yield NUL-terminated records in bounded blocks, including across UTF-8 splits."""
+    import os
+    import subprocess
+    import tempfile
+    import threading
+    from cops import CopsError
+
+    cmd = ['git', 'ls-files', '--stage', '-z']
+    with tempfile.TemporaryFile() as errors, subprocess.Popen(
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors,
+        env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+    ) as proc:
+        # Keep the CLI's existing Git timeout while draining stdout incrementally.
+        expired = False
+
+        def stop():
+            nonlocal expired
+            if proc.poll() is None:
+                expired = True
+                proc.kill()
+
+        timer = threading.Timer(30, stop)
+        timer.start()
+        try:
+            pending = b''
+            while block := proc.stdout.read(131072):
+                records = (pending + block).split(b'\0')
+                pending = records.pop()
+                yield from records
+            status = proc.wait()
+            if expired:
+                raise subprocess.TimeoutExpired(cmd, 30)
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+        if status or pending:
+            errors.seek(0)
+            reason = errors.read(1200).decode(errors='replace').strip()
+            raise CopsError(f'git ls-files: {reason or "incomplete index listing"}')
+
+
 def task_brief(args):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
@@ -69,12 +112,10 @@ def task_brief(args):
     kinds = LANGUAGES.keys() | {'md', 'rst'}
     qualified = {right for _, right in modules}
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
-
     keywords = names | qualified
 
     def candidates():
-        entries = run(['git', 'ls-files', '--stage', '-z'], binary=True).stdout
-        for entry in entries.split(b'\0'):
+        for entry in index_entries():
             if not entry.startswith(b'100'):
                 continue
             meta, _, raw = entry.partition(b'\t')

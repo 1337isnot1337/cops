@@ -89,3 +89,19 @@ class BriefTests(unittest.TestCase):
         for args in [('-c100001', 'foo'), ('-n101', 'foo'), ('-',)]:
             self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '552', *args,
                                       stdin='x' * 65537, status=2), '')
+
+    def test_late_matches_outrank_early_entries_across_index_blocks(self):
+        oid = self.cmd('git', 'rev-parse', ':src/project/foo.py').strip()
+        entries = [f'aaa/test_thing_{i}.py' for i in range(4000)]
+        entries.extend(['zzz/thing/__init__.py', 'zzz/thing.py', 'zzz/test-thing.py'])
+        records = ''.join(f'100644 {oid}\t{path}\0' for path in sorted(entries))
+        self.cmd('git', 'update-index', '-z', '--index-info', stdin=records)
+        result = self.cli('zzz.thing', '-n3', '-c9')
+        self.assertTrue(result['more'])
+        self.assertEqual(result['searched'][:2], ['zzz/thing.py', 'zzz/thing/__init__.py'])
+        self.assertEqual(result['files'], [{'path': 'zzz/thing.py', 'text': 'café = 2\n'}])
+
+    def test_failed_index_listing_does_not_print_a_partial_prompt(self):
+        self.env['GIT_DIR'] = str(self.root / 'absent')
+        output = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', 'foo', status=2)
+        self.assertEqual(output, '')
