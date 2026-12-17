@@ -29,7 +29,7 @@ Codex ran each task with and without cops on Linux using GPT-6.2 Sol. [All six r
 | [python-dotenv · three-stage release](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) | 874,230 | 978,779 | +12.0% |
 | **Total tokens** | **1,731,725** | **1,563,738** | **−9.7%** |
 
-<sub>3.30 million tokens across six sessions, including warm-up and cached input. Tested with cops v0.4.0.</sub>
+<sub>cops v0.4.0 · 3.30M tokens including warm-up and cached input · <a href="benchmarks/sustained-results.md#pytest-on-three-upstream-projects">12 more Codex runs with pytest (7.77M tokens)</a></sub>
 
 </div>
 

@@ -21,7 +21,21 @@ Each cell adds the practice turn to the task itself. These are provider input an
 
 The release starts the rename again in a new session, then adds a migration planner and a CI check. The agent using cops made three extra model requests during the CI step. That step accounts for 94,737 of the 104,549 extra tokens on the release.
 
-The [install-only comparison](RUNTIME_COMPARISON.md) and the [pytest reporter studies](PYTEST_FEEDBACK.md) test different ways of using cops. The tables below separate practice from the scored work.
+The [optional-use comparison](RUNTIME_COMPARISON.md) measured what happened when agents chose their own tools. None used cops during the scored work.
+
+## Pytest on three upstream projects
+
+In these separate studies, Codex used the ordinary shell for three successive maintenance requests per session. Each project had two runs with stock pytest and two with the cops reporter enabled. All 12 sessions used GPT-6.2 Sol at low reasoning effort on Linux. The agents received no instructions about the reporter.
+
+| Maintenance task | Stock pytest | With reporter | Token change |
+| --- | ---: | ---: | ---: |
+| [python-dotenv · rename, preview and CI checks](PYTEST_FEEDBACK.md#three-stage-feature-implementation-from-a-clean-checkout) | 1,636,349 | 1,595,276 | −2.51% |
+| [wheel · unpack, pack and retag](wheel_ordinary/README.md#observed-results) | 1,016,343 | 993,887 | −2.21% |
+| [packaging · CI dependency audit](packaging_ordinary/README.md#four-completed-agent-runs) | 1,219,453 | 1,311,150 | +7.52% |
+
+Codex used 7,772,458 input and output tokens across the 12 sessions, including cached input. On packaging, the agents saw shorter test reports but used 92,288 more cached input tokens. One python-dotenv submission hit a grading timeout and passed on recheck. The [python-dotenv records](results/pytest-unhinted-lifecycle.json) include both grades.
+
+[wheel records](wheel_ordinary/results.json) · [packaging records](packaging_ordinary/trial.json)
 
 ## Three-stage workflows
 
