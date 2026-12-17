@@ -264,6 +264,30 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertEqual(pk.returncode, 0, pk.stderr)
         self.assertEqual(pk.stdout, '1 passed, 1 deselected\n')
 
+    def test_explicit_options_in_every_pytest_argument_form_keep_full_report(self):
+        (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -ra\n')
+        self.test.write_text(
+            'import pytest\ndef test_ok(): pass\ndef test_fail(): assert 1 == 2\n'
+            '@pytest.mark.xfail(reason="loose")\ndef test_xpass(): pass\n')
+        compact = self.invoke('-o', 'addopts=')
+        self.assertEqual(compact.returncode, 1, compact.stderr)
+        self.assertNotIn('XPASS', compact.stdout)
+        # A project -ra asked for the xpass reason.
+        self.assertIn('XPASS', self.invoke().stdout)
+        self.test.write_text('def test_ok(): pass\ndef test_fail(): assert 1 == 2\n')
+        (self.root / 'args.txt').write_text('-v\n')
+        for args, addopts in ((('--report-chars=a', '-o', 'addopts='), ''),
+                              (('--report-chars', 'a', '-o', 'addopts='), ''),
+                              (('-o', 'addopts=', '--', 'test_example.py'), '-v'),
+                              (('-o', 'addopts=', '@args.txt'), '')):
+            with self.subTest(args=args, addopts=addopts):
+                self.env['PYTEST_ADDOPTS'] = addopts
+                p = self.invoke(*args)
+                if p.returncode == 4:
+                    self.skipTest(f'this pytest lacks the argument form: {p.stderr.strip()[:80]}')
+                self.assertEqual(p.returncode, 1, p.stderr)
+                self.assertIn('FAILURES', p.stdout)
+
     def test_detail_mode_duration_grouped_warnings_and_caller_breadcrumbs(self):
         self.env['COPS_PYTEST'] = 'detail'
         (self.root / 'helper.py').write_text('def boom(x):\n    raise ValueError(f"bad={x}")\n')

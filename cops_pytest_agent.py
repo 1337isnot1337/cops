@@ -1,6 +1,7 @@
 """Opt-in compact terminal output for ordinary, piped pytest runs."""
 from collections import Counter
 import os
+from pathlib import Path
 import re
 import shlex
 import shutil
@@ -10,7 +11,7 @@ import tempfile
 import pytest
 from _pytest.terminal import TerminalReporter
 
-from cops_pytest import ANSI, Reports, child_trace_plugin, failure_lines, full_report_requested, short
+from cops_pytest import ANSI, Reports, child_trace_plugin, failure_lines, short
 
 SILENT_SUMMARY_MODULES = frozenset(('_hypothesis_pytestplugin', 'xdist.plugin', 'xdist.dsession'))
 SHORT_OPTS_WITH_VALUE = frozenset('kmocpWrnb')
@@ -25,10 +26,26 @@ COLLECTED_LINE = re.compile(
 )
 
 
+def _argfile_words(words, base):
+    # pytest reads @FILE arguments one per line, as argparse does.
+    for word in words:
+        s = str(word)
+        if s.startswith('@') and len(s) > 1:
+            try:
+                lines = (base / s[1:]).read_text().splitlines()
+            except (OSError, UnicodeDecodeError):
+                yield s
+            else:
+                yield from _argfile_words(lines, base)
+        else:
+            yield s
+
+
 def _explicit_options(config):
-    words = (*config.invocation_params.args, *shlex.split(os.environ.get('PYTEST_ADDOPTS', '')))
+    # pytest puts PYTEST_ADDOPTS before the command line arguments.
+    words = (*shlex.split(os.environ.get('PYTEST_ADDOPTS', '')), *config.invocation_params.args)
     flags = {'verbose': False, 'color': False, 'durations': False, 'reportchars': False}
-    it = iter(words)
+    it = _argfile_words(words, Path(config.invocation_params.dir))
     for word in it:
         s = str(word)
         if s == '--':
@@ -49,6 +66,11 @@ def _explicit_options(config):
             next(it, None)
         elif s.startswith('--durations='):
             flags['durations'] = True
+        elif s == '--report-chars':
+            flags['reportchars'] = True
+            next(it, None)
+        elif s.startswith('--report-chars='):
+            flags['reportchars'] = True
         elif s.startswith('--'):
             continue
         elif s.startswith('-') and len(s) > 1:
@@ -378,7 +400,9 @@ def pytest_sessionfinish(session):
         return
     warnings = terminal.stats.get('warnings', [])
     reportchars = session.config.option.reportchars or ''
-    if ('s' in reportchars or 'a' in reportchars) and terminal.stats.get('skipped'):
+    # Keep the reasons a project's -r asked for: skips, xfails and xpasses.
+    if any((char in reportchars or 'a' in reportchars) and terminal.stats.get(key)
+           for char, key in (('s', 'skipped'), ('x', 'xfailed'), ('X', 'xpassed'))):
         return
     if _has_custom_log_output(log, session, terminal):
         log.seek(0, os.SEEK_END)
