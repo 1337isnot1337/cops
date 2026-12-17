@@ -53,6 +53,34 @@ static int mail_membership(json_t *message, json_t *identity, const char *agent,
         }
     }
     if (!broadcast) return 0;
+
+    /* A matching delivery in this agent's inbox proves membership without
+       constructing a receipt for every agent in the project. Include rereads. */
+    json_t *peek = json_pack("{s:O,s:s,s:i,s:b,s:b,s:b}",
+                             "project_key", json_object_get(identity, "project_key"),
+                             "agent_name", agent, "limit", 64, "unread_only", 0,
+                             "mark_read", 0, "include_bodies", 0);
+    json_t *inbox = peek ? mail_tool("fetch_inbox", peek) : NULL;
+    json_decref(peek);
+    if (!json_is_array(inbox)) {
+        if (inbox) fputs("cops: unexpected inbox response\n", stderr);
+        json_decref(inbox);
+        return -1;
+    }
+    size_t index;
+    json_t *entry;
+    json_array_foreach(inbox, index, entry) {
+        if (mail_number(entry, "id") != id) continue;
+        const char *kind = mail_string(entry, "kind");
+        if (kind && !strcmp(kind, "project") && mail_number(message, "project_id") > 0 &&
+            mail_number(entry, "project_id") == mail_number(message, "project_id")) {
+            json_decref(inbox);
+            return 1;
+        }
+    }
+    json_decref(inbox);
+
+    /* Older messages and servers without delivery metadata need the exact receipt. */
     json_t *opts = json_pack("{s:O,s:I}", "project_key", json_object_get(identity, "project_key"),
                              "message_id", (json_int_t)id);
     json_t *receipt = opts ? mail_tool("get_message_delivery_receipt", opts) : NULL;

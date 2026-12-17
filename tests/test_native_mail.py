@@ -165,11 +165,28 @@ class NativeMailTests(unittest.TestCase):
         broadcast = self.resource(recipients=['project:fixture'])
         delivery = {'message_id': 17, 'project_id': 9, 'project_mailbox': {'address': 'project:fixture',
                                                                           'agents': []}}
-        self.assertEqual(self.invoke(171, 17, replies=[broadcast, delivery], status=2).stdout, b'')
+        self.assertEqual(self.invoke(171, 17, replies=[broadcast, [], delivery], status=2).stdout, b'')
         self.assertEqual(self.tool(), ('get_message_delivery_receipt', {'message_id': 17, 'project_key': PROJECT}))
         delivery['project_mailbox']['agents'].append({'agent': AGENT})
-        self.assertEqual(self.invoke(171, 17, replies=[broadcast, delivery, {'message_id': 17, 'read': True}])
+        self.assertEqual(self.invoke(171, 17, replies=[broadcast, [], delivery, {'message_id': 17, 'read': True}])
                          .stdout, b'body\n')
+
+    def test_broadcast_read_uses_scoped_nonconsuming_inbox(self):
+        broadcast = self.resource(recipients=['project:fixture'])
+        row = {'id': 17, 'project_id': 9, 'kind': 'project', 'read_ts': 'already read'}
+        receipt = {'message_id': 17, 'read': True}
+        self.assertEqual(self.invoke(171, 17, replies=[broadcast, [dict(row, id=18), row], receipt]).stdout,
+                         b'body\n')
+        self.assertEqual(self.tool(1), ('fetch_inbox', {**IDENTITY, 'limit': 64, 'unread_only': False,
+                                                      'include_bodies': False, 'mark_read': False}))
+        self.assertEqual(self.tool(), ('mark_message_read', {**IDENTITY, 'message_id': 17}))
+        for other in (dict(row, id=18), dict(row, project_id=10), dict(row, kind='to')):
+            self.assertEqual(self.invoke(171, 17, replies=[broadcast, [other], {}], status=2).stdout, b'')
+            self.assertEqual(self.tool()[0], 'get_message_delivery_receipt')
+        for bad in (None, {}):
+            self.assertEqual(self.invoke(171, 17, replies=[broadcast, bad], status=2).stdout, b'')
+        self.assertEqual(self.invoke(171, 17, replies=[broadcast, [row], dict(receipt, message_id=18)],
+                                     status=2).stdout, b'')
 
     def test_send_reply_idempotency_and_failure_never_replay(self):
         response = {'deliveries': [{'payload': {'id': 44}}]}
