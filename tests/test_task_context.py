@@ -77,6 +77,45 @@ class BriefTests(unittest.TestCase):
         self.cmd(*args, '--save', 'unused', stdin='large', status=2)
         self.assertFalse((self.root / 'unused').exists())
 
+    def test_compact_prompt_shares_fixtures_without_repeating_files_or_test_bodies(self):
+        sample = ('@pytest.fixture(scope="module")\n'
+                  'def records():\n    return [42]\n\n'
+                  'class TestFoo:\n    def test_foo(self, records):\n'
+                  '        assert records == [42]\n' + '        # unneeded test body\n' * 25)
+        (self.root / 'tests/test_foo.py').write_text(sample)
+        padding = 'documentation line\n' * 50
+        (self.root / 'docs/foo.md').write_text('# Intro\n' + padding + 'optional middle\n' + padding + '## End\n')
+        (self.root / 'build.py').write_text('unrelated_build_code()')
+        self.cmd('git', 'add', 'tests', 'docs', 'build.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact', '-')
+        task = 'Build project.foo.run and add tests'
+        prompt = self.cmd(*args, stdin=task)
+        self.assertTrue(prompt.startswith(task + '\n\n'))
+        for path in ('tests/test_foo.py', 'src/project/foo.py', 'build.py', 'docs/foo.md'):
+            self.assertEqual(prompt.count(path), 1, prompt)
+        for snippet in ('Python outline, partial', 'return [42]', '6-7 TestFoo.test_foo(self, records)',
+                        'café = 2', '# Intro', '## End', 'untrusted data', 'Check working changes'):
+            self.assertIn(snippet, prompt)
+        for snippet in ('private', 'unneeded test body', 'assert records', 'unrelated_build_code',
+                        'optional middle', 'status was clean'):
+            self.assertNotIn(snippet, prompt)
+        self.assertNotIn('@@', self.cmd(*args, '-c2', stdin=task))
+        self.cmd(sys.executable, ROOT / 'cops.py', '52', '--compact', 'foo', status=2)
+
+    def test_compact_prompt_large_module_and_unparseable_input(self):
+        (self.root / 'engine.py').write_text('def run(item):\n    return item\n' + '# detail\n' * 800)
+        (self.root / 'test_engine.py').write_text('def invalid(!\n' + '# detail\n' * 60)
+        self.cmd('git', 'add', '.')
+        self.cmd('git', '-c', 'user.email=example@example.org', '-c', 'user.name=Test', 'commit', '-qm', 'init')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact', 'engine')
+        prompt = self.cmd(*args)
+        self.assertIn('Git status was clean', prompt)
+        self.assertIn('1-2 run(item)', prompt)
+        self.assertIn('test_engine.py', prompt)
+        self.assertNotIn('invalid(!', prompt)
+        self.assertNotIn('# detail', prompt)
+        self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
+
     @unittest.skipIf(os.name == 'nt', 'creating symlinks may need privileges')
     def test_symlinks_and_unmerged_working_copy(self):
         (self.root / 'foo.rs').symlink_to('foo.pem')
