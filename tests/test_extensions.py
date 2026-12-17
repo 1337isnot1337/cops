@@ -153,7 +153,7 @@ class ExtensionTests(unittest.TestCase):
         index = self.root / 'build/worker-index.json'
         index.parent.mkdir()
         index.write_bytes(subprocess.check_output([sys.executable, source / 'native/worker_index.py']))
-        modules = {'cops': 'cops.py', 'cops_inspect': 'src/cops_inspect.py'}
+        modules = {'cops': 'src/cops_core.py', 'cops_inspect': 'src/cops_inspect.py'}
         (self.root / 'src').mkdir()
         for path in modules.values():
             shutil.copyfile(source / path, self.root / path)

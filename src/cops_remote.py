@@ -217,7 +217,7 @@ def worker_digest(source, spans):
 
 
 def module_path(directory, name):
-    return directory / 'cops.py' if name == 'cops' else directory / 'src' / f'{name}.py'
+    return directory / 'src' / ('cops_core.py' if name == 'cops' else f'{name}.py')
 
 
 def worker_sources(directory, module, handler):

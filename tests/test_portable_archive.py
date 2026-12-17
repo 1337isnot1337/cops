@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def cli_sources():
     """Follow even lazy imports so a new command can't silently miss a dependency."""
-    pending = {'cops'}
+    pending = {'cops', 'cops_core'}
     sources = {}
     while pending:
         module = pending.pop()
