@@ -70,6 +70,8 @@ def task_brief(args):
     qualified = {right for _, right in modules}
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
 
+    keywords = names | qualified
+
     def candidates():
         entries = run(['git', 'ls-files', '--stage', '-z'], binary=True).stdout
         for entry in entries.split(b'\0'):
@@ -79,28 +81,31 @@ def task_brief(args):
             if not meta.endswith(b' 0'):
                 continue
             path = raw.decode('utf-8', 'replace')
-            if not path.isprintable() or '\ufffd' in path:
-                continue
             base, _, ext = path.casefold().rpartition('.')
             if ext not in kinds:
                 continue
+            folder, slash, stem = base.rpartition('/')
+            if stem == '__init__' and slash:
+                base = folder
+                stem = base.rpartition('/')[-1]
+            # Only split the directory tree for names that could rank.
+            words = stem.replace('-', '_').split('_')
+            if stem not in keywords and keywords.isdisjoint(words):
+                continue
+            if not path.isprintable() or '\ufffd' in path:
+                continue
             parts = base.split('/')
-            if parts[-1] == '__init__' and len(parts) > 1:
-                parts.pop()
-            stem = parts[-1]
             exact = len(parts) >= 2 and tuple(parts[-2:]) in modules
             if exact:
                 score = 0
             elif stem in qualified:
                 score = 1
-            elif set(re.split('[-_]', stem)) & qualified:
+            elif not qualified.isdisjoint(words):
                 score = 2
             elif stem in names:
                 score = 3
-            elif set(re.split('[-_]', stem)) & names:
-                score = 4
             else:
-                continue
+                score = 4
             test = 'tests' in parts or stem.startswith('test_') or stem.endswith('_test')
             vendor = any(part in ('vendor', 'vendored', 'third_party') for part in parts)
             yield vendor, score, test, len(parts), path, meta.split()[1].decode('ascii')
