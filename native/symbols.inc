@@ -378,6 +378,12 @@ struct declaration {
     bool selected;
 };
 
+/* Both declarations use the same per-file line buffer. Keep equal spans. */
+static bool nested_body(const struct declaration *outer, const struct declaration *d) {
+    return outer && outer->first <= d->first && d->last <= outer->last &&
+           (outer->first != d->first || outer->last != d->last);
+}
+
 /* Read each verified source slice. A plus joins with a space and a leading
  * exclamation mark selects the parser's canonical single quotes. */
 static bool declaration_header(struct output *out, struct declaration *d, char **lines) {
@@ -579,6 +585,7 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     }
     bool single = !q->scan && q->paths_count == 1;
     const char *label = (q->focus || q->outline) && !strncmp(path, "./", 2) ? path + 2 : path;
+    const struct declaration *shown = NULL;
     for (size_t i = 0; i < total && !out->overflow; ++i) {
         struct declaration *d = &spans[i];
         if (!d->selected || ++page->definitions <= q->skip || q->count || page->definitions - q->skip > q->limit)
@@ -606,9 +613,14 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
             continue;
         }
         if (q->locations || (q->focus && strchr(d->name, '.'))) append(out, " %s", d->name);
+        if (q->focus && !q->locations && nested_body(shown, d)) {
+            append(out, " [above]\n");
+            continue;
+        }
         append(out, "\n");
         if (q->locations) continue;
         for (long j = d->first; j <= d->last && !out->overflow; ++j) append(out, "%s\n", lines[j]);
+        shown = d;
     }
     bool ok = !out->overflow;
     bool dollar = !strcmp(lang, "javascript") || !strcmp(lang, "typescript") ||

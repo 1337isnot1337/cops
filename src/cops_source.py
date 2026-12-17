@@ -486,7 +486,31 @@ def scope_blocks(grouped, body, *, mark=False, git=None):
     return blocks, errors
 
 
+def body_tracker():
+    """Remember only the last full body in this rendering, never a previous page."""
+    outer = None
+
+    def shown_above(path, first, last, body):
+        nonlocal outer
+        if outer:
+            label, start, end, lines = outer
+            if (label == path and start <= first and last <= end
+                    and (first != start or last != end)):
+                # Focus stores text, scopes store lines. Split a containing body at most once.
+                if isinstance(lines, str):
+                    lines = lines.split('\n')
+                    outer = label, start, end, lines
+                nested = body.split('\n') if isinstance(body, str) else body
+                if lines[first - start:last - start + 1] == nested:
+                    return True
+        outer = path, first, last, body
+        return False
+
+    return shown_above
+
+
 def render_scopes(blocks, single):
+    shown_above = body_tracker()
     previous = None
     for block in blocks:
         path, first, last, name = (block[k] for k in ('path', 'first', 'last', 'name'))
@@ -499,8 +523,12 @@ def render_scopes(blocks, single):
             span += '?'
         if 'matches' in block and first != last:
             span += ':' + ','.join(map(str, block['matches']))
-        yield f'{span} {display(name) if name else "<module>"}'
-        yield from block.get('lines', ())
+        header = f'{span} {display(name) if name else "<module>"}'
+        if body and shown_above(path, first, last, block['lines']):
+            yield header + ' [above]'
+        else:
+            yield header
+            yield from block.get('lines', ())
 
 
 def scope_windows(args, grouped, *, plain_budget=0, git=None):
@@ -557,6 +585,7 @@ def emit_scopes(args, blocks, errors, single, sources, plain_budget, **page):
 
 
 def render(rows, refs, single):
+    shown_above = body_tracker()
     previous = None
     for row in rows:
         if not single and row['path'] != previous:
@@ -570,7 +599,10 @@ def render(rows, refs, single):
         if 'source' in row:
             if '.' in row['name']:
                 span += ' ' + row['name']
-            yield span + '\n' + row['source']
+            if shown_above(row['path'], row['start'], row['end'], row['source']):
+                yield span + ' [above]'
+            else:
+                yield span + '\n' + row['source']
         else:
             yield span + ' ' + row.get('signature', row['name'])
     if refs:
