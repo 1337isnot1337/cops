@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
     Path('job.json').write_text('{"status":"done"}')
     Path('note.md').write_text('# Notes\n\ncontents\n')
     os.utime('job.json', (1000, 1000))
-    with patch.object(cops, 'datetime', wraps=datetime) as clock, patch.object(cops.time, 'time', return_value=2000):
+    with patch('datetime.datetime', wraps=datetime) as clock, patch.object(cops.time, 'time', return_value=2000):
         clock.now.return_value = datetime.fromtimestamp(2000, timezone.utc)
         for old, new in cases:
             original = output(old)
