@@ -12,24 +12,48 @@
 
 **cops** gives your agent [130 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
-Your agent also spends tokens reading the results. cops prints the file path once per block of matches. When several tests fail the same way, it shows the error once and keeps the full failure log on disk.
+Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
-## 167,987 fewer tokens
+## 24.1% less uncached input, 2.5% fewer tokens overall
 
-Codex ran each task with and without cops on Linux using GPT-6.2 Sol. [All six runs passed.](benchmarks/sustained-results.md#full-sessions-on-click-and-python-dotenv)
+Codex ran each task with and without cops on Linux using GPT-6.2 Sol. Token use fell in [6 of 9 pairs](benchmarks/sustained-results.md#nine-paired-comparisons).
 
 <div align="center">
 
-| Task | Without cops | With cops | Token change |
-| :--- | ---: | ---: | ---: |
-| [Click · atomic file writes](benchmarks/sustained-results.md#single-brief-repository-changes) | 562,873 | 370,807 | −34.1% |
-| [python-dotenv · batch rename](benchmarks/sustained-results.md#single-brief-repository-changes) | 294,622 | 214,152 | −27.3% |
-| [python-dotenv · three-stage release](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) | 874,230 | 978,779 | +12.0% |
-| **Total tokens** | **1,731,725** | **1,563,738** | **−9.7%** |
+| Task | Feature | Uncached input | Total tokens |
+| :--- | :--- | ---: | ---: |
+| [Click · Atomic file writes](benchmarks/sustained-results.md#single-brief-repository-changes) | Shell shortcuts | +55.8% | **−34.1%** |
+| [python-dotenv · Batch rename](benchmarks/sustained-results.md#single-brief-repository-changes) | Shell shortcuts | −2.9% | **−27.3%** |
+| [python-dotenv · Migration and CI](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) | Shell shortcuts | −37.3% | **+12.0%** |
+| [python-dotenv · Migration and CI](benchmarks/PYTEST_FEEDBACK.md#three-stage-feature-implementation-from-a-clean-checkout) | Compact pytest | −52.6% | **−2.5%** |
+| [wheel · Unpack, pack and retag](benchmarks/wheel_ordinary/README.md#observed-results) | Compact pytest | −28.4% | **−2.2%** |
+| [packaging · Dependency audit](benchmarks/packaging_ordinary/README.md#four-completed-agent-runs) | Compact pytest | −2.0% | **+7.5%** |
+| **All 18 sessions** | | **−24.1%** | **−2.5%** |
 
-<sub>cops v0.4.0 · 3.30M tokens including warm-up and cached input · <a href="benchmarks/sustained-results.md#pytest-on-three-upstream-projects">12 more Codex runs with pytest (7.77M tokens)</a></sub>
+<sub><a href="benchmarks/sustained-results.md#nine-paired-comparisons">11.07M tokens across both groups</a>, including warm-up and cached input.</sub>
 
 </div>
+
+<details>
+<summary>Token changes for 9 individual release tasks</summary>
+
+The totals above already include these steps. Each task links to the prompt Codex received.
+
+| Project | Task | Shell shortcuts | Compact pytest |
+| :--- | :--- | ---: | ---: |
+| python-dotenv | [Rename keys in bulk](benchmarks/dotenv_lifecycle/1-rename.txt) | +22.9% | −1.5% |
+| python-dotenv | [Preview a migration](benchmarks/dotenv_lifecycle/2-review.txt) | −20.3% | −3.5% |
+| python-dotenv | [Check a release manifest in CI](benchmarks/dotenv_lifecycle/3-integration.txt) | +24.0% | −2.7% |
+| wheel | [Unpack nested files](benchmarks/wheel_tuple/1.txt) | — | +22.5% |
+| wheel | [Pack a distribution](benchmarks/wheel_tuple/2.txt) | — | −2.5% |
+| wheel | [Update compatibility tags](benchmarks/wheel_tuple/3.txt) | — | −15.9% |
+| packaging | [Match dependencies to CI targets](benchmarks/packaging_ordinary/1.txt) | — | +67.8% |
+| packaging | [Audit a requirements file](benchmarks/packaging_ordinary/2.txt) | — | +14.8% |
+| packaging | [Export the audit as JSON](benchmarks/packaging_ordinary/3.txt) | — | −17.7% |
+
+[Shell token counts](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) · [Pytest token counts](benchmarks/sustained-results.md#nine-release-tasks-with-compact-pytest)
+
+</details>
 
 <a name="agent-setup"></a>
 ## Set it up once
@@ -42,6 +66,23 @@ Enable compact search and pytest output.
 Use cops by default in all my projects and future sessions.
 Save that preference in your global instructions.
 ```
+
+## Recorded terminal calls
+
+Each replay counts the command and the text the agent gets back.
+
+<div align="center">
+
+| Token change | Recorded work | Sample |
+| ---: | :--- | ---: |
+| **−27.4%** | [Search code with surrounding lines](benchmarks/CONTEXT_OUTPUT_REPLAY.md) | 515 searches |
+| **−22.4%** | [List files in a repository](benchmarks/rg_file_lists/README.md) | 93 lists |
+| **−10.2%** | [Read large sections of python-dotenv](benchmarks/source-refs.md) | 18 reads |
+| **−5.7%** | [Inspect directory contents and permissions](benchmarks/ls_prefix/README.md#captured-shell-displays) | 483 listings |
+| **−4.3%** | [Read line ranges in TOMLKit](benchmarks/source-ranges.md#replaying-delivered-source-reads) | 115 reads |
+| **−2.4%** | [Send shell output back to Codex](benchmarks/code_mode_wrappers/frames.md#historical-cost) | 12,091 calls |
+
+</div>
 
 ## GitHub Sponsors
 
