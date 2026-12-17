@@ -7,10 +7,10 @@
 
 <p align="center">
   <a href="https://github.com/1337isnot1337/cops/releases/latest"><img src="https://img.shields.io/github/v/release/1337isnot1337/cops?style=flat-square&amp;color=2878d7" alt="Latest release"></a>
-  <a href="docs/reference.md#install-in-the-agent-shell"><img src="https://img.shields.io/badge/platform-Linux-2878d7?style=flat-square" alt="Linux"></a>
+  <a href="docs/portable.md"><img src="https://img.shields.io/badge/Python-3.11%2B-2878d7?style=flat-square" alt="Python 3.11 or newer"></a>
 </p>
 
-**cops** gives your agent [130 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
+**cops** gives your agent [131 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
 Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
@@ -54,6 +54,8 @@ The totals above already include these steps. Each task links to the prompt Code
 [Shell token counts](benchmarks/sustained-results.md#three-stage-upstream-release-workflow) · [Pytest token counts](benchmarks/sustained-results.md#nine-release-tasks-with-compact-pytest)
 
 </details>
+
+See the [Astra workflow trials](benchmarks/workloads.md) for complete token counts, including cases where cops cost more. The [portable Python CLI](docs/portable.md) runs without a compiler.
 
 <a name="agent-setup"></a>
 ## Set it up once
