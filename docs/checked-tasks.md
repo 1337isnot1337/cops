@@ -62,9 +62,9 @@ python3 "$COPSDIR/tools/checked_task.py" --proposal \
   -R '54 -t "retry,timeout" run.log.gz' < ../task.txt
 ```
 
-Use one numeric read per `-R` or `--read`. The tool splits each string using POSIX quoting rules. No shell expands it. Paths are relative to the current directory. The reads replace automatic index selection and can include ignored files. Check the output for private information before sharing it. Add `--summary` for just the complete byte count, number of reads and Git status.
+Use one numeric read per `-R` or `--read`. The tool splits each string using POSIX quoting rules. Use forward slashes or quote a Windows path inside the read to preserve backslashes. No shell expands it. Paths are relative to the current directory. The reads replace automatic index selection and can include ignored files. Check the output for private information before sharing it. Add `--summary` for just the complete byte count, number of reads and Git status.
 
-The same [limits as `55 -p`](portable.md#prepare-a-task-before-an-agent-starts) apply. A failed read stops the handoff. Once you have inspected the preview, you can use the same selection with `--check` and `--agent`. The caller still requires a clean checkout. A repeated source excerpt can cost tokens on every later request. Choose evidence that lets the agent finish a step without reading those files again.
+The same [limits as `55 -p`](portable.md#prepare-a-task-before-an-agent-starts) apply. A failed read stops the handoff. Once you have inspected the preview, you can use the same selection with `--check` and `--agent`. The caller still requires a clean checkout. A repeated source excerpt can cost tokens on every later request. Choose evidence that lets the agent finish a step without reading those files again. In [one paired test](../benchmarks/lookups.md), adding the argument parser, callers and test helpers saved more tokens than shortening the initial request.
 
 ## PowerShell
 

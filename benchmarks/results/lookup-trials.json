@@ -1,6 +1,12 @@
 {
   "optional": {
     "revision": "78da349fa68360278dca07370223ef21f720ae3a",
+    "files": {
+      "runner": "agents.py",
+      "tasks": "agent_lookup_task.py",
+      "adapter": "agent_adapter.py",
+      "primer": "lookup_primer.txt"
+    },
     "plan_sha256": "c0230b082de17c5c0772aecc94718e25372a484c2a01b46255f36a2f60042879",
     "model": "gpt-6.3-astra",
     "effort": "medium",
@@ -253,6 +259,12 @@
   },
   "prepared": {
     "revision": "eda90b2fa7c61fd4a04c32496e78c6205ff88326",
+    "files": {
+      "runner": "agents.py",
+      "tasks": "agent_lookup_task.py",
+      "adapter": "lookup_packets.py",
+      "primer": "lookup_primer.txt"
+    },
     "plan_sha256": "2ae11fb1f766556164fe5886ab0b95fd20129567469a387e15582d3f60d959c3",
     "model": "gpt-6.3-astra",
     "effort": "medium",

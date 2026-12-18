@@ -4,6 +4,8 @@ A short command can still add a model request. A request can include the task, e
 
 ## Live comparisons
 
+A [separate test of prepared reads](lookups.md) compares the same task with and without selected source. It includes the in-place edits that cost 24.1% more and the checked patches that took fewer calls.
+
 The [complete workflow comparison](#complete-workflow-comparison) measured 67.4% fewer tokens across ten pairs. Most of the difference came from sending the same context fewer times. The earlier trials below show how the result changed as we moved work out of the conversation. The [study design](#study-design) accounts for interrupted starts.
 
 | Trial | Shell tokens | Cops tokens | Change | Completed exec calls, shell → cops | Correct attempts |

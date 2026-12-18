@@ -2,10 +2,42 @@
 import argparse
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
+import subprocess
 
-from agent_report import ARMS, summary
+if __package__:
+    from .agent_report import ARMS, summary
+else:
+    from agent_report import ARMS, summary
+
+
+RUNS = {
+    'optional': ('agent_lookup_task', 'agent_adapter', 'lookup_primer.txt'),
+    'prepared': ('agent_lookup_task', 'lookup_packets', 'lookup_primer.txt'),
+    'edit': ('agent_maintenance_task', 'agent_maintenance_task', 'maintenance_primer.txt'),
+    'checked': ('maintenance_proposals', 'maintenance_proposals', 'maintenance_primer.txt'),
+    'coverage': ('maintenance_coverage', 'maintenance_coverage', 'maintenance_primer.txt'),
+    'click': ('maintenance_click', 'maintenance_click', 'maintenance_primer.txt'),
+}
+
+
+def verify_sources(name, revision, plan):
+    if name not in RUNS or not re.fullmatch('[a-f0-9]{40}', revision):
+        raise ValueError('provide a known study and its full source revision')
+    tasks, adapter, primer = RUNS[name]
+    files = dict(runner='agents.py', tasks=tasks + '.py', adapter=adapter + '.py', primer=primer)
+    hashes = {}
+    for field, filename in files.items():
+        data = subprocess.check_output(['git', '--no-replace-objects', 'show',
+                                        f'{revision}:benchmarks/{filename}'],
+                                       cwd=Path(__file__).resolve().parent, timeout=10)
+        hashes[field] = sha256(data).hexdigest()
+    if (hashes != {**plan['source_sha256'], 'primer': plan['primer_sha256']}
+            or sha256(plan['primer'].encode()).hexdigest() != hashes['primer']):
+        raise ValueError('benchmark revision does not match the recorded plan')
+    return files
 
 
 def attempts(folder):
@@ -20,11 +52,10 @@ def attempts(folder):
         yield {key: usage[key] for key in ('input_tokens', 'cached_input_tokens', 'output_tokens')}
 
 
-def report(revision, root):
-    if not re.fullmatch('[a-f0-9]{40}', revision):
-        raise ValueError('provide the full source revision')
+def report(name, revision, root):
     raw = (root / 'plan.json').read_bytes()
     plan = json.loads(raw)
+    files = verify_sources(name, revision, plan)
     records = [json.loads(line) for line in (root / 'results.jsonl').read_bytes().splitlines()]
     rows = summary(plan, records)['rows']
     checked = []
@@ -41,7 +72,11 @@ def report(revision, root):
                 or row['total_tokens'] != usage['input_tokens'] + usage['output_tokens']):
             raise ValueError('usage differs from recorded provider totals')
         prep = folder / 'preparation.json'
+        if prep.exists() != (name in ('prepared', 'edit') and row['arm'] == 'treatment'):
+            raise ValueError('missing or unexpected separate preparation record')
         seconds = json.loads(prep.read_bytes())['seconds'] if prep.exists() else 0
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError('invalid preparation time')
         checked.append(dict(pair=row['pair'], task=row['task'], seed=row['seed'], position=row['position'],
                             arm=row['arm'], status=row['status'], correct=row['correct'], attempts=len(starts),
                             **usage, total_tokens=row['total_tokens'], tool_calls=row['tool_calls'],
@@ -55,7 +90,8 @@ def report(revision, root):
         summed['uncached_plus_output'] = summed['total_tokens'] - summed['cached_input_tokens']
         summed['seconds'] = round(sum(r['run_seconds'] + r['separate_prep_seconds'] for r in group), 6)
         totals[arm] = summed
-    return dict(revision=revision, plan_sha256=sha256(raw).hexdigest(), model=plan['model'], effort=plan['effort'],
+    return dict(revision=revision, files=files, plan_sha256=sha256(raw).hexdigest(),
+                model=plan['model'], effort=plan['effort'],
                 order_seed=plan['order_seed'], timeout=plan['timeout'], totals=totals, rows=checked)
 
 
@@ -65,5 +101,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if len(args.runs) % 3 or len(set(args.runs[::3])) != len(args.runs[::3]):
         parser.error('expected unique NAME REVISION RUN_DIRECTORY triples')
-    print(json.dumps({name: report(rev, Path(path)) for name, rev, path in
+    print(json.dumps({name: report(name, rev, Path(path)) for name, rev, path in
                       zip(args.runs[::3], args.runs[1::3], args.runs[2::3])}, indent=2))
