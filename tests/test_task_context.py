@@ -143,6 +143,19 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(limited.count('\n@@ '), 2)
         self.assertIn('@@ docs/foo.md', limited)
 
+    def test_related_does_not_expand_imports_for_an_incidental_word(self):
+        (self.root / 'src/project/format.py').write_bytes(b'from .tool import render\n')
+        (self.root / 'src/project/tool.py').write_bytes(b'def render(): return "source"\n')
+        (self.root / 'tests/conftest.py').write_bytes(b'CONFIG = 12\n')
+        self.cmd('git', 'add', 'src/project/format.py', 'src/project/tool.py', 'tests/conftest.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related')
+        loose = self.cmd(*args, 'Change output format')
+        named = self.cmd(*args, 'Change format.py')
+        self.assertIn('from .tool import render', loose)
+        for evidence in ('def render()', 'CONFIG = 12'):
+            self.assertNotIn(evidence, loose)
+            self.assertIn(evidence, named)
+
     def test_related_selects_complete_named_apis_from_large_local_modules(self):
         source = self.root / 'src/project'
         (source / 'foo.py').write_bytes(b'from project.impl import run\nimport project.legacy\n')

@@ -633,7 +633,9 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
             paths = list(dict.fromkeys(focused + paths))[:limit]
     blobs = dict(review_blobs('.', {row[-1] for row in selected}, blob_limit, require_all=True)) if left else {}
     inferred, dependencies = {}, set()
-    if related and not files and len(pinned) < limit:
+    # A loose word like "format" should not bring in a module's imports,
+    # test setup and guides. Keep shorthand requests like "Implement parser".
+    if related and not files and len(pinned) < limit and (not loose or len(text.split()) <= 2):
         # Share syntax between import selection, outlines and exact excerpts.
         # Bound the retained source across all trees and discard it after this request.
         cache = {}
