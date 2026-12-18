@@ -40,6 +40,8 @@ def add_source(commands):
                                 help='show signatures instead of bodies, keeping reference lines')
             detail.add_argument('-d', '--diff', action='store_true',
                                 help='compare one definition in OLD NEW (up to 4096 lines each), no references')
+            detail.add_argument('-e', '--grep', metavar='PATTERN',
+                                help='show numbered lines matching a Python regex in each definition, no references')
             p.add_argument('names', metavar='NAME[,NAME...]', help='exact name or qualified name, e.g. Client.fetch')
             refs = p.add_mutually_exclusive_group()
             refs.add_argument('-r', '--refs', type=int,
@@ -608,6 +610,8 @@ def render(rows, refs, single):
                 yield span + '\n' + row['source']
         else:
             yield span + ' ' + row.get('signature', row['name'])
+            for hit in row.get('matches', ()):
+                yield f"{hit['line']}:{hit['text']}"
     if refs:
         yield 'refs'
     if len({row['path'] for row in rows}) > 1:
@@ -724,6 +728,15 @@ def source_read(args, *, plain_budget=0, candidates=None):
         if args.refs not in (None, 0):
             raise ValueError('--diff does not show references')
         args.refs = 0
+    elif getattr(args, 'grep', None) is not None:
+        if args.refs is not None:
+            raise ValueError('--grep does not accept --refs or --all-refs')
+        import re
+        try:
+            args.grep = re.compile(args.grep)
+        except (re.error, OverflowError, RecursionError) as error:
+            raise ValueError(f'invalid --grep pattern: {error}') from None
+        args.refs = 0
     elif args.command == 'focus' and args.refs is None:
         args.refs = REF_LIMIT
     if getattr(args, 'git', False):
@@ -737,7 +750,8 @@ def source_read(args, *, plain_budget=0, candidates=None):
 def read_sources(args, plain_budget, candidates, git=None):
     focus = args.command == 'focus'
     diff = getattr(args, 'diff', False)
-    locations = args.locations
+    grep = getattr(args, 'grep', None)
+    locations = args.locations or grep is not None
     counting = args.count
     signatures = focus and args.signatures
     names, terms = [], set()
@@ -831,6 +845,9 @@ def read_sources(args, plain_budget, candidates, git=None):
                     continue
             if locations:
                 item = {k: v for k, v in item.items() if k in ('name', 'start', 'end', 'incomplete')}
+            if grep is not None:
+                item['matches'] = [dict(line=n, text=lines[n - 1]) for n in range(item['start'], item['end'] + 1)
+                                   if grep.search(lines[n - 1])]
             rows.append(dict(path=path, **item))
         if focus and args.refs:
             expr = dollar if language(path) in ('javascript', 'typescript', 'tsx', 'java') else pattern
