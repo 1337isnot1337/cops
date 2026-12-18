@@ -39,7 +39,7 @@ in src/cops_reads.py and the two existing test modules. The caller runs unittest
 Git checks. Return a single patch under the instructions below, without changing files yourself."""
 
 
-def launch(arm, directory, private_directory, prompt, model, effort, *, reads=READS):
+def launch(arm, directory, private_directory, prompt, model, effort, *, reads=READS, pytest=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', PYTHONDONTWRITEBYTECODE='1')
     for cmd in (['init', '-q'], ['add', '-f', '.'],
@@ -50,7 +50,13 @@ def launch(arm, directory, private_directory, prompt, model, effort, *, reads=RE
     task.write_text(prompt, encoding='utf-8')
     selector = ['--no-context'] if arm == 'control' else [arg for read in reads for arg in ('-R', read)]
     # The caller runs submitted tests in a separate offline namespace.
-    verify = _sandbox([(directory, '/work')], '/work') + ['-m', 'unittest', 'discover', '-s', 'tests']
+    verify = _sandbox([(directory, '/work')], '/work') + ['-m']
+    if pytest:
+        verify = ['PYTHONPATH=/work/src', 'PYTEST_DISABLE_PLUGIN_AUTOLOAD=1', *verify,
+                  'pytest', '-q', '-p', 'no:cacheprovider',
+                  '-W', 'ignore:Passing a non-Collection iterable to parametrize is deprecated', 'tests']
+    else:
+        verify.extend(('unittest', 'discover', '-s', 'tests'))
     args = [sys.executable, '-IBS', root / 'tools/checked_task.py', '--task-file', task, *selector,
             '--proposal', '--precheck', '--attempts', '2', '--check', 'env', '-i', 'PATH=' + os.defpath,
             'LANG=C.UTF-8', 'HOME=/tmp', 'COPS_SOURCE_CACHE=0', *verify, '--agent',
