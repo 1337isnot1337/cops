@@ -89,6 +89,30 @@ struct recent_entry {
     char name[NAME_MAX + 1];
 };
 
+static bool latest_stat(int fd, const char *name, struct recent_entry *entry) {
+    struct stat st;
+    if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) ||
+        st.st_mtim.tv_sec < INT64_MIN / 1000000000 ||
+        st.st_mtim.tv_sec >= INT64_MAX / 1000000000) return false;
+    entry->ns = (int64_t)st.st_mtim.tv_sec * 1000000000 + st.st_mtim.tv_nsec;
+    entry->size = st.st_size;
+    entry->mode = st.st_mode;
+    return true;
+}
+
+static void latest_row(struct output *out, bool json, bool comma, const char *name,
+                       const struct recent_entry *details) {
+    if (json && comma) append(out, ",");
+    if (details) {
+        file_metadata(out, json, details->ns, details->size, details->mode);
+        append(out, json ? ",\"name\":" : " ");
+    }
+    if (json || !py_printable(name)) write_json_string(out, name);
+    else append(out, "%s", name);
+    if (!json) append(out, "\n");
+    else if (details) append(out, "}");
+}
+
 /* ls -t normally sorts and prints the entire directory. In a short page we
  * can keep just the requested names and reuse the same lstat for -l. */
 static int latest_page(const char *const cmd[], const char *dir, size_t limit, bool all, bool details,
@@ -109,42 +133,27 @@ static int latest_page(const char *const cmd[], const char *dir, size_t limit, b
         }
         const char *name = entry->d_name;
         if (*name == '.' && (!all || !strcmp(name, ".") || !strcmp(name, ".."))) continue;
-        struct stat st;
-        if (fstatat(dirfd(folder), name, &st, AT_SYMLINK_NOFOLLOW) ||
-            st.st_mtim.tv_sec < INT64_MIN / 1000000000 ||
-            st.st_mtim.tv_sec >= INT64_MAX / 1000000000) goto done;
+        struct recent_entry item;
+        if (!latest_stat(dirfd(folder), name, &item)) goto done;
         if (clock_ms() >= until) {
             rc = capture_timeout(cmd, 30);
             goto done;
         }
-        int64_t ns = (int64_t)st.st_mtim.tv_sec * 1000000000 + st.st_mtim.tv_nsec;
         size_t pos = count;
-        while (pos && (page[pos - 1].ns < ns ||
-               (page[pos - 1].ns == ns && strcmp(name, page[pos - 1].name) < 0))) --pos;
+        while (pos && (page[pos - 1].ns < item.ns ||
+               (page[pos - 1].ns == item.ns && strcmp(name, page[pos - 1].name) < 0))) --pos;
         if (pos == limit) continue;
         if (strlen(name) > NAME_MAX) goto done;
         if (count < limit) ++count;
         memmove(page + pos + 1, page + pos, (count - pos - 1) * sizeof(*page));
-        page[pos].ns = ns;
-        page[pos].size = st.st_size;
-        page[pos].mode = st.st_mode;
-        strcpy(page[pos].name, name);
+        strcpy(item.name, name);
+        page[pos] = item;
     }
-    out->capacity = 8192;
-    out->json = json;
     if (json) append(out, details ? "{\"entries\":[" : "{\"names\":[");
     for (size_t i = 0; i < count; ++i) {
         const struct recent_entry *e = page + i;
         if (!valid_utf8(e->name)) goto done;
-        if (i && json) append(out, ",");
-        if (details) {
-            file_metadata(out, json, e->ns, e->size, e->mode);
-            append(out, json ? ",\"name\":" : " ");
-        }
-        if (json || !py_printable(e->name)) write_json_string(out, e->name);
-        else append(out, "%s", e->name);
-        if (!json) append(out, "\n");
-        else if (details) append(out, "}");
+        latest_row(out, json, i != 0, e->name, details ? e : NULL);
     }
     if (json) append(out, "]}\n");
     rc = 0;
@@ -154,11 +163,14 @@ done:
     return rc;
 }
 
-static int fs_latest_names(struct capture *c, long limit, bool json, struct output *out) {
+/* Keep ls collation and wrapper order. Only stat the requested page for -l. */
+static int fs_latest_names(struct capture *c, long limit, const char *dir, bool json, struct output *out) {
     FILE *stream = fdopen(c->out_fd, "r");
     if (!stream) return DEFER;
     c->out_fd = -1; /* fclose owns the descriptor now. */
-    if (json) append(out, "{\"names\":[");
+    int fd = dir ? open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1;
+    if (dir && fd < 0) { fclose(stream); return DEFER; }
+    if (json) append(out, dir ? "{\"entries\":[" : "{\"names\":[");
     int rc = 0;
     char *name = NULL;
     size_t cap = 0;
@@ -167,23 +179,16 @@ static int fs_latest_names(struct capture *c, long limit, bool json, struct outp
             if (!feof(stream)) rc = DEFER;
             break;
         }
-        if (!valid_utf8(name)) {
-            rc = DEFER; /* Python's surrogateescape for undecodable filename bytes. */
+        struct recent_entry item;
+        if (!valid_utf8(name) || (dir && (strchr(name, '/') || !latest_stat(fd, name, &item)))) {
+            rc = DEFER;
             break;
         }
-        if (json) {
-            if (i) append(out, ",");
-            write_json_string(out, name);
-        } else {
-            if (py_printable(name))
-                append(out, "%s", name);
-            else
-                write_json_string(out, name);
-            append(out, "\n");
-        }
+        latest_row(out, json, i != 0, name, dir ? &item : NULL);
     }
     if (json) append(out, "]}\n");
     free(name);
+    if (fd >= 0) close(fd);
     fclose(stream);
     return rc;
 }
@@ -294,21 +299,19 @@ static int fs_scan(int id, int argc, char **argv, bool json, struct output *out)
         ls[4] = "--";
         ls[5] = with_slash;
     }
+    out->capacity = 8192;
+    out->json = json;
     if (limit <= 128 && system_ls()) {
         int rc = latest_page(ls, with_slash, (size_t)limit, all, details, json, out);
         free(with_slash);
         return rc;
-    }
-    if (details) {
-        free(with_slash);
-        return DEFER;
     }
     struct capture c;
     int rc = capture_argv(ls, NULL, false, 30000, &c);
     if (rc == 124) rc = capture_timeout(ls, 30);
     if (!rc) {
         rc = fs_scan_status(&c, false);
-        if (!rc) rc = fs_latest_names(&c, limit, json, out);
+        if (!rc) rc = fs_latest_names(&c, limit, details ? with_slash : NULL, json, out);
         capture_close(&c);
     }
     free(with_slash);

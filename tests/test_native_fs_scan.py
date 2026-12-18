@@ -99,10 +99,23 @@ class NativeFsScanTests(unittest.TestCase):
             os.utime(path, ns=(ns, ns))
         for limit in (1, 5, 128, 150):
             with self.subTest(limit=limit):
-                result = self.compare('621', '-l', '.', str(limit), native_only=limit < 150)
+                result = self.compare('621', '-l', '.', str(limit))
                 rows = json.loads(result.stdout)['entries']
                 self.assertEqual(len(rows), limit)
                 self.assertEqual(rows, sorted(rows, key=lambda row: (-row['mtime_ns'], row['name'])))
+
+    def test_long_listing_preserves_external_order_and_stops_at_limit(self):
+        commands = self.cwd / 'bin'
+        commands.mkdir()
+        program = commands / 'ls'
+        program.write_text("#!/bin/sh\nprintf 'z\\0a\\0not-on-disk\\0'\n")
+        program.chmod(0o755)
+        (self.cwd / 'a').touch()
+        (self.cwd / 'z').symlink_to('missing')
+        result = self.compare('621', '-l', '.', '2', command_dir=commands)
+        rows = json.loads(result.stdout)['entries']
+        self.assertEqual([(r['name'], r['type']) for r in rows], [('z', 'link'), ('a', 'file')])
+        self.compare('121', '-l', '.', '1', command_dir=commands)
 
     def test_unicode_and_non_utf8_listing(self):
         for name in ('café', 'no\u00a0break', 'a\u200db'):
