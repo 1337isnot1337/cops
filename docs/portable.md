@@ -87,7 +87,7 @@ with gzip.open(FILE, "rb") as source:
 | --- | --- |
 | Python outlines and definitions, exact ranges, JSON and JSONL, file metadata and hashes | Python standard library. Use explicit files to avoid directory searches. |
 | Git status, review and task context | Git on PATH. Mixed revision and working file reads with `-G` use Git's `cat-file --batch-command -Z`. Use forward slashes for Git paths. On Windows, `--include` and `--excerpt` also accept relative paths such as `.\src\app.py`. Qualify a one-letter branch as `refs/heads/X:path` to distinguish it from a drive. |
-| Recursive search and source discovery | ripgrep on PATH |
+| Recursive search and source discovery | ripgrep on PATH. For compact numbered results on macOS or Linux, build [the optional C formatter](reference.md#ripgrep-and-diagnostic-output) from the source checkout. |
 | `26` and `526` | pytest in the selected Python environment. Failed checks retain their log. |
 | Non-Python syntax parsing | Optional parsers described in the [reference](reference.md#install-in-the-agent-shell) |
 | SSH and GitHub queries | The corresponding external client and its usual configuration |

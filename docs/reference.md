@@ -377,9 +377,21 @@ A session keeps up to 8 MiB of private history. Give each agent its own director
 
 ### Ripgrep and diagnostic output
 
-For numbered ripgrep context, `make install-context BINDIR=/path/to/agent/bin` installs the optional `g` command in that directory. For example, `g -n -C3 parse src` gives contiguous source lines once per group. Its header lists the original line range and the matching line numbers.
+On Linux or macOS, run `make install-context BINDIR=/path/to/agent/bin` in the source checkout to install `g`. The standalone formatter needs Make and a C17 compiler. For searches, put `rg` on PATH. Choose a directory where the name `g` is free.
 
-`g --unpack` restores the original stdout bytes. Ordinary `rg --heading` is also inexpensive for multi-file results. [Compared commands, recovery and timings](../benchmarks/CONTEXT_OUTPUT.md) · [515 held-out searches and individual regressions](../benchmarks/CONTEXT_OUTPUT_REPLAY.md)
+`g -n parse src` can show a shared path once, followed by numbered hits. In this example the third hit is on line 20. A leading colon advances one line.
+
+```text
+@@4	src/reader.c:
+7:static int parse(void);
+19:    parse();
+:    parse();
+427:    return parse();
+```
+
+Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,15` marks hits at 12 and 15 and `@@10-16:*` means every line matched. To filter ordinary rows first, put `g --pack` at the end of the pipeline. This version of `g --unpack` restores stdout bytes from both current and older formats.
+
+Ordinary `rg --heading` also cuts repeated paths. [Compared commands, recovery and timings](../benchmarks/CONTEXT_OUTPUT.md) · [515 held-out searches and individual regressions](../benchmarks/CONTEXT_OUTPUT_REPLAY.md)
 
 For complete filename lists, `g --paths` groups adjacent files in the same directory. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token.
 

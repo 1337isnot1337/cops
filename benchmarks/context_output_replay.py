@@ -28,11 +28,21 @@ def emitted_blocks(packed):
     # Consume the counted literal body so header-shaped source cannot become a new block.
     lines = io.BytesIO(packed)
     for line in lines:
-        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):([0-9,]*)\t(.*)\n', line)
+        sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t(.+:)\n', line)
+        if sparse:
+            rows = [next(lines) for _ in range(int(sparse[1]))]
+            source, previous = [], 0
+            for row in rows:
+                number, body = row.split(b':', 1)
+                previous = int(number) if number else previous + 1
+                source.append(sparse[2] + str(previous).encode() + b':' + body)
+            yield b''.join(source), line + b''.join(rows)
+            continue
+        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,]*)\t(.*)\n', line)
         if h is None:
             continue
         first, last = int(h[1]), int(h[2])
-        matches = {int(v) for v in h[3].split(b',') if v}
+        matches = range(first, last + 1) if h[3] == b'*' else {int(v) for v in h[3].split(b',') if v}
         source, emitted = [], [line]
         for i in range(first, last + 1):
             body = next(lines)

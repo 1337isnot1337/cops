@@ -1,6 +1,23 @@
-# Native context output prototype
+# Native search output
 
-Build the optional terminal formatter with `make build/cops-context`. Use `make install-context BINDIR=/path/to/agent/bin` to give the binary the one-token name `g` on an agent’s PATH. The target preserves any existing command with that name. It accepts ordinary ripgrep arguments, passes them unchanged to `rg`, and compacts consecutive numbered result lines. Use `g --exec COMMAND ARG...` to format the final stdout of an existing command or shell pipeline. Both forms pass through the command's stderr and shell exit status. The formatter may buffer up to 64 result rows per block, so stdout and stderr may interleave differently. Use this format at the point where an agent reads the result. Programs that consume conventional ripgrep rows can read the expanded stream.
+Build the optional terminal formatter with `make build/cops-context`. Use `make install-context BINDIR=/path/to/agent/bin` to give the binary the one-token name `g` on an agent’s PATH. The target preserves any existing command with that name. The formatter passes ordinary ripgrep arguments unchanged to `rg` and groups numbered matches by path. Use `g --exec COMMAND ARG...` to format the final stdout of an existing command or shell pipeline. Both forms pass through the command's stderr and shell exit status. The formatter may buffer up to 64 result rows per block, so stdout and stderr may interleave differently. Use this format at the point where an agent reads the result. Programs that consume conventional ripgrep rows can read the expanded stream.
+
+## Numbered searches without surrounding lines
+
+A header like `@@4<TAB>src/reader.c:` supplies the path for the next four hits. Each row starts with its line number and a colon. A colon alone in that field advances by one line. Consecutive hits can also share a range like `@@10-16:*<TAB>src/reader.c`. [Example and decoding](../docs/reference.md#ripgrep-and-diagnostic-output)
+
+I compared 12 searches on the COPS source tree. Both versions of `g` restored the original output byte for byte in every case.
+
+| Tokens for command and complete stdout | `rg` | `rg --heading` | `g` at fb56962 | `g` with shared paths |
+| --- | ---: | ---: | ---: | ---: |
+| o200k_base | 409,847 | 308,944 | 393,392 | 307,153 |
+| cl100k_base | 403,911 | 303,613 | 387,622 | 301,836 |
+
+With o200k_base the new formatter used 21.9% fewer tokens than the previous version and 0.6% fewer than headings. Headings were cheaper on six individual searches. A few large results dominate these totals. An agent that clips output will see different counts. This comparison excludes the rest of a session, cache reuse and provider prices.
+
+To reproduce, extract `git archive fb5696297f40f836afa9d0d1fa580abc48f4c32f src tests native` into an empty directory. Build each formatter in its own checkout. In the extracted tree, run each command in the table with `--sort path -n -F "$term" src tests native`. The terms were `return`, `TODO` (no hits), `raise`, `pytest`, `import`, `cache`, `self.assertEqual`, `json`, `"def "` (trailing space), `error`, `args` and `main`. I used ripgrep 16.0.0 on Linux with no config. For each command I counted the shell text from `shlex.join` and UTF-8 stdout separately with `tiktoken` 0.14.0 `encode_ordinary`, then added the counts.
+
+## Earlier context measurements
 
 A block header such as `@@10-16:12,15<TAB>src/main.py` introduces seven literal source lines in order. Source lines 12 and 15 matched. The other five were context. An empty path field corresponds to bare numbered lines. Unpacked rows use the original path, separators, numbers, source text and line endings. Literal result lines beginning with two at signs gain one escape character. `g --unpack < packed.txt` restores the original bytes. `g --pack` formats an already selected input stream. When the exit status of an existing pipeline matters, wrap its original shell invocation with `--exec`.
 

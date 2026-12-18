@@ -13,6 +13,69 @@ class ContextOutput(unittest.TestCase):
     def run_tool(self, args, data=b'', cwd=None):
         return subprocess.run([BINARY, *args], input=data, capture_output=True, cwd=cwd)
 
+    @unittest.skipUnless(shutil.which('make'), 'requires make')
+    def test_install_keeps_occupied_names_and_accepts_its_own_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir = pathlib.Path(tmp) / 'agent bin'
+            command = ['make', '-s', 'install-context', f'BINDIR={bindir}']
+            link = bindir / 'g'
+            link.mkdir(parents=True)
+            self.assertNotEqual(subprocess.run(command, cwd=ROOT, capture_output=True).returncode, 0)
+            link.rmdir()  # A plain ln -s could have put an extra file in this directory.
+            link.write_text('existing command')
+            self.assertNotEqual(subprocess.run(command, cwd=ROOT, capture_output=True).returncode, 0)
+            self.assertEqual(link.read_text(), 'existing command')
+            link.unlink()
+            for _ in range(2):
+                subprocess.run(command, cwd=ROOT, check=True)
+                self.assertTrue(link.is_symlink() and link.samefile(BINARY))
+
+    def test_sparse_matches_keep_line_numbers_and_restore_exact_bytes(self):
+        path = b'@@src/long folder/stream\treader.py:'
+        rows = [b'7:read("a/b")\r\n', b'19:@@literal\n', b'20:\x00\xff\n', b'427:missing LF']
+        raw = b''.join(path + row for row in rows)
+        packed = self.run_tool(['--pack'], raw)
+        expected = b'@@4\t' + path + b'\n' + rows[0] + rows[1] + b':\x00\xff\n' + rows[3]
+        self.assertEqual((packed.returncode, packed.stdout), (0, expected))
+        decoded = self.run_tool(['--unpack'], packed.stdout)
+        self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_unterminated_empty_body_round_trips(self):
+        for sep in (b':', b'-'):
+            path = b'project/long_name.py' + sep
+            raw = path + b'10' + sep + b'line\n' + path + b'11' + sep
+            packed = self.run_tool(['--pack'], raw)
+            decoded = self.run_tool(['--unpack'], packed.stdout)
+            self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_every_line_matched(self):
+        raw = b''.join(b'project/lib/tool.py:%d:code\n' % n for n in range(110, 150))
+        packed = self.run_tool(['--pack'], raw)
+        self.assertEqual(packed.stdout, b'@@110-149:*\tproject/lib/tool.py\n' + b'code\n' * 40)
+        self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
+        for field in (b'**', b'1,*', b'*,2', b'*2'):
+            data = b'@@1-2:' + field + b'\tfile\na\nb\n'
+            self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
+
+    def test_sparse_groups_preserve_context_and_do_not_grow_short_results(self):
+        short = b'a:1:x\na:4:y\n1:bare\n9:bare\n'
+        self.assertEqual(self.run_tool(['--pack'], short).stdout, short)
+        path = b'project/lib/nested/transform.py'
+        hits = b''.join(path + b':%d:match\n' % (i * 5 + 1) for i in range(130))
+        context = b''.join(path + sep + str(i).encode() + sep + b'body\n'
+                           for i, sep in enumerate([b'-', b':', b'-'], 647))
+        source = hits + context + b'--\n' + path + b':4294967295:final\n'
+        packed = self.run_tool(['--pack'], source)
+        self.assertEqual(packed.stdout.count(b'@@64\t'), 2)
+        self.assertIn(b'@@647-649:648\t', packed.stdout)
+        self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, source)
+
+    def test_invalid_sparse_frames_are_rejected(self):
+        for raw in (b'@@2\tfile:\n1:x\n', b'@@1\tfile:\n1:x\n', b'@@2\tfile:\nx\ny\n',
+                    b'@@2\tfile:\n:no first number\n:next\n', b'@@2\tfile:\n4294967295:x\n:next\n',
+                    b'@@2\tfile:\n3:x\n2:y\n', b'@@2\tfile:\n3:x\n4294967296:y\n'):
+            self.assertEqual(self.run_tool(['--unpack'], raw).returncode, 2)
+
     def test_round_trip_opaque_paths_gaps_source_markers_and_partial_line(self):
         raw = [b'@@13-19:16\tfile\n', b'--\n', b'@@\x00\n']
         for path in (b'', b'@@name', b'a folder/weird\tfile', b'a:2:name'):

@@ -4,8 +4,12 @@ CFLAGS ?= -O2
 BINDIR ?= $(HOME)/.local/bin
 
 ifneq ($(shell uname -s),Linux)
-$(error The native build requires Linux. Run python3 cops.py with Python 3.11+ instead. See docs/portable.md)
+ifneq ($(filter-out build/cops-context install-context,$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
+$(error The full native build requires Linux. Run python3 cops.py with Python 3.11+ instead. See docs/portable.md)
 endif
+LINK_FLAGS = -s
+else
+LINK_FLAGS = -sT
 
 # Standard Linux build; use installed libraries for matching native operations.
 ifneq ($(shell pkg-config --atleast-version=1.7.0 liblz4 2>/dev/null && echo yes),)
@@ -52,7 +56,7 @@ NATIVE_CFLAGS += -DCOPS_ZLIB $(shell pkg-config --cflags zlib) -DZLIB_PATH='"$(s
 NATIVE_LIBS += -ldl
 endif
 
-.PHONY: all install install-reader install-context install-filters install-edit-hook
+.PHONY: all install install-reader install-filters install-edit-hook
 all: build/cops build/cops-read build/worker-index.json $(EDIT_HOOK)
 
 .PHONY: parsers
@@ -94,10 +98,6 @@ build/cops-read: native/source_read.c native/lines.inc Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
-build/cops-context: native/context_output.c native/context_blocks.inc native/context_ls.inc Makefile
-	@mkdir -p build
-	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
-
 install: all
 	@test ! -e "$(BINDIR)/cops-read" && test ! -L "$(BINDIR)/cops-read" || test "$$(readlink -f "$(BINDIR)/cops-read")" = "$$(realpath build/cops-read)"
 	./cops.py link "$(BINDIR)" --native
@@ -105,15 +105,6 @@ install: all
 
 install-reader: shortcut := r
 install-reader: build/cops-read
-install-context: shortcut := g
-install-context: build/cops-context
-install-reader install-context:
-	@test "$(origin BINDIR)" != file && test -n "$(BINDIR)" || { echo 'specify BINDIR for the agent command $(shortcut)' >&2; exit 2; }
-	@mkdir -p -- "$(BINDIR)"
-	@target="$$(realpath $<)"; link="$(BINDIR)/$(shortcut)"; \
-	ln -sT -- "$$target" "$$link" 2>/dev/null || \
-	{ test -L "$$link" && test "$$(readlink -e -- "$$link")" = "$$target"; } || \
-	{ echo "command name already in use: $$link" >&2; exit 1; }
 
 install-filters: build/cops-context
 	@test -n "$(BINDIR)"
@@ -135,4 +126,21 @@ install-edit-hook: build/cops-after-edit
 	@target="$$(realpath build/cops-after-edit)"; link="$(BINDIR)/cops-after-edit"; \
 	ln -sT -- "$$target" "$$link" 2>/dev/null || \
 	{ test -L "$$link" && test "$$(readlink -e -- "$$link")" = "$$target"; } || \
+	{ echo "command name already in use: $$link" >&2; exit 1; }
+endif
+
+# The standalone formatter needs only C17 and POSIX, including on macOS.
+build/cops-context: native/context_output.c native/context_blocks.inc native/context_ls.inc Makefile
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
+
+.PHONY: install-context
+install-context: shortcut := g
+install-context: build/cops-context
+install-reader install-context:
+	@test "$(origin BINDIR)" != file && test -n "$(BINDIR)" || { echo 'specify BINDIR for the agent command $(shortcut)' >&2; exit 2; }
+	@mkdir -p -- "$(BINDIR)"
+	@target="$$(pwd -P)/$<"; link="$(BINDIR)/$(shortcut)"; \
+	{ test ! -d "$$link" && ln $(LINK_FLAGS) -- "$$target" "$$link" 2>/dev/null; } || \
+	{ test -L "$$link" && test "$$link" -ef "$$target"; } || \
 	{ echo "command name already in use: $$link" >&2; exit 1; }

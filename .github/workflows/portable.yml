@@ -31,6 +31,14 @@ jobs:
       - run: python -m unittest discover -s tests -p test_task_context.py
       - run: python -m unittest discover -s tests -p test_late_lines.py
       - run: python -m unittest discover -s tests -p test_paired_attempts.py
+      - name: Check the standalone C formatter on macOS
+        if: runner.os == 'macOS' && matrix.python == '3.14'
+        run: |
+          command -v rg || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
+          make build/cops-context
+          for check in output blocks ls; do
+            python -m unittest discover -s tests -p "test_context_${check}.py"
+          done
       - name: Check native search windows and source history
         if: runner.os == 'Linux' && matrix.python == '3.14'
         run: |
@@ -38,10 +46,11 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends libjansson-dev ripgrep jq
           fi
-          make build/cops
+          make build/cops build/cops-context
           build/cops --native-ids | tr ' ' '\n' | grep -x 116
           python -m unittest discover -s tests -p test_native_hits.py
           python -m unittest discover -s tests -p test_match_context.py
+          python -m unittest discover -s tests -p 'test_context*.py'
           python -m unittest discover -s tests -p test_source_read.py
           python -m unittest discover -s tests -p test_source_batches.py
       - run: python -m unittest discover -s tests -p test_tables.py
