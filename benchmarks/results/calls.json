@@ -206,5 +206,31 @@
       "other_empty": 10,
       "other_ambiguous": 0
     }
+  },
+  "checked": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 20,
+      "shell_only": 14,
+      "other": 1,
+      "exec_tool_calls": 35,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 18,
+      "shell_only": 2,
+      "other": 1,
+      "exec_tool_calls": 21,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    }
   }
 }

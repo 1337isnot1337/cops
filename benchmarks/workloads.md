@@ -14,6 +14,7 @@ The prepared workflow used **49.1% fewer total tokens** across six completed pai
 | [Prepared context and combined review](results/astra-brief.json) | 2,398,615 | 1,220,630 | −49.11% | 81 → 39 | 6/6 each |
 | [Matched batching instructions on three projects](results/astra-matched.json) | 1,293,993 | 1,331,066 | +2.87% | 40 → 40 | 6/6 each |
 | [Compact context and scoped review](results/astra-compact.json) | 2,550,615 | 3,007,615 | +17.92% | 81 → 95 | 6/6 each |
+| [Caller runs the checks, workers edit in place](results/astra-checked.json) | 1,021,331 | 771,706 | −24.44% | 35 → 21 | 6/6 each |
 
 ### What changed in the prepared workflow?
 
@@ -95,6 +96,14 @@ The fixed matched plan has SHA-256 `8a8879b235467540c7852467159b4e0ca2a6518d53b4
 
 The compact plan at `8418161` used `52 --prompt --compact` and `51 -uS`. Both arms received the same instructions to batch edits, wait for tests and inspect uncertain hunks. Shell received a Git recipe for untracked whitespace. The plan SHA-256 was `c75a11ddab8df24e0db1a638269eaf9c4ce545a4147abd67a835caed9871d3c5`. All twelve starts returned one receipt each. All submissions passed the independent cases and documentation checks. Each arm passed 15,354 upstream cases. All 153 shell and 176 cops authored cases passed, and each submission’s new test suite caught the original code.
 
+### Who runs the checks and edits?
+
+In the [checked editing trial](checked.py) at `1e4b5e1` each group had the same three milestones, paths, batching advice and caller-run verification. Both could inspect and edit the worktree. Shell discovered its own context. Cops supplied indexed files and made its shortcuts and pytest reporter available. Neither group used its second attempt. The fixed six-pair plan had SHA-256 `9d7ba864d69c65e5eba11b3e3b0a6c288bce467b44822641dd831c30ff42d736`.
+
+Five of six pairs saved tokens. Calls running only shell commands fell from 14 to two. Edit-only calls fell from 20 to 18. Each group also made one other call. [Gross usage](results/attempts-checked.json) fell by 249,625 tokens, short of the 40% goal. Cached input fell by 257,271, uncached input by 3,096 and output **rose** by 10,742. Excluding cached input, usage rose 4.1%. The cops workers took longer on this shared machine, 1,299 seconds versus 1,095 for shell. These totals include checks and review. Prompt preparation added 1.21 and 1.15 seconds respectively.
+
+Each group passed 228 independent checks and 15,354 upstream tests across both rounds. Shell added 143 passing tests and cops added 152. We also ran the new tests on the unmodified projects. Imports of new APIs prevented complete collection in every submission. Some tests failed by assertion as well. These controls establish incompatibility with the original release, but they cannot tell us how many tests detect a specific regression. We checked for preserved tests and configuration, new test names and documentation examples separately.
+
 ### Preparing the task without file hints
 
 The [automatic selection replay](related.py) removes the list of paths and symbols from the initial task, uses `--related -c40000` and measures the entire prompt. The [file lists](results/related.json) include all 26 paths from the manually prepared requests. A selected path can contribute only an outline or an excerpt. The selector was developed on these fixtures. Matching a path does not establish that the agent has enough information to edit it.
@@ -124,6 +133,8 @@ python benchmarks/call_costs.py "$trial"
 python benchmarks/efficiency_gate.py "$trial" --tasks wheel1 wheel2 wheel3 packaging1 packaging2 packaging3
 ```
 
+For a two-attempt checked task, run `python benchmarks/paired_attempts.py "$trial" --proposal-arms neither`. Use `both` if both groups return patches, or `cops` if only that group does. The report counts every fresh model start and identifies the cost of repairs. Keep `model1.jsonl` and `model1.exit` for each first launch and the corresponding `model2` files for retries alongside the combined stream. When present, these records must agree. Missing or ambiguous feedback leaves the reason for a retry unknown.
+
 The gate exits 0 at 40% or greater savings, 1 below target and 2 for missing, extra or invalid attempts, failed processes or unsuccessful grades. The denominator is the sum of ordinary shell input and output tokens. Cached tokens are already part of input. The accounting script also reports rejected or interrupted attempts, and withholds the comparison if receipts are incomplete. No model calls are made by these three commands.
 
 ## Exact CLI replays
@@ -151,6 +162,17 @@ python benchmarks/range_previews.py "$baseline"
 The [compact context replay](results/compact.json) uses the two cached tiktoken encodings. Four searches with nested definitions repeated source lines already present in an enclosing block. Retaining names, ranges and a marker for those bodies reduced the full rendered text from 6,484 to 4,081 tokens under `o200k_base` and from 6,468 to 4,068 under `cl100k_base`. Three outputs no longer needed recovery files. Two controls kept the same text. All six JSON responses matched byte for byte. Including the controls, `o200k_base` fell from 7,037 to 4,634 tokens. These are deliberately selected searches, so the 37% saving on overlapping bodies should only be applied to this kind of duplication.
 
 Using `52 --prompt --compact` instead of `52 --prompt` for the three release tasks reduced initial prompt tokens from 14,841 to 10,987 under `o200k_base` and 14,757 to 10,919 under `cl100k_base`. The compact version can omit function bodies. Any subsequent reads count in the live comparison. Separately, keeping global output flags out of repeated signatures cut `8 10 28 29 51 113 115 116 125` stdout from 346 to 290 tokens under `o200k_base` and from 327 to 279 under `cl100k_base` between `f9109c1` and `3eedecd`. Option help remains available through `8 -f`.
+
+### Mixed reads from one Python process
+
+We [replayed](read_batch.py) the same local commands separately and with [`read_batch.py`](../docs/portable.md#run-several-reads-together) on the pinned wheel 0.45.1 source. Every invocation starts a fresh interpreter. The batch shares its interpreter across the group. Both sides use warmed bytecode and fresh runtime directories. The script checks each result and exit status in framed mode and requires identical combined stdout and stderr in plain mode.
+
+| Group | Median wall ms | Child CPU ms | Command and output tokens, `o200k_base` | `cl100k_base` |
+| --- | ---: | ---: | ---: | ---: |
+| Three source reads | 173 → 123 | 166 → 120 | 712 → 708 | 716 → 712 |
+| Five discovery commands | 346 → 160 | 338 → 157 | 652 → 642 | 644 → 634 |
+
+Run `python benchmarks/read_batch.py --sdist wheel-0.45.1.tar.gz --rounds 7 --tokens` with the encodings cached. The [seven rounds](results/read-batch.json) alternate which side starts. Counts include the command spelling for a single combined shell call in each case. The main saving is interpreter startup. For many line ranges prefer one `114` request.
 
 ## Size and portability
 
@@ -259,6 +281,23 @@ Run `python benchmarks/workloads.py BEFORE AFTER --ranges --rounds 5` with two b
 | Python, gzip | 1,858 → 784 | 2,351 → 1,266 | 69,272 → 18,772 |
 
 The plain JSON occupied 16,581,256 bytes. Gzip used about 944,000 bytes on this fixture. Compressed streams can differ while decoding to the same bytes. Searches with context, directory walks and requests without a total use separate paths.
+
+### Wide JSON Lines pages
+
+The previous reader retained 256 complete values for a page of clipped command outputs. Native reads could retain the entire records even for an ID column. Both engines now keep rendered previews as the log streams past. The full values remain available for `--save`. The native reader uses yyjson when available for large records, and skips Unicode table lookups for printable ASCII.
+
+These [medians](results/json-previews.jsonl) compare `85c04bb` with the change on Linux. Run `taskset -c 3 python benchmarks/workloads.py "$baseline" . --previews --rounds 5`, choosing an available CPU. The harness alternates versions, checks identical output, and includes one warm-up. The synthetic log contains 258 records with 512 KiB of padding per output. The head displays 12 characters per cell, the tail returns JSON previews of 48 characters and the control selects IDs alone.
+
+| Page | Engine | Wall ms | CPU ms | Peak KiB |
+| --- | --- | ---: | ---: | ---: |
+| Head | Native | 3,204 → 219 | 3,186 → 217 | 136,056 → 4,932 |
+| Tail | Native | 2,044 → 146 | 2,033 → 145 | 136,128 → 4,448 |
+| IDs | Native | 1,782 → 126 | 1,772 → 125 | 136,056 → 4,360 |
+| Head | Python | 1,252 → 885 | 1,235 → 875 | 148,988 → 18,716 |
+| Tail | Python | 1,130 → 938 | 1,122 → 929 | 148,976 → 19,204 |
+| IDs | Python | 340 → 352 | 337 → 350 | 18,724 → 18,692 |
+
+The Python ID control was 3.7% slower and already held only the selected IDs. A single large record can still require substantial temporary memory. Ordinary JSON arrays and complete exports use separate paths.
 
 ### Storage and SSH
 
