@@ -412,13 +412,12 @@ def read_symbols(args, plain, git=None):
         else:
             from cops import emit
             emit(args, result, shown)
+    # Name missing definitions even when an unreadable file also fails the read.
+    if missing and rows and not getattr(args, 'json', False):
+        print('missing: ' + ','.join(missing), file=sys.stderr)
     if errors:
         raise ValueError('\n'.join(errors))
-    if missing:
-        if rows and not getattr(args, 'json', False):
-            print('missing: ' + ','.join(missing), file=sys.stderr)
-        return 1
-    return 0
+    return 1 if missing else 0
 
 
 def source_cli():

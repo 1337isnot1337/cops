@@ -46,6 +46,12 @@ class SymbolTests(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         self.assertEqual(len(json.loads(p.stdout)['definitions']), 1)
         self.assertIn('bad.py:1', p.stderr)
+        # A read error must not hide which requested names were not found.
+        p = self.call('27', 'match,none', 'one.py', 'bad.py')
+        self.assertEqual(p.returncode, 2)
+        self.assertIn('def match(): pass', p.stdout)
+        self.assertIn('missing: none', p.stderr)
+        self.assertIn('bad.py:1', p.stderr)
         self.assertEqual(self.call('27', 'match', 'missing.py').returncode, 2)
         self.assertEqual(self.call('27', '.match', 'one.py').returncode, 2)
         self.assertEqual(self.call('27', 'match', 'one.py', '--save', './one.py').returncode, 2)
