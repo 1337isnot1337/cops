@@ -72,6 +72,25 @@ class HitsTests(unittest.TestCase):
         (self.root / 'bad.gz').write_bytes(b'broken')
         self.invoke('54', 'red', 'bad.gz', status=2)
 
+    def test_redirected_input_survives_save(self):
+        for flag in ('--save', '--save-gz'):
+            with (self.root / 'a').open('rb') as stream:
+                run = subprocess.run([sys.executable, '-S', ROOT / 'cops.py', '54', 'none', '-', flag, 'a'],
+                                     cwd=self.root, stdin=stream, capture_output=True, timeout=20)
+            self.assertEqual((run.returncode, run.stdout), (2, b''))
+            self.assertIn(b'overwrite', run.stderr)
+            self.assertEqual((self.root / 'a').read_bytes(), self.payload)
+
+    def test_long_location_lines_split_in_escaped_or_folded_text(self):
+        data = (b'x' * (131072 - 1) + 'ßred'.encode() + b'x' * 65531 + b'red' * 80000
+                + b'\nblue\n' + b'X' * (3 * 65536) + b'red')
+        (self.root / 'one.gz').write_bytes(gzip.compress(data))
+        out = json.loads(self.invoke('554', '-ilt', 'xssred,red,blue,XX', 'one.gz', '--save', 'locs'))
+        self.assertEqual(out['counts'], {'xssred': 1, 'red': 2, 'blue': 1, 'XX': 2})
+        self.assertEqual(out['locations'], [{'path': 'one.gz', 'lines': [1, 2, 3]}])
+        self.assertEqual(json.loads((self.root / 'locs').read_bytes())['locations'], out['locations'])
+        self.assertEqual(self.invoke('54', '-n0', 'red,blue', '-', data=data), 'red=2 blue=1\n')
+
     def test_large_stream_and_saved_locations(self):
         # Finish a term split across the first block. The final line has no LF.
         first = b'x\n' * 32767
@@ -104,7 +123,7 @@ class HitsTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('rg'), 'directory search needs ripgrep')
     def test_directory_ignores_binary_and_orders_files(self):
         (self.root / '.ignored').write_bytes(b'red')
-        (self.root / 'binary').write_bytes(b'red\x00\n')
+        (self.root / 'binary').write_bytes(b'x' * 40960 + b'red\x00\n')
         (self.root / '.ignore').write_text('b\n')
         found = json.loads(self.invoke('554', 'red,green'))
         self.assertEqual(found['counts'], {'red': 3, 'green': 2})

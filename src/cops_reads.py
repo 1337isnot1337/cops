@@ -526,19 +526,43 @@ def hit_files(args):
     from cops_inspect import search_scope_args
     cmd = ['rg', '--no-config', '--files', '--null', '--sort=path', *search_scope_args(args)]
     result = run([*cmd, '--', *(paths or ['.'])], check=False, binary=True)
-    if result.returncode not in (0, 1):
+    if result.returncode not in (0, 1) or result.stderr:
         raise CopsError(result.stderr.strip()[:1200] or 'cannot list files with rg')
     return list(dict.fromkeys(os.fsdecode(p) for p in result.stdout.split(b'\0') if p)), True
 
 
-def collect_hits(stream, index, args, needles, counts, pages):
+def long_hit_line(stream, raw, needles, ignore_case):
+    """Find all requested terms in one oversized line without retaining the text."""
+    decoder = codecs.getincrementaldecoder('utf-8')('surrogateescape')
+    overlap = max(len(needle) for _, needle in needles) - 1
+    carry = ''
+    found = set()
+    while True:
+        end = not raw or raw.endswith(b'\n')
+        text = decoder.decode(raw, final=end)
+        block = carry + (text.casefold() if ignore_case else text)
+        found.update(term for term, needle in needles if term not in found and needle in block)
+        if end:
+            return found
+        carry = block[-overlap:] if overlap else ''
+        raw = stream.readline(65536)
+
+
+def collect_hits(stream, index, args, needles, counts, pages, discovered):
     """Keep samples per term. Yield each matching line once for an optional save."""
     saving = hasattr(args, 'save')
+    need_text = not args.locations and (saving or args.limit)
     offset = 0
     while raw := stream.read(65536):
-        # Keep both split UTF-8 characters and split terms on the same physical line.
+        if discovered and not offset and b'\0' in raw:
+            return
+        # Keep split UTF-8 characters and split terms on the same physical line.
+        fragment = None
         if not raw.endswith(b'\n'):
-            raw += stream.readline()
+            raw += stream.readline(-1 if need_text else 65536)
+            if not need_text and not raw.endswith(b'\n'):
+                cut = raw.rfind(b'\n') + 1
+                raw, fragment = raw[:cut], raw[cut:]
         block = raw.decode('utf-8', 'surrogateescape')
         folded = block.casefold() if args.ignore_case else block
         lines = None
@@ -562,6 +586,15 @@ def collect_hits(stream, index, args, needles, counts, pages):
             for n in sorted(save):
                 yield offset + n + 1, lines[n].removesuffix('\r')
         offset += block.count('\n')
+        if fragment:
+            found = long_hit_line(stream, fragment, needles, args.ignore_case)
+            offset += 1
+            for term in found:
+                counts[term] += 1
+                if args.limit and (args.tail or counts[term] <= args.limit):
+                    pages[term].append((index, offset, ''))
+            if found and saving:
+                yield offset, ''
 
 
 def hits(args):
@@ -578,7 +611,12 @@ def hits(args):
     field = 'locations' if args.locations else 'matches'
     output = nullcontext((None, None))
     if hasattr(args, 'save'):
-        check_search_output(args, (p for p in paths if p != '-'), '', counts)
+        if paths == ['-']:
+            dest = Path(args.save).expanduser()
+            if dest.exists() and os.path.samestat(dest.stat(), os.fstat(sys.stdin.fileno())):
+                raise CopsError('--save must not overwrite an input file')
+        else:
+            check_search_output(args, paths, '', counts)
         output = json_output(args.save, compressed=hasattr(args, 'save_gz'))
 
     # Discover inputs before creating the temporary output in the searched tree.
@@ -593,9 +631,7 @@ def hits(args):
             if discovered and source.name.lower().endswith('.gz'):
                 continue
             with nullcontext(sys.stdin.buffer) if path == '-' else open_input(source) as stream:
-                if discovered and b'\0' in stream.peek(1024)[:1024]:
-                    continue
-                for number, text in collect_hits(stream, index, args, needles, counts, pages):
+                for number, text in collect_hits(stream, index, args, needles, counts, pages, discovered):
                     if args.locations and index == previous:
                         writer.write(',' + str(number))
                         continue
