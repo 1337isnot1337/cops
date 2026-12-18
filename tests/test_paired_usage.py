@@ -94,6 +94,14 @@ class PairedUsageTests(unittest.TestCase):
             self.run_arm(task, 'cops', [turn(50)], ok=1 - grade)
         self.assertIs(report(self.root)['comparison']['equal_correctness'], False)
 
+    def test_failed_exit_with_a_positive_grade_costs_tokens_but_cannot_count_as_correct(self):
+        self.run_arm('a', 'shell', [turn(100)], ok=1)
+        self.run_arm('a', 'cops', [turn(50)], code=1, ok=1)
+        data = report(self.root)
+        row = data['totals']['cops']
+        self.assertEqual((row['total_tokens'], row['correct'], row['tokens_per_correct']), (50, 0, None))
+        self.assertIs(data['comparison']['equal_correctness'], False)
+
     def test_missing_arm_and_unreported_failure_keep_observed_costs(self):
         self.run_arm('a', 'shell', [turn(40)], ok=1)
         self.run_arm('b', 'shell', [turn(10)], code=2, ok=0)

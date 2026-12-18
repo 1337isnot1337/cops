@@ -68,6 +68,18 @@ class EfficiencyGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, '')
 
+    def test_positive_first_turn_cannot_mask_a_missing_or_zero_receipt_on_retry(self):
+        path = self.root / 'small' / 'cops' / 'events.jsonl'
+        first = path.read_text().strip()
+        start = '{"type":"thread.started"}\n'
+        zero = dict(input_tokens=0, cached_input_tokens=0, output_tokens=0)
+        for retry in [start, start + start + first, start + json.dumps(dict(type='turn.completed', usage=zero))]:
+            path.write_text(first + '\n' + retry)
+            with self.subTest(retry=retry), self.assertRaises(ValueError):
+                check(self.root, ['small', 'large'])
+        path.write_text(first + '\n' + start + '{"type":"turn.started"}\n' + first)
+        self.assertEqual(check(self.root, ['small', 'large'])['cops_tokens'], 620)
+
 
 if __name__ == '__main__':
     unittest.main()

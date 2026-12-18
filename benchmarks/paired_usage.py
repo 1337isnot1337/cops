@@ -57,25 +57,31 @@ def attempt(folder):
     grade = marker(folder / 'ok.txt')
     counts = Counter(success=int(code == 0), failed=int(code is not None and code != 0),
                      missing=int(code is None), reviewed=int(grade in (b'0', b'1')),
-                     correct=int(grade == b'1'), command_count=0, exec_tool_calls=0,
+                     correct=int(code == 0 and grade == b'1'), command_count=0, exec_tool_calls=0,
                      turns=0, reported_turns=0)
     commands = set()
-    incomplete = pending = False
+    incomplete = pending = thread_started = False
     for event in events(folder / 'events.jsonl'):
         kind = event.get('type') if isinstance(event, dict) else None
         if not isinstance(kind, str) or kind == 'turn.failed':
             incomplete = True
+        elif kind == 'thread.started':
+            incomplete |= pending or thread_started
+            thread_started = True
         elif kind == 'turn.started':
             incomplete |= pending
+            thread_started = False
             pending = True
         elif kind == 'turn.completed':
-            pending = False
+            pending = thread_started = False
             commands.clear()
             counts['turns'] += 1
             usage = event.get('usage')
             if valid_usage(usage):
                 counts.update({k: usage[k] for k in TOKENS})
                 counts['reported_turns'] += 1
+                if not usage['input_tokens'] and not usage['output_tokens']:
+                    counts['zero_usage_turns'] += 1
         elif kind in ('item.started', 'item.completed'):
             item = event.get('item')
             if not isinstance(item, dict):
@@ -92,7 +98,7 @@ def attempt(folder):
                     commands.add(key)
             elif kind == 'item.completed':
                 counts['command_count'] += 1
-    counts['usage_missing'] = int(incomplete or pending or not counts['turns']
+    counts['usage_missing'] = int(incomplete or pending or thread_started or not counts['turns']
                                   or counts['turns'] != counts['reported_turns'])
     return counts
 

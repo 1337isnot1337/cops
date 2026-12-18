@@ -20,7 +20,7 @@ def check(root, tasks):
         for row in pair.values():
             if not row['success']:
                 raise ValueError('missing or unsuccessful exit')
-            if row['usage_missing'] or not row['total_tokens']:
+            if row['usage_missing'] or row.get('zero_usage_turns') or not row['total_tokens']:
                 raise ValueError('missing, incomplete or zero token usage')
             if not row['correct']:
                 raise ValueError('missing or unsuccessful independent grade')
