@@ -206,6 +206,27 @@ def portable_saves():
     yield 'portable_regex', False, '510 -cn3 ^WARN sample.log --save-gz results'
 
 
+def range_counts():
+    """Dense and sparse directory searches plus mixed absolute and tail spans."""
+    logs = Path('logs')
+    logs.mkdir()
+    for i in range(8):
+        (logs / f'{i}.txt').write_bytes(b'WARN retrying request\n' * 32768 + b'ready\n')
+    # A directory scan can encounter matches before the first NUL.
+    (logs / 'late.bin').write_bytes(b'WARN retry\n' + b'other\n' * 16384 + b'\0WARN\n')
+    for native in (False, True):
+        yield 'directory_dense', native, '510 -C1 -n0 ^WARN logs'
+        yield 'directory_sparse', native, '510 -n0 ^ready logs'
+    with open('worker.log', 'wb') as f:
+        f.write(b'begin\nsecond\n')
+        block = b'INFO worker is running\n' * 32768
+        for _ in range(128):
+            f.write(block)
+        f.write(b'end')
+    yield 'mixed_bare', False, '114 -b worker.log:1-2,-3'
+    yield 'mixed_numbered', False, '614 worker.log:1-2,-3'
+
+
 def render_cases():
     """Recover actual source, varying errors and a repetitive build log in both implementations."""
     path = Path('recovery.log')
@@ -222,7 +243,7 @@ def render_cases():
             yield name + ('_native' if native else '_python'), native, '11 recovery.log'
 
 
-def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False):
+def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False, ranges=False):
     env = dict(os.environ, XDG_CONFIG_HOME=os.getcwd(), XDG_STATE_HOME=os.getcwd(),
                COPS_MAIL_URL=f'http://127.0.0.1:{server.server_port}/mcp', COPS_MAIL_PROJECT='/example',
                COPS_MAIL_AGENT='bench', COPS_MAIL_TOKEN='', NO_COLOR='1')
@@ -231,7 +252,9 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, r
                         kind='project', read_ts='2026-12-17T12:00:00.123456Z', **{'from': 'tester'})
                    for i in range(64, 0, -1)]
     server.transfers = []
-    if render:
+    if ranges:
+        jobs = range_counts()
+    elif render:
         jobs = render_cases()
     elif portable:
         jobs = portable_saves()
@@ -279,6 +302,7 @@ if __name__ == '__main__':
     group.add_argument('--stress', action='store_true', help='compare million-row logs (allow 1 GiB of memory)')
     group.add_argument('--portable', action='store_true', help='compare Python streaming saves (both need --save-gz)')
     group.add_argument('--render', action='store_true', help='compare plain and compressed recovery files')
+    group.add_argument('--ranges', action='store_true', help='compare directory counts and mixed ranges')
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error('positive --rounds required')
@@ -290,7 +314,7 @@ if __name__ == '__main__':
         thread.start()
         try:
             bench(roots, args.rounds, server, scale=args.scale, stress=args.stress,
-                  portable=args.portable, render=args.render)
+                  portable=args.portable, render=args.render, ranges=args.ranges)
         finally:
             server.shutdown()
             thread.join()

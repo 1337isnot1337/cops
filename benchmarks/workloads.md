@@ -200,9 +200,26 @@ The [scale runs](results/scale.jsonl) and [stress runs](results/scale-stress.jso
 | Same count with `-C1 -n0`, Python | 12,671.9 → 124.2 | 22,258.3 → 123.2 | 71,216 → 71,476 |
 | Save 1,048,576 matches, native | 15,069.7 → 243.6 | 19,651.5 → 242.0 | 387,852 → 2,724 |
 
-When no rows will be shown or saved, the CLI can ask ripgrep for counts on explicitly named regular files. This avoided producing and decoding millions of records, including unnecessary context. The `-C1` case was 102× faster and used 99.4% less CPU time. Peak resident memory stayed essentially flat. Directory walks retain the row-based path because ripgrep can report matches before recognizing a binary file. Forcing ripgrep to avoid memory mapping changed 30 of 416 differential cases, so we kept its normal behavior.
+When no rows will be shown or saved, the CLI can ask ripgrep for counts on explicitly named regular files. This avoided producing and decoding millions of records, including unnecessary context. The `-C1` case was 102× faster and used 99.4% less CPU time. Peak resident memory stayed essentially flat. Forcing ripgrep to avoid memory mapping changed 30 of 416 differential cases, so we kept its normal behavior.
 
 Counted saves now stream rows to a temporary output and publish only a complete file. The native million-match save was 61.9× faster and used 99.3% less peak memory. Both versions wrote the same 92,212,202 bytes. On Python, a [first streaming implementation](results/portable-scale.jsonl) at `7251e41` cut peak memory from 387,948 to 19,132 KiB. A [second run](results/portable-fastscale.jsonl) paired `1bea9f7` with the same earlier `e1f4db5` baseline. Its million-line save took 36.48 → 13.09 seconds, peak memory 387,948 → 19,264 KiB. The regex gzip save took 4.80 → 1.51 seconds. Load varied substantially between these two test windows. Compare each candidate only with its paired baseline.
+
+### Directory counts and mixed ranges
+
+A directory search can report an early match before recognizing binary data. Summing per-file counts can lose that match. For directory totals, `10 -n0` now reads the aggregate matched-line statistic from ripgrep. It falls back to JSON records if the statistic is absent or ambiguous. Directory totals agreed with JSON in 132 native and 27 Python comparisons per version on ripgrep 15.2 and 16.0, including binary data, UTF-16, repeated paths and per-file caps.
+
+For a head and tail in the same local file, `114` can seek across the gap. Bare text can skip the middle completely. Absolute numbering still requires counting its newlines. Overlapping spans, pipes and Git blobs retain a forward read where needed.
+
+| Workload | Median wall ms | CPU ms | Peak KiB |
+| --- | ---: | ---: | ---: |
+| Dense directory, Python | 1,912.6 → 117.5 | 2,889.5 → 116.7 | 17,480 → 17,564 |
+| Dense directory, native | 1,223.6 → 49.0 | 1,268.4 → 48.6 | 4,560 → 4,428 |
+| Sparse directory, Python | 61.8 → 59.3 | 61.2 → 58.7 | 17,520 → 17,612 |
+| Sparse directory, native | 5.4 → 5.0 | 5.3 → 4.8 | 4,380 → 4,564 |
+| Head and tail, Python bare | 469.2 → 53.0 | 465.3 → 50.5 | 16,100 → 16,228 |
+| Head and tail, Python numbered | 610.4 → 147.8 | 606.7 → 146.7 | 16,220 → 16,932 |
+
+Run `python benchmarks/workloads.py BEFORE AFTER --ranges --rounds 5` with two built trees and `432b20a` as the baseline. [Five alternating rounds](results/range-counts.jsonl) checked exact output. The directory contains eight logs of 32,768 warnings plus a final ready line each, and a file with a late NUL. The range case selects five lines from a 92 MiB log. Memory changed little. Treat the small differences on sparse data as inconclusive.
 
 ### Storage and SSH
 
