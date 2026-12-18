@@ -63,7 +63,7 @@ def invoke(argv, server, env):
     wall, cpu, rss = map(int, receipt.split())
     output = proc.stdout
     stored = 0
-    if argv[-1] == 'whole.log':
+    if argv[-1] in ('whole.log', 'last-huge.log'):
         preview, separator, name = output.rpartition(b'\nFull text: ')
         path = Path(os.fsdecode(name.rstrip(b'\n')))
         if not separator or path.parent != Path.cwd() / 'cops/output':
@@ -71,6 +71,13 @@ def invoke(argv, server, env):
         stored = path.stat().st_size
         with path.open('rb') as f:
             output = preview + hashlib.file_digest(f, 'sha256').digest()
+        path.unlink()
+    if '--save' in argv or '--save-gz' in argv:
+        compressed = '--save-gz' in argv
+        path = Path(argv[-1])
+        stored = path.stat().st_size
+        with (gzip.open(path, 'rb') if compressed else path.open('rb')) as f:
+            output += hashlib.file_digest(f, 'sha256').digest()
         path.unlink()
     return output, dict(wall_ms=wall / 1000, cpu_ms=cpu / 1000, rss_kib=rss, artifact_bytes=stored,
                         body_bytes=sum(server.transfers), requests=len(server.transfers))
@@ -111,7 +118,78 @@ def cases():
     yield 'reread', True, '671 17'
 
 
-def bench(roots, rounds, server):
+def scale_cases(env):
+    """Larger searches, line reads and Git operations, including portable fallbacks."""
+    for key in list(env):
+        if key.startswith('GIT_'):
+            env.pop(key)
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+
+    def git(*options, data=None):
+        return subprocess.run(['git', *options], input=data, env=env, check=True,
+                              stdout=subprocess.PIPE).stdout
+
+    block = b'x' * (12 * 1024 * 1024)
+    Path('middle.log').write_bytes(b'first\n' + block + b'\nlast\n')
+    Path('last-huge.log').write_bytes(b'first\n' + block + b'\n')
+    yield 'first_line', False, '11 middle.log 1'
+    yield 'skip_long_line', False, '11 middle.log 3'
+    yield 'preview_long_line', False, '114 -p1 middle.log:1-3'
+    yield 'tail_long_line', False, '11 -t1 last-huge.log'
+
+    Path('dense.log').write_bytes(b'INFO request completed in 22ms\n' * 262144)
+    yield 'dense_count', False, '510 -n0 request dense.log'
+    yield 'dense_context_count', False, '510 -C1 -n0 request dense.log'
+    # A single minified record with many matches on the same line.
+    Path('events.json').write_bytes(b'[' + b'{"state":"ok"},' * 200000 + b'{}]\n')
+    yield 'wide_count', False, '510 -n0 state events.json'
+    Path('warn.log').write_bytes(b'WARN retry\n' * 34000)
+    yield 'save_matches', True, '510 -cn3 WARN warn.log --save matches.json'
+    yield 'compress_matches', True, '510 -cn3 WARN warn.log --save-gz results'
+
+    git('init', '-q', '-b', 'main', 'review')
+    for n in range(64):
+        path = Path('review', f'group{n % 4}', f'module_{n}.py')
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b'def lookup():\n    return 42\n')
+    yield 'new_files', False, '51 -un64 review'
+
+    # Populate only the index, without writing 120,000 source files.
+    git('init', '-q', '-b', 'main')
+    oid = git('hash-object', '-w', '--stdin', data=b'def lookup():\n    return 42\n').strip()
+    prefix = b'100644 ' + oid + b'\t'
+    paths = [f'lib/package{i // 1000}/mod_{i:06d}.py' for i in range(120000)]
+    paths.extend(('src/acme/lookup.py', 'tests/test_lookup.py', 'docs/lookup.rst'))
+    git('update-index', '-z', '--index-info',
+        data=b''.join(prefix + path.encode() + b'\0' for path in sorted(paths)))
+    yield 'large_index', False, '552 -c18000 -n10 Extend acme.lookup with regression tests'
+
+
+def stress_cases():
+    """Large synthetic logs for checking time and resident memory at scale."""
+    with open('requests.log', 'wb') as f:
+        block = b'INFO request completed in 22ms\n' * 65536
+        for _ in range(32):
+            f.write(block)
+    yield 'dense_2m', False, '510 -n0 request requests.log'
+    yield 'dense_2m_context', False, '510 -C1 -n0 request requests.log'
+    Path('warn.log').write_bytes(b'WARN retry\n' * 1048576)
+    yield 'save_1m', True, '510 -cn3 WARN warn.log --save matches.json'
+    with open('retries.log', 'wb') as f:
+        for i in range(100000):
+            f.write(f'WARN request {i} stalled, will retry after {1 << (i % 5)} seconds\n'.encode())
+    yield 'compress_100k', True, '510 -cn3 WARN retries.log --save-gz results'
+
+
+def portable_saves():
+    """Both checkouts must support --save-gz for this direct Python comparison."""
+    Path('warn.log').write_bytes(b'WARN retry\n' * 1048576)
+    yield 'portable_million', False, '510 -cn3 WARN warn.log --save matches.json'
+    Path('sample.log').write_bytes(b'WARN retry\ninfo\n' * 100000)
+    yield 'portable_regex', False, '510 -cn3 ^WARN sample.log --save-gz results'
+
+
+def bench(roots, rounds, server, *, scale=False, stress=False, portable=False):
     env = dict(os.environ, XDG_CONFIG_HOME=os.getcwd(), XDG_STATE_HOME=os.getcwd(),
                COPS_MAIL_URL=f'http://127.0.0.1:{server.server_port}/mcp', COPS_MAIL_PROJECT='/example',
                COPS_MAIL_AGENT='bench', COPS_MAIL_TOKEN='', NO_COLOR='1')
@@ -120,15 +198,25 @@ def bench(roots, rounds, server):
                         kind='project', read_ts='2026-12-17T12:00:00.123456Z', **{'from': 'tester'})
                    for i in range(64, 0, -1)]
     server.transfers = []
-    for name, native, command in cases():
+    if portable:
+        jobs = portable_saves()
+    elif stress:
+        jobs = stress_cases()
+    elif scale:
+        jobs = scale_cases(env)
+    else:
+        jobs = cases()
+    for name, native, command in jobs:
         server.case = name
+        before = command if portable else command.replace('--save-gz ', '--save ')
         runs = [[], []]
         expected = None
         for i in range(rounds + 1):
             for side in (i % 2, 1 - i % 2):
                 root = roots[side]
                 prefix = [str(root / 'build/cops')] if native else [sys.executable, str(root / 'cops.py')]
-                output, record = invoke([*prefix, *command.split()], server, env)
+                words = (command if side else before).split()
+                output, record = invoke([*prefix, *words], server, env)
                 if expected is None:
                     expected = output
                 if output != expected:
@@ -137,14 +225,21 @@ def bench(roots, rounds, server):
                     runs[side].append(record)
         def summary(samples):
             return {key: round(median(row[key] for row in samples), 3) for key in samples[0]}
-        print(json.dumps(dict(case=name, native=native, command=command, rounds=rounds,
-                              before=summary(runs[0]), after=summary(runs[1]))), flush=True)
+        row = dict(case=name, native=native, command=command, rounds=rounds,
+                   before=summary(runs[0]), after=summary(runs[1]))
+        if before != command:
+            row['before_command'] = before
+        print(json.dumps(row), flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('checkouts', nargs=2, type=Path, metavar='ROOT')
     parser.add_argument('--rounds', type=int, default=7)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--scale', action='store_true', help='compare large lines, dense searches and Git workloads')
+    group.add_argument('--stress', action='store_true', help='compare million-row logs (allow 1 GiB of memory)')
+    group.add_argument('--portable', action='store_true', help='compare Python streaming saves (both need --save-gz)')
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error('positive --rounds required')
@@ -155,7 +250,7 @@ if __name__ == '__main__':
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            bench(roots, args.rounds, server)
+            bench(roots, args.rounds, server, scale=args.scale, stress=args.stress, portable=args.portable)
         finally:
             server.shutdown()
             thread.join()

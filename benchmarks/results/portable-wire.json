@@ -1,0 +1,32 @@
+[
+  {
+    "command": "job status run.json",
+    "unindexed_bytes": 23965,
+    "indexed_bytes": 6513
+  },
+  {
+    "command": "job watch run.json",
+    "unindexed_bytes": 23985,
+    "indexed_bytes": 7425
+  },
+  {
+    "command": "repo inspect",
+    "unindexed_bytes": 23965,
+    "indexed_bytes": 5961
+  },
+  {
+    "command": "repo check",
+    "unindexed_bytes": 23989,
+    "indexed_bytes": 6933
+  },
+  {
+    "command": "json get run.json status",
+    "unindexed_bytes": 23981,
+    "indexed_bytes": 4877
+  },
+  {
+    "command": "service log example",
+    "unindexed_bytes": 32609,
+    "indexed_bytes": 5449
+  }
+]
