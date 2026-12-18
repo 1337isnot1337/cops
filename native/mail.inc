@@ -237,7 +237,7 @@ static bool mail_reserve_options(int argc, char **argv, json_t *args, bool *ids_
 
 /* Check all operands before any RPC. Release always carries explicit numeric IDs. */
 static bool mail_options(int id, int argc, char **argv, json_t *args, long *number, long *after,
-                         bool *ids_only) {
+                         bool *ids_only, bool *quiet) {
     if (id == 172 || id == 173) return mail_send_options(id, argc, argv, args, number);
     if (id == 175) return mail_reserve_options(argc, argv, args, ids_only);
     if (id == 170) {
@@ -249,6 +249,8 @@ static bool mail_options(int id, int argc, char **argv, json_t *args, long *numb
                 literal = true;
             else if (!literal && (!strcmp(s, "-b") || !strcmp(s, "--bodies")))
                 bodies = true;
+            else if (!literal && (!strcmp(s, "-q") || !strcmp(s, "--quiet")))
+                *quiet = true;
             else if (!limit && !*after && *s == '@') {
                 if (!positive(s + 1, after)) return false;
             } else {
@@ -256,6 +258,7 @@ static bool mail_options(int id, int argc, char **argv, json_t *args, long *numb
                 limit = true;
             }
         }
+        if (bodies && *quiet) return false;
         return !json_object_set_new(args, "limit", json_integer(*number + (*after != 0))) &&
                !json_object_set_new(args, "unread_only", json_true()) &&
                !json_object_set_new(args, "mark_read", json_false()) &&
@@ -406,6 +409,25 @@ static void mail_print_body(json_t *body) {
 
 static void mail_event_column(json_t *value);
 
+static void mail_print_subjects(json_t *rows) {
+    size_t i;
+    json_t *row;
+    json_array_foreach(rows, i, row) {
+        json_t *subject = json_object_get(row, "subject");
+        bool ack = json_is_true(json_object_get(row, "ack_required"));
+        json_t *next = json_array_get(rows, i + 1);
+        printf("%" JSON_INTEGER_FORMAT, mail_number(row, "id"));
+        if (next && ack == json_is_true(json_object_get(next, "ack_required")) &&
+            json_equal(subject, json_object_get(next, "subject"))) {
+            putchar(',');
+            continue;
+        }
+        putchar('\t');
+        mail_event_column(subject);
+        fputs(ack ? "\tACK\n" : "\n", stdout);
+    }
+}
+
 static int mail_print(int id, json_t *value, bool json) {
     json_t *rows = id == 175 ? json_object_get(value, "granted") : value;
     json_t *conflicts = json_object_get(value, "conflicts");
@@ -466,9 +488,9 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
     json_t *args = json_pack("{s:s}", "project_key", project);
     const char *who = id == 172 || id == 173 ? "sender_name" : "agent_name";
     long number = 0, after = 0;
-    bool ids_only = false;
+    bool ids_only = false, quiet = false;
     if (!args || (id != 177 && json_object_set_new(args, who, json_string(agent))) ||
-        !mail_options(id, argc, argv, args, &number, &after, &ids_only)) {
+        !mail_options(id, argc, argv, args, &number, &after, &ids_only, &quiet)) {
         json_decref(args);
         return DEFER;
     }
@@ -504,12 +526,14 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
     }
     signal(SIGPIPE, SIG_IGN);
     int status = 0;
-    if (json || !ids_only || !mail_print_reservation_ids(result, json_object_get(args, "paths")))
+    if (quiet && !json)
+        mail_print_subjects(result);
+    else if (json || !ids_only || !mail_print_reservation_ids(result, json_object_get(args, "paths")))
         status = mail_print(id, result, json);
     json_decref(args);
     if (more) {
         fprintf(stderr, "unread page full; repeat 170 %s@%ld with a larger limit before advancing\n",
-                bodies ? "-b " : "", after);
+                bodies ? "-b " : quiet ? "-q " : "", after);
         status = 1;
     }
     json_decref(result);

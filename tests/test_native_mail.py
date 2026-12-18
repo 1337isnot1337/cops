@@ -95,6 +95,42 @@ class NativeMailTests(unittest.TestCase):
         replies = [self.resource(subject=row['subject']), {'message_id': 17, 'read': True}]
         self.assertEqual(json.loads(self.invoke(671, 17, replies=replies).stdout)['subject'], row['subject'])
 
+    def test_quiet_inbox_groups_only_adjacent_exact_subjects_and_ack(self):
+        row = {'id': 19, 'from': 'Owner', 'subject': 'é\t\n\0A', 'ack_required': True}
+        page = [row, {**row, 'id': 17, 'from': 'Peer'}, dict(row, id=20, ack_required=False),
+                dict(row, id=18, subject='é\t\n\0a'), dict(row, id=16), dict(row, id=16)]
+        expected = ('19,17\té\\t\\n\\x00A\tACK\n20\té\\t\\n\\x00A\n'
+                    '18\té\\t\\n\\x00a\tACK\n16,16\té\\t\\n\\x00A\tACK\n').encode()
+        request = ('fetch_inbox', {**IDENTITY, 'mark_read': False, 'include_bodies': False,
+                                   'unread_only': True, 'limit': 20})
+        for python, argv in ((False, (170, '-q')), (True, ('mail', 'inbox', '--quiet'))):
+            self.assertEqual(self.invoke(*argv, python=python, replies=[page]).stdout, expected)
+            self.assertEqual(self.tool(), request)
+        plain = self.invoke(670, replies=[page]).stdout
+        self.assertEqual(json.loads(plain), page)
+        for argv in ((670, '--quiet'), (170, '-q', '--json')):
+            self.assertEqual(self.invoke(*argv, replies=[page]).stdout, plain)
+            self.assertEqual(self.tool(), request)
+        self.assertEqual(self.invoke(170, '-q', replies=[[]]).stdout, b'')
+
+    def test_quiet_inbox_page_limits_and_validation(self):
+        row = {'id': 20, 'from': 'Owner', 'subject': 'ready', 'ack_required': False}
+        page = [row, dict(row, id=19), dict(row, id=18)]
+        full = self.invoke(170, '@17', '-q', 2, replies=[page], status=1)
+        self.assertEqual(full.stdout, b'20,19\tready\n')
+        self.assertIn(b'170 -q @17', full.stderr)
+        self.assertEqual(self.tool()[1]['limit'], 3)
+        self.assertEqual(self.invoke(170, '-q', '@19', 2, replies=[page]).stdout, b'20\tready\n')
+        malformed = {**row, 'id': 18, 'from': None}
+        bad = self.invoke(170, '-q', '@19', replies=[[row, malformed]], status=2)
+        self.assertEqual(bad.stdout, b'')
+        self.assertIn(b'recover with 171 20', bad.stderr)
+        self.assertFalse(self.tool()[1]['mark_read'])
+        self.invoke(170, '-q', '-b', status=2)
+        self.invoke(670, '--bodies', '--quiet', status=2, python=True)
+        self.invoke(178, '-q', status=2)
+        self.invoke(171, '-q', 20, status=2)
+
     def test_body_peek_one_request_no_mark_and_no_unrelated_fields(self):
         row = {'id': 19, 'from': 'Owner', 'subject': 'ready', 'ack_required': True}
         prefix = 'é' * 319 + '🍏'

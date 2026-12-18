@@ -58,8 +58,11 @@ def add_mail_parsers(commands):
                 options['type'] = positive_int
             leaf.add_argument(label.lower(), **options)
         if name == 'inbox':
-            leaf.add_argument('-b', '--bodies', action='store_true',
-                              help='preview up to 320 characters per message without marking it read')
+            display = leaf.add_mutually_exclusive_group()
+            display.add_argument('-b', '--bodies', action='store_true',
+                                 help='preview up to 320 characters per message without marking it read')
+            display.add_argument('-q', '--quiet', action='store_true',
+                                 help='omit senders and group adjacent IDs by subject and ACK in text')
         if name == 'events':
             leaf.description = ('No arguments prints the current delivery tail. CURSOR or CURSOR+ reads '
                                 'the next metadata page. N defaults to 20 (1–1000).')
@@ -86,6 +89,8 @@ def mail_call(args):
     words = ['-i'] if getattr(args, 'ids_only', False) else []
     if getattr(args, 'bodies', False):
         words.append('-b')
+    if getattr(args, 'quiet', False):
+        words.append('-q')
     for key in ('thread', 'topic', 'key', 'reason', 'ttl'):
         value = getattr(args, key, None)
         if value is not None:
