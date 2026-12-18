@@ -44,6 +44,16 @@ class PortableGitTests(unittest.TestCase):
         return root, run
 
     @unittest.skipUnless(shutil.which('git'), 'Git is optional')
+    def test_first_line_of_large_staged_blob_preserves_bytes_and_git_errors(self):
+        root, run = self.repository()
+        (root / 'log.txt').write_bytes(b'first\r\n' + b'other\n' * 150000)
+        run('git', 'add', 'log.txt')
+        (root / 'log.txt').write_bytes(b'working tree\n')
+        self.assertEqual(json.loads(run(sys.executable, '-S', CLI, '530', ':log.txt', '1'))['lines'], ['first\r'])
+        self.assertEqual(run(sys.executable, '-S', CLI, '30', '-r', ':log.txt', '1'), b'first\r\n')
+        self.assertEqual(run(sys.executable, '-S', CLI, '530', ':missing.log', '1', status=2), b'')
+
+    @unittest.skipUnless(shutil.which('git'), 'Git is optional')
     def test_untracked_review_and_python_symbols_preserve_index(self):
         root, run = self.repository()
         run('git', 'read-tree', '--empty')

@@ -92,6 +92,28 @@ class SearchSaveTests(unittest.TestCase):
             with self.assertRaises(json.JSONDecodeError):
                 list(saved_matches([invalid]))
 
+    def test_non_utf8_log_bytes_have_the_same_offsets_on_windows(self):
+        self.enterContext(patch.object(sys, 'path', [str(CLI.parent), str(CLI.parent / 'src'), *sys.path]))
+        from cops_reads import match_window, saved_matches
+        record = (b'{"type":"match","data":{"path":{"text":"warn.log"},"lines":{"bytes":"YZJaV0FSTg0K"},'
+                  b'"line_number":1}}\n')
+        # Windows decodes paths with surrogatepass. It cannot decode a bare 0x92.
+        with patch.object(os, 'fsdecode', lambda b: b.decode('utf-8', 'surrogatepass')), \
+             patch.object(os, 'fsencode', lambda s: s.encode('utf-8', 'surrogatepass')):
+            [(path, number, line)] = saved_matches([record])
+            self.assertEqual((path, number, line), ('warn.log', 1, 'a\udc92ZWARN\r'))
+            self.assertEqual(match_window(line, 3, 1), '…ZW…')
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_non_utf8_bytes_survive_json_search_and_save(self):
+        self.log.write_bytes(b'WARN won\x92t run\r\n')
+        expected = 'WARN won\udc92t run\r'
+        for options in [[], ['-cn1', '--save', self.saved]]:
+            data = json.loads(self.cli('510', *options, 'WARN', self.log.name).stdout)
+            self.assertEqual(data['matches'][0]['text'], expected)
+            if options:
+                self.assertEqual(json.loads(self.saved.read_bytes())['matches'][0]['text'], expected)
+
     def test_late_diagnostic_is_saved_with_all_matches_in_one_pass(self):
         self.enterContext(patch.object(sys, 'path', [str(CLI.parent), str(CLI.parent / 'src'), *sys.path]))
         import cops

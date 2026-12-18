@@ -299,6 +299,11 @@ def blob_lines(args):
             else:
                 lines = slice_lines(args, proc.stdout)
                 count = len(lines)
+            # Git for Windows cannot signal an intentional short read via
+            # SIGPIPE. Drain the pipe in bounded chunks to preserve its status.
+            if os.name == 'nt':
+                while proc.stdout.read(131072):
+                    pass
         code = proc.wait()
         if code and not (-code == getattr(signal, 'SIGPIPE', None) and count == args.last_line - args.first + 1):
             errors.seek(0)
@@ -306,11 +311,13 @@ def blob_lines(args):
     return 0 if args.raw else emit_lines(args, lines, blob=args.blob)
 
 
-def rg_text(field):
+def rg_text(field, *, path=False):
     if 'text' in field:
         return field['text']
     import base64
-    return os.fsdecode(base64.b64decode(field['bytes']))
+    data = base64.b64decode(field['bytes'])
+    # File contents may have arbitrary bytes even on a Unicode filesystem.
+    return os.fsdecode(data) if path else data.decode('utf-8', 'surrogateescape')
 
 
 def render_blocks(blocks, single_file):
@@ -385,7 +392,7 @@ def match_window(line, offset, radius):
     index = offset
     if not line.isascii():
         prefix = codecs.getincrementaldecoder('utf-8')('surrogateescape')
-        index = len(prefix.decode(os.fsencode(line)[:offset]))
+        index = len(prefix.decode(line.encode('utf-8', 'surrogateescape')[:offset]))
     first, last = max(0, index - radius), index + radius
     return ('…' if first else '') + line[first:last] + ('…' if last < len(line) else '')
 
@@ -409,7 +416,7 @@ def saved_matches(stream):
         event = json.loads(record)
         if event['type'] == 'match':
             data = event['data']
-            yield rg_text(data['path']), data['line_number'], rg_text(data['lines']).removesuffix('\n')
+            yield rg_text(data['path'], path=True), data['line_number'], rg_text(data['lines']).removesuffix('\n')
 
 
 def text_match(args):
@@ -566,7 +573,7 @@ def text_match(args):
                         source += 1
                         file_hits = 0
                         if scoped:
-                            path = rg_text(event['data']['path'])
+                            path = rg_text(event['data']['path'], path=True)
                             ignored = not language(path) and path not in args.paths
                     if ignored:
                         continue
@@ -588,7 +595,7 @@ def text_match(args):
                     if not tail and full is None and not context and not selected:
                         continue
                     data = event['data']
-                    path = rg_text(data['path'])
+                    path = rg_text(data['path'], path=True)
                     line = '' if locations else rg_text(data['lines']).removesuffix('\n')
                     number = data['line_number']
                     if getattr(args, 'save', None):
@@ -597,7 +604,7 @@ def text_match(args):
                     if window:
                         # rg omits the empty submatch at an unterminated EOF.
                         parts = data['submatches']
-                        offset = parts[0]['start'] if parts else len(os.fsencode(line))
+                        offset = parts[0]['start'] if parts else len(line.encode('utf-8', 'surrogateescape'))
                         if full is not None and counted:
                             full.append(dict(path=path, line=number, column=offset + 1, text=line))
                     elif full is not None:
