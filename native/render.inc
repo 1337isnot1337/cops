@@ -24,6 +24,7 @@ struct render_file {
     char directory[PATH_MAX], name[40];
     int dir, fd;
     size_t chars, kept;
+    struct gzip_writer gzip;
 };
 
 /* The first command in a fresh profile may need to create the state home.
@@ -51,11 +52,18 @@ static bool render_open(struct render_file *file) {
     if (n <= 0 || (size_t)n >= sizeof(file->directory)) return false;
     int dir = render_directory(file->directory);
     if (dir < 0) return false;
+    const char *gzip = getenv("COPS_TEXT_GZIP");
+    file->gzip.enabled = gzip && !strcmp(gzip, "1");
     uint64_t id;
     int fd = -1;
     if (getrandom(&id, sizeof(id), 0) == sizeof(id)) {
-        snprintf(file->name, sizeof(file->name), "text-%016" PRIx64 ".txt", id);
+        snprintf(file->name, sizeof(file->name), "text-%016" PRIx64 ".txt%s", id, file->gzip.enabled ? ".gz" : "");
         fd = openat(dir, file->name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (fd >= 0 && !gzip_begin(&file->gzip, fd)) {
+            close(fd);
+            unlinkat(dir, file->name, 0);
+            fd = -1;
+        }
     }
     if (fd < 0) {
         close(dir);
@@ -68,9 +76,10 @@ static bool render_open(struct render_file *file) {
 
 static bool render_footer(struct output *out, const struct render_file *file) {
     char footer[PATH_MAX + 128];
+    const char *rest = file->gzip.enabled ? "gzip -dc -- FILE | tail -c+00000" : "tail -c+00000 FILE";
     int n = snprintf(footer, sizeof(footer),
-                     "\n[Rendered output: %zu characters. Rest: tail -c+00000 FILE]\nFull text: %s/%s\n",
-                     file->chars, file->directory, file->name);
+                     "\n[Rendered output: %zu characters. Rest: %s]\nFull text: %s/%s\n",
+                     file->chars, rest, file->directory, file->name);
     if (n <= 0 || (size_t)n >= sizeof(footer) || strlen(file->directory) + strlen(file->name) + 1 >= PATH_MAX)
         return false;
     size_t keep = TEXT_LIMIT - render_chars(footer);
@@ -88,6 +97,7 @@ static bool render_footer(struct output *out, const struct render_file *file) {
 }
 
 static bool render_close(struct render_file *file, struct output *out, bool ok) {
+    ok = gzip_finish(&file->gzip) && ok;
     ok = !close(file->fd) && ok && render_footer(out, file);
     if (!ok) unlinkat(file->dir, file->name, 0);
     close(file->dir);
@@ -104,7 +114,7 @@ static bool render_preview(struct output *out) {
     if (length <= TEXT_LIMIT) return true;
     struct render_file file = {.chars = length - trim};
     if (!render_open(&file)) return false;
-    return render_close(&file, out, capture_block(file.fd, data, out->size - trim));
+    return render_close(&file, out, write_block(&file.gzip, file.fd, data, out->size - trim));
 }
 
 /* Keep only the longest possible UTF-8 preview and the pending final newline.
@@ -115,7 +125,7 @@ static bool render_flush(struct render_file *file, struct output *out) {
     bool lf = out->size > file->kept && out->large[out->size - 1] == '\n';
     size_t length = out->size - file->kept - lf;
     char *pending = out->large + file->kept;
-    if (length && !capture_block(file->fd, pending, length)) return false;
+    if (length && !write_block(&file->gzip, file->fd, pending, length)) return false;
     file->chars += ascii_bytes(pending, length) ? length : render_chars(pending) - lf;
     file->kept = 4 * TEXT_LIMIT;
     out->size = file->kept;

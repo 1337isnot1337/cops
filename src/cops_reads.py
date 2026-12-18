@@ -207,22 +207,17 @@ def plain_file(stream, tail=None):
             if head:
                 print(head.removesuffix('\n'), flush=True)
             return 0
-        fd, name = new_artifact()
         length = 0
-        try:
-            with os.fdopen(fd, 'wb') as output:
-                current = head
-                while current:
-                    following = chunk()
-                    if not following:
-                        # Joining physical lines removes exactly one final LF.
-                        current = current.removesuffix('\n')
-                    output.write(current.encode())
-                    length += len(current)
-                    current = following
-        except BaseException:
-            os.unlink(name)
-            raise
+        with new_artifact() as (output, name):
+            current = head
+            while current:
+                following = chunk()
+                if not following:
+                    # Joining physical lines removes exactly one final LF.
+                    current = current.removesuffix('\n')
+                output.write(current.encode())
+                length += len(current)
+                current = following
     finally:
         reader.detach()
     print(artifact_preview(head, length, name), flush=True)

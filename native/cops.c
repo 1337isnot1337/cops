@@ -561,6 +561,7 @@ static char *small_text(const char *path, size_t limit) {
 
 #include "lines.inc"
 #include "capture.inc"
+#include "gzip.inc"
 #include "render.inc"
 #include "save.inc"
 

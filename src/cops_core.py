@@ -137,24 +137,45 @@ def save_json(path, value, *, compressed=False):
     return destination
 
 
+@contextmanager
 def new_artifact(prefix='text-'):
+    from pathlib import Path
     import tempfile
     from cops_remote import private_dir
+    compressed = prefix == 'text-' and os.environ.get('COPS_TEXT_GZIP') == '1'
+    if compressed:
+        try:
+            import gzip
+        except ImportError:
+            raise CopsError('COPS_TEXT_GZIP requires Python with zlib') from None
     directory = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'cops/output'
     private_dir(directory)
-    return tempfile.mkstemp(prefix=prefix, suffix='.txt', dir=directory)
+    fd, name = tempfile.mkstemp(prefix=prefix, suffix='.txt.gz' if compressed else '.txt', dir=directory)
+    try:
+        with os.fdopen(fd, 'wb') as raw:
+            if compressed:
+                with gzip.GzipFile(filename='', fileobj=raw, mode='wb', compresslevel=1, mtime=0) as stream:
+                    yield stream, name
+            else:
+                yield raw, name
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
 
 
 def output_artifact(text, prefix='text-'):
-    fd, name = new_artifact(prefix)
-    with os.fdopen(fd, 'w', encoding='utf-8', errors='backslashreplace', newline='\n') as f:
-        f.write(text)
+    with new_artifact(prefix) as (stream, name):
+        stream.write(text.encode('utf-8', 'backslashreplace'))
     return name
 
 
 def artifact_preview(text, length, path):
     # Fixed width keeps the byte offset independent of the footer length.
-    footer = f'\n[Rendered output: {length} characters. Rest: tail -c+00000 FILE]\nFull text: {path}'
+    rest = 'tail -c+00000 FILE'
+    if path.endswith('.gz'):
+        rest = ('decompress FILE, start at byte +00000 (1-based)' if os.name == 'nt'
+                else 'gzip -dc -- FILE | tail -c+00000')
+    footer = f'\n[Rendered output: {length} characters. Rest: {rest}]\nFull text: {path}'
     preview = text[:max(0, HUMAN_OUTPUT_CHARS - len(footer) - 1)]
     return preview + footer.replace('+00000', f'+{len(preview.encode()) + 1:05d}', 1)
 
