@@ -116,6 +116,46 @@ class BriefTests(unittest.TestCase):
         self.assertNotIn('# detail', prompt)
         self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
 
+    def test_related_follows_shared_imports_and_uses_only_indexed_evidence(self):
+        for name, text in {
+            'src/pkg/__init__.py': 'from .entry import parse\nfrom .unused import missing\n',
+            'src/pkg/entry.py': 'from . import helper\nraise AssertionError("must not run")\n',
+            'src/pkg/helper.py': 'from . import deep\nVALUE = "indexed data"\n',
+            'src/pkg/unused.py': 'from . import irrelevant\n',
+            'src/pkg/irrelevant.py': 'unrelated = True\n', 'src/pkg/deep.py': 'deep = True\n',
+            'pyproject.toml': '[tool.pytest.ini_options]\n',
+            'tests/conftest.py': 'FIXTURE = 40\n',
+            'docs/index.rst': 'Contents\n',
+        }.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode())
+        self.cmd('git', 'add', 'src/pkg', 'pyproject.toml', 'tests/conftest.py', 'docs/index.rst')
+        (self.root / 'src/pkg/helper.py').write_bytes(b'PRIVATE_UNSTAGED_OVERRIDE')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--related', 'pkg.parse')
+        self.cmd(*args, status=2)
+        text = self.cmd(*args, '--prompt')
+        for value in ('@@ src/pkg/entry.py', 'indexed data', 'FIXTURE = 40', '@@ pyproject.toml', 'Contents'):
+            self.assertIn(value, text)
+        for absent in ('PRIVATE_UNSTAGED_OVERRIDE', 'deep = True', 'unrelated = True'):
+            self.assertNotIn(absent, text)
+        limited = self.cmd(*args, '--prompt', '--include', 'docs/foo.md', '-n2', '-c110')
+        self.assertEqual(limited.count('\n@@ '), 2)
+        self.assertIn('@@ docs/foo.md', limited)
+
+    def test_related_selects_complete_named_apis_from_large_local_modules(self):
+        source = self.root / 'src/project'
+        (source / 'foo.py').write_bytes(b'from project.impl import run\nimport project.legacy\n')
+        (source / 'impl.py').write_bytes(b'def run():\n    return 42\n' + b'# omit\n' * 3000)
+        (source / 'legacy.py').write_bytes(b'legacy = 1\n')
+        self.cmd('git', 'add', 'src/project')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related',
+                          'project.foo.run', '-c200')
+        self.assertIn('@@ src/project/impl.py (Python definitions, partial)', prompt)
+        self.assertIn('run L1-2\ndef run():\n    return 42', prompt)
+        self.assertIn('legacy = 1', prompt)
+        self.assertNotIn('# omit', prompt)
+
     def test_excerpt_prefers_named_declarations_and_keeps_decorators(self):
         name = 'src/project/stream.py'
         source = ('class Writer:\n'

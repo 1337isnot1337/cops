@@ -95,6 +95,19 @@ The fixed matched plan has SHA-256 `8a8879b235467540c7852467159b4e0ca2a6518d53b4
 
 The compact plan at `8418161` used `52 --prompt --compact` and `51 -uS`. Both arms received the same instructions to batch edits, wait for tests and inspect uncertain hunks. Shell received a Git recipe for untracked whitespace. The plan SHA-256 was `c75a11ddab8df24e0db1a638269eaf9c4ce545a4147abd67a835caed9871d3c5`. All twelve starts returned one receipt each. All submissions passed the independent cases and documentation checks. Each arm passed 15,354 upstream cases. All 153 shell and 176 cops authored cases passed, and each submission’s new test suite caught the original code.
 
+### Preparing the task without file hints
+
+The [automatic selection replay](related.py) removes the list of paths and symbols from the initial task, uses `--related -c40000` and measures the entire prompt. The [file lists](results/related.json) include all 26 paths from the manually prepared requests. A selected path can contribute only an outline or an excerpt. The selector was developed on these fixtures. Matching a path does not establish that the agent has enough information to edit it.
+
+| Initial request in `o200k_base` | Hand-picked | Automatic |
+| --- | ---: | ---: |
+| wheel | 8,678 | 8,213 |
+| packaging | 4,900 | 5,939 |
+| python-dotenv | 9,200 | 9,753 |
+| Click | 5,403 | 8,325 |
+
+The automatic prompts cost 14.4% more in total, before any model calls. The manual measurement assumes a caller already knows the targets and charges for the hints. It excludes any cost of finding them. To reproduce the comparison, run `python benchmarks/related.py FIXTURES` with all four clean indexed source trees and both tokenizer ranks cached.
+
 ### A caller reading the verification log
 
 When a parent agent reads the checked helper’s stdout, it can receive the entire test log again. We [replayed](check_log.py) a successful 782-case verbose Linux test log from `2810370` through a local one-file editing stub. This is an output measurement with no model calls. The 11 optional skips were exercised in separate runs, outside the replay.

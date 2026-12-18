@@ -21,6 +21,8 @@ python3 "$COPSDIR/tools/checked_task.py" -n2 --include docs/guide.md \
 
 Check the surrounding imports and callers when they affect the change. The [Click replay](../benchmarks/selected_context.py) measures the input savings from selecting definitions, including their source labels. Extra discovery requests can offset that saving.
 
+If the task names Python modules but you do not yet have a file list, preview `python3 "$COPSDIR/tools/checked_task.py" --related -c40000 < ../task.txt`. This considers local imports, project metadata, test setup and guides. It can select more than you need or omit an important caller. Read the preview before using it with `--check`. Prefer explicit paths when you already know the files.
+
 ## Run an editing command
 
 Start with a clean, disposable checkout, including no untracked files. Put the brief outside it. Use an agent command that takes a prompt on stdin, edits the current directory, leaves changes uncommitted, waits for the work to finish and exits nonzero on failure. Here `my-editor` stands for that command.

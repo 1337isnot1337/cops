@@ -19,6 +19,8 @@ def add_task_brief(sub):
                    help='prioritize an exact indexed path, keeping its text whole (repeatable)')
     p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
                    help='with --prompt, include Python definitions by name or a word inside them (repeatable)')
+    p.add_argument('--related', action='store_true',
+                   help='with --prompt, follow local Python imports and include test, build and guide files')
     p.add_argument('--prompt', action='store_true',
                    help='print a complete local task prompt with indexed source (default 18000 characters)')
     p.add_argument('--compact', action='store_true',
@@ -44,17 +46,21 @@ def task_prompt(task, paths, files):
     return '\n\n'.join(parts)
 
 
-def python_definitions(body):
+def parse_python(body):
     import ast
     import warnings
-    from cops_symbol import definition_nodes
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', SyntaxWarning)
         warnings.simplefilter('ignore', DeprecationWarning)
-        return sorted(definition_nodes(ast.parse(body)), key=lambda item: item[1].lineno)
+        return ast.parse(body)
 
 
-def python_excerpt(path, body, terms):
+def python_definitions(body):
+    from cops_symbol import definition_nodes
+    return sorted(definition_nodes(parse_python(body)), key=lambda item: item[1].lineno)
+
+
+def python_excerpt(path, body, terms, *, inferred=False):
     """Prefer declarations. For a concept without a declaration, find its containing functions."""
     import ast
     import re
@@ -62,7 +68,13 @@ def python_excerpt(path, body, terms):
     try:
         nodes = python_definitions(body)
     except (SyntaxError, ValueError, RecursionError, OverflowError):
+        if inferred:
+            return ''
         raise CopsError(f'cannot parse indexed Python file {path!r}') from None
+    if inferred:
+        terms = {node.name for _, node in nodes if node.name.casefold() in terms}
+        if not terms:
+            return ''
     lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
     exact = terms.intersection(key for name, node in nodes for key in (name, node.name))
     words = {term: re.compile(r'\b' + re.escape(term) + r'\b') for term in terms - exact}
@@ -150,7 +162,7 @@ def compact_prompt(task, paths, files, *, guidance=None, clean=None):
     return '\n\n'.join(parts)
 
 
-def index_entries():
+def index_entries(paths=()):
     """Yield NUL-terminated records in bounded blocks, including across UTF-8 splits."""
     import os
     import subprocess
@@ -159,6 +171,9 @@ def index_entries():
     from cops import CopsError
 
     cmd = ['git', 'ls-files', '--stage', '-z']
+    if paths and sum(len(p.encode()) + 3 for p in paths) < 16000:
+        cmd.insert(1, '--literal-pathspecs')
+        cmd.extend(['--', *paths])
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors,
         env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
@@ -193,7 +208,108 @@ def index_entries():
             raise CopsError(f'git ls-files: {reason or "incomplete index listing"}')
 
 
-def task_context(text, limit, chars, *, compact=False, include=(), excerpt=()):
+def local_imports(path, data, keywords):
+    """Follow static imports inside a source tree without running project code."""
+    import ast
+    try:
+        tree = parse_python(data.decode())
+    except (SyntaxError, ValueError, RecursionError, OverflowError):
+        return
+    folder = path.split('/')[:-1]
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                parts = alias.name.split('.')
+                if len(parts) > 1 and parts[0] in folder:
+                    prefix = folder[:folder.index(parts[0])]
+                    yield '/'.join(prefix + parts), parts[-1].casefold() in keywords
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if node.level:
+            if node.level > len(folder):
+                continue
+            prefix = folder[:len(folder) + 1 - node.level]
+        else:
+            package = node.module.split('.')[0]
+            if package not in folder:
+                continue
+            prefix = folder[:folder.index(package)]
+        for alias in node.names:
+            module = node.module or alias.name
+            if module == '*':
+                continue
+            stem = '/'.join([*prefix, *module.split('.')])
+            named = (alias.asname or alias.name).casefold() in keywords
+            yield stem, named
+
+
+def related_files(selected, blobs, keywords, limit, blob_limit):
+    """Prefer likely edit targets and shared dependencies to test bodies."""
+    from collections import Counter
+    from cops_review import review_blobs
+    ranked = {}
+    sources = []
+    for row in selected:
+        vendor, score, test, _, path, oid = row
+        source = not vendor and not test and path.endswith('.py') and score <= 3
+        if source:
+            sources.append((path, oid))
+        if score < 0:
+            rank = 0
+        elif source or (not vendor and not test and score <= 2):
+            rank = 1
+        else:
+            rank = 8
+        ranked[path] = (rank, 0, row)
+    if not sources:
+        return selected
+    hints = {'tests/conftest.py': (2, 0), 'pyproject.toml': (2, 0), 'setup.cfg': (2, 0)}
+    if not any(row[1] <= 0 and row[-2].endswith(('.rst', '.md')) for row in selected):
+        hints.update({'docs/index.rst': (3, -4), 'docs/index.md': (3, -4),
+                      'README.md': (5, 0), 'README.rst': (5, 0)})
+    seen = set()
+    for depth in (1, 2):
+        imports = Counter()
+        for path, oid in sources:
+            if oid in blobs:
+                modules = {}
+                for stem, named in local_imports(path, blobs[oid], keywords):
+                    modules[stem] = named or modules.get(stem, False)
+                for stem, named in modules.items():
+                    # Count each distinct importer once. A shared dependency
+                    # outranks a name mentioned by only one module.
+                    imports[stem] += 3 if named else 2
+        wanted = hints.copy() if depth == 1 else {}
+        for stem, votes in imports.most_common(2 * limit):
+            priority = 3 if votes > 2 else 5 + depth
+            for target in (stem + '.py', stem + '/__init__.py'):
+                wanted[target] = (priority, -votes)
+        if not wanted:
+            break
+        seen.update(path for path, _ in sources)
+        for entry in index_entries(wanted):
+            meta, _, raw = entry.partition(b'\t')
+            path = raw.decode('utf-8', 'replace')
+            if (path not in wanted or not meta.startswith(b'100') or not meta.endswith(b' 0')
+                    or '\ufffd' in path or not path.isprintable()):
+                continue
+            row = (False, 0, False, path.count('/') + 1, path, meta.split()[1].decode('ascii'))
+            candidate = (*wanted[path], row)
+            if path not in ranked or candidate < ranked[path]:
+                ranked[path] = candidate
+        selected = [row for _, _, row in sorted(ranked.values())[:limit]]
+        ids = {row[-1] for row in selected} - blobs.keys()
+        blobs.update(review_blobs('.', ids, blob_limit, require_all=True))
+        # Expand shared dependencies and imports named in the task. Avoid
+        # following an entire package's re-exports for a single public API.
+        sources = [(row[-2], row[-1]) for row in selected if row[-2] not in seen
+                   and row[-2] not in hints and row[-2] in wanted and wanted[row[-2]][1] < -2]
+        if not sources:
+            break
+    return selected
+
+
+def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
     import re
@@ -254,6 +370,9 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=()):
             exact = len(parts) >= 2 and tuple(parts[-2:]) in modules
             if exact:
                 score = 0
+            elif related and ext in ('rst', 'md') and not all(word in keywords for word in words):
+                # A package name alone may match dozens of unrelated guides.
+                score = 4
             elif stem in qualified:
                 score = 1
             elif not qualified.isdisjoint(words):
@@ -272,15 +391,20 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=()):
     paths, files = [row[-2] for row in selected], []
     if not pinned.issubset(paths):
         raise CopsError('requested paths must be regular files in the current Git index')
-    if compact:
+    if compact and not related:
         # When a qualified module matched, leave loose word matches as paths.
         if any(not vendor and 0 <= score <= 2 for vendor, score, *_ in selected):
             selected = [row for row in selected if not row[0] and row[1] <= 2]
         # Prefer implementation and test evidence when the budget is tight.
         selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))
-    blob_limit = 400000 if selectors else left * 4
+    blob_limit = 400000 if selectors or related else left * 4
     blobs = dict(review_blobs('.', {row[-1] for row in selected}, blob_limit, require_all=True)) if left else {}
-    for _, _, test, _, path, oid in selected:
+    if related and len(pinned) < limit:
+        selected = related_files(selected, blobs, keywords, limit, blob_limit)
+        paths = [row[-2] for row in selected]
+    for vendor, score, test, _, path, oid in selected:
+        if related and (vendor or test or score > 3):
+            continue
         if compact and not left and path not in pinned:
             break
         data = blobs.get(oid)
@@ -291,19 +415,30 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=()):
         except UnicodeDecodeError:
             continue
         shorten = compact and path not in pinned
+        module = path.rsplit('/', 1)[-1]
+        python_limit = 400 if test else 6000
+        if related and not test:
+            private = module.startswith('_') and module != '__init__.py'
+            python_limit = 900 if private else 16000
         if path in selectors:
             excerpt_text = python_excerpt(path, body, selectors[path])
             if len(excerpt_text) > left:
                 raise CopsError('selected Python definitions exceed the source budget')
             files.append(dict(path=path, text=excerpt_text, partial='Python definitions'))
             left -= len(excerpt_text)
-        elif (shorten and path.casefold().endswith('.py')
-                and len(body) > min(left, 400 if test else 6000)):
-            outline = python_outline(body, min(left, 2400))
+        elif shorten and path.casefold().endswith('.py') and len(body) > min(left, python_limit):
+            if related and not test and qualified:
+                section = python_excerpt(path, body, qualified, inferred=True)
+                if section and len(section) <= left:
+                    files.append(dict(path=path, text=section, partial='Python definitions'))
+                    left -= len(section)
+                    continue
+            outline = python_outline(body, min(left, 900 if related else 2400))
             if outline:
                 files.append(dict(path=path, text=outline, partial='Python outline'))
                 left -= len(outline)
-        elif shorten and path.casefold().endswith(('.md', '.rst')) and len(body) > 1000:
+        elif (shorten and path.casefold().endswith(('.md', '.rst'))
+              and len(body) > (min(left, 8000) if related and score == 0 else 1000)):
             lines = body.rstrip().split('\n')
             if len(lines) > 12:
                 excerpt = '\n'.join([*lines[:6], '…', *lines[-6:]])
@@ -325,8 +460,8 @@ def task_brief(args):
 
     if args.prompt and (getattr(args, 'json', False) or getattr(args, 'save', None)):
         raise CopsError('--prompt writes plain text and cannot be combined with --json, --save or --save-gz')
-    if (args.compact or args.excerpt) and not args.prompt:
-        raise CopsError('--compact and --excerpt require --prompt')
+    if (args.compact or args.excerpt or args.related) and not args.prompt:
+        raise CopsError('--compact, --related and --excerpt require --prompt')
     limit = args.limit or (10 if args.prompt else 16)
     left = args.chars or (18000 if args.prompt else 0)
     if args.words == ['-']:
@@ -334,8 +469,9 @@ def task_brief(args):
         text = sys.stdin.read(65537)
     else:
         text = ' '.join(args.words)
-    compact = args.compact or bool(args.excerpt)
-    paths, files, more = task_context(text, limit, left, compact=compact, include=args.include, excerpt=args.excerpt)
+    compact = args.compact or args.related or bool(args.excerpt)
+    paths, files, more = task_context(text, limit, left, compact=compact, include=args.include,
+                                      excerpt=args.excerpt, related=args.related)
     if args.prompt:
         # A prompt is input to a separate program. Never substitute a preview.
         render = compact_prompt if compact else task_prompt

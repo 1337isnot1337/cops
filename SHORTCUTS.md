@@ -134,6 +134,7 @@ Run these from the checkout. Paths in results containing control characters are 
 | `52 --prompt -` | Print a complete local task prompt with indexed source, bypassing preview truncation. Defaults to `-n10 -c18000`. Review before sharing. Use plain text only. |
 | `52 --prompt --compact -` | Check Git status, outline Python tests and large modules, and shorten long documents. Repeat `--include PATH` to keep specific indexed files whole. See [checked tasks](docs/checked-tasks.md) for caller-run tests and Git checks. |
 | `52 --prompt --excerpt src/io.py Writer.close -` | Attach a complete indexed Python definition with its line range. Repeat for more names. Use `-n1` to restrict the prompt to that one file. |
+| `52 --prompt --related -` | Follow local Python imports from likely edit targets. Consider test setup, build metadata and documentation within the same source budget. Review before sharing. |
 
 ## Source and filesystem
 

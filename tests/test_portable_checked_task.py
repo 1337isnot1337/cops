@@ -64,6 +64,15 @@ class CheckedTaskTests(unittest.TestCase):
         self.assertNotIn('def other()', preview)
         self.cmd(*options, '--no-context', status=2)
 
+    def test_related_checks_remain_opt_in(self):
+        (self.root / 'café.py').write_bytes(b'pass\n')
+        (self.root / 'setup.cfg').write_bytes(b'[metadata]\n')
+        self.cmd('git', 'add', 'café.py', 'setup.cfg')
+        args = (sys.executable, SCRIPT)
+        self.assertNotIn('@@ setup.cfg', self.cmd(*args))
+        self.assertIn('@@ setup.cfg', self.cmd(*args, '--related'))
+        self.cmd(*args, '--related', '--no-context', status=2)
+
     def test_dirty_checkout_and_invalid_invocations_do_not_run_commands(self):
         self.cmd(sys.executable, SCRIPT, '--check', sys.executable, '-c', 'raise SystemExit(55)', status=2)
         (self.root / 'example.txt').write_bytes(b'unpublished')
