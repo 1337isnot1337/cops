@@ -1,0 +1,430 @@
+{
+  "baseline": "9e1cffd7875d860dc7a27d6e44c0f0668e98afd6",
+  "commits_examined_per_project": 80,
+  "lean": "049f5b3a92ac975d23e2edf28f3222da2f4f0b41",
+  "max_paths": 10,
+  "source_chars": 18000,
+  "projects": {
+    "pypa/wheel": {
+      "group": "Python",
+      "tag": "0.45.1",
+      "tip": "7855525de4093257e7bfb434877265e227356566",
+      "revisions_sha256": "98f399ce03381d62d6bf4d016cef3d90b7954de0255edcc5538277695f932ad7",
+      "tasks": 29,
+      "changed_files": 50,
+      "hunks": 165,
+      "original": {
+        "bodies": 54,
+        "changed_files_shown": 12,
+        "windows_shown": 18,
+        "tasks_with_window": 6,
+        "o200k_base": 27706,
+        "cl100k_base": 27431
+      },
+      "windows_sha256": "cd32e7596f967bd5213f4566daad598e1f983c6467fecb0155fac927b03eb7e2",
+      "lean": {
+        "bodies": 54,
+        "changed_files_shown": 12,
+        "windows_shown": 18,
+        "tasks_with_window": 6,
+        "o200k_base": 27706,
+        "cl100k_base": 27431
+      },
+      "candidate": {
+        "bodies": 57,
+        "changed_files_shown": 14,
+        "windows_shown": 19,
+        "tasks_with_window": 7,
+        "o200k_base": 28839,
+        "cl100k_base": 28561
+      },
+      "source": "https://github.com/pypa/wheel/tree/7855525de4093257e7bfb434877265e227356566"
+    },
+    "pypa/packaging": {
+      "group": "Python",
+      "tag": "24.2",
+      "tip": "d8e3b31b734926ebbcaff654279f6855a73e052f",
+      "revisions_sha256": "5fdfb03b506bf3976b6106fe39f92481fa84655a78e98e0f1cedc96dbfae937b",
+      "tasks": 54,
+      "changed_files": 90,
+      "hunks": 422,
+      "original": {
+        "bodies": 114,
+        "changed_files_shown": 21,
+        "windows_shown": 33,
+        "tasks_with_window": 10,
+        "o200k_base": 52459,
+        "cl100k_base": 52338
+      },
+      "windows_sha256": "ec11f5f8e9ce303a241964e4c954431527e5951604035192244bca13d8425988",
+      "lean": {
+        "bodies": 74,
+        "changed_files_shown": 21,
+        "windows_shown": 33,
+        "tasks_with_window": 10,
+        "o200k_base": 40726,
+        "cl100k_base": 40629
+      },
+      "candidate": {
+        "bodies": 78,
+        "changed_files_shown": 26,
+        "windows_shown": 40,
+        "tasks_with_window": 15,
+        "o200k_base": 42983,
+        "cl100k_base": 42880
+      },
+      "source": "https://github.com/pypa/packaging/tree/d8e3b31b734926ebbcaff654279f6855a73e052f"
+    },
+    "theskumar/python-dotenv": {
+      "group": "Python",
+      "tag": "v1.0.1",
+      "tip": "d6c0b9638349a7dd605d60ee555ff60421c1a594",
+      "revisions_sha256": "c3395dc13124ae3f4c99d20316f335cbc7b5871506bee930b76ad8a293ff6e64",
+      "tasks": 47,
+      "changed_files": 67,
+      "hunks": 283,
+      "original": {
+        "bodies": 93,
+        "changed_files_shown": 19,
+        "windows_shown": 56,
+        "tasks_with_window": 15,
+        "o200k_base": 57111,
+        "cl100k_base": 56847
+      },
+      "windows_sha256": "80ef86645a3fee084d012a00fe552051a5114d59b95296211858a573f8434e27",
+      "lean": {
+        "bodies": 53,
+        "changed_files_shown": 19,
+        "windows_shown": 56,
+        "tasks_with_window": 15,
+        "o200k_base": 34401,
+        "cl100k_base": 34251
+      },
+      "candidate": {
+        "bodies": 63,
+        "changed_files_shown": 26,
+        "windows_shown": 68,
+        "tasks_with_window": 21,
+        "o200k_base": 38445,
+        "cl100k_base": 38276
+      },
+      "source": "https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594"
+    },
+    "pallets/click": {
+      "group": "Python",
+      "tag": "8.2.1",
+      "tip": "fd183b2ced1cb5857784fe7fb22f4982f671f098",
+      "revisions_sha256": "0fdfe8e5d14864ddcf8f53d68bc2330da8d4c24eb79cbf94c004f3efb4095d11",
+      "tasks": 13,
+      "changed_files": 17,
+      "hunks": 53,
+      "original": {
+        "bodies": 9,
+        "changed_files_shown": 2,
+        "windows_shown": 0,
+        "tasks_with_window": 0,
+        "o200k_base": 5275,
+        "cl100k_base": 5255
+      },
+      "windows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lean": {
+        "bodies": 9,
+        "changed_files_shown": 2,
+        "windows_shown": 0,
+        "tasks_with_window": 0,
+        "o200k_base": 5275,
+        "cl100k_base": 5255
+      },
+      "candidate": {
+        "bodies": 10,
+        "changed_files_shown": 3,
+        "windows_shown": 0,
+        "tasks_with_window": 0,
+        "o200k_base": 5594,
+        "cl100k_base": 5575
+      },
+      "source": "https://github.com/pallets/click/tree/fd183b2ced1cb5857784fe7fb22f4982f671f098"
+    },
+    "tj/commander.js": {
+      "group": "other",
+      "tag": "v13.1.0",
+      "tip": "e6f56c888c96d1339c2b974fee7e6ba4f2e3d218",
+      "revisions_sha256": "35ba8948eddd752d6a1481f0c07552731440c89a1e946df6c64daa6e5ac71ee6",
+      "tasks": 19,
+      "changed_files": 35,
+      "hunks": 285,
+      "original": {
+        "bodies": 7,
+        "changed_files_shown": 5,
+        "windows_shown": 17,
+        "tasks_with_window": 3,
+        "o200k_base": 9027,
+        "cl100k_base": 9027
+      },
+      "windows_sha256": "c2a9e599c1b0d93d3b5757345a4572127a2ddf31ff6198a0fe492640690b673f",
+      "lean": {
+        "bodies": 7,
+        "changed_files_shown": 5,
+        "windows_shown": 17,
+        "tasks_with_window": 3,
+        "o200k_base": 9027,
+        "cl100k_base": 9027
+      },
+      "candidate": {
+        "bodies": 8,
+        "changed_files_shown": 5,
+        "windows_shown": 17,
+        "tasks_with_window": 3,
+        "o200k_base": 9445,
+        "cl100k_base": 9443
+      },
+      "source": "https://github.com/tj/commander.js/tree/e6f56c888c96d1339c2b974fee7e6ba4f2e3d218"
+    },
+    "sharkdp/fd": {
+      "group": "other",
+      "tag": "v10.2.0",
+      "tip": "b19136871310b01500b4f09eadd7387b8476be47",
+      "revisions_sha256": "301963e82081a876f3248ba842a8af3c6004c5e468bf26b00a9eaf5ed296e0d7",
+      "tasks": 10,
+      "changed_files": 21,
+      "hunks": 75,
+      "original": {
+        "bodies": 3,
+        "changed_files_shown": 3,
+        "windows_shown": 2,
+        "tasks_with_window": 2,
+        "o200k_base": 3988,
+        "cl100k_base": 3989
+      },
+      "windows_sha256": "4eac9e687a0b1b30237aae48643fbcad7c8aa187d044167d5508573e601d00aa",
+      "lean": {
+        "bodies": 3,
+        "changed_files_shown": 3,
+        "windows_shown": 2,
+        "tasks_with_window": 2,
+        "o200k_base": 3988,
+        "cl100k_base": 3989
+      },
+      "candidate": {
+        "bodies": 3,
+        "changed_files_shown": 3,
+        "windows_shown": 2,
+        "tasks_with_window": 2,
+        "o200k_base": 3988,
+        "cl100k_base": 3989
+      },
+      "source": "https://github.com/sharkdp/fd/tree/b19136871310b01500b4f09eadd7387b8476be47"
+    },
+    "jqlang/jq": {
+      "group": "other",
+      "tag": "jq-1.7.1",
+      "tip": "71c2ab509a8628dbbad4bc7b3f98a64aa90d3297",
+      "revisions_sha256": "d1dfc2c04e3c9a2aeddb2754826d1bc1737e02e7167866959ec7c8c8050c9b30",
+      "tasks": 34,
+      "changed_files": 46,
+      "hunks": 342,
+      "original": {
+        "bodies": 35,
+        "changed_files_shown": 7,
+        "windows_shown": 6,
+        "tasks_with_window": 4,
+        "o200k_base": 36640,
+        "cl100k_base": 36349
+      },
+      "windows_sha256": "a71578261f360fb0bead9124289a43150839f7f76ad2bd7b7aa8c695c8a8ff98",
+      "lean": {
+        "bodies": 35,
+        "changed_files_shown": 7,
+        "windows_shown": 6,
+        "tasks_with_window": 4,
+        "o200k_base": 36640,
+        "cl100k_base": 36349
+      },
+      "candidate": {
+        "bodies": 44,
+        "changed_files_shown": 10,
+        "windows_shown": 18,
+        "tasks_with_window": 6,
+        "o200k_base": 41354,
+        "cl100k_base": 41058
+      },
+      "source": "https://github.com/jqlang/jq/tree/71c2ab509a8628dbbad4bc7b3f98a64aa90d3297"
+    },
+    "psf/requests": {
+      "group": "verification",
+      "tag": "v2.32.3",
+      "tip": "0e322af87745eff34caffe4df68456ebc20d9068",
+      "revisions_sha256": "fda51dd6e4dd66c39874fd19f0535876f953a58f6c46cc4eddaf1358d85f438c",
+      "tasks": 25,
+      "changed_files": 28,
+      "hunks": 61,
+      "original": {
+        "bodies": 44,
+        "changed_files_shown": 12,
+        "windows_shown": 11,
+        "tasks_with_window": 7,
+        "o200k_base": 25757,
+        "cl100k_base": 25635
+      },
+      "windows_sha256": "e2bb9f45a7aca47c9ae8ab537477f25e620846ead4290dceac9b65b860e76e87",
+      "lean": {
+        "bodies": 44,
+        "changed_files_shown": 12,
+        "windows_shown": 11,
+        "tasks_with_window": 7,
+        "o200k_base": 25757,
+        "cl100k_base": 25635
+      },
+      "candidate": {
+        "bodies": 45,
+        "changed_files_shown": 13,
+        "windows_shown": 11,
+        "tasks_with_window": 7,
+        "o200k_base": 26566,
+        "cl100k_base": 26442
+      },
+      "source": "https://github.com/psf/requests/tree/0e322af87745eff34caffe4df68456ebc20d9068"
+    },
+    "pallets/flask": {
+      "group": "verification",
+      "tag": "3.1.0",
+      "tip": "ab8149664182b662453a563161aa89013c806dc9",
+      "revisions_sha256": "95119855f653e1932d0e9553066f5fcc312689d342f8b33107317377e252762b",
+      "tasks": 16,
+      "changed_files": 32,
+      "hunks": 96,
+      "original": {
+        "bodies": 8,
+        "changed_files_shown": 2,
+        "windows_shown": 1,
+        "tasks_with_window": 1,
+        "o200k_base": 6665,
+        "cl100k_base": 6654
+      },
+      "windows_sha256": "a9a9e4c7ffdcf95c589b41335f20fd5213066270e379d60395adf5cebf79f3e1",
+      "lean": {
+        "bodies": 4,
+        "changed_files_shown": 2,
+        "windows_shown": 1,
+        "tasks_with_window": 1,
+        "o200k_base": 4763,
+        "cl100k_base": 4752
+      },
+      "candidate": {
+        "bodies": 4,
+        "changed_files_shown": 2,
+        "windows_shown": 1,
+        "tasks_with_window": 1,
+        "o200k_base": 4763,
+        "cl100k_base": 4752
+      },
+      "source": "https://github.com/pallets/flask/tree/ab8149664182b662453a563161aa89013c806dc9"
+    },
+    "sharkdp/bat": {
+      "group": "verification",
+      "tag": "v0.25.0",
+      "tip": "25f4f96ea3afb6fe44552f3b38ed8b1540ffa1b3",
+      "revisions_sha256": "17195994f3d13fef652a56d1e0d7a8191e653577d814a6028da535e117b187fa",
+      "tasks": 15,
+      "changed_files": 26,
+      "hunks": 161,
+      "original": {
+        "bodies": 7,
+        "changed_files_shown": 5,
+        "windows_shown": 7,
+        "tasks_with_window": 3,
+        "o200k_base": 5651,
+        "cl100k_base": 5641
+      },
+      "windows_sha256": "505e19df5fcaa56b39f42768a6d43e698a87be9b927ac4259b8d0954381c18e0",
+      "lean": {
+        "bodies": 7,
+        "changed_files_shown": 5,
+        "windows_shown": 7,
+        "tasks_with_window": 3,
+        "o200k_base": 5651,
+        "cl100k_base": 5641
+      },
+      "candidate": {
+        "bodies": 7,
+        "changed_files_shown": 5,
+        "windows_shown": 7,
+        "tasks_with_window": 3,
+        "o200k_base": 5651,
+        "cl100k_base": 5641
+      },
+      "source": "https://github.com/sharkdp/bat/tree/25f4f96ea3afb6fe44552f3b38ed8b1540ffa1b3"
+    },
+    "htop-dev/htop": {
+      "group": "verification",
+      "tag": "3.3.0",
+      "tip": "68c970c7ef4a0682760ed570b3d82388ae7ccf54",
+      "revisions_sha256": "98447752a6e414f03a5f1e3a5c3dfa62ba02de79e9338c16b5b853ec43de2aed",
+      "tasks": 64,
+      "changed_files": 304,
+      "hunks": 739,
+      "original": {
+        "bodies": 70,
+        "changed_files_shown": 13,
+        "windows_shown": 61,
+        "tasks_with_window": 13,
+        "o200k_base": 64803,
+        "cl100k_base": 64668
+      },
+      "windows_sha256": "54f52b495263c4c0c2663c36adcf23f3760599b299915bd23772f9b9b538db88",
+      "lean": {
+        "bodies": 70,
+        "changed_files_shown": 13,
+        "windows_shown": 61,
+        "tasks_with_window": 13,
+        "o200k_base": 64803,
+        "cl100k_base": 64668
+      },
+      "candidate": {
+        "bodies": 70,
+        "changed_files_shown": 13,
+        "windows_shown": 61,
+        "tasks_with_window": 13,
+        "o200k_base": 64803,
+        "cl100k_base": 64668
+      },
+      "source": "https://github.com/htop-dev/htop/tree/68c970c7ef4a0682760ed570b3d82388ae7ccf54"
+    },
+    "chalk/chalk": {
+      "group": "verification",
+      "tag": "v5.3.0",
+      "tip": "72c742d4716b1f94bb24bbda86d96fbb247ca646",
+      "revisions_sha256": "fa6ff2d69fb8a2ec7f85e6f88cc90f5d8dd70823d14f5c46f518d4a2ad7d298a",
+      "tasks": 26,
+      "changed_files": 33,
+      "hunks": 106,
+      "original": {
+        "bodies": 2,
+        "changed_files_shown": 1,
+        "windows_shown": 3,
+        "tasks_with_window": 1,
+        "o200k_base": 5367,
+        "cl100k_base": 5367
+      },
+      "windows_sha256": "df5d9de1e021a2a40ad9f1b672b4ac01e61a51e2d48de045984e8a244cc59f82",
+      "lean": {
+        "bodies": 2,
+        "changed_files_shown": 1,
+        "windows_shown": 3,
+        "tasks_with_window": 1,
+        "o200k_base": 5367,
+        "cl100k_base": 5367
+      },
+      "candidate": {
+        "bodies": 2,
+        "changed_files_shown": 1,
+        "windows_shown": 3,
+        "tasks_with_window": 1,
+        "o200k_base": 5367,
+        "cl100k_base": 5367
+      },
+      "source": "https://github.com/chalk/chalk/tree/72c742d4716b1f94bb24bbda86d96fbb247ca646"
+    }
+  },
+  "candidate": "Discarded second search for 17 to 64 words with no ranked passages. Retry with the short-query scorer on the same file list."
+}

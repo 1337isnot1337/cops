@@ -1,0 +1,64 @@
+{
+  "projects": {
+    "wheel": {
+      "prompt": {
+        "utf8_bytes": 24953,
+        "o200k_base": 5918,
+        "cl100k_base": 5869
+      },
+      "summary": {
+        "utf8_bytes": 397,
+        "o200k_base": 121,
+        "cl100k_base": 116
+      }
+    },
+    "packaging": {
+      "prompt": {
+        "utf8_bytes": 15044,
+        "o200k_base": 3467,
+        "cl100k_base": 3463
+      },
+      "summary": {
+        "utf8_bytes": 435,
+        "o200k_base": 113,
+        "cl100k_base": 112
+      }
+    },
+    "dotenv": {
+      "prompt": {
+        "utf8_bytes": 30195,
+        "o200k_base": 7181,
+        "cl100k_base": 7121
+      },
+      "summary": {
+        "utf8_bytes": 324,
+        "o200k_base": 101,
+        "cl100k_base": 100
+      }
+    },
+    "click": {
+      "prompt": {
+        "utf8_bytes": 28111,
+        "o200k_base": 6523,
+        "cl100k_base": 6498
+      },
+      "summary": {
+        "utf8_bytes": 426,
+        "o200k_base": 110,
+        "cl100k_base": 111
+      }
+    }
+  },
+  "totals": {
+    "prompt": {
+      "utf8_bytes": 98303,
+      "o200k_base": 23089,
+      "cl100k_base": 22951
+    },
+    "summary": {
+      "utf8_bytes": 1582,
+      "o200k_base": 445,
+      "cl100k_base": 439
+    }
+  }
+}

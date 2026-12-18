@@ -191,6 +191,23 @@ On the [directory task](directory_totals/brief.txt) alone, without hints, the re
 
 To repeat both measurements in a full clone with cached tokenizer ranks, run `python benchmarks/behavior_context.py` and repeat with `--runtime DIR` pointing to a trusted export of `422e313`. The script uses a temporary Git index.
 
+#### History from twelve other projects
+
+A word like `format` can match a Python filename even when the task concerns another file. Expanding its imports could bring in unrelated code, test setup and a README. We [limited that expansion](https://github.com/1337isnot1337/cops/commit/049f5b3a92ac975d23e2edf28f3222da2f4f0b41) to stronger matches, explicit requests and one- or two-word shorthand.
+
+| Requests from upstream commits | Tasks | Earlier `o200k_base` | Revised | Tasks with an edit window | Same windows shown |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| wheel, packaging, python-dotenv, Click | 143 | 142,551 | 108,108 | 31 | 107 |
+| Commander.js, fd, jq | 63 | 49,655 | 49,655 | 9 | 25 |
+| Five additional projects after selection was fixed | 146 | 108,243 | 106,341 | 25 | 83 |
+| **Total** | **352** | **300,449** | **264,104** | **65** | **215** |
+
+The reduction was **12.1%** overall and **1.8%** in the last group (Requests, Flask, bat, htop and Chalk). The total number of file bodies fell from 446 to 362. We verified identical edit windows by hashing their commit IDs, paths, positions and contents. These messages often omit key details. Only 215 of 2,788 windows appeared and 287 tasks showed none. The replay measures prompt cost and overlap with edits, without running an agent.
+
+Another candidate applied the short-query scorer when a 17–64 word request produced no ranked passages. It exposed 32 more windows on 14 additional tasks but took 13,694 more tokens. On the last five projects it spent 809 additional tokens with no new windows. We retained the smaller default.
+
+The [project results](results/upstream-context.json) give the upstream sources, tags, revisions and counts for each variant. Run the [replay](behavior_context.py) from each full repository with `--upstream COMMIT` and the recorded full commit ID. Compare `--runtime DIR` exports of `9e1cffd` and `049f5b3` with the same script. The replay uses a temporary index and inspects the first 80 revisions in topological order from each tip. It skips merges, roots and empty messages. It uses modified implementation files in Python, C, headers, `.inc`, JavaScript and Rust, excluding tests and other paths filtered by the selector. Each prompt uses the parent index, ten paths and 18,000 source characters.
+
 #### Requests with a known range
 
 An explicit excerpt could still bring in unrelated modules. For example, asking for `rank_sources` with the task “Check ranked code” included seven benchmark scripts matching “Check”. Leaving them as paths reduced the prompt from 4,183 to 1,729 `o200k_base` tokens.
@@ -201,7 +218,7 @@ Run `python benchmarks/behavior_context.py --known` and repeat with `--runtime D
 
 ### Checking a prompt before sending it
 
-If a supervising agent only needs the selection and sizes, [`--summary`](../docs/checked-tasks.md#preview-first) avoids copying the entire prompt into its own history. We ran the four [automatic previews](related.py) at a 40,000-character budget with and without this option. Both previews used identical inputs. Each reported byte count matched the complete prompt including the final newline.
+If a supervising agent only needs the selection and sizes, [`--summary`](../docs/checked-tasks.md#preview-first) avoids copying the entire prompt into its own history. We [measured](results/summary-preview.json) the four [automatic previews](related.py) at a 40,000-character budget with and without this option. Both previews used identical inputs. Each reported byte count matched the complete prompt including the final newline.
 
 | Preview output | wheel | packaging | python-dotenv | Click | Total `o200k_base` |
 | --- | ---: | ---: | ---: | ---: | ---: |

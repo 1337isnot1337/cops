@@ -82,6 +82,7 @@ def replay(encoders, known=False, upstream=None):
 
     totals = defaultdict(Counter)
     requested = hashlib.sha256()
+    shown_windows = hashlib.sha256()
     for group, budget, task, parent, rev in cases(upstream):
         if known and group.startswith('directory_'):
             continue
@@ -99,8 +100,13 @@ def replay(encoders, known=False, upstream=None):
         shown = {item['path']: item['text'] for item in files}
         if known:
             requested.update(json.dumps([rev, anchor, shown[anchor[0]]]).encode())
-        hits = sum(bool(w.strip()) and w in shown.get(path, '')
-                   for path, chunks in expected.items() for w in chunks)
+        hits = 0
+        for path, chunks in expected.items():
+            for i, text in enumerate(chunks):
+                if text.strip() and text in shown.get(path, ''):
+                    hits += 1
+                    if upstream:
+                        shown_windows.update(json.dumps([rev, path, i, text]).encode())
         totals[group].update(tasks=1, changed_files=len(expected), bodies=len(shown),
                              changed_files_shown=len(shown.keys() & expected.keys()),
                              hunks=sum(map(len, expected.values())), windows_shown=hits,
@@ -109,7 +115,8 @@ def replay(encoders, known=False, upstream=None):
     if known:
         return dict(totals, requested_sha256=requested.hexdigest())
     if upstream:
-        return dict(totals, tip=upstream, revisions_sha256=requested.hexdigest())
+        return dict(totals, tip=upstream, revisions_sha256=requested.hexdigest(),
+                    windows_sha256=shown_windows.hexdigest())
     return totals
 
 
