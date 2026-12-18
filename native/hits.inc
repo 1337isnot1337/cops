@@ -12,6 +12,8 @@ static int hit_order(const void *ap, const void *bp) {
     return (a->number > b->number) - (a->number < b->number);
 }
 
+enum { HIT_SAMPLES = 4 };
+
 static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
                      struct hit_term *terms, size_t count) {
     char block[65537];
@@ -21,29 +23,47 @@ static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
         size_t n = fread(block + used, 1, sizeof(block) - 1 - used, stream);
         if (ferror(stream) || memchr(block + used, 0, n)) return false;
         used += n;
-        block[used] = 0;
-        char *p = block;
-        while (p < block + used) {
-            char *lf = strchr(p, '\n');
-            if (!lf && !feof(stream)) break;
-            char *end = lf ? lf : block + used;
-            if (end > p && end[-1] == '\r') --end;
-            *end = 0;
-            if (!valid_utf8(p)) return false;
-            ++number;
-            for (size_t j = 0; j < count; ++j) {
-                struct hit_term *t = &terms[j];
-                if (!strstr(p, t->name)) continue;
-                ++t->count;
-                if (o->limit && (o->tail || t->count <= o->limit) &&
-                    !recent_add(&t->page, o->paths[file], number, true, p,
-                                o->locations ? 0 : (size_t)(end - p), file, 0)) return false;
-            }
-            p = lf ? lf + 1 : block + used;
+        size_t size = used;
+        if (!feof(stream)) {
+            const char *lf = memrchr(block, '\n', used);
+            if (!lf) return false;  /* Let Python handle arbitrarily long lines. */
+            size = (size_t)(lf + 1 - block);
         }
-        used -= (size_t)(p - block);
-        if (used == sizeof(block) - 1) return false;
-        memmove(block, p, used);
+        char next = size < used ? block[size] : 0;
+        block[size] = 0;
+        if (!ascii_bytes(block, size) && !valid_utf8(block)) return false;
+        /* Scan complete lines in bulk. A hit skips the rest of that row.
+           Only locate and copy the samples that survive this block. */
+        for (size_t j = 0; j < count; ++j) {
+            struct hit_term *t = &terms[j];
+            const char *found[HIT_SAMPLES], *p = block;
+            size_t kept = 0, limit = (size_t)o->limit;
+            while ((p = strstr(p, t->name))) {
+                ++t->count;
+                if (limit && (o->tail || t->count <= o->limit)) {
+                    found[kept % limit] = p;
+                    ++kept;
+                }
+                p = strchr(p, '\n');
+                if (!p) break;
+                ++p;
+            }
+            for (size_t k = kept > limit ? kept - limit : 0; k < kept; ++k) {
+                const char *hit = found[k % limit];
+                const char *lf = memrchr(block, '\n', (size_t)(hit - block));
+                const char *start = lf ? lf + 1 : block;
+                const char *end = strchr(hit, '\n');
+                if (!end) end = block + size;
+                if (end > start && end[-1] == '\r') --end;
+                long line = number + block_newlines(block, (size_t)(start - block)) + 1;
+                if (!recent_add(&t->page, o->paths[file], line, true, start,
+                                o->locations ? 0 : (size_t)(end - start), file, 0)) return false;
+            }
+        }
+        if (o->limit) number += block_newlines(block, size);
+        used -= size;
+        block[size] = next;
+        memmove(block, block + size, used);
     }
     return true;
 }
@@ -60,8 +80,8 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         const char *p = arg + 1 + strspn(arg + 1, "tlb");
         if (*p != 'n' && (*p || p == arg + 1)) return DEFER;
     }
-    enum { MAX_TERMS = 16, MAX_SAMPLES = 4 };
-    if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count || o.limit > MAX_SAMPLES ||
+    enum { MAX_TERMS = 16 };
+    if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count || o.limit > HIT_SAMPLES ||
         !valid_utf8(o.pattern) || strpbrk(o.pattern, "\r\n") || strlen(o.pattern) > TEXT_LIMIT) return DEFER;
     char words[TEXT_LIMIT + 1], *next = strcpy(words, o.pattern);
     struct hit_term terms[MAX_TERMS] = {0}, *order[MAX_TERMS];
@@ -101,7 +121,7 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         fclose(stream);
         if (!ok) goto done;
     }
-    struct recent_row *rows[MAX_TERMS * MAX_SAMPLES];
+    struct recent_row *rows[MAX_TERMS * HIT_SAMPLES];
     size_t n = 0;
     status = 1;
     for (size_t i = 0; i < labels; ++i) {

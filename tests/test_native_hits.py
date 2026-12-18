@@ -55,6 +55,12 @@ class NativeHitsTests(unittest.TestCase):
         (self.root / 'cross').write_bytes(data)
         self.compare('54', '--limit=2', 'a=",a b,é,[ok]', 'cross')
 
+    def test_dense_blocks_skip_duplicate_terms_and_retain_tail_in_order(self):
+        (self.root / 'dense').write_bytes(
+            b'red red\n' * 8192 + b'blue red\r\n' * 8191 + b'red\n' * 8190 + b'green red')
+        for flags in ('-n0', '-n4', '-tln3', '-tn4'):
+            self.compare('54', flags, 'red,blue,red red,green', 'a', 'dense', 'b')
+
     def test_unsupported_inputs_preserve_python_behavior(self):
         (self.root / 'c.gz').write_bytes(gzip.compress(b'red\n'))
         (self.root / 'raw').write_bytes(b'red\xff\nred\x00blue')
