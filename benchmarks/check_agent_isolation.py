@@ -59,13 +59,13 @@ class Provider(BaseHTTPRequestHandler):
         pass
 
 
-def check_arm(arm, root, server):
+def check_arm(arm, root, server, read_only=False):
     work = root / arm
     work.mkdir()
     private = root / f"{arm}-private"
     private.mkdir()
     (work / "datum").write_text("fixture-ok\n")
-    args, env = launch(arm, work, private, PROMPT, MODEL, "low")
+    args, env = launch(arm, work, private, PROMPT, MODEL, "low", read_only=read_only)
     options = ['model_provider="fixture"', 'model_providers.fixture.name="Local fixture"',
                f'model_providers.fixture.base_url="http://127.0.0.1:{server.server_port}/v1"',
                'model_providers.fixture.wire_api="responses"', 'model_providers.fixture.requires_openai_auth=false',
@@ -115,7 +115,7 @@ def check_arm(arm, root, server):
     return schemas
 
 
-def main():
+def main(read_only=False):
     binary = os.environ.get("COPS_BENCH_CODEX") or shutil.which("codex")
     if not binary:
         raise SystemExit("standalone Codex CLI required")
@@ -146,8 +146,8 @@ def main():
         thread.start()
         try:
             with patch.dict(os.environ, poison):
-                control = check_arm("control", root, server)
-                treatment = check_arm("treatment", root, server)
+                control = check_arm("control", root, server, read_only)
+                treatment = check_arm("treatment", root, server, read_only)
                 if control != treatment:
                     raise RuntimeError("tool schemas differ between ordinary arms")
                 print("Matching tool schemas:", ", ".join(tool.get("name", tool["type"]) for tool in control))

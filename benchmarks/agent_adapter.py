@@ -27,7 +27,7 @@ def _mail_settings(context):
     return mail
 
 
-def _namespace(arm, directory, private_directory, context=None):
+def _namespace(arm, directory, private_directory, context=None, *, read_only=False):
     if arm not in {"control", "treatment"}:
         raise ValueError("arm must be control or treatment")
     account = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).resolve(strict=True)
@@ -40,7 +40,7 @@ def _namespace(arm, directory, private_directory, context=None):
             "--die-with-parent", "--ro-bind", "/usr", "/usr", "--tmpfs", "/usr/local",
             "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
             "--dir", "/bench-home", "--dir", "/runner-state", "--ro-bind", str(package), "/opt/codex",
-            "--bind", str(account), str(account), "--bind", str(work), "/work"]
+            "--bind", str(account), str(account), "--ro-bind" if read_only else "--bind", str(work), "/work"]
     for name in ("bin", "sbin", "lib", "lib64"):
         src = Path("/") / name
         if src.is_symlink():
@@ -204,8 +204,8 @@ def _toml_table(mapping):
     return "{" + ",".join(json.dumps(k) + "=" + json.dumps(v) for k, v in mapping.items()) + "}"
 
 
-def _settings(arm, env):
-    fs = {":minimal": "read", ":workspace_roots": "write", "/usr": "read",
+def _settings(arm, env, read_only=False):
+    fs = {":minimal": "read", ":workspace_roots": "read" if read_only else "write", "/usr": "read",
           "/bin": "read", "/sbin": "read", "/lib": "read", "/lib64": "read",
           "/opt/codex": "read", "/bench-home": "read", "/tmp": "write"}
     if arm == "treatment":
@@ -232,8 +232,8 @@ def _settings(arm, env):
     return options
 
 
-def launch(arm, directory, private_directory, prompt, model, effort, context=None):
-    args, env = _namespace(arm, directory, private_directory, context)
+def launch(arm, directory, private_directory, prompt, model, effort, context=None, *, read_only=False):
+    args, env = _namespace(arm, directory, private_directory, context, read_only=read_only)
     private = Path(private_directory)
     if arm == "control":
         checks = ["for n in c cops 8 25 124 170 502 508 525 624 670; do "
@@ -241,8 +241,10 @@ def launch(arm, directory, private_directory, prompt, model, effort, context=Non
         for dst in ("/bench-bin", "/opt/cops", "/opt/cops-bin", env["CODEX_HOME"] + "/auth.json",
                     str(Path.home() / ".local/bin"), str(private.resolve())):
             checks.append("test ! -e " + shlex.quote(dst) + " || exit 99")
+        if read_only:
+            checks.append("test ! -w /work || exit 99")
         command = "; ".join(checks)
-        probe, probe_env = shell_probe(arm, directory, private_directory, command, context=context)
+        probe, probe_env = shell_probe(arm, directory, private_directory, command, context=context, read_only=read_only)
         tested = subprocess.run(probe, env=probe_env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 stdin=subprocess.DEVNULL, timeout=20)
         leakage = {0: False, 99: True}.get(tested.returncode)
@@ -253,16 +255,16 @@ def launch(arm, directory, private_directory, prompt, model, effort, context=Non
         (private / "dispatch-meter/count").write_bytes(b"")
     args.extend(["--no-daemon", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
                  "--skip-git-repo-check", "--strict-config", "--json", "--color", "never",
-                 *_settings(arm, env), "-m", model, "-c", "model_reasoning_effort=" + json.dumps(effort),
+                 *_settings(arm, env, read_only), "-m", model, "-c", "model_reasoning_effort=" + json.dumps(effort),
                  "--", prompt])
     return args, env
 
 
-def shell_probe(arm, directory, private_directory, command, context=None):
+def shell_probe(arm, directory, private_directory, command, context=None, *, read_only=False):
     """Run an offline command with the same OS mounts and Codex permissions."""
-    args, env = _namespace(arm, directory, private_directory, context)
+    args, env = _namespace(arm, directory, private_directory, context, read_only=read_only)
     shell_env = _shell_env(env)
-    return [*args, "sandbox", "-C", "/work", "-P", "benchmark", *_settings(arm, env),
+    return [*args, "sandbox", "-C", "/work", "-P", "benchmark", *_settings(arm, env, read_only),
             "--", "/usr/bin/env", "-i", *(f"{k}={v}" for k, v in shell_env.items()),
             "/bin/bash", "--noprofile", "--norc", "-c", command], env
 
