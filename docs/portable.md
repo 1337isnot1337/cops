@@ -24,6 +24,8 @@ function Invoke-Cops { py -3 $CopsCli @args }
 Invoke-Cops 11 -t5 .\README.md
 ```
 
+For a multi-file task, [preview the request in PowerShell](checked-tasks.md#powershell). The helper reads a UTF-8 task file directly, so the terminal's encoding does not affect the request.
+
 In Bash or Zsh you can use a function too.
 
 ```sh

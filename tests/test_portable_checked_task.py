@@ -54,6 +54,21 @@ class CheckedTaskTests(unittest.TestCase):
         self.assertIn('answer.txt', out)
         self.assertIn('check exit 0  review exit 0', out)
 
+    def test_task_file_is_utf8_with_or_without_a_bom_and_ignores_stdin(self):
+        self.env['PYTHONIOENCODING'] = 'cp1252'
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / 'task notes.txt'
+            args = (sys.executable, SCRIPT, '--task-file', task, '--proposal', '--no-context')
+            for encoding in ('utf-8', 'utf-8-sig'):
+                task.write_bytes('Fix π\r\nAdd a test'.encode(encoding))
+                preview = self.cmd(*args)
+                self.assertTrue(preview.startswith('Fix π\nAdd a test'))
+                self.assertNotIn('Implement café', preview)
+            task.write_bytes(b'x' * 65537)
+            self.cmd(*args, status=2)
+            task.unlink()
+            self.cmd(*args, status=2)
+
     def test_excerpt_and_whole_file_in_a_proposal(self):
         (self.root / 'module.py').write_bytes(b'def hello():\n    return 1\ndef other():\n    return 2\n')
         self.cmd('git', 'add', 'module.py')

@@ -1,4 +1,4 @@
-"""Prepare a task on stdin. Supply --check CMD ... --agent CMD ... to run it.
+"""Read a task from stdin or a UTF-8 file. Supply --check CMD ... --agent CMD ... to run it.
 
 The agent command receives the task and indexed context on stdin. The caller's
 check and COPS review run after the agent exits. No shell is inserted.
@@ -162,7 +162,7 @@ def propose(agent, prompt, root, head, previous):
 
 def checked_task(args, task):
     if not task.strip():
-        raise CopsError('provide a task on stdin')
+        raise CopsError('provide a task on stdin or with --task-file')
     if len(task) > 65536:
         raise CopsError('provide at most 65536 task characters')
     if args.summary and args.check is not None:
@@ -259,7 +259,9 @@ def main():
     sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__, usage=(
         '%(prog)s [--include PATH] [--excerpt PATH TERM] [--related] [--no-context] [--proposal] [--attempts N] '
-        '[--summary] [--log-gz FILE] [--precheck] [--check CMD ... --agent CMD ...] < TASK'))
+        '[--summary] [--log-gz FILE] [--precheck] [--task-file FILE] [--check CMD ... --agent CMD ...]'))
+    parser.add_argument('--task-file', type=Path, metavar='FILE',
+                        help='read the task from a UTF-8 file instead of stdin')
     parser.add_argument('--include', action='append', default=[], metavar='PATH',
                         help='prioritize an indexed file in full, repeatable')
     parser.add_argument('--excerpt', nargs=2, action='append', default=[], metavar=('PATH', 'TERM'),
@@ -283,8 +285,13 @@ def main():
                         help='run trusted local commands in a clean checkout, separating them with --agent')
     args = parser.parse_args()
     try:
-        sys.stdin.reconfigure(encoding='utf-8')
-        return checked_task(args, sys.stdin.read(65537))
+        if args.task_file is None:
+            sys.stdin.reconfigure(encoding='utf-8')
+            task = sys.stdin.read(65537)
+        else:
+            with args.task_file.open(encoding='utf-8-sig') as source:
+                task = source.read(65537)
+        return checked_task(args, task)
     except (OSError, ValueError, CopsError, subprocess.TimeoutExpired) as error:
         parser.error(str(error))
 

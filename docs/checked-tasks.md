@@ -17,7 +17,7 @@ The default limit is ten paths and 18,000 source characters. Each included excer
 
 ## Preview first
 
-Extract the [portable ZIP](portable.md) or use a source checkout. From the Git project being edited, provide a task on standard input. The examples use a POSIX shell and assume `COPSDIR` holds the absolute path to COPS.
+Extract the [portable ZIP](portable.md) or use a source checkout. From the Git project being edited, supply the task on standard input or use `--task-file` with a UTF-8 file. The shell examples assume `COPSDIR` holds the absolute path to COPS. [PowerShell examples](#powershell) use the file directly.
 
 To check the selection without repeating the task or source in a conversation, add `--summary` to a preview.
 
@@ -49,6 +49,24 @@ If you do not have a file list, preview `python3 "$COPSDIR/tools/checked_task.py
 For a cross-language task, `--excerpt src/io.c 10-30,90-107 --excerpt docs/guide.md 22-40` selects just those indexed ranges. You can combine line selections and Python names for one file. The helper merges overlapping and adjacent ranges and charges the range labels against the source budget.
 
 With `--include` or `--excerpt`, loose matches to individual words appear as paths only. Name an additional file or qualified module in the request to include its content when it fits. Use `--related` to follow imports too.
+
+## PowerShell
+
+Save the task as UTF-8 outside the project. A byte order mark is optional. From the project root, set `$Tools` to the extracted tools folder and preview the request. The example assumes the extracted copy and task are next to the project directory.
+
+```powershell
+$Tools = (Resolve-Path ..\cops-cli\tools).Path
+$Request = @('--task-file', '..\task.txt', '--proposal', '--related', '-c40000')
+py -3 "$Tools\checked_task.py" @Request --summary
+py -3 "$Tools\checked_task.py" @Request
+```
+
+The next command sends the request to Codex, applies its patch and runs pytest. Use a clean, disposable checkout and adjust the test command first. COPS starts programs directly. If you normally run Codex through a PowerShell alias or an npm wrapper, point `$Codex` at the executable.
+
+```powershell
+$Codex = (Get-Command codex.exe -CommandType Application -ErrorAction Stop).Source
+py -3 "$Tools\checked_task.py" @Request --check py -3 -m pytest -q tests --agent py -3 "$Tools\codex_reply.py" $Codex exec --json --sandbox read-only -
+```
 
 ## Run an editing command
 
