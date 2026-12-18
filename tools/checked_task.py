@@ -171,6 +171,10 @@ def checked_task(args, task):
 
 
 def main():
+    # Help exits during argument parsing. Keep it in the same encoding as
+    # prompts and handoffs, including when stdout uses a Windows code page.
+    sys.stdout.reconfigure(encoding='utf-8', newline='\n')
+    sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__, usage=(
         '%(prog)s [--include PATH | --no-context] [--proposal] [--attempts N] '
         '[--check CMD ... --agent CMD ...] < TASK'))

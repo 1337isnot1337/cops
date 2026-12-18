@@ -41,6 +41,8 @@ class CheckedTaskTests(unittest.TestCase):
                         status=status)
 
     def test_preview_and_successful_verification(self):
+        self.env['PYTHONIOENCODING'] = 'cp1252'
+        self.assertIn('--proposal', self.cmd(sys.executable, SCRIPT, '--help'))
         preview = self.cmd(sys.executable, SCRIPT, '--include', 'example.txt')
         self.assertIn('Implement café', preview)
         self.assertIn('@@ example.txt\noriginal', preview)
