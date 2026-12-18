@@ -65,6 +65,7 @@ def add_reads(commands):
     p.add_argument('-n', '--limit', type=page_number, default=1, metavar='N',
                    help='first N matching lines per term (default 1, 0 for counts only)')
     p.add_argument('-t', '--tail', action='store_true', help='last N per term, in input order')
+    p.add_argument('-b', '--bare', action='store_true', help='unlabeled counts in term order, including repeats')
     p.add_argument('-i', '--ignore-case', action='store_true', help='case-insensitive matching')
     p.add_argument('-l', '--locations', action='store_true', help='show sample locations for 114 instead of text')
     search_scope_options(p)
@@ -659,7 +660,10 @@ def hits(args):
             return term
         return json.dumps(term, ensure_ascii=False)
 
-    lines = [' '.join(f'{label(k)}={v}' for k, v in counts.items())]
+    if args.bare:
+        lines = [' '.join(str(counts[k]) for k in args.terms.split(','))]
+    else:
+        lines = [' '.join(f'{label(k)}={v}' for k, v in counts.items())]
     lines.extend(render_matches(rows, field, len(args.paths) == 1 and not walk))
     if saved_to:
         result['saved_to'] = saved_to

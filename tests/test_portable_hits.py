@@ -39,6 +39,12 @@ class HitsTests(unittest.TestCase):
         self.assertEqual(self.invoke('54', 'none,missing', 'a', status=1), 'none=0 missing=0\n')
         self.assertEqual(self.invoke('54', '-n0', 'red,none', 'a', 'b'), 'red=4 none=0\n')
 
+    def test_bare_counts_follow_input_order_without_repeating_examples(self):
+        self.assertEqual(self.invoke('54', '-b', 'red,none,red,green', 'a'), '3 0 3 2\n1:red red\n2:red green\n')
+        self.assertEqual(self.invoke('54', '-bn0', 'red,blue', 'a', 'b'), '4 2\n')
+        self.assertEqual(self.invoke('54', '--bare', 'missing', 'a', status=1), '0\n')
+        self.assertEqual(self.invoke('554', '-b', 'red,red,green', 'a'), self.invoke('554', 'red,green', 'a'))
+
     def test_last_across_files_and_grouped_locations(self):
         self.assertEqual(self.invoke('hits', '-t', 'red,blue,green', 'a', 'b'),
                          'red=4 blue=2 green=3\nb\n1:green\n2:blue\n3:red\n')

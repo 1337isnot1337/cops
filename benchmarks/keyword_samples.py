@@ -52,6 +52,9 @@ def comparisons(path, terms, lines):
     first = sorted({ids[0] for ids in matches.values()})
     yield 'hits', f"54 {','.join(terms)} {path}", counts + '\n' + ''.join(map(row, first))
 
+    bare = ' '.join(str(len(ids)) for ids in matches.values()) + '\n'
+    yield 'bare', f"54 -b {','.join(terms)} {path}", bare + ''.join(map(row, first))
+
     numbered = []
     for ids in matches.values():
         numbered.append(f'{len(ids)} matches\n' if len(ids) > 1 else '1 match\n')
@@ -92,6 +95,8 @@ def main():
     totals = {method: measure(steps, encoders) for method, steps in records.items()}
     # Regression budgets for this corpus. The first run saved 26% and 18% respectively.
     for unit in encoders:
+        if totals['bare'][unit]['total'] * 100 > totals['hits'][unit]['total'] * 95:
+            raise ValueError(f'{unit}: removing count labels saved less than 5%')
         for baseline, minimum in [('match', 20), ('rg_pair', 10)]:
             if totals['hits'][unit]['total'] * 100 > totals[baseline][unit]['total'] * (100 - minimum):
                 raise ValueError(f'{unit}: saved less than {minimum}% against {baseline}')

@@ -51,26 +51,31 @@ static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
 static int hits_read(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     struct search_options o = {.limit = 1};
+    bool bare = false;
     /* Only share the subset of match's options that hits accepts. */
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
         if (*arg != '-' || !strcmp(arg, "--tail") || !strcmp(arg, "--locations") ||
-            !strncmp(arg, "--limit", 7)) continue;
-        const char *p = arg + 1 + strspn(arg + 1, "tl");
+            !strcmp(arg, "--bare") || !strncmp(arg, "--limit", 7)) continue;
+        const char *p = arg + 1 + strspn(arg + 1, "tlb");
         if (*p != 'n' && (*p || p == arg + 1)) return DEFER;
     }
     enum { MAX_TERMS = 16, MAX_SAMPLES = 4 };
-    if (json || !search_options(argc, argv, &o, true) || !o.paths_count || o.limit > MAX_SAMPLES ||
+    if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count || o.limit > MAX_SAMPLES ||
         !valid_utf8(o.pattern) || strpbrk(o.pattern, "\r\n") || strlen(o.pattern) > TEXT_LIMIT) return DEFER;
     char words[TEXT_LIMIT + 1], *next = strcpy(words, o.pattern);
-    struct hit_term terms[MAX_TERMS] = {0};
-    size_t count = 0;
+    struct hit_term terms[MAX_TERMS] = {0}, *order[MAX_TERMS];
+    size_t count = 0, labels = 0;
     while (next) {
         char *name = strsep(&next, ",");
         if (!*name) return DEFER;
         size_t i = 0;
         while (i < count && strcmp(name, terms[i].name)) ++i;
-        if (i == COUNT(terms)) return DEFER;
+        /* Bare counts preserve repeated positions but each term is scanned once. */
+        if (bare || i == count) {
+            if (labels == COUNT(order)) return DEFER;
+            order[labels++] = &terms[i];
+        }
         if (i == count) terms[count++].name = name;
     }
     int status = DEFER;
@@ -92,15 +97,19 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     struct recent_row *rows[MAX_TERMS * MAX_SAMPLES];
     size_t n = 0;
     status = 1;
-    for (size_t i = 0; i < count; ++i) {
-        struct hit_term *t = &terms[i];
+    for (size_t i = 0; i < labels; ++i) {
+        struct hit_term *t = order[i];
         if (i) append(out, " ");
-        if (strpbrk(t->name, " =\"") || !py_printable(t->name)) write_json_string(out, t->name);
-        else append(out, "%s", t->name);
-        append(out, "=%ld", t->count);
+        if (!bare) {
+            if (strpbrk(t->name, " =\"") || !py_printable(t->name)) write_json_string(out, t->name);
+            else append(out, "%s", t->name);
+            append(out, "=");
+        }
+        append(out, "%ld", t->count);
         if (t->count) status = 0;
-        for (size_t j = 0; j < t->page.count; ++j) rows[n++] = &t->page.rows[j];
     }
+    for (size_t i = 0; i < count; ++i)
+        for (size_t j = 0; j < terms[i].page.count; ++j) rows[n++] = &terms[i].page.rows[j];
     qsort(rows, n, sizeof(*rows), hit_order);
     for (size_t i = 0; i < n; ++i) {
         struct recent_row *r = rows[i];

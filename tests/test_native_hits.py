@@ -36,6 +36,18 @@ class NativeHitsTests(unittest.TestCase):
         self.compare('54', '-tln2', 'red,green', 'a', 'b')
         self.compare('54', 'missing,absent', 'a')
 
+    def test_bare_counts_keep_repeats_without_repeating_samples(self):
+        self.compare('54', '-bn0', 'red,none,blue,red', 'a', 'b')
+        self.compare('54', '-tbln2', 'red,green,red', 'a', 'b')
+        self.compare('hits', 'green,red,green', 'a', '--bare')
+        self.compare('54', '-b', 'missing,absent', 'a')
+
+    def test_bare_is_only_a_hits_option(self):
+        self.compare('10', '-b', 'red', 'a', fallback=True)
+        self.compare('21', '--bare', 'red', 'a', fallback=True)
+        self.compare('54', '-bW2', 'red', 'a', fallback=True)
+        self.compare('54', '--window=2', 'red', 'a', fallback=True)
+
     def test_block_boundary_and_quoted_labels(self):
         data = b'x\n' * 32766 + 'a="é\r\na b\n[ok] é'.encode()
         (self.root / 'cross').write_bytes(data)

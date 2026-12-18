@@ -6,7 +6,7 @@ static bool context_size(const char *value, long *size) {
     return positive(value, size);
 }
 
-static bool search_options(int argc, char **argv, struct search_options *o, bool match) {
+static bool search_options(int argc, char **argv, struct search_options *o, bool match, bool *bare) {
     bool positional = false, paths_done = false, context_set = false;
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
@@ -16,6 +16,7 @@ static bool search_options(int argc, char **argv, struct search_options *o, bool
             /* argparse's paths=* consumes only one contiguous group of operands. */
             if (o->paths_count) paths_done = true;
             if (!strcmp(arg, "--ignore-case")) o->ignore_case = true;
+            else if (bare && !strcmp(arg, "--bare")) *bare = true;
             else if (!strcmp(arg, "--count")) o->counted = true;
             else if (match && !strcmp(arg, "--tail")) o->tail = true;
             else if (match && (!strcmp(arg, "--per-file") || !strncmp(arg, "--per-file=", 11))) {
@@ -61,6 +62,7 @@ static bool search_options(int argc, char **argv, struct search_options *o, bool
             } else {
                 for (const char *p = arg + 1; *p; ++p) {
                     if (*p == 'i') o->ignore_case = true;
+                    else if (bare && *p == 'b') *bare = true;
                     else if (*p == 'c') o->counted = true;
                     else if (match && *p == 't') o->tail = true;
                     else if (match && *p == 'l') o->locations = true;
@@ -849,7 +851,7 @@ static int search_read(int id, int argc, char **argv, bool json, struct output *
     bool compressed = false;
     if (id == 10) opts.dest = save_tail(&argc, argv, &compressed);
 #endif
-    if (!search_options(argc, argv, &opts, id == 10)) return DEFER;
+    if (!search_options(argc, argv, &opts, id == 10, NULL)) return DEFER;
 #ifdef COPS_JANSSON
     if (opts.dest) {
         if (!opts.counted || !opts.paths_count || opts.context || opts.locations || opts.scope ||
