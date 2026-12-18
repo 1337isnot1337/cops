@@ -76,15 +76,20 @@ The first command previews the exact instructions. A valid reply can include one
  def value():
 -    return 41
 +    return 42
-*** Add File: tests/test_example.py
-+from example import value
-+
-+def test_value():
-+    assert value() == 42
+*** New File: tests/test_example.py
+from example import value
+
+def test_value():
+    assert value() == 42
+*** End File
 *** End Patch
 ```
 
-Each path has one section. Use a bare `@@` before each update hunk. Context and removed lines must match exactly once in the original file. Order hunks by position without overlap. Use `+` lines for new files. COPS generates Git line numbers locally, checks the complete diff before applying it and reads back each file. Supported files are regular UTF-8 text with consistent line endings. New files use LF unless Git attributes explicitly require CRLF. COPS rejects non-UTF-8 checkout encodings and edits that would convert an existing LF file to CRLF. The helper does not delete or rename files, edit links or stage changes.
+Each path has one section. Use a bare `@@` before each update hunk. Context and removed lines must match exactly once in the original file. Order hunks by position without overlap.
+
+Write a new file literally between `*** New File: PATH` and `*** End File`. COPS preserves leading spaces, blank lines and literal plus signs. For content with a line starting with `*** `, use `*** Add File: PATH`, prefix every line with `+` and omit the end-of-file directive. Both formats use the same validation.
+
+COPS generates Git line numbers locally, checks the complete diff before applying it and reads back each file. Supported files are regular UTF-8 text with consistent line endings. New files use LF unless Git attributes explicitly require CRLF. COPS rejects non-UTF-8 checkout encodings and edits that would convert an existing LF file to CRLF. The helper does not delete or rename files, edit links or stage changes.
 
 An invalid proposal skips tests. With `--attempts 2` the next agent can receive the prior prompt, a rejection reason and up to 64 KiB of the rejected response. After a successful application with failing checks, the next agent receives the task and bounded diagnostics. It can read the working tree and return a correction. A write or post-application verification error always stops the helper. Inspect the checkout, because changes may remain.
 

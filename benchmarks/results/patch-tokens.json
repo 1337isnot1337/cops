@@ -1,0 +1,26 @@
+{
+  "replies": 12,
+  "literal_files": 25,
+  "before": {
+    "utf8_bytes": 260688,
+    "o200k_base": 69277,
+    "cl100k_base": 68690
+  },
+  "after": {
+    "utf8_bytes": 256262,
+    "o200k_base": 64644,
+    "cl100k_base": 64065
+  },
+  "guidance": {
+    "before": {
+      "utf8_bytes": 917,
+      "o200k_base": 204,
+      "cl100k_base": 204
+    },
+    "after": {
+      "utf8_bytes": 668,
+      "o200k_base": 161,
+      "cl100k_base": 161
+    }
+  }
+}

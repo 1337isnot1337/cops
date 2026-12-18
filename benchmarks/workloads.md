@@ -121,6 +121,12 @@ All six pairs saved tokens. The prepared workers made zero tool calls. The shell
 
 All 12 submissions passed on their first attempt. Each group passed 228 independent cases and 15,354 upstream tests. Shell added 190 passing tests and cops added 202. On the original releases, each submission's new tests encountered collection or setup errors, often because a new API was absent. Some also failed assertions. These negative controls do not prove every test catches a regression.
 
+#### Output cost of the patch itself
+
+The 12 final answers above contained 25 new files. An [offline replay](patch_tokens.py) removed the `+` prefix from each line of those files and used an explicit `*** End File` terminator. Both encodings produced identical decoded patch sections. The [answer counts](results/patch-tokens.json) fell from 69,277 to 64,644 tokens with `o200k_base` and from 68,690 to 64,065 with `cl100k_base`. Shorter instructions also reduced the request by 43 tokens on both encodings. For a very short file the terminator can cost more than the prefixes.
+
+This is a **6.7% reduction in the text of the final answers**. The measured model receipts above include reasoning and other costs and have not been adjusted. To compare your own saved UTF-8 patch responses, run `python benchmarks/patch_tokens.py ANSWER...` with both tokenizer ranks cached. The script normalizes CRLF before counting, checks equivalence and never applies the patches.
+
 ### Preparing the task without file hints
 
 The [automatic selection replay](related.py) removes the list of paths and symbols from the initial task, uses `--related -c40000` and measures the entire prompt. The [file lists](results/related.json) include all 26 paths from the manually prepared requests. A selected path can contribute only an outline or an excerpt. The selector was developed on these fixtures. Matching a path does not establish that the agent has enough information to edit it.

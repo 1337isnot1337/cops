@@ -46,6 +46,24 @@ class ProposalTests(unittest.TestCase):
         self.assertTrue(new.read_bytes().endswith(b'# ok\n'))
         self.assertEqual(self.git('ls-files', '--stage'), index)
 
+    def test_literal_file_preserves_indentation_plus_blank_lines_and_directives(self):
+        text = '+value\n\n\tindent\n@@\n---\n🎹\n'
+        literal = '*** New File: example.txt\n' + text + '*** End File'
+        update = '*** Update File: src\n@@\n-one\n+first'
+        apply_proposal(proposal(literal + '\n' + update).replace(b'\n', b'\r\n'))
+        self.assertEqual(Path('example.txt').read_bytes(), text.encode())
+        self.assertEqual(self.src.read_bytes(), self.original.replace(b'one', b'first'))
+
+    def test_literal_file_requires_a_terminator_and_rejects_nested_sections(self):
+        start = '*** New File: example.txt\n'
+        for body in ('unfinished', '*** End File', 'text\n*** End File\nstray',
+                     'text\n*** Update File: src\n@@\n-one\n+changed\n*** End File',
+                     'text\n*** End File\n*** Add File: example.txt\n+extra'):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                apply_proposal(proposal(start + body))
+            self.assertFalse(Path('example.txt').exists())
+            self.assertEqual(self.src.read_bytes(), self.original)
+
     def test_git_checkout_endings_for_new_and_updated_files(self):
         self.git('config', 'core.eol', 'crlf')
         Path('.gitattributes').write_bytes(b'* text=auto\n*.cmd text eol=crlf\n*.raw -text eol=crlf\n')

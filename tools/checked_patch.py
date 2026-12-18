@@ -32,19 +32,33 @@ def _sections(reply):
     if len(lines) < 3 or lines[0] != '*** Begin Patch' or lines[-1] != '*** End Patch':
         raise ValueError('require a complete *** Begin Patch through *** End Patch with no suffix')
     sections = {}
+    body = None
+    literal = False
     for line in lines[1:-1]:
-        if line.startswith('*** '):
+        if literal:
+            if line == '*** End File':
+                if not body:
+                    raise ValueError(f'{name}: expected literal file content')
+                literal, body = False, None
+            elif line.startswith('*** '):
+                raise ValueError(f'{name}: expected *** End File before another directive')
+            else:
+                body.append('+' + line)
+        elif line.startswith('*** '):
             operation, _, name = line.partition(': ')
-            if operation not in ('*** Update File', '*** Add File') or not name:
+            if operation not in ('*** Update File', '*** Add File', '*** New File') or not name:
                 raise ValueError(f'invalid file header: {line[:120]}')
             if name in sections:
                 raise ValueError(f'{name}: group all hunks under one file header')
             body = []
-            sections[name] = operation == '*** Add File', body
-        elif sections:
+            literal = operation == '*** New File'
+            sections[name] = operation != '*** Update File', body
+        elif body is not None:
             body.append(line)
         else:
-            raise ValueError('expected *** Update File: PATH or *** Add File: PATH')
+            raise ValueError('expected a file header')
+    if literal:
+        raise ValueError(f'{name}: missing *** End File')
     return summary, sections
 
 

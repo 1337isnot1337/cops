@@ -28,25 +28,22 @@ GUIDE = (
     'and only report checks you actually observed.'
 )
 
-PROPOSAL = """You have read-only access. Return one complete patch in your final answer. Do not edit files,
-run tests or check Git status. The caller applies the patch, runs tests and reviews changes.
-Use the supplied context directly when sufficient. If needed, collect missing evidence together.
-Include requested tests and documentation. Optional one-line handoff, then this exact format,
-no Markdown fences or trailing text:
+PROPOSAL = """Read-only. Batch missing reads. Do not edit, run tests or check status.
+Caller applies, tests and reviews. Include requested tests and docs. Return only:
 *** Begin Patch
 *** Update File: path/to/existing
 @@
  exact context
 -old line
 +new line
-*** Add File: path/to/new
-+first line
-+second line
+*** New File: path/to/new
+literal content without added prefixes
+*** End File
 *** End Patch
-Use one section per path. Use a bare @@ for each update hunk, in original file order.
-Prefix EVERY hunk line with space (context), - or +, including blanks. Old and context lines
-together must match exactly once. Include unique context for insertions. No overlapping hunks,
-line numbers, deletions of files or renames. Use only + lines in additions."""
+One section per path. Bare @@ per ordered, nonoverlapping hunk. Prefix all update lines
+(even blanks) with space, - or +. Use minimal context for a unique match.
+New files are literal. If any line starts with "*** ", use *** Add File: PATH instead,
+prefix every line with + and omit *** End File. No fences, renames or file deletions."""
 
 
 @contextmanager
