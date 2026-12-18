@@ -62,7 +62,8 @@ class PortableArchiveTests(unittest.TestCase):
         index = 'build/worker-index.json'
         sources = cli_sources()
         with ZipFile(self.archive) as bundle:
-            self.assertEqual(bundle.namelist(), sorted([*sources, 'tools/checked_task.py', 'tools/checked_patch.py',
+            self.assertEqual(bundle.namelist(), sorted([*sources, 'LICENSE.md', 'NOTICE',
+                                                        'tools/checked_task.py', 'tools/checked_patch.py',
                                                         'tools/codex_reply.py', 'tools/read_batch.py', index]))
             for info in bundle.infolist():
                 self.assertEqual(info.compress_type, ZIP_DEFLATED)
@@ -97,7 +98,7 @@ class PortableArchiveTests(unittest.TestCase):
     def test_symlinked_inputs_do_not_replace_archive(self):
         self.copy_builder()
         before = self.archive.read_bytes()
-        for name in ('src', 'native', 'cops.py'):
+        for name in ('src', 'native', 'cops.py', 'LICENSE.md', 'NOTICE'):
             source = self.work / name
             target = source.rename(self.work / (name + '.original'))
             source.symlink_to(target)

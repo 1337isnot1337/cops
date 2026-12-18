@@ -122,6 +122,10 @@ The [command comparisons](benchmarks/command-previews.md) cover function changes
 
 </div>
 
+## License
+
+You can use, modify and share COPS for noncommercial purposes under [PolyForm Noncommercial 1.0.0](LICENSE.md). See [NOTICE](NOTICE) for attribution and the scope of the grant.
+
 ## GitHub Sponsors
 
 <!-- SPONSORS:START -->

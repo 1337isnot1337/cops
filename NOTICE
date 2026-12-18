@@ -1,0 +1,16 @@
+Required Notice: Copyright 2026 Cinna Davis (https://itsdavis.com/)
+
+Cinna Davis licenses COPS under the PolyForm Noncommercial License 1.0.0
+to the extent of the rights Cinna Davis holds. See LICENSE.md or
+https://polyformproject.org/licenses/noncommercial/1.0.0
+
+mettavector contributed the pytest grouping fix and its regression test
+before the project adopted this license. This grant does not cover their
+separate rights in those changes.
+https://github.com/1337isnot1337/cops/commit/64b5b31a475df727f90835451c330182d9fed599
+
+Third-party material retains its original terms. The source checkout
+includes upstream notices for python-dotenv, Click and wheel in
+benchmarks/child-trace-repair/UPSTREAM-LICENSE,
+benchmarks/edit_feedback/UPSTREAM-LICENSE and
+benchmarks/wheel_tuple/UPSTREAM-LICENSE.

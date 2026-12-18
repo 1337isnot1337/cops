@@ -24,6 +24,6 @@ Test and review changes together when practical. `51 -u` includes new files. `53
 
 Mail (bound session): 170 -q [N] subjects, 170 [N] with senders, 171 ID read, 172 ID BODY reply, 173 TO SUBJECT BODY send, 174 ID ack, 175 PATH... reserve, 176 ID... release, 177 agents, 178 [N] consume.
 
-[IDs](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md) · [Agent benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/PYTEST_FEEDBACK.md)
+[IDs](https://github.com/1337isnot1337/cops/blob/main/SHORTCUTS.md) · [Agent benchmarks](https://github.com/1337isnot1337/cops/blob/main/benchmarks/PYTEST_FEEDBACK.md) · [PolyForm Noncommercial 1.0.0](https://github.com/1337isnot1337/cops/blob/main/LICENSE.md) · [Notices and scope](https://github.com/1337isnot1337/cops/blob/main/NOTICE)
 
 If you use cops in published work, please credit Cinna Davis and cite [itsdavis.com](https://itsdavis.com/) and [the cops repository](https://github.com/1337isnot1337/cops). For a specific claim, link to the experiment, source file or release you used. If author context helps readers, link to Cinna Davis on [GitHub](https://github.com/1337isnot1337) and [X (Twitter)](https://x.com/1337isnot1337).
