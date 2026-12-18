@@ -45,6 +45,17 @@ python3 "$COPSDIR/tools/checked_task.py" --include src/example.py \
 
 Verification outside the conversation helps when the checks can determine success. Tasks requiring judgment about a design, a screen or an ambiguous failure still need review. Compare full request costs for your workflow using the [benchmark method](../benchmarks/workloads.md).
 
+## Check the environment before spending tokens
+
+If the check should already pass, put `--precheck` before `--check`. The helper runs the same trusted command once on the clean checkout. It starts the agent only after a successful check that leaves Git status and HEAD unchanged. A failed precheck does not consume an agent attempt. Without a log archive, only the last 4 KiB of a failure appear.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --precheck --related \
+  --check python3 -m pytest -q tests --agent my-editor < ../task.txt
+```
+
+This adds a test run. Skip it if the task fixes an existing failure or the check requires new files. A successful precheck never replaces verification of the edited code.
+
 ## Keep verbose logs outside the conversation
 
 If another agent reads this helper’s output, a verbose test run can fill its context. Add `--log-gz FILE` before `--check`. Choose a **new** file outside the checkout, in an existing private directory. The helper opens it before starting the agent. The normal handoff, archive path, exit codes and byte counts remain visible.
@@ -55,7 +66,7 @@ python3 "$COPSDIR/tools/checked_task.py" --include src/example.py --log-gz ../ch
 python3 -m gzip -d < ../checks.gz
 ```
 
-The archive contains the exact merged stdout and stderr of each check followed by its Git review, in attempt order, with no separators. Use the reported byte counts to split the streams. A skipped check contributes no bytes. A failed check still returns a failure. With `--attempts` the same bounded diagnostics reach the repair agent. Keep the log private and inspect failures before relying on the result.
+An optional precheck writes its merged output first. The archive then contains the exact merged stdout and stderr of each check followed by its Git review, in attempt order, with no separators. Use the reported byte counts to split the streams. A skipped check contributes no bytes. A failed check still returns a failure. With `--attempts` the same bounded diagnostics reach the repair agent. Keep the log private and inspect failures before relying on the result.
 
 ## A patch in the final answer
 

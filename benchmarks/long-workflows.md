@@ -112,5 +112,12 @@ tests are unchanged. The directory-count plan is unchanged.
 | Automatic selection | `4f694ef95698f733c3c8c842887115473553536343e0cf5e3d5d4617c7a6941e` |
 | Smaller prompts | `a3d5c7f24c3c07fb7201d21d2d33a4d6bddccea12d9f46bf7fc990f04d2ba167` |
 
+To catch this kind of error, the [checked task helper](../docs/checked-tasks.md#check-the-environment-before-spending-tokens)
+now offers `--precheck`. In a separate replay on pristine Click, the
+upstream suite stopped the helper before an agent could start (1.48 s).
+With the fixture available, the same check reached a local stand-in for
+the agent (1.57 s). Neither replay used a model. No study receipts were
+adjusted.
+
 For the second comparison, use the corrected enrollment as `auto/plan.json`
 and the original `count/plan.json`. Run `python benchmarks/efficiency_gate.py "$trials" --plan benchmarks/verification-workflows.json`.

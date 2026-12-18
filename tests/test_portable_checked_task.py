@@ -101,6 +101,39 @@ Path('other').touch()
         self.assertIn('Attempt 1  check exit 5  review exit 0', out)
         self.assertNotIn('Attempt 2', out)
 
+    def test_precheck_stops_before_agent_and_bounds_failure_output(self):
+        check = "print('prefix' + 'a'*9000 + 'missing fixture'); sys.exit(7)"
+        out = self.workflow(EDIT, check, '--precheck', '--attempts', '2', status=7)
+        self.assertIn('Precheck exit 7', out)
+        self.assertIn('missing fixture', out)
+        self.assertNotIn('prefix', out)
+        self.assertLess(len(out), 4200)
+        self.assertNotIn('Attempt 1', out)
+        self.assertFalse((self.root / 'answer.txt').exists())
+        self.cmd(sys.executable, SCRIPT, '--precheck', status=2)
+
+    def test_precheck_keeps_success_quiet_and_checks_the_edit_again(self):
+        check = "print('verified edit' if Path('answer.txt').exists() else 'baseline' * 2000)"
+        out = self.workflow(EDIT, check, '--precheck')
+        self.assertIn('Precheck exit 0', out)
+        self.assertNotIn('baseline', out)
+        self.assertIn('verified edit', out)
+        self.assertIn('Attempt 1  check exit 0', out)
+
+    def test_precheck_refuses_changes_to_the_baseline(self):
+        check = "Path('example.txt').write_bytes(b'check mutation')"
+        self.workflow(EDIT, check, '--precheck', status=2)
+        self.assertEqual((self.root / 'example.txt').read_bytes(), b'check mutation')
+        self.assertFalse((self.root / 'answer.txt').exists())
+
+    def test_precheck_failure_keeps_the_exact_compressed_log(self):
+        log = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'verify.gz'
+        check = "sys.stdout.buffer.write(b'failure' * 3000); sys.exit(6)"
+        out = self.workflow(EDIT, check, '--precheck', '--log-gz', log, status=6)
+        self.assertEqual(gzip.decompress(log.read_bytes()), b'failure' * 3000)
+        self.assertNotIn('failure', out)
+        self.assertFalse((self.root / 'answer.txt').exists())
+
     def test_whitespace_alone_fails_even_if_tests_pass(self):
         out = self.workflow(r"Path('answer.txt').write_bytes(b'42  \n')", 'pass', status=1)
         self.assertIn('check exit 0  review exit 1', out)

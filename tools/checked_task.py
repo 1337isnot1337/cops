@@ -70,14 +70,15 @@ def check_log(root, target):
             yield archive
 
 
-def evidence(command, archive=None):
-    """Keep the exact merged output. Only the last 4 KiB can enter an opted-in retry."""
-    if archive is not None:
+def evidence(command, archive=None, *, quiet=False):
+    """Archive or print the merged output, retaining only its last 4 KiB for diagnostics."""
+    if archive is not None or quiet:
         size, tail = 0, b''
         with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT) as proc:
             while block := proc.stdout.read(65536):
-                archive.write(block)
+                if archive is not None:
+                    archive.write(block)
                 size += len(block)
                 tail = (tail + block[-4096:])[-4096:]
         return proc.returncode, tail.decode('utf-8', 'replace'), size
@@ -160,6 +161,8 @@ def checked_task(args, task):
     guide = PROPOSAL if args.proposal else GUIDE
     prompt = compact_prompt(task, paths, files, guidance=guide, clean=clean)
     if args.check is None:
+        if args.precheck:
+            raise CopsError('--precheck requires --check and --agent')
         if args.log_gz is not None:
             raise CopsError('--log-gz requires --check and --agent')
         sys.stdout.buffer.write((prompt + '\n').encode())
@@ -177,6 +180,17 @@ def checked_task(args, task):
     if args.proposal and not root.samefile(Path.cwd()):
         raise CopsError('run proposals from the checkout root')
     with check_log(root, args.log_gz) as archive:
+        if args.precheck:
+            before = submission(root, head, allow_empty=True)
+            status, tail, size = evidence(check, archive, quiet=True)
+            print(f'Precheck exit {status}  check bytes {size}', flush=True)
+            if status:
+                if archive is None:
+                    sys.stdout.write(tail)
+                print('Precheck failed. The agent did not run.', file=sys.stderr)
+                return status
+            if submission(root, head, allow_empty=True) != before:
+                raise CopsError('precheck modified the checkout. The agent did not run')
         base = prompt
         for attempt in range(1, args.attempts + 1):
             request = (prompt + '\n').encode()
@@ -217,7 +231,7 @@ def main():
     sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__, usage=(
         '%(prog)s [--include PATH] [--excerpt PATH TERM] [--related] [--no-context] [--proposal] [--attempts N] '
-        '[--log-gz FILE] [--check CMD ... --agent CMD ...] < TASK'))
+        '[--log-gz FILE] [--precheck] [--check CMD ... --agent CMD ...] < TASK'))
     parser.add_argument('--include', action='append', default=[], metavar='PATH',
                         help='prioritize an indexed file in full, repeatable')
     parser.add_argument('--excerpt', nargs=2, action='append', default=[], metavar=('PATH', 'TERM'),
@@ -233,6 +247,8 @@ def main():
                         help='apply a read-only agent’s complete text patch from stdout before checking')
     parser.add_argument('--log-gz', type=Path, metavar='FILE',
                         help='save all check and review bytes to a new gzip file outside the checkout')
+    parser.add_argument('--precheck', action='store_true',
+                        help='run the same check first and start the agent only if the baseline passes unchanged')
     parser.add_argument('--check', nargs=argparse.REMAINDER,
                         help='run trusted local commands in a clean checkout, separating them with --agent')
     args = parser.parse_args()
