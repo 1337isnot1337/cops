@@ -428,6 +428,28 @@ def match_window(line, offset, radius):
     return ('…' if first else '') + line[first:last] + ('…' if last < len(line) else '')
 
 
+def saved_matches(stream):
+    """Extract whole-line matches without building unused submatch objects."""
+    import re
+    # Only recognize complete short records with unescaped strings and one
+    # hit. Every variable field excludes its delimiter. Other rg layouts,
+    # escaping, binary fields and long lines use the standard JSON decoder.
+    single = re.compile(
+        r'{"type":"match","data":{"path":{"text":"([^"\\\x00-\x1f]*)"},'
+        r'"lines":{"text":"([^"\\\x00-\x1f]*)\\n"},"line_number":([1-9][0-9]{0,19}),'
+        r'"absolute_offset":%(uint)s,"submatches":\[{"match":{"text":"[^"\\\x00-\x1f]*"},'
+        r'"start":%(uint)s,"end":%(uint)s}\]}}\n' % {'uint': r'(?:0|[1-9][0-9]{0,19})'}
+    ).fullmatch
+    for record in stream:
+        if len(record) <= 8192 and (row := single(record.decode())):
+            yield row[1], int(row[3]), row[2]
+            continue
+        event = json.loads(record)
+        if event['type'] == 'match':
+            data = event['data']
+            yield rg_text(data['path']), data['line_number'], rg_text(data['lines']).removesuffix('\n')
+
+
 def text_match(args):
     from contextlib import nullcontext
     import tempfile
@@ -539,7 +561,21 @@ def text_match(args):
             exhausted = ignored = False
             file_hits = source = 0
             try:
-                for record in matched_paths(proc.stdout) if paths_only else proc.stdout:
+                records = matched_paths(proc.stdout) if paths_only else proc.stdout
+                if writer is not None:
+                    records = saved_matches(proc.stdout)
+                for record in records:
+                    if writer is not None:
+                        count += 1
+                        path, number, line = record
+                        searched.add(path)
+                        if skip < count <= end:
+                            hits.append(dict(path=path, line=number, text=line))
+                        # Match json.dump(indent=2, ensure_ascii=False).
+                        separator = ',' if count > 1 else ''
+                        writer.write(f'{separator}\n    {{\n      "path": {quote(path)},\n'
+                                     f'      "line": {number},\n      "text": {quote(line)}\n    }}')
+                        continue
                     if totals:
                         count += int(record)
                         continue
@@ -602,12 +638,6 @@ def text_match(args):
                         offset = parts[0]['start'] if parts else len(os.fsencode(line))
                         if full is not None and counted:
                             full.append(dict(path=path, line=number, column=offset + 1, text=line))
-                    elif writer is not None:
-                        # Match json.dump(indent=2, ensure_ascii=False) without
-                        # retaining an object per row or buffering the full array.
-                        separator = ',' if count > 1 else ''
-                        writer.write(f'{separator}\n    {{\n      "path": {quote(path)},\n'
-                                     f'      "line": {number},\n      "text": {quote(line)}\n    }}')
                     elif full is not None:
                         add_match(full, field, path, number, line, match)
                     if tail:

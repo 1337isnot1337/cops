@@ -37,11 +37,12 @@ class SearchSaveTests(unittest.TestCase):
     def test_counted_plain_and_compressed_bytes(self):
         other = self.root / 'z.log'
         line = 'WARN "retry"\t\\ ☃\r'
-        other.write_bytes((line + '\n').encode() + b'WARN' + b'x' * 70000)
+        other.write_bytes((line + '\nWARN WARN\n').encode() + b'WARN' + b'x' * 70000)
         rows = [dict(path=self.log.name, line=1, text='WARN one'),
                 dict(path=self.log.name, line=3, text='WARN two'),
                 dict(path=other.name, line=1, text=line),
-                dict(path=other.name, line=2, text='WARN' + 'x' * 70000)]
+                dict(path=other.name, line=2, text='WARN WARN'),
+                dict(path=other.name, line=3, text='WARN' + 'x' * 70000)]
         for flag in ('--save', '--save-gz'):
             for options, pattern, shown, status in [
                 (['-cn1', '-s1'], '^WARN', rows[1:2], 0),
@@ -74,6 +75,22 @@ class SearchSaveTests(unittest.TestCase):
             self.assertFalse(self.cli('10', '-c', '(', self.log.name, flag, self.saved, status=2).stdout)
             self.assertEqual(self.saved.read_bytes(), b'previous')
             self.assertEqual(set(self.root.iterdir()), {self.log, hidden, self.saved})
+
+    def test_saved_records_require_complete_json(self):
+        self.enterContext(patch.object(sys, 'path', [str(CLI.parent), str(CLI.parent / 'src'), *sys.path]))
+        from cops_reads import saved_matches
+        record = (b'{"type":"match","data":{"path":{"text":"warn.log"},"lines":{"text":"WARN\\n"},'
+                  b'"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"WARN"},'
+                  b'"start":0,"end":4}]}}\n')
+        reordered = json.dumps(json.loads(record), sort_keys=True).encode()
+        binary = record.replace(b'"text":"WARN\\n"', b'"bytes":"V0FSTiEK"')
+        self.assertEqual(list(saved_matches([record, reordered, binary])),
+                         [('warn.log', 1, 'WARN'), ('warn.log', 1, 'WARN'),
+                          ('warn.log', 1, 'WARN!')])
+        for invalid in (record + b'junk', record.replace(b'"end":4', b'"end":04'),
+                        record.replace(b'WARN\\n', b'WARN\t\\n')):
+            with self.assertRaises(json.JSONDecodeError):
+                list(saved_matches([invalid]))
 
     def test_late_diagnostic_is_saved_with_all_matches_in_one_pass(self):
         self.enterContext(patch.object(sys, 'path', [str(CLI.parent), str(CLI.parent / 'src'), *sys.path]))
