@@ -55,7 +55,11 @@ The totals above already include these steps. Each task links to the prompt Code
 
 </details>
 
-In [longer Astra trials](benchmarks/workloads.md), preparing source context and grouping work saved **49.1%** across six pairs. When both groups got similar batching advice on three projects, cops used **2.9% more**. Avoid sending source the agent already has. Preview a shorter prompt locally with `cops 52 --prompt --compact - < task.txt`. The [portable Python CLI](docs/portable.md) runs without a compiler.
+### Longer coding tasks
+
+In [six paired Astra runs](benchmarks/workloads.md#returning-the-edit-in-one-response), both agents returned a patch and the caller ran the tests. Supplying indexed source up front avoided 13 tool calls and saved **54.2% of total tokens**. Cached input accounted for all the savings. Uncached input plus output rose **20.3%**, and the runs took **16.5% longer**.
+
+Extra context can cost more when the agent reads the same files again. In [a separate comparison](benchmarks/workloads.md#matched-comparisons-on-three-projects) with equal call counts, cops used **2.9% more tokens**. For a fresh task, [preview a checked patch request](docs/checked-tasks.md) and include only the missing source. The [portable Python CLI](docs/portable.md) runs without a compiler.
 
 <a name="agent-setup"></a>
 ## Set it up once

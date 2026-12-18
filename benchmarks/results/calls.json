@@ -232,5 +232,31 @@
       "other_empty": 1,
       "other_ambiguous": 0
     }
+  },
+  "proposed": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 13,
+      "other": 0,
+      "exec_tool_calls": 13,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 0,
+      "other": 0,
+      "exec_tool_calls": 0,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
   }
 }

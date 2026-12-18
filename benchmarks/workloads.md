@@ -4,7 +4,7 @@ A short command can still add a model request. A request can include the task, e
 
 ## Live comparisons
 
-The prepared workflow used **49.1% fewer total tokens** across six completed pairs on two Python projects. It combined a prepared prompt, advice about grouping work, the CLI and compact pytest. A stronger comparison gave both groups the same batching advice and added a third project. Cops used **2.9% more tokens**. The size and direction of the effect depend on how the comparison group works. The [study design](#study-design) accounts for interrupted starts.
+The largest saving here came from giving a read-only worker enough context to return a complete patch without another request. On three Python projects this saved **54.2% of total tokens** across six pairs. Uncached input plus output rose **20.3%**. The choice of metric matters when cached input is discounted. The [study design](#study-design) accounts for interrupted starts.
 
 | Trial | Shell tokens | Cops tokens | Change | Completed exec calls, shell → cops | Correct attempts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -15,6 +15,7 @@ The prepared workflow used **49.1% fewer total tokens** across six completed pai
 | [Matched batching instructions on three projects](results/astra-matched.json) | 1,293,993 | 1,331,066 | +2.87% | 40 → 40 | 6/6 each |
 | [Compact context and scoped review](results/astra-compact.json) | 2,550,615 | 3,007,615 | +17.92% | 81 → 95 | 6/6 each |
 | [Caller runs the checks, workers edit in place](results/astra-checked.json) | 1,021,331 | 771,706 | −24.44% | 35 → 21 | 6/6 each |
+| [Both workers return patches, caller applies and checks](results/astra-proposed.json) | 386,869 | 177,048 | −54.24% | 13 → 0 | 6/6 each |
 
 ### What changed in the prepared workflow?
 
@@ -104,6 +105,22 @@ Five of six pairs saved tokens. Calls running only shell commands fell from 14 t
 
 Each group passed 228 independent checks and 15,354 upstream tests across both rounds. Shell added 143 passing tests and cops added 152. We also ran the new tests on the unmodified projects. Imports of new APIs prevented complete collection in every submission. Some tests failed by assertion as well. These controls establish incompatibility with the original release, but they cannot tell us how many tests detect a specific regression. We checked for preserved tests and configuration, new test names and documentation examples separately.
 
+### Returning the edit in one response
+
+In the [matched patch comparison](proposed.py) both workers had read-only access and returned a text patch. The caller applied it, ran the checks and reviewed the changes. Both workers received the same milestones, path hints and instructions. Shell discovered the source. Cops included selected files before the first request. The trial used [e57ef0f](https://github.com/1337isnot1337/cops/tree/e57ef0f0d7b6dcbf7da288f2e9133292838c5aa1) with plan SHA-256 `f1dc75bf36df5df7ae38f616840c4ad874ae2a53c77fbeba71fe1b1dad58afc0`. The [18-pair study](long-workflows.md) compares different editing methods separately.
+
+| All six pairs, [including every attempt](results/attempts-proposed.json) | Shell | Cops | Cops minus shell |
+| --- | ---: | ---: | ---: |
+| Cached input | 254,889 | 18,304 | −236,585 |
+| Other input | 84,357 | 101,126 | +16,769 |
+| Output | 47,623 | 57,618 | +9,995 |
+| Total tokens | 386,869 | 177,048 | −209,821 |
+| Elapsed seconds, including local checks | 1,097.5 | 1,278.1 | +180.6 |
+
+All six pairs saved tokens. The prepared workers made zero tool calls. The shell workers made 13 reads before submitting. The largest difference was in repeated, cached input. The prepared workers generated more tokens and took 16.5% longer. Preparing the prompts separately added 0.54 s for shell and 0.61 s for cops. Token totals alone cannot predict latency or a bill.
+
+All 12 submissions passed on their first attempt. Each group passed 228 independent cases and 15,354 upstream tests. Shell added 190 passing tests and cops added 202. On the original releases, each submission's new tests encountered collection or setup errors, often because a new API was absent. Some also failed assertions. These negative controls do not prove every test catches a regression.
+
 ### Preparing the task without file hints
 
 The [automatic selection replay](related.py) removes the list of paths and symbols from the initial task, uses `--related -c40000` and measures the entire prompt. The [file lists](results/related.json) include all 26 paths from the manually prepared requests. A selected path can contribute only an outline or an excerpt. The selector was developed on these fixtures. Matching a path does not establish that the agent has enough information to edit it.
@@ -122,7 +139,7 @@ We also replayed the edits from 22 independently graded shell submissions across
 
 Both selectors included all 280 source edits. The frozen version covered 55 of 80 documentation edits. Showing short guides in full and including nearby lines at headings recovered the remaining 25. These edits guided the change. Coverage on them measures how much existing source is available for editing. It cannot establish the cost or correctness of future model runs.
 
-To reproduce the prompt comparison, run `python benchmarks/related.py FIXTURES` with all four clean indexed source trees and both tokenizer ranks cached. The [live study](long-workflows.md) retains the original version for every automatic pair.
+To reproduce the prompt comparison, run `python benchmarks/related.py FIXTURES` at [6c6dd93](https://github.com/1337isnot1337/cops/tree/6c6dd93760757164fdea3f507acca0be1fe6c9ad) with all four clean indexed source trees and both tokenizer ranks cached. Later versions shorten the patch instructions. The [live study](long-workflows.md) retains the original version for every automatic pair.
 
 ### A caller reading the verification log
 
