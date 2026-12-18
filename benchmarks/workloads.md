@@ -4,7 +4,7 @@ A short command can still add a model request. A request can include the task, e
 
 ## Live comparisons
 
-The largest saving here came from giving a read-only worker enough context to return a complete patch without another request. On three Python projects this saved **54.2% of total tokens** across six pairs. Uncached input plus output rose **20.3%**. The choice of metric matters when cached input is discounted. The [study design](#study-design) accounts for interrupted starts.
+The biggest change came from avoiding repeated requests. Giving both workers a patch interface isolated the effect of supplying indexed context. Across six pairs that saved **54.2% of total tokens** but raised uncached input plus output **20.3%**. The [complete workflow comparison](#complete-workflow-comparison) measures prepared patches against an ordinary shell editor. The [study design](#study-design) accounts for interrupted starts.
 
 | Trial | Shell tokens | Cops tokens | Change | Completed exec calls, shell → cops | Correct attempts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -16,6 +16,18 @@ The largest saving here came from giving a read-only worker enough context to re
 | [Compact context and scoped review](results/astra-compact.json) | 2,550,615 | 3,007,615 | +17.92% | 81 → 95 | 6/6 each |
 | [Caller runs the checks, workers edit in place](results/astra-checked.json) | 1,021,331 | 771,706 | −24.44% | 35 → 21 | 6/6 each |
 | [Both workers return patches, caller applies and checks](results/astra-proposed.json) | 386,869 | 177,048 | −54.24% | 13 → 0 | 6/6 each |
+
+### Complete workflow comparison
+
+The [18-pair plan](long-workflows.md) fixes enrollment, order, controls and the 40% threshold. Both sides receive the same task, any path hints, advice to combine edits and caller-run checks. The shell editor discovers source and edits in place. The COPS worker gets indexed source, can request more and returns a patch to the caller. This changes both the context and how the worker edits.
+
+| Study | Pairs | Shell tokens | COPS tokens | Saved | Uncached input + output | Calls | Correct |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Three Python projects with hints](results/astra-deployed.json) | 6 | 1,202,922 | 176,898 | 85.3% | 194,108 → 133,122 | 41 → 0 | 6/6 each |
+
+These six pairs are one group of the full study. Each cleared 40%. The [launch counts](results/attempts-deployed.json) include all 12 starts, with no repairs. Cached input fell from 1,008,814 to 43,776 tokens and uncached input from 144,284 to 75,642. Output rose from 49,824 to 57,480 tokens. Excluding cached input, the combined saving was 31.4%. Elapsed time including local checks fell from 1,277.9 to 1,255.9 seconds. Prompt preparation added under a second per group.
+
+Each side passed 228 independent cases and 15,354 upstream tests in aggregate. The new tests passed too, 159 for shell and 210 for COPS. Against the unchanged releases, every submission had a collection error because the new API was missing. Some also had assertion failures. The documentation check looks for requested examples without executing them.
 
 ### What changed in the prepared workflow?
 
@@ -173,6 +185,14 @@ For requests up to 16 words, the selector gives more weight to terms occurring i
 On the [directory task](directory_totals/brief.txt) alone, without hints, the request went from 7,002 to 4,918 tokens and from zero to all 13 implementation windows. At the default 18,000-character budget it rose from 4,409 to 4,918 tokens with the same coverage gain. These figures are separate from the live comparison, which supplies hints.
 
 To repeat both measurements in a full clone with cached tokenizer ranks, run `python benchmarks/behavior_context.py` and repeat with `--runtime DIR` pointing to a trusted export of `422e313`. The script uses a temporary Git index.
+
+#### Requests with a known range
+
+An explicit excerpt could still bring in unrelated modules. For example, asking for `rank_sources` with the task “Check ranked code” included seven benchmark scripts matching “Check”. Leaving them as paths reduced the prompt from 4,183 to 1,729 `o200k_base` tokens.
+
+The [known-range replay](results/known-excerpts.json) supplies the first implementation hunk from each of the 99 historical changes, plus ten lines on each side, to `--excerpt`. This tests the cost of a known location. It cannot measure discovery. The requests used 48,138 tokens instead of 235,282, down **79.5%**. All 99 requested excerpts were byte-identical. The number of additional edit windows in the prompts fell from 59 to 31. Specify other relevant files explicitly or use `--related` to look for more context.
+
+Run `python benchmarks/behavior_context.py --known` and repeat with `--runtime DIR` pointing to an export of `c206ba0`. The source budget is 18,000 characters. The report includes a digest over the revisions, requested ranges and returned excerpts.
 
 ### A caller reading the verification log
 

@@ -258,5 +258,31 @@
       "other_empty": 0,
       "other_ambiguous": 0
     }
+  },
+  "deployed": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 21,
+      "shell_only": 19,
+      "other": 1,
+      "exec_tool_calls": 41,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 0,
+      "other": 0,
+      "exec_tool_calls": 0,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
   }
 }

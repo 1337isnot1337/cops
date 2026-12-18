@@ -25,6 +25,8 @@ If you do not have a file list, preview `python3 "$COPSDIR/tools/checked_task.py
 
 For a cross-language task, `--excerpt src/io.c 10-30,90-107 --excerpt docs/guide.md 22-40` selects just those indexed ranges. You can combine line selections and Python names for one file. The helper merges overlapping and adjacent ranges and charges the range labels against the source budget.
 
+With `--include` or `--excerpt`, loose matches to individual words appear as paths only. Name an additional file or qualified module in the request to include its content when it fits. Use `--related` to follow imports too.
+
 ## Run an editing command
 
 Start with a clean, disposable checkout, including no untracked files. Put the brief outside it. Use an agent command that takes a prompt on stdin, edits the current directory, leaves changes uncommitted, waits for the work to finish and exits nonzero on failure. Here `my-editor` stands for that command.

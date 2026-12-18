@@ -576,7 +576,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                 continue
             parts = base.split('/')
             exact = ((len(parts) >= 2 and tuple(parts[-2:]) in modules)
-                     or (related and (stem, ext) in modules))
+                     or (compact and (stem, ext) in modules))
             test = 'tests' in parts or stem.startswith('test_') or stem.endswith('_test')
             if (related and not test and ext in LANGUAGES and not exact
                     and not implementation(path, LANGUAGES)):
@@ -604,8 +604,9 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     if not pinned.issubset(paths):
         raise CopsError('requested paths must be regular files in the current Git index')
     if compact and not related:
-        # When a qualified module matched, leave loose word matches as paths.
-        if any(not vendor and 0 <= score <= 2 for vendor, score, *_ in selected):
+        # With requested files or qualified modules, leave loose word
+        # matches as paths. "Check" alone should not attach every check.py.
+        if pinned or any(not vendor and 0 <= score <= 2 for vendor, score, *_ in selected):
             selected = [row for row in selected if not row[0] and row[1] <= 2]
         # Prefer implementation and test evidence when the budget is tight.
         selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))

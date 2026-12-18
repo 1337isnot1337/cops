@@ -392,6 +392,19 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.cmd(*command, '-c' + str(len(text) + 8), status=2), '')
         self.assertEqual(self.cmd(*command, '-n1', status=2), '')
 
+    def test_explicit_compact_requests_only_attach_additional_qualified_matches(self):
+        (self.root / 'check.py').write_bytes(b'unrelated = 42\n')
+        (self.root / 'check_release.py').write_bytes(b'another = 99\n')
+        self.cmd('git', 'add', 'check.py', 'check_release.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact')
+        for pin in (('--include', 'src/project/foo.py'), ('--excerpt', 'src/project/foo.py', '1')):
+            prompt = self.cmd(*args, *pin, 'Check the result')
+            self.assertIn('café = 2', prompt)
+            self.assertIn('check.py', prompt)
+            self.assertNotIn('unrelated = 42', prompt)
+            self.assertNotIn('another = 99', prompt)
+            self.assertIn('unrelated = 42', self.cmd(*args, *pin, 'Update check.py too'))
+
     def test_platform_relative_paths_select_one_indexed_file(self):
         path = 'src/project/foo.py'
         native = os.path.join('.', 'src', 'project', 'foo.py')
