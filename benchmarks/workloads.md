@@ -228,6 +228,19 @@ For a head and tail in the same local file, `114` can seek across the gap. Bare 
 
 Run `python benchmarks/workloads.py BEFORE AFTER --ranges --rounds 5` with two built trees and `432b20a` as the baseline. [Five alternating rounds](results/range-counts.jsonl) checked exact output. The directory contains eight logs of 32,768 warnings plus a final ready line each, and a file with a late NUL. The range case selects five lines from a 92 MiB log. Memory changed little. Treat the small differences on sparse data as inconclusive.
 
+### Display the last matches and save all of them
+
+`510 -tcn5 -s3 WARN warnings.log --save results` requests five matches, skips the last three and saves all 131,072 rows. The earlier native reader sent this combination to Python, which retained every row. Both readers now stream the complete export for counted match rows on explicitly named files and keep a bounded page. The [five-round comparison](results/search-tail.jsonl) checks the displayed output and a digest of the full uncompressed JSON. Reproduce it with `python benchmarks/workloads.py BEFORE AFTER --tail --rounds 5` at `19143e6` and `4aaaf84`.
+
+| Reader and save mode | Median wall ms | CPU ms | Peak RSS KiB |
+| --- | ---: | ---: | ---: |
+| Native, plain | 1,408 → 60 | 1,889 → 56 | 68,004 → 2,704 |
+| Native, gzip | 1,996 → 83 | 2,518 → 82 | 69,340 → 3,096 |
+| Python, plain | 1,603 → 773 | 2,199 → 1,405 | 68,260 → 17,736 |
+| Python, gzip | 1,858 → 784 | 2,351 → 1,266 | 69,272 → 18,772 |
+
+The plain JSON occupied 16,581,256 bytes. Gzip used about 944,000 bytes on this fixture. Compressed streams can differ while decoding to the same bytes. Searches with context, directory walks and requests without a total use separate paths.
+
 ### Storage and SSH
 
 `--save-gz` reduced a 100,000-row warning export from 13,397,826 to 725,201 bytes. [Recovery file measurements](results/render.jsonl) compare plain text with `COPS_TEXT_GZIP=1`, on the same CLI in seven alternating rounds. Every preview plus the recovered remainder reproduced the original rendered bytes in Python and native mode. Compression adds CPU work, so it is optional.
