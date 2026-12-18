@@ -1,4 +1,5 @@
 """Run the checked workflow with a local editing process, no model or credentials."""
+import gzip
 import os
 from pathlib import Path
 import shutil
@@ -112,6 +113,84 @@ if Path('answer.txt').read_bytes() != b'42\n':
         out = self.workflow(agent, check, '--attempts', '2')
         self.assertIn('large-prefix', out)
         self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+
+    def test_log_gz_reports_counts_and_preserves_exact_check_and_review_bytes(self):
+        outside = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        log = outside / 'check 日.gz'
+        self.env['PYTHONIOENCODING'] = 'cp1252'
+        agent = r"print('Handoff.\n*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch')"
+        check = r"""
+sys.stdout.buffer.write(b'\xff\x00\r\n' * 40000)
+sys.stdout.buffer.flush()
+sys.stderr.buffer.write(b'err\x80')
+"""
+        out = self.workflow(agent, check, '--proposal', '--log-gz', log)
+        payload = b'\xff\x00\r\n' * 40000 + b'err\x80'
+        review = self.cmd(sys.executable, SCRIPT.parents[1] / 'cops.py', '51', '-uS').encode()
+        self.assertEqual(gzip.decompress(log.read_bytes()), payload + review)
+        self.assertIn('Handoff.\n', out)
+        self.assertIn(str(log.resolve()), out)
+        self.assertIn(f'check exit 0  review exit 0  check bytes {len(payload)}  review bytes {len(review)}', out)
+        self.assertNotIn('answer.txt', out)
+        self.assertLess(len(out), len(str(log)) + 200)
+        if os.name == 'posix':
+            self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(outside.iterdir()), [log])
+
+    def test_log_gz_retains_failed_attempt_and_limits_repair_feedback(self):
+        log = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'steps.gz'
+        agent = r"""
+p = Path('answer.txt')
+if p.exists():
+    assert 'prefix' not in task and 'expected 42' in task
+    assert 'Check exit 4' in task and 'Review exit 1' in task and 'trailing whitespace' in task
+    p.write_bytes(b'42\n')
+else:
+    p.write_bytes(b'41 \n')
+"""
+        check = r"""
+if Path('answer.txt').read_bytes() != b'42\n':
+    sys.stdout.buffer.write(b'prefix' + b'x' * 65526 + b'expected 42')
+    sys.exit(4)
+sys.stdout.buffer.write(b'repaired')
+"""
+        out = self.workflow(agent, check, '--attempts', '2', '--log-gz', log)
+        self.assertIn('Attempt 1  check exit 4  review exit 1  check bytes 65543', out)
+        self.assertIn('Attempt 2  check exit 0  review exit 0  check bytes 8', out)
+        self.assertNotIn('prefix', out)
+        self.assertNotIn('expected 42', out)
+        data = gzip.decompress(log.read_bytes())
+        self.assertTrue(data.startswith(b'prefix' + b'x' * 65526 + b'expected 42'))
+        self.assertLess(data.index(b'trailing whitespace'), data.index(b'repaired'))
+        self.assertIn(b'answer.txt', data.split(b'repaired')[1])
+
+    def test_log_gz_closes_on_final_failure_and_preserves_status(self):
+        outside = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        log = outside / 'failed.gz'
+        out = self.workflow(EDIT, "sys.stderr.write('failed'); sys.exit(5)", '--log-gz', log, status=5)
+        self.assertIn('Attempt 1  check exit 5  review exit 0  check bytes 6', out)
+        self.assertTrue(gzip.decompress(log.read_bytes()).startswith(b'failed'))
+        self.assertEqual((self.root / 'answer.txt').read_bytes(), b'42\n')
+        self.assertEqual(list(outside.iterdir()), [log])
+
+    def test_log_gz_rejects_unsafe_destinations_before_running_agent(self):
+        outside = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        old = outside / 'exists.gz'
+        old.write_bytes(b'keep')
+        invalid = [old, self.root / 'local.gz', outside / 'missing' / 'new.gz']
+        if os.name == 'nt':
+            invalid.extend((outside / 'NUL', outside / 'exists.gz:stream'))
+        else:
+            (outside / 'alias').symlink_to(self.root, target_is_directory=True)
+            invalid.append(outside / 'alias' / 'local.gz')
+        for path in invalid:
+            with self.subTest(path=path):
+                self.workflow(EDIT, CHECK, '--log-gz', path, status=2)
+                self.assertFalse((self.root / 'answer.txt').exists())
+        self.assertEqual(old.read_bytes(), b'keep')
+        self.assertFalse((self.root / 'local.gz').exists())
+        self.cmd(sys.executable, SCRIPT, '--log-gz', outside / 'preview.gz', status=2)
+        self.assertFalse((outside / 'preview.gz').exists())
 
     def test_checks_cannot_change_pending_files_silently(self):
         self.workflow(EDIT, r"Path('answer.txt').write_bytes(b'24\n')", status=2)

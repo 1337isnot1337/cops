@@ -39,6 +39,18 @@ python3 "$COPSDIR/tools/checked_task.py" --include src/example.py \
 
 Verification outside the conversation helps when the checks can determine success. Tasks requiring judgment about a design, a screen or an ambiguous failure still need review. Compare full request costs for your workflow using the [benchmark method](../benchmarks/workloads.md).
 
+## Keep verbose logs outside the conversation
+
+If another agent reads this helper’s output, a verbose test run can fill its context. Add `--log-gz FILE` before `--check`. Choose a **new** file outside the checkout, in an existing private directory. The helper opens it before starting the agent. The normal handoff, archive path, exit codes and byte counts remain visible.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --include src/example.py --log-gz ../checks.gz \
+  --check python3 -m pytest -v tests --agent my-editor < ../task.txt
+python3 -m gzip -d < ../checks.gz
+```
+
+The archive contains the exact merged stdout and stderr of each check followed by its Git review, in attempt order, with no separators. Use the reported byte counts to split the streams. A skipped check contributes no bytes. A failed check still returns a failure. With `--attempts` the same bounded diagnostics reach the repair agent. Keep the log private and inspect failures before relying on the result.
+
 ## A patch in the final answer
 
 When the agent has enough context to implement a change, a separate tool request to edit files can repeat that context. `--proposal` lets it answer with a patch. COPS validates the response, applies it in a disposable checkout and performs the same checks. This option is for small text changes in a trusted repository where you can give the helper exclusive access. Review the diff before accepting it.

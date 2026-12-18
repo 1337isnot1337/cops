@@ -95,6 +95,12 @@ The fixed matched plan has SHA-256 `8a8879b235467540c7852467159b4e0ca2a6518d53b4
 
 The compact plan at `8418161` used `52 --prompt --compact` and `51 -uS`. Both arms received the same instructions to batch edits, wait for tests and inspect uncertain hunks. Shell received a Git recipe for untracked whitespace. The plan SHA-256 was `c75a11ddab8df24e0db1a638269eaf9c4ce545a4147abd67a835caed9871d3c5`. All twelve starts returned one receipt each. All submissions passed the independent cases and documentation checks. Each arm passed 15,354 upstream cases. All 153 shell and 176 cops authored cases passed, and each submission’s new test suite caught the original code.
 
+### A caller reading the verification log
+
+When a parent agent reads the checked helper’s stdout, it can receive the entire test log again. We [replayed](check_log.py) a successful 782-case verbose Linux test log from `2810370` through a local one-file editing stub. This is an output measurement with no model calls. The 11 optional skips were exercised in separate runs, outside the replay.
+
+With `--log-gz`, [caller-visible output](results/check-log.json) fell from 24,425 to 39 tokens under `o200k_base` and 24,064 to 39 under `cl100k_base`. The count includes a normalized recovery path, stub handoff, review or summary and exit codes. The 23,389-byte archive restored all 112,059 bytes of check and Git review output. A short test summary may cost less than the archive notice. Run `python benchmarks/check_log.py LOG` on a local successful UTF-8 transcript with both tokenizer ranks cached. This saving is separate from the worker comparisons.
+
 ### Audit a run
 
 Each trial root contains one directory per assigned task. Enroll every planned task before running workers. For each task save the shell and cops arms in separate subdirectories named `shell` and `cops`. Each arm needs the CLI's `events.jsonl`, the process status in `exit.txt` and an independent grade in `ok.txt` (1 for pass, 0 for fail). Keep raw transcripts private.
