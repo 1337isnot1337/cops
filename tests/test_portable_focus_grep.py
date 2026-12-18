@@ -47,6 +47,25 @@ class FocusGrepTests(unittest.TestCase):
         self.assertNotIn('matches', page['definitions'][0])
         self.assertEqual(page['references'], [])
 
+    def test_context_stays_in_definition_and_merges_overlapping_windows(self):
+        args = ['-C1', '-e', 'static|return', 'read,other', 'app.py']
+        self.assertEqual(self.invoke('29', *args).stdout,
+                         '3-5 A.read\n@@3-5:3,5\n    @staticmethod\n    def read(n):\n'
+                         '        return n + n\n6 other\n')
+        result = json.loads(self.invoke('529', *args).stdout)
+        block, = result['definitions'][0]['blocks']
+        self.assertEqual((block['first'], block['last'], block['matches']), (3, 5, [3, 5]))
+        self.assertEqual(result['definitions'][1]['blocks'], [])
+        self.assertEqual(result['references'], [])
+        for flags in (['-C1'], ['-lC1', '-e', 'return'], ['-C-1', '-e', 'return']):
+            self.invoke('29', *flags, 'read', 'app.py', status=2)
+
+    def test_separated_context_blocks(self):
+        (self.root / 'long.py').write_text('def run():\n    first()\n' + '    step()\n' * 4 + '    last()\n')
+        self.assertEqual(self.invoke('29', '-C1', '-e', 'first|last', 'run', 'long.py').stdout,
+                         '1-7 run\n@@1-3:2\ndef run():\n    first()\n    step()\n'
+                         '@@6-7:7\n    step()\n    last()\n')
+
     def test_page_and_save_keep_matching_lines_only(self):
         result = self.invoke('529', '-n1', '-e', 'return', 'read,other', 'app.py', '--save-gz', 'all.gz')
         page = json.loads(result.stdout)

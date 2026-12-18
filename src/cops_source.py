@@ -18,7 +18,7 @@ SOURCE_SCAN = ('rg', '--no-config', '--null', '--sort=path', '--no-require-git',
 
 
 def add_source(commands):
-    from cops import output_flags, positive_int
+    from cops import output_flags, page_number, positive_int
     from cops_inspect import search_scope_options
     from cops_symbol import git_option
     for name, help_text, limit in [
@@ -42,6 +42,8 @@ def add_source(commands):
                                 help='compare one definition in OLD NEW (up to 4096 lines each), no references')
             p.add_argument('-e', '--grep', metavar='PATTERN',
                            help='numbered lines matching a Python regex in each definition (-le for numbers only)')
+            p.add_argument('-C', '--context', type=page_number, metavar='N',
+                           help='include N nearby lines within each definition selected by --grep')
             p.add_argument('names', metavar='NAME[,NAME...]', help='exact name or qualified name, e.g. Client.fetch')
             refs = p.add_mutually_exclusive_group()
             refs.add_argument('-r', '--refs', type=int,
@@ -612,6 +614,9 @@ def render(rows, refs, single):
             yield span + ' ' + row['name'] + ':' + ','.join(map(str, row['lines']))
         else:
             yield span + ' ' + row.get('signature', row['name'])
+            if 'blocks' in row:
+                from cops_reads import render_blocks
+                yield from render_blocks(row['blocks'], True)
             for hit in row.get('matches', ()):
                 yield f"{hit['line']}:{hit['text']}"
     if refs:
@@ -722,7 +727,22 @@ def focus_diff(args, rows):
     return 0
 
 
+def grep_blocks(path, item, lines, matches, radius):
+    blocks = []
+    for n in matches:
+        first, last = max(item['start'], n - radius), min(item['end'], n + radius)
+        if not blocks or first > blocks[-1]['last'] + 1:
+            blocks.append(dict(path=path, first=first, matches=[]))
+        blocks[-1]['matches'].append(n)
+        blocks[-1]['last'] = last
+    for block in blocks:
+        block['lines'] = lines[block['first'] - 1:block['last']]
+    return blocks
+
+
 def source_read(args, *, plain_budget=0, candidates=None):
+    if getattr(args, 'context', None) is not None and (getattr(args, 'grep', None) is None or args.locations):
+        raise ValueError('--context requires --grep without --locations')
     if getattr(args, 'grep', None) is not None and (args.diff or args.signatures or args.count):
         raise ValueError('--grep does not accept --diff, --signatures or --count')
     if getattr(args, 'diff', False):
@@ -853,6 +873,8 @@ def read_sources(args, plain_budget, candidates, git=None):
                 matches = (n for n in range(item['start'], item['end'] + 1) if grep.search(lines[n - 1]))
                 if args.locations:
                     item['lines'] = list(matches)
+                elif args.context:
+                    item['blocks'] = grep_blocks(path, item, lines, matches, args.context)
                 else:
                     item['matches'] = [dict(line=n, text=lines[n - 1]) for n in matches]
             rows.append(dict(path=path, **item))
