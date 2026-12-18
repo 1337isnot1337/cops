@@ -355,7 +355,12 @@ def main():
                         help='run the same check first and proceed only if the baseline passes unchanged')
     parser.add_argument('--check', nargs=argparse.REMAINDER,
                         help='run trusted local commands in a clean checkout, separating them with --agent')
-    args = parser.parse_args()
+    # argparse terminates even an optional REMAINDER at a child program's literal --.
+    argv = sys.argv[1:]
+    split = argv.index('--check') + 1 if '--check' in argv else len(argv)
+    args = parser.parse_args(argv[:split])
+    if args.check is not None:
+        args.check.extend(argv[split:])
     try:
         if args.read and (args.apply_stdin or args.include or args.excerpt or args.related or args.no_context
                           or args.limit or args.chars):

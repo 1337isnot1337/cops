@@ -139,6 +139,14 @@ class CheckedTaskTests(unittest.TestCase):
         self.workflow(EDIT, status=2)
         self.assertFalse((self.root / 'answer.txt').exists())
 
+    def test_check_and_agent_keep_literal_double_dash_separators(self):
+        out = self.cmd(sys.executable, SCRIPT, '--no-context', '--check', sys.executable, '-c',
+                       'import sys; assert sys.argv[1:]==["--","-f"]; print("check ok")', '--', '-f',
+                       '--agent', sys.executable, '-c',
+                       'import sys; from pathlib import Path; assert sys.argv[1:]==["--","--check"]; ' + EDIT,
+                       '--', '--check')
+        self.assertIn('check ok', out)
+
     def test_apply_stdin_runs_only_the_callers_check_and_review(self):
         log = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'verify.gz'
         check = 'import sys; from pathlib import Path; assert sys.stdin.buffer.read() == b""; ' + CHECK
