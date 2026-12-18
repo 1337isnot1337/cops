@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -45,6 +46,36 @@ class EfficiencyGateTests(unittest.TestCase):
         result = self.cli(*args)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertFalse(json.loads(result.stdout)['passed'])
+
+    def test_multiple_studies_require_pinned_plans_and_pool_tokens(self):
+        entries = []
+        for name in ('small', 'large'):
+            group = self.root / (name + '_study')
+            group.mkdir()
+            task = (self.root / name).rename(group / name)
+            attempts = []
+            for arm in ('shell', 'cops'):
+                attempts.append(dict(task=name, arm=arm))
+                path = task / arm / 'events.jsonl'
+                path.write_text('{"type":"thread.started"}\n{"type":"turn.started"}\n' + path.read_text())
+                (path.parent / 'model1.jsonl').write_bytes(path.read_bytes())
+                (path.parent / 'model1.exit').write_text('0')
+            data = json.dumps(dict(name=group.name, attempts=attempts)).encode()
+            (group / 'plan.json').write_bytes(data)
+            entries.append(dict(study=group.name, tasks=[name], plan_sha256=hashlib.sha256(data).hexdigest()))
+        plan = self.root / 'studies.json'
+        plan.write_text(json.dumps(entries))
+        result = self.cli('--plan', plan)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual((data['tasks'], data['saved_tokens'], data['savings_pct']), (2, 400, 40))
+        self.assertFalse(data['studies']['large_study']['passed'])
+        for wrong in ([], entries * 2, [dict(entries[0], tasks=['large'])], [dict(entries[0], plan_sha256='')]):
+            plan.write_text(json.dumps(wrong))
+            self.assertEqual(self.cli('--plan', plan).returncode, 2)
+        plan.write_text(json.dumps(entries))
+        (self.root / 'large_study/large/cops/ok.txt').write_text('0')
+        self.assertEqual(self.cli('--plan', plan).returncode, 2)
 
     def test_exact_plan_required(self):
         self.assertEqual(self.cli().returncode, 2)

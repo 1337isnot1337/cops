@@ -1,0 +1,44 @@
+[
+  {
+    "study": "deployed",
+    "plan_sha256": "65cb09decec0317cc2c5eb0e0c925994dd12b2bf3604d20f4410a0863274211e",
+    "tasks": [
+      "wheel1",
+      "packaging1",
+      "dotenv1",
+      "dotenv2",
+      "packaging2",
+      "wheel2"
+    ]
+  },
+  {
+    "study": "click",
+    "plan_sha256": "82ba87f2ab5945551cc140dfca554c7939b06255229b32e8fd3caaeed765fdc6",
+    "tasks": [
+      "click1",
+      "click2"
+    ]
+  },
+  {
+    "study": "auto",
+    "plan_sha256": "f85ada35b66b1a2d2f0ebe0978ba81e99afaba7cd61d16185f9acc0f43c902b2",
+    "tasks": [
+      "wheel1",
+      "packaging1",
+      "dotenv1",
+      "click1",
+      "click2",
+      "dotenv2",
+      "packaging2",
+      "wheel2"
+    ]
+  },
+  {
+    "study": "count",
+    "plan_sha256": "21896e5be6bdecc96ff7d0f50c9d3202f822913c927bb490a9e9bcb336a23d97",
+    "tasks": [
+      "count1",
+      "count2"
+    ]
+  }
+]
