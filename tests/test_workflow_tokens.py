@@ -23,6 +23,8 @@ class WorkflowTokensTest(unittest.TestCase):
         excerpt = {'partial': 'selected lines', 'text': 'L169-171\nfirst\nL1-1\nlast\n\nL174-175\n\nend'}
         blocks = list(behavior_context.source_blocks(excerpt))
         self.assertEqual(blocks, [(169, ['first', 'L1-1', 'last']), (174, ['', 'end'])])
+        excerpt['text'] = excerpt['text'].replace('last\n\nL174', 'last\nL174')
+        self.assertEqual(list(behavior_context.source_blocks(excerpt)), blocks)
         self.assertFalse(behavior_context.contains(blocks, 168, ['', 'first']))
         self.assertFalse(behavior_context.contains(blocks, 14, ['first', 'L1-1']))
         self.assertTrue(behavior_context.contains(blocks, 170, ['L1-1', 'last']))

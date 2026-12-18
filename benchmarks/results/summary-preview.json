@@ -2,9 +2,9 @@
   "projects": {
     "wheel": {
       "prompt": {
-        "utf8_bytes": 24953,
-        "o200k_base": 5918,
-        "cl100k_base": 5869
+        "utf8_bytes": 24933,
+        "o200k_base": 5915,
+        "cl100k_base": 5866
       },
       "summary": {
         "utf8_bytes": 397,
@@ -14,9 +14,9 @@
     },
     "packaging": {
       "prompt": {
-        "utf8_bytes": 15044,
-        "o200k_base": 3467,
-        "cl100k_base": 3463
+        "utf8_bytes": 15025,
+        "o200k_base": 3462,
+        "cl100k_base": 3458
       },
       "summary": {
         "utf8_bytes": 435,
@@ -26,7 +26,7 @@
     },
     "dotenv": {
       "prompt": {
-        "utf8_bytes": 30195,
+        "utf8_bytes": 30178,
         "o200k_base": 7181,
         "cl100k_base": 7121
       },
@@ -38,8 +38,8 @@
     },
     "click": {
       "prompt": {
-        "utf8_bytes": 28111,
-        "o200k_base": 6523,
+        "utf8_bytes": 28085,
+        "o200k_base": 6522,
         "cl100k_base": 6498
       },
       "summary": {
@@ -51,9 +51,9 @@
   },
   "totals": {
     "prompt": {
-      "utf8_bytes": 98303,
-      "o200k_base": 23089,
-      "cl100k_base": 22951
+      "utf8_bytes": 98221,
+      "o200k_base": 23080,
+      "cl100k_base": 22943
     },
     "summary": {
       "utf8_bytes": 1582,

@@ -166,7 +166,7 @@ To reproduce the prompt comparison, run `python benchmarks/related.py FIXTURES` 
 
 After resolving imports, the [smaller prompts](results/related-slim.json) replace whole Python modules over 6,000 characters with selected definitions when possible. If the file is an inferred dependency and no definition matches, its outline can stand in for the body. Explicit includes and excerpts take precedence. This can cost an extra read if the omitted helper matters.
 
-The four requests now take 23,089 `o200k_base` tokens in total, down 28.4% from 32,230. Shorter patch instructions account for 172 of the 9,141 saved tokens. The same 360 historical edit windows and 11 Click definitions remain present. The [separate follow-up](long-workflows.md) measures the effect on complete tasks.
+At `422e313` the four requests took 23,089 `o200k_base` tokens in total, down 28.4% from 32,230. Shorter patch instructions account for 172 of the 9,141 saved tokens. The same 360 historical edit windows and 11 Click definitions remain present. The [separate follow-up](long-workflows.md) measures the effect on complete tasks.
 
 #### Requests that describe behavior
 
@@ -189,7 +189,7 @@ For requests up to 16 words, the selector gives more weight to terms occurring i
 
 On the [directory task](directory_totals/brief.txt) alone, without hints, the request went from 7,002 to 4,918 tokens and from zero to all 13 implementation windows. At the default 18,000-character budget it rose from 4,409 to 4,918 tokens with the same coverage gain. These figures are separate from the live comparison, which supplies hints.
 
-To repeat both measurements in a full clone with cached tokenizer ranks, run `python benchmarks/behavior_context.py` and repeat with `--runtime DIR` pointing to a trusted export of `422e313`. The script uses a temporary Git index.
+To repeat both measurements in a full clone with cached tokenizer ranks, run `python benchmarks/behavior_context.py --runtime DIR` with trusted exports of `422e313` and `7bef0bd`. The script uses a temporary Git index.
 
 #### History from twelve other projects
 
@@ -214,7 +214,7 @@ An explicit excerpt could still bring in unrelated modules. For example, asking 
 
 The [known-range replay](results/known-excerpts.json) supplies the first implementation hunk from each of the 99 historical changes, plus ten lines on each side, to `--excerpt`. This tests the cost of a known location. It cannot measure discovery. The requests used 48,138 tokens instead of 235,282, down **79.5%**. All 99 requested excerpts were byte-identical. The number of additional edit windows in the prompts fell from 59 to 31. Specify other relevant files explicitly or use `--related` to look for more context.
 
-Run `python benchmarks/behavior_context.py --known` and repeat with `--runtime DIR` pointing to an export of `c206ba0`. The source budget is 18,000 characters. The report includes a digest over the revisions, requested ranges and returned excerpts.
+Run `python benchmarks/behavior_context.py --known --runtime DIR` with trusted exports of `c206ba0` and `7bef0bd`. The source budget is 18,000 characters. The report includes a digest over the revisions, requested ranges and returned excerpts.
 
 ### Checking a prompt before sending it
 
@@ -222,10 +222,12 @@ If a supervising agent only needs the selection and sizes, [`--summary`](../docs
 
 | Preview output | wheel | packaging | python-dotenv | Click | Total `o200k_base` |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Prompt | 5,918 | 3,467 | 7,181 | 6,523 | 23,089 |
+| Prompt | 5,915 | 3,462 | 7,181 | 6,522 | 23,080 |
 | Summary | 121 | 113 | 101 | 110 | 445 |
 
-That saves 98.1% of the preview output. The `cl100k_base` counts were 22,951 and 439. The actual worker receives the same full request. There is no saving if the caller already skips previewing or reads the entire prompt afterwards. The live worker totals exclude this optional preview.
+That saves 98.1% of the preview output. The `cl100k_base` counts were 22,943 and 439. The actual worker receives the same full request. There is no saving if the caller already skips previewing or reads the entire prompt afterwards. The live worker totals exclude this optional preview.
+
+The difference from 23,089 above comes from removing blank padding between source blocks. In the second automatic Click pair, the worker used a blank line after the last paragraph as patch context. That line appeared in the prompt but was absent from the file. COPS correctly rejected the patch. The second attempt used 99,409 tokens, which remain in the study. Prompts now put the next label directly after the last source line and preserve actual blank lines. We have not measured how often this avoids retries.
 
 ### A caller reading the verification log
 

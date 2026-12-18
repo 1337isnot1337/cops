@@ -63,10 +63,12 @@ def source_blocks(item):
             start, end = map(int, header.groups())
             cursor += 1
             stop = cursor + end - start + 1
-            if start < 1 or end < start or stop > len(lines) or (stop < len(lines) and lines[stop]):
+            if start < 1 or end < start or stop > len(lines):
                 raise ValueError('invalid excerpt length')
             yield start, lines[cursor:stop]
-            cursor = stop + 1
+            cursor = stop
+            if cursor < len(lines) and not lines[cursor]:  # Earlier versions padded between spans.
+                cursor += 1
 
 
 def contains(blocks, first, rows):

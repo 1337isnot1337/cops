@@ -77,6 +77,20 @@ class BriefTests(unittest.TestCase):
         self.cmd(*args, '--save', 'unused', stdin='large', status=2)
         self.assertFalse((self.root / 'unused').exists())
 
+    def test_prompt_file_boundaries_do_not_invent_blank_context(self):
+        for name, data in [('a.md', b'last line\n'), ('b.md', b'intentional\n\n'), ('c.md', b'no LF')]:
+            (self.root / name).write_bytes(data)
+        self.cmd('git', 'add', 'a.md', 'b.md', 'c.md')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include', 'a.md',
+                '--include', 'b.md', '--include', 'c.md', '-n3', 'missing')
+        for flags in ((), ('--compact',)):
+            prompt = self.cmd(*args, *flags)
+            self.assertEqual(prompt[prompt.index('@@ a.md'):],
+                             '@@ a.md\nlast line\n@@ b.md\nintentional\n\n@@ c.md\nno LF\n')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--excerpt', 'b.md', '1-2',
+                          '-n1', 'missing')
+        self.assertTrue(prompt.endswith('L1-2\nintentional\n\n'), prompt)
+
     def test_compact_prompt_shares_fixtures_without_repeating_files_or_test_bodies(self):
         sample = ('@pytest.fixture(scope="module")\n'
                   'def records():\n    return [42]\n\n'
@@ -381,7 +395,7 @@ class BriefTests(unittest.TestCase):
         args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', 'task', '--excerpt', name)
         out = self.cmd(*args, '2-3,1-2,5', '--excerpt', name, '-2',
                        '--excerpt', 'part.py', 'grow', '--excerpt', 'part.py', '1-2')
-        self.assertIn('@@ src/log.inc (selected lines, partial)\nL1-3\nfirst\nsecond\nthird\n\nL5-6\nfifth\nlast', out)
+        self.assertIn('@@ src/log.inc (selected lines, partial)\nL1-3\nfirst\nsecond\nthird\nL5-6\nfifth\nlast', out)
         self.assertIn('L1-3\nfrom math import ceil\ndef grow(x):\n    return ceil(x)', out)
         self.assertEqual(out.count('def grow'), 1)
         self.assertNotIn('unused', out)
