@@ -4,7 +4,7 @@ A short command can still add a model request. A request can include the task, e
 
 ## Live comparisons
 
-The final workflow used **49.1% fewer total tokens** across six completed pairs on two Python projects. All 12 submissions passed the independent checks. The treatment included a prepared prompt, advice about grouping work, the CLI and compact pytest. The comparison measures that combination. Giving shell workers more specific batching advice in a separate trial also substantially reduced their total. Seven interrupted starts have no usage receipts and are accounted for [below](#study-design).
+The prepared workflow used **49.1% fewer total tokens** across six completed pairs on two Python projects. It combined a prepared prompt, advice about grouping work, the CLI and compact pytest. A stronger comparison gave both groups the same batching advice and added a third project. Cops used **2.9% more tokens**. The size and direction of the effect depend on how the comparison group works. The [study design](#study-design) accounts for interrupted starts.
 
 | Trial | Shell tokens | Cops tokens | Change | Completed exec calls, shell → cops | Correct attempts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -12,8 +12,9 @@ The final workflow used **49.1% fewer total tokens** across six completed pairs 
 | [Six three-milestone release tasks](results/astra-long.json) | 2,555,984 | 3,349,437 | +31.04% | 88 → 113 | 6/6 each |
 | [Both groups asked to group their edits](results/astra-grouped.json) | 1,273,129 | 1,453,029 | +14.13% | 45 → 53 | 6/6 each |
 | [Prepared context and combined review](results/astra-brief.json) | 2,398,615 | 1,220,630 | −49.11% | 81 → 39 | 6/6 each |
+| [Matched batching instructions on three projects](results/astra-matched.json) | 1,293,993 | 1,331,066 | +2.87% | 40 → 40 | 6/6 each |
 
-### What changed in the final workflow?
+### What changed in the prepared workflow?
 
 | Project | Pairs | Ordinary shell | Prepared workflow | Saved |
 | --- | ---: | ---: | ---: | ---: |
@@ -22,7 +23,7 @@ The final workflow used **49.1% fewer total tokens** across six completed pairs 
 
 In the six completed pairs, 1,153,670 of the 1,177,985 saved tokens came from lower cached input. Uncached input fell by 21,046 and output by 3,269. Counting only uncached input and output gives 11.3% savings. These percentages measure token counts. Billing can weight cached tokens differently. Shell command executions fell from 57 to 25. All six pairs improved, with individual savings of 20.8% to 66.9%.
 
-For context, the final cops total was just 4.1% below the *earlier* grouped shell total, a cross-trial observation. The 49.1% result cannot be attributed to the CLI alone. Combining all three completed long experiments, including the two earlier designs, gives 6,227,728 shell and 6,023,096 cops tokens (3.3% saved). Those experiments tested different workflows.
+The prepared cops total was just 4.1% below the *earlier* grouped shell total, a cross-trial observation. The 49.1% result cannot be attributed to the CLI alone. Combining the first three long experiments on the same two projects gives 6,227,728 shell and 6,023,096 cops tokens (3.3% saved). Those experiments tested different workflows.
 
 ### Where did the extra tokens go?
 
@@ -32,12 +33,14 @@ The two projects behaved differently. The packaging attempts used 9.31% fewer to
 
 Giving **both** groups a concrete plan for batching edits and checks cut both totals substantially in a new run. The grouped cops workers used 56.6% fewer tokens than the earlier cops workers. The grouped shell workers used 50.2% fewer than the earlier shell workers. A comparison across those runs mixes changes in instructions, machine load and model behavior. Use the within-row comparison to assess each treatment.
 
+In the three-project matched comparison, cops started 27 shell commands against 32 for shell. It also spent six calls on file edits alone against two for shell. Both groups still made 40 completed exec calls. Cops spent 22,070 more cached input tokens, 13,496 more uncached input tokens and 1,507 more output tokens. It saved tokens on three pairs and increased them on three. The second wheel pair alone added 50,138 tokens. Total elapsed worker time was 1,250 seconds for shell and 1,304 seconds for cops, plus 0.81 seconds to prepare the six prompts.
+
 ### Use in practice
 
 * Combine discovery and missing context in a single tool call when possible. Read a known short file directly. Use `114 -p3` when a quick view of the endpoints is enough.
 * Make related edits together. Combine tests and final review. Allow enough time for a check to finish before asking for its result. `51 -u` checks whitespace in new files too.
 * Before the first request, run `cops 52 --prompt - < task.txt` from the project being inspected. It prints the entire prompt locally, including up to ten paths and 18,000 source characters from the Git index by default. It does not send prompts, run an agent or change the project. An indexed file may differ from its working copy. Inspect the paths first with `cops 52 - < task.txt` for sensitive projects and review the prompt before sharing.
-* The prompt is optional. If the agent already has the source or the problem needs only a small lookup, sending whole files can increase cost.
+* If the agent already has the source or the problem needs only a small lookup, sending whole files can increase cost. Try `52 --prompt --compact -` for outlines, or [let the caller run tests](../docs/checked-tasks.md) if the checks can determine success.
 
 ### Study design
 
@@ -64,7 +67,15 @@ The [portable CLI](../docs/portable.md) now generates the same prompt with `52 -
 
 Two launchers received SIGTERM during development. The earlier prototype stopped with four attempts in progress and no token receipts. During the fresh comparison three more workers stopped before the provider returned usage. The latter three assignments were restarted in clean working trees. The [call counts](results/calls.json) list these sets separately as `interrupted` and `interrupted2`. Their token costs are unknown. The six-pair comparison describes the final completed runs only. It does not include the cost of lost work, and the cost of all starts cannot be established. The cancelled runs cannot pass the evidence gate.
 
-Long trial inputs follow the same order within a project. The final trial limited concurrency after interruptions. The machines were shared and the order of arms varied. Exact totals will vary with the worker, test duration and environment.
+Long trial inputs follow the same order within a project. The prepared trial limited concurrency after interruptions. The machines were shared and the order of arms varied. Exact totals will vary with the worker, test duration and environment.
+
+### Matched comparisons on three projects
+
+The follow-up schedule uses two pairs each on wheel 0.45.1, packaging 24.2 and [python-dotenv](dotenv_lifecycle/README.md). Within a project the second pair reverses which arm goes first. Each fresh worker receives all three milestones at once. It has to change the code, add regression tests, document the feature and hand off the work. The schedule runs one worker at a time. The initial Git trees are `7dc52f3a5c1b5a091665e4f305964f16ec973e44`, `c4c8146cea6494d8dfae897f55f141e0ba429380` and `e227f8ba03371ac38e9b4bd14198a633a9643609` respectively.
+
+The matched run used the publicly available `52 --prompt` implementation at `05a17b3`, available on PATH as `cops`, and compact pytest. Shell received the same grouping advice with ordinary Git commands in place of `51 -u`. Both were asked to include new files, though ordinary `git diff --check` alone omits untracked files. We charged the entire initial prompt to each arm. All 114 independent cases failed on the starting trees. All 12 submissions passed the relevant 15, 27 or 72 cases and included code, tests and docs. In separate isolated checks, each arm passed 15,354 upstream tests across all six attempts. All 148 new shell tests and 149 new cops tests passed. We checked documentation for the requested examples using text patterns. That check does not execute the examples.
+
+The fixed matched plan has SHA-256 `8a8879b235467540c7852467159b4e0ca2a6518d53b451fa6419f364dbbaa8ac`. An earlier launch of the schedule stopped after a shell receipt of 202,084 tokens and one interrupted cops worker without a receipt. Ten assignments never started. That incomplete launch cannot be scored. The full schedule restarted from clean worktrees, keeping all 12 assignments and their original prompt hashes.
 
 ### Audit a run
 
@@ -98,9 +109,15 @@ python benchmarks/workflow_tokens.py
 python benchmarks/range_previews.py "$baseline"
 ```
 
+### How much can shorter context save?
+
+The [compact context replay](results/compact.json) uses the two cached tiktoken encodings. Four searches with nested definitions repeated source lines already present in an enclosing block. Retaining names, ranges and a marker for those bodies reduced the full rendered text from 6,484 to 4,081 tokens under `o200k_base` and from 6,468 to 4,068 under `cl100k_base`. Three outputs no longer needed recovery files. Two controls kept the same text. All six JSON responses matched byte for byte. Including the controls, `o200k_base` fell from 7,037 to 4,634 tokens. These are deliberately selected searches, so the 37% saving on overlapping bodies should only be applied to this kind of duplication.
+
+Using `52 --prompt --compact` instead of `52 --prompt` for the three release tasks reduced initial prompt tokens from 14,841 to 10,987 under `o200k_base` and 14,757 to 10,919 under `cl100k_base`. The compact version can omit function bodies. Any subsequent reads count in the live comparison. Separately, keeping global output flags out of repeated signatures cut `8 10 28 29 51 113 115 116 125` stdout from 346 to 290 tokens under `o200k_base` and from 327 to 279 under `cl100k_base` between `f9109c1` and `3eedecd`. Option help remains available through `8 -f`.
+
 ## Size and portability
 
-The [Python-only archive](../docs/portable.md) is 114,805 bytes with the measured compression settings. A full ZIP of the public tree at `abed89c` is 1,323,105 bytes. Transferring only the Python CLI saves 91.3% if the recipient does not need the other files. It excludes tests, benchmarks, developer tools and native code. It does not change the size of a Git clone.
+The [Python-only archive](../docs/portable.md) at `3eedecd` is 125,274 bytes with the measured compression settings. A full ZIP of the public tree at `abed89c` is 1,323,105 bytes. Transferring only the portable distribution saves 90.5% against that reference if the recipient does not need the other files. The ZIP includes the checked task helper and a worker index. It excludes tests, benchmarks and native code. It does not change the size of a Git clone.
 
 ## Process and transport measurements
 
@@ -141,4 +158,46 @@ Build both Linux checkouts with the same optional dependencies including the nat
 make -C "$baseline" all
 make all
 python benchmarks/workloads.py "$baseline" . --rounds 7
+```
+
+### Large inputs
+
+The [scale runs](results/scale.jsonl) and [stress runs](results/scale-stress.jsonl) compare `58aebf4` with `e1f4db5` on Linux x86-64, Python 3.14 and an Intel Core i7-1365U. The harness alternates the two processes and discards the first pair. These are medians of seven pairs at ordinary scale and three pairs for the million-row cases. Workloads use generated data to hold density, line length and file count constant. The harness compares complete command output and the SHA-256 of any exported data after decompression. Random recovery paths are normalized.
+
+| Workload | Wall ms | CPU ms | Peak KiB |
+| --- | ---: | ---: | ---: |
+| Skip a 12 MiB line, Python | 118.6 → 74.2 | 117.0 → 72.5 | 44,208 → 16,076 |
+| Show a 12 MiB last line, Python | 250.7 → 133.0 | 245.5 → 130.8 | 82,920 → 18,264 |
+| Review 64 untracked files, Python | 347.7 → 69.7 | 357.8 → 69.4 | 19,696 → 17,216 |
+| Rank 120,003 index entries, Python | 541.1 → 246.9 | 566.5 → 267.0 | 42,984 → 34,524 |
+| Count 2,097,152 matching lines, Python | 8,937.6 → 133.5 | 9,709.2 → 132.5 | 71,408 → 71,472 |
+| Same count with `-C1 -n0`, Python | 12,671.9 → 124.2 | 22,258.3 → 123.2 | 71,216 → 71,476 |
+| Save 1,048,576 matches, native | 15,069.7 → 243.6 | 19,651.5 → 242.0 | 387,852 → 2,724 |
+
+When no rows will be shown or saved, the CLI can ask ripgrep for counts on explicitly named regular files. This avoided producing and decoding millions of records, including unnecessary context. The `-C1` case was 102× faster and used 99.4% less CPU time. Peak resident memory stayed essentially flat. Directory walks retain the row-based path because ripgrep can report matches before recognizing a binary file. Forcing ripgrep to avoid memory mapping changed 30 of 416 differential cases, so we kept its normal behavior.
+
+Counted saves now stream rows to a temporary output and publish only a complete file. The native million-match save was 61.9× faster and used 99.3% less peak memory. Both versions wrote the same 92,212,202 bytes. On Python, a [first streaming implementation](results/portable-scale.jsonl) at `7251e41` cut peak memory from 387,948 to 19,132 KiB. A [second run](results/portable-fastscale.jsonl) paired `1bea9f7` with the same earlier `e1f4db5` baseline. Its million-line save took 36.48 → 13.09 seconds, peak memory 387,948 → 19,264 KiB. The regex gzip save took 4.80 → 1.51 seconds. Load varied substantially between these two test windows. Compare each candidate only with its paired baseline.
+
+### Storage and SSH
+
+`--save-gz` reduced a 100,000-row warning export from 13,397,826 to 725,201 bytes. [Recovery file measurements](results/render.jsonl) compare plain text with `COPS_TEXT_GZIP=1`, on the same CLI in seven alternating rounds. Every preview plus the recovered remainder reproduced the original rendered bytes in Python and native mode. Compression adds CPU work, so it is optional.
+
+| Input | Plain bytes | Gzip bytes | Space saved | Native CPU ms |
+| --- | ---: | ---: | ---: | ---: |
+| Task context source | 20,521 | 7,871 | 61.6% | 2.1 → 3.6 |
+| 100,000 warnings with varying IDs and delays | 5,508,889 | 272,084 | 95.1% | 10.4 → 41.2 |
+| 393,216 identical build log lines | 13,762,559 | 93,473 | 99.3% | 24.2 → 95.7 |
+
+The [portable worker index](results/portable-wire.json) reduced total outgoing script bytes across six example requests from 152,494 to 37,158. [Smaller response packets](results/worker-packets.json) cut 60 saved job-watch replies from 63,339 to 26,196 bytes and one 50-line service log from 4,465 to 973 bytes. Median codec CPU rose from 4.48 to 9.14 ms across the 60 replies. The CLI keeps the original packet when compression and encoding would make it larger. These are local wire-format comparisons with no SSH connection. Protocol framing, network latency and connection setup are excluded.
+
+Use the listed comparison revisions to reproduce a particular row. For `--portable` both checkouts must support gzip exports. For `--render` use the same checkout on both sides. `$extracted` is the root of the extracted portable ZIP. The compact replay uses the three clean Git fixtures in `$fixtures`.
+
+```sh
+python benchmarks/workloads.py "$baseline" . --scale
+python benchmarks/workloads.py "$baseline" . --stress --rounds 3
+python benchmarks/workloads.py "$with_gzip" . --portable --rounds 3
+python benchmarks/workloads.py . . --render
+python benchmarks/portable_wire.py "$extracted"
+python benchmarks/worker_packets.py
+python benchmarks/compact.py "$baseline" --fixtures "$fixtures"
 ```
