@@ -44,6 +44,8 @@ Across these ten pairs the median saving was 75.7%. COPS used fewer tokens in al
 
 Cached input accounts for 1,719,936 of the 1,760,941 tokens saved. Excluding cache hits, eight pairs improved. The two COPS retries cost 165,274 tokens and are included. Prompt preparation added 1.2 seconds for shell and 1.8 seconds for COPS. These times exclude the independent grader. Across the original 18 pairs, output rose 23.2% and elapsed time rose 5.9%.
 
+To compare other token weights, give each uncached input token a weight of 1. Let `c` be the weight of a cache hit and `o` the weight of an output token. The ten-pair saving is `1 − (240129 + 496480c + 113803o) / (309474 + 2216416c + 85463o)`. With `c = 0.1` and `o = 1` the saving is 34.55%. Raising `o` to 4 cuts it to 14.66%. These examples use hypothetical weights. The 40% test counts each token once.
+
 The [per-run CSV](results/long-workflows.csv) includes model launches, retries, time and tokens. `ok` requires a clean exit and a passing grade. `other` adds uncached input and output. Run `python -m unittest discover -s tests -p test_paired_attempts.py` to reconcile every row against the published task and launch counts and check the 40% calculation.
 
 #### What happened in each study?

@@ -123,3 +123,24 @@ adjusted.
 
 For the second comparison, use the corrected enrollment as `auto/plan.json`
 and the original `count/plan.json`. Run `python benchmarks/efficiency_gate.py "$trials" --plan benchmarks/verification-workflows.json`.
+
+## Replaying a failed test
+
+The second COPS directory-count run needed a 65,865-token repair.
+Its new test changed `PATH` so the native command could no longer
+find Python. For a separate comparison we restored the exact proposed
+changes from the failed check in four copies of the same Git tree.
+
+Each worker gets the same task, patch instructions and failure output.
+The control gets 4,944 bytes. The other prompt also includes the test
+file from the applied patch, for 11,574 bytes. Both use the
+[same helper](https://github.com/1337isnot1337/cops/tree/7f7cff15a846f8122e201127351ae4484e609a17/tools)
+and a read-only Astra worker with high reasoning effort. The first
+pair starts without the file. The second pair reverses the order.
+
+Charge every repair once, with one attempt per worker. Run Git review
+and the original [independent checks](directory_totals/README.md#independent-grade).
+Elapsed time here includes grading. Exclude the initial proposal and
+the first failed check from both sides. These four runs measure one
+failure and do not change either long-workflow total. The plan SHA-256
+is `2535450259605ff612c5ac0a813f8de26bbfede38c1ae9b5a8eb5c0b7dcdb2a4`.
