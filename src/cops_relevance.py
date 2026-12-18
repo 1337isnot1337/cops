@@ -27,10 +27,27 @@ def task_symbol(task):
     return next(iter(names)) if len(names) == 1 else None
 
 
-def symbol_source(symbol, sources):
-    """Prefer one verified Python definition, otherwise a single exact location."""
-    from cops_brief import python_definitions
+def named_spans(path, body, symbol):
+    """Use the same parsers as source reads, but only on the indexed bytes."""
+    from cops_source import language
+    lang = language(path)
+    if lang == 'python':
+        from cops_brief import python_definitions
+        if re.search(r'\b(?:def|class)\s+' + symbol + r'\b', body):
+            for _, node in python_definitions(body):
+                if node.name == symbol:
+                    start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+                    yield start, node.end_lineno, symbol
+    elif lang:
+        from cops_trees import tree_symbols
+        for node in tree_symbols(lang, body.encode(), allow_body_errors=lang in ('c', 'cpp')):
+            if node['name'].rsplit('.', 1)[-1] == symbol and not node.get('incomplete'):
+                start, end = node['start'], node['end']
+                yield start, end, f'{start}-{end}'
 
+
+def symbol_source(symbol, sources):
+    """Prefer one parsed definition, otherwise a single exact location."""
     word = re.compile(r'\b' + re.escape(symbol) + r'\b')
     needle = symbol.encode()
     literal = definition = None
@@ -51,17 +68,13 @@ def symbol_source(symbol, sources):
             end = body.count('\n') + int(not body.endswith('\n'))
             window = f'{max(1, line - 8)}-{min(end, line + 23)}'
             literal = path, body, {window}, window
-        if path.endswith('.py') and re.search(r'\b(?:def|class)\s+' + symbol + r'\b', body):
-            try:
-                nodes = python_definitions(body)
-            except (SyntaxError, ValueError, RecursionError, OverflowError):
-                continue
-            for _, node in nodes:
-                if node.name == symbol:
-                    if definition:
-                        return None
-                    start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
-                    definition = path, body, {symbol}, f'{start}-{min(start + 31, node.end_lineno)}'
+        try:
+            for start, end, term in named_spans(path, body, symbol):
+                if definition:
+                    return None
+                definition = path, body, {term}, f'{start}-{min(start + 31, end)}'
+        except (SyntaxError, ValueError, RecursionError, OverflowError):
+            continue  # Missing optional grammar or invalid source.
     return definition or (literal if hits == 1 else None)
 
 

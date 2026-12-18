@@ -62,3 +62,9 @@ jobs:
             python -m unittest discover -s tests -p "test_${check}.py"
           done
           python benchmarks/token_receipts.py --check
+      - name: Check long pytest failures and indexed definitions with native parsers
+        if: runner.os == 'Linux' && matrix.python == '3.14'
+        run: |
+          python -m unittest discover -s tests -p test_pytest_agent.py -k long_messages_group_before_truncation
+          make parsers
+          python -m unittest discover -s tests -p test_task_context.py -k related

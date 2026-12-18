@@ -1,6 +1,6 @@
 # What a shorter first read buys
 
-These measurements count the command and its visible reply. They exclude model requests, tool wrappers and follow-up reads. For costs through a finished edit, see the [paired coding runs](workloads.md#complete-workflow-comparison).
+These measurements count the command and its visible reply. They exclude model requests and tool wrappers. The C function comparison also counts a fixed sequence of follow-up reads. For costs through a finished edit, see the [paired coding runs](workloads.md#complete-workflow-comparison).
 
 | Question | Commands compared | o200k_base | cl100k_base |
 | --- | --- | ---: | ---: |
@@ -49,6 +49,29 @@ On Linux, the 24 searches took 57 ms with native `54`, compared with 143 ms for 
 For a JSON Lines log with 16 MiB of text in its first record, a single `10 -cn1 -W24` was faster than `54 -W24` (4.8 vs 8.1 ms). With three literals near the start of the record, looping over `10` took 14.9 ms. One `54` took 6.8 ms and merged the overlapping excerpts. The portable Python `54` took 48.3 ms for the same three literals. Peak memory was 3.6 MiB for native and 13.8 MiB for Python. Both kept the full match counts without writing a copy of the long row.
 
 [Timings and memory](results/keyword-resources.json) are medians of seven runs after one warmup, alternating order. The [script](keyword_resources.py) starts one Bash process per file and method and checks the output against a separate scan. For the module set it sums elapsed and CPU time across all files and takes the largest per-call peak RSS. The log is 17,096,598 bytes. Run `make` then `python3 benchmarks/keyword_resources.py` in a full checkout. These times include shell startup. They depend on the machine and filesystem cache.
+
+## Finding a C function
+
+For a current definition in a known directory, `29 -r0 NAME DIR` was cheapest. For an indexed read without a directory hint, `52 -xr NAME` found 533 of 553 complete functions on its first try with the optional parsers installed. The old version found 68. First replies cost 15.4% more with the new selector. Once we charged for looking up missing code, the total fell 40.2%.
+
+| First command | Complete on first try | First command and reply | Commands through recovery | Tokens through recovery |
+| --- | ---: | ---: | ---: | ---: |
+| `52 -xr NAME` at fb56962 | 68 | 148,043 | 1,040 | 306,247 |
+| `52 -xr NAME` with parsed ranges | 533 | 170,800 | 574 | 182,998 |
+| `29 -r0 NAME native` | 551 | 169,385 | 555 | 170,381 |
+
+The table uses o200k_base. The corresponding totals through recovery on cl100k_base were 304,849, 182,227 and 169,649. These are scripted reads on one repository, with a clean working tree. No model chose the retries. A real task might need only part of a function, and the agent may have to find the directory first.
+
+To repeat the comparison, extract `git archive fb5696297f40f836afa9d0d1fa580abc48f4c32f src tests native` into an empty directory, initialize Git there and commit the extracted files. Use Universal Ctags 6.2.1 in Bash to get independent source ranges.
+
+```sh
+ctags --options=NONE --language-force=C --kinds-C=f --fields=+ne \
+  --output-format=json -f - native/*.{c,inc}
+```
+
+Keep function names containing an underscore that have one function tag with an end line and appear as an identifier at least twice across those files, including comments. Run each first command once per name. Require both the path and the full text from the tag's first through last line in stdout. A range heading alone can hide clipping.
+
+After a miss on `52`, charge for `29 -r0 NAME native`. For the two clipped direct reads (`repo_review` and `search_options`), also charge the printed `tail` command and its reply when needed. We verified that the preview and recovered bytes reproduced the saved text. Count shell text and stdout separately with `tiktoken` 0.14.0 `encode_ordinary`. Generated recovery paths can move the totals by a few tokens.
 
 ## Search inside definitions
 

@@ -35,7 +35,7 @@ Save the following rule once in the active agent’s user instructions. Preserve
 
 ```text
 Batch reads. Keep simple shell calls. Use cops to skip calls or shorten output.
-29 NAME finds definitions, 52 -xr SYMBOL searches indexed code, 114 -b FILE:5-9,20
+29 -r0 NAME finds definitions, 52 -xr NAME searches the index, 114 -b FILE:5-9,20
 reads ranges, 119 LOG previews logs, 51 -u reviews changes, 53 CMD checks quietly.
 8 WORDS finds commands.
 ```
@@ -213,7 +213,9 @@ For a Python release task without a file list, preview `52 --prompt --related -`
 
 For example, `Change output format` might match a file named `format.py`. That word alone no longer pulls in the file's dependencies or project guides. Ask for `Change format.py` to make the match explicit. One- and two-word requests still support module shorthand. The [checked task preview](checked-tasks.md#preview-first) can list selected paths and sizes without displaying the task or file contents.
 
-Without a strong module match or explicit paths, try `52 -xr save_batch` or `52 -xr saveBatch`. In a request of up to 16 words with one distinctive identifier, cops looks for a unique Python definition or a single exact occurrence in indexed source. It can search up to 4,096 eligible paths and 16 MiB. Use `29 NAME DIR` for unstaged changes.
+For a current definition in a known directory, use `29 -r0 NAME DIR`. For the Git index, try `52 -xr save_batch` or `52 -xr saveBatch`. In a request of up to 16 words with one distinctive identifier and no strong path match, cops looks for a unique parsed definition. Python works out of the box. [Optional parsers](#optional-parsers-and-rebuilds) cover C, C++ and the other supported languages. A single exact occurrence can still supply context without a parser. The search covers up to 4,096 eligible paths and 16 MiB.
+
+In C and C++, macros inside a function can confuse the parser. For an indexed excerpt, cops can use a clean function declaration with both braces present even when the body has parse errors. Direct source reads still flag an incomplete parse with `?`. [Comparison on C functions](../benchmarks/command-previews.md#finding-a-c-function)
 
 For other requests or ambiguous names, `--related` can suggest up to three files from clusters of task words in indexes with up to 256 eligible paths and 4 MiB. Both searches skip partial clones, common test and vendor folders and files over 400,000 bytes. Short requests can yield only paths. In a long guide, quoting an exact command in backticks can locate an example. Check the selection before sending a prompt. Use `--include` or `--excerpt` to require a file.
 
@@ -415,7 +417,7 @@ Local `.gz` logs work with `11` (lines), `19` (anchor), `20` and `25` (Python tr
 
 In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops_pytest_agent-0.15.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
-For Claude Code on macOS, install from this checkout. The v0.15.0 wheel only checks Linux descriptor paths for capture files. The source version also checks the macOS file descriptor path and leaves ordinary redirects alone. If the path lookup fails, pytest prints the full report.
+Install from source for Claude Code capture on macOS and for [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). The v0.15.0 wheel predates both fixes. Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
 
 With normal pytest plugin discovery, only interpreters with the plugin installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 

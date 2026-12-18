@@ -349,6 +349,48 @@ class BriefTests(unittest.TestCase):
         self.cmd('git', 'add', 'src/duplicate.c')
         self.cmd(*args, status=1)
 
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C and C++')
+    def test_related_selects_the_indexed_definition_despite_calls_and_comments(self):
+        for extension, name, definition in (
+            ('inc', 'flush_packets', 'static void flush_packets(void) {\r\n    drain();\r\n}'),
+            ('cpp', 'writeChunk', 'template<typename T>\r\nvoid Writer::writeChunk(T x) { store(x); }'),
+        ):
+            with self.subTest(extension=extension):
+                path = f'src/hidden.{extension}'
+                target = self.root / path
+                source = f'// {name}()\r\n{definition}\r\nvoid caller() {{ {name}(); }}\r\n'
+                target.write_bytes(source.encode())
+                (self.root / 'src/other.c').write_text(f'void other(void) {{ {name}(); }}\n')
+                self.cmd('git', 'add', path, 'src/other.c')
+                target.write_text('unstaged')
+                args = (sys.executable, ROOT / 'cops.py', '52', '-xr', name)
+                text = self.cmd(*args)
+                self.assertIn(f'@@ {path} (selected lines, partial)', text)
+                self.assertIn(definition.replace('\r\n', '\n'), text)
+                for omitted in ('other.c', 'caller', 'unstaged', '// '):
+                    self.assertNotIn(omitted, text)
+                self.assertEqual(self.cmd(*args, '-c8', status=1), '')
+                (self.root / 'src/rival.py').write_text(f'def {name}(): pass\n')
+                self.cmd('git', 'add', 'src/rival.py')
+                self.assertEqual(self.cmd(*args, status=1), '')
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C')
+    def test_related_accepts_a_macro_in_a_bounded_function_only(self):
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr', 'foldEntries')
+        source = 'int foldEntries(int n) {\n  EACH(row, n) { ++row; }\n  return n;\n}\n'
+        target = self.root / 'src/hidden.c'
+        (self.root / 'src/caller.c').write_text('int call(void) { return foldEntries(2); }\n')
+        self.cmd('git', 'add', 'src/caller.c')
+        for broken in (source[:-2], source.replace('int n)', 'int n')):
+            target.write_text(broken)
+            self.cmd('git', 'add', 'src/hidden.c')
+            self.assertEqual(self.cmd(*args, status=1), '')
+        target.write_text(source + 'int unrelated;\n')
+        self.cmd('git', 'add', 'src/hidden.c')
+        text = self.cmd(*args)
+        self.assertIn('L1-4\n' + source, text)
+        self.assertNotIn('unrelated', text)
+
     def test_related_guide_finds_quoted_command_in_long_reference(self):
         guide = ('start\n' * 3000 + '- `tool count --all` includes all files.\n' + 'more\n' * 500)
         (self.root / 'docs/foo.md').write_bytes(guide.encode())

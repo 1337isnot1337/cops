@@ -100,7 +100,17 @@ def node_name(node):
     return name.text.decode().replace('::', '.') if name else ''
 
 
-def tree_symbols(lang, data):
+def bounded_function(node, body):
+    # A macro such as EACH(row, list) { ... } can confuse the body parser.
+    # Require a clean declaration and real delimiters before using its range.
+    if (node.type != 'function_definition' or body is None or body.type != 'compound_statement'
+            or body.child_count < 2 or any(c.has_error for c in node.children if c != body)):
+        return False
+    first, last = body.child(0), body.child(body.child_count - 1)
+    return first.type == '{' and last.type == '}' and not first.is_missing and not last.is_missing
+
+
+def tree_symbols(lang, data, *, allow_body_errors=False):
     root = tree_parser(lang).parse(data).root_node
     todo = [(root, '')]
     while todo:
@@ -140,7 +150,7 @@ def tree_symbols(lang, data):
             if not body and len(signature) > 160:
                 signature = signature[:159] + '…'
             item = dict(name=scope, kind=kind, start=start, end=end, signature=signature)
-            if node.has_error:
+            if node.has_error and not (allow_body_errors and bounded_function(node, body)):
                 item['incomplete'] = True
             yield item
         for child in reversed(node.named_children):
