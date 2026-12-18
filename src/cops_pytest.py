@@ -20,10 +20,18 @@ def short(text, limit=260):
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
-def clean_failure_message(text, limit=340):
+def clean_failure_message(text):
     text = ' '.join(ANSI.sub('', text).split())
     cleaned = ' '.join(DIFF_BOILERPLATE.sub('', text).split())
-    return short(cleaned or text, limit)
+    return cleaned or text
+
+
+def failure_preview(text, compact, limit=340):
+    if not compact or len(text) <= limit:
+        return short(text, limit)
+    # Diagnostic codes often appear at the end of long messages.
+    tail = 80
+    return text[:limit - tail - 1] + '…' + text[-tail:]
 
 
 def report_path(path, start=None):
@@ -225,8 +233,10 @@ class Reports:
         lines = [ANSI.sub('', line).strip() for line in message.splitlines() if line.strip()]
         reasons = [line[1:].strip() for line in lines if re.match(r'^E\s+', line)]
         reason = ' '.join(lines) if crash else (reasons[-1] if reasons else ' '.join(lines[-2:]))
+        diagnostic = clean_failure_message(reason)
         failure = {'node': short(report.nodeid), 'location': short(location),
-                   'message': clean_failure_message(reason), 'phase': getattr(report, 'when', 'collect')}
+                   'message': failure_preview(diagnostic, self.groups is not None),
+                   'phase': getattr(report, 'when', 'collect')}
         child = getattr(report, 'cops_child_traceback', None)
         if child:
             failure['child_traceback'] = child
@@ -238,7 +248,7 @@ class Reports:
             # A subprocess traceback already locates the error. Ordinary
             # assertions need their source location as well as the message.
             key = ((failure['phase'], child) if child else
-                   (failure['phase'], failure['location'], failure['message']))
+                   (failure['phase'], location, diagnostic))
             previous = self.groups.get(key)
             if previous is not None:
                 previous['reports'] += 1
