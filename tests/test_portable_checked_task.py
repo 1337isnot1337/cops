@@ -283,12 +283,13 @@ print('Return the result.\n*** Begin Patch\n*** Add File: answer.txt\n+42\n*** E
         agent = r"""
 if 'Proposal rejected' in task:
     assert len(task.encode()) < 70000
+    assert '\ufffd' not in task
     assert '*** Begin Patch' in task and '+correction near end' in task
     assert 'omitted' in task and not Path('answer.txt').exists()
     print('*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch')
 else:
-    print('*** Begin Patch\n*** Add File: invalid:' + 'x' * 80000)
-    print('+correction near end\n*** End Patch')
+    sys.stdout.buffer.write(('*** Begin Patch\n*** Add File: invalid:' + '\U0001f7e0' * 20000
+                             + '\n+correction near end\n*** End Patch\n').encode())
 """
         out = self.workflow(agent, CHECK, '--proposal', '--attempts', '2')
         self.assertIn('Attempt 2  check exit 0  review exit 0', out)
