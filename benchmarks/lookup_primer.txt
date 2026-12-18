@@ -1,0 +1,1 @@
+Optional shell shortcuts: 54 A,B FILE... counts matching lines per literal and shows first examples (-t last, .gz supported). 29 -e REGEX NAME,NAME FILE prints numbered matches inside definitions.
