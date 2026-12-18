@@ -135,7 +135,9 @@ Saved files use an atomic replacement and mode 0600. Saving over a local input f
 
 Large selected values, comment bodies, file lists, and context passages are bounded on stdout. `--save` retains complete selected values/comments/passages and fetched file lists.
 
-Default text is capped at 6,000 characters. When the rendered text exceeds that budget, cops saves the complete rendered text in a private mode-0600 artifact under `$XDG_STATE_HOME/cops/output` and prints its path with the preview.
+Default text is capped at 6,000 characters. When the rendered text exceeds that budget, cops saves the complete rendered text under `$XDG_STATE_HOME/cops/output` and prints its path with the preview. On Unix these files use mode 0600. Set `COPS_TEXT_GZIP=1` to compress recovery files for long text. This leaves QA logs alone. The reported offset is one-based in the decompressed bytes. Follow the printed recovery command or use [Python](portable.md#compressed-output).
+
+When the command lists `--save-gz FILE`, you can use it in place of `--save FILE` for the same JSON with gzip compression. The option controls the format regardless of the file name. It requires zlib. For example, `510 -cn3 WARN service.log --save-gz warnings.json.gz` displays a page of three hits and saves every matching line. On ordinary explicit files this streams matches to disk, so memory use depends mostly on the current match and visible page.
 
 Per-field truncation still applies. `--save` is the route to full fetched data. JSON schemas and existing list/field limits are unchanged. Prefer default text for reading and `--json` when a caller needs to process fields.
 
@@ -162,6 +164,8 @@ For a task that names modules, try `52 project.module` once, or feed the task on
 
 To prepare a task before starting an agent, run `52 --prompt -` with the task on stdin. This prints the full task, batching guidance and matching indexed source locally, even when the text exceeds the usual preview limit. The defaults are `-n10 -c18000`. Avoid combining it with `--save` or `--json`. Review the prompt for sensitive content before sharing. If no files match, it still prints the task and guidance.
 
+`52 --prompt --compact -` checks Git status, prefers qualified module matches and can include Python outlines and short documentation excerpts marked as partial. `--include PATH` prioritizes a regular indexed file using its exact path relative to the current directory. Repeat the flag to request several files. With a source budget, every requested file must fit in full as UTF-8 text. Without one it only lists paths. The [checked task helper](checked-tasks.md) also supports a local preview and can run caller-supplied checks after a separate agent edits a clean checkout.
+
 Use `51 -u` to check new files alongside tracked changes. It includes nonignored files, line counts, byte sizes and Git whitespace diagnostics. Patches and symbol summaries cover tracked changes only. Use `-g` to narrow the paths. The check refuses nonregular new files, changes during inspection, more than 256 new files, more than 32 MiB, or excessive potential diagnostic output. It cannot be combined with `--range` or `--staged`.
 
 Use `114 -p3 FILE:10-900` for the first and last three lines of each merged range. There is no added context. The text marks each skipped interval and `614` records it in `omitted`. Pass the gap to `114 -C0` to retrieve it. `--save` includes the full requested lines in the saved JSON. A range beyond EOF still returns a partial result and exit 2 when lines are available. Preview endpoints refer to the requested range.
@@ -175,11 +179,11 @@ In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree cha
 Run these examples from the cops checkout. For `113`, install the [optional Markdown parser](#optional-parsers-and-rebuilds). Use a JSON file named `results.json` with a `workflows` array for the last three JSON examples.
 
 ```sh
-28 -l -m diff cops.py
-29 -s diff_scopes,read_diff cops.py src/cops_review.py
-10 -wC2 read_diff cops.py
-10 -lc read_diff cops.py src/cops_review.py
-114 cops.py:1,7-10 src/cops_review.py:1-4 -C1
+28 -l -m diff src/cops_core.py
+29 -s diff_scopes,read_diff src/cops_core.py src/cops_review.py
+10 -wC2 read_diff src/cops_core.py
+10 -lc read_diff src/cops_core.py src/cops_review.py
+114 src/cops_core.py:1,7-10 src/cops_review.py:1-4 -C1
 113 docs/reference.md 'Concise local QA'
 115 results.json workflows
 116 results.json -p workflows task tokens.output -n3
@@ -215,6 +219,7 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 - `28 [PATH ...]` lists signatures and ranges. Use `28 -l` for names and coordinates only. `-m TEXT` filters qualified names, ignoring case. Use `-s N` for the next page of 60 declarations or change the page size with `-n`.
 - `29 NAME[,NAME...] [PATH ...]` accepts a short name or a qualified suffix such as `Client.read` or `Client::read`. It shows up to six bodies and eight reference lines outside matching bodies. Use `-n N` for more bodies, `-r0` to skip references or `-a` for all reference lines. `29 -l` groups reference locations by scope and omits source text. `29 -s` prints signatures and reference lines. `529` includes paths and enclosing names. References match the final identifier lexically, so comments, strings and unrelated uses can appear. Use `27` for a known Python file when only the definition matters.
+- `[above]` in `10 -S` or `29` means the same source lines are already visible inside an enclosing definition. The nested name and range remain visible. The JSON output keeps full bodies.
 - `28` and `29` read current files without importing the inspected program. Directory searches use ripgrep ignore rules. Narrow the search with paths, `-g GLOB` or `--hidden`. Explicit files are read directly. Python uses its AST. Local Tree-sitter parsers cover C, C++, Go, Rust, Java, JavaScript, TypeScript, TSX, C#, Ruby and Bash. Ranges cover physical lines, which may include another declaration on the same line. Syntax trees are best effort for macros and incomplete code. A `?` after a range marks an incomplete parse. There is a 4 MiB limit per source file.
 - `--save FILE` on `28` or `29` keeps all matches before paging or limits. `-r0` still disables reference collection. Missing names return 1. Unreadable, oversized or invalid Python input returns 2 with partial results when available.
 

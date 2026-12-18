@@ -58,7 +58,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Preview three unread messages and keep them unread | `170 -b 3` |
 | Get a count for each file in order | `125 FILE...` |
 
-Text previews over 6,000 characters give the first unread byte. Use the printed `tail -c+N` with the full text path to avoid repeating the preview. A per-command limit still applies. Use `--save FILE` to keep a structured result and check the exit status for missing data.
+Text previews over 6,000 characters give the first unread byte. Use the printed recovery command with the full text path to avoid repeating the preview. A per-command limit still applies. Use `--save FILE` to keep a structured result or `--save-gz FILE` for the same JSON compressed with gzip. Check the exit status for missing data. `COPS_TEXT_GZIP=1` compresses long text recovery files separately.
 
 ## Agent Mail
 
@@ -132,6 +132,7 @@ Run these from the checkout. Paths in results containing control characters are 
 | `51 [DIR]` | Branch and abbreviated commit, changed paths, staged and unstaged counts, untracked paths and whitespace checks. `-l N` adds recent commits, `-p` adds hunks, `-U0` shows zero context, `-L` gives old and new line ranges only. `-g PATH` limits the entire review, including history. `-f` prints full IDs and uses `@` for the reviewed commit in history. `--range BASE...HEAD` reviews a branch diff. Exit 1 flags conflicts or failed checks. |
 | `52 WORD ...` | Rank source and documentation paths from the Git index below the current directory. Use `-` to read a task on stdin. `-n N` limits candidates (default 16, maximum 100). `-c N` includes complete UTF-8 files that fit in a shared character budget (maximum 100,000). `552` returns JSON. |
 | `52 --prompt -` | Print a complete local task prompt with indexed source, bypassing preview truncation. Defaults to `-n10 -c18000`. Review before sharing. Use plain text only. |
+| `52 --prompt --compact -` | Check Git status, outline Python tests and large modules, and shorten long documents. Repeat `--include PATH` to keep specific indexed files whole. See [checked tasks](docs/checked-tasks.md) for caller-run tests and Git checks. |
 
 ## Source and filesystem
 

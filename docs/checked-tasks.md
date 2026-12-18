@@ -1,0 +1,31 @@
+# Run the checks outside the agent conversation
+
+Use this workflow for an editing task with a known test command. COPS prepares the initial prompt, starts your chosen agent, then runs the tests and Git checks locally. On success the model never needs to read the test log. The caller receives the agent's handoff, the test output and both exit codes.
+
+## Preview first
+
+Extract the [portable ZIP](portable.md) or use a source checkout. From the Git project being edited, provide a task on standard input. The examples use a POSIX shell and assume `COPSDIR` holds the absolute path to COPS.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --include src/example.py < task.txt
+```
+
+This only prints the prompt. It includes text from the Git index, with partial excerpts labeled. It may differ from the working copy. Inspect it for private data. Use `--no-context` to leave out paths and contents, or repeat `--include` with `-n` set to the number of requested files to attach exactly those files. The defaults are 10 paths and 18,000 source characters. See [task context](reference.md#fewer-tool-calls).
+
+## Run an editing command
+
+Start with a clean, disposable checkout, including no untracked files. Put the brief outside it. Use an agent command that takes a prompt on stdin, edits the current directory, leaves changes uncommitted, waits for the work to finish and exits nonzero on failure. Here `my-editor` stands for that command.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --include src/example.py \
+  --check python3 -m pytest -q tests --agent my-editor < ../task.txt
+```
+
+`--check` and `--agent` take argument lists. COPS does not insert a shell or extract commands from the task. It runs the agent first. These programs inherit the caller's permissions and environment. The agent can read other files and may send code to its provider. The checks can execute newly edited code. Use trusted commands and isolate them from credentials and production resources. The helper provides no sandbox.
+
+* After a successful edit, COPS runs the supplied check once and `51 -uS` once. The latter reports Git status, diff statistics, locations of tracked changes where available and whitespace problems, including checks of nonignored new files. New files get summaries. Read the actual diff and new files before accepting a change.
+* COPS requires a stable HEAD and pending changes. It compares the index entries and hashes of pending file contents before and after verification. Checks that rewrite files or leave new nonignored files can invalidate the run. Ignored build products are outside this comparison. Use a separate output directory for logs.
+* A failing agent stops the run. Failed tests or a failed review return a nonzero exit. No changes are committed, discarded or rolled back by COPS.
+* To permit one repair, place `--attempts 2` before `--check`. That authorizes sending the original task, repair instructions and up to the final 4 KiB each of test and review output to the agent on a failed check. These logs may contain sensitive data. The fresh process can inspect the pending changes. Both checks run again after it finishes.
+
+Verification outside the conversation helps when the checks can determine success. Tasks requiring judgment about a design, a screen or an ambiguous failure still need review. Compare full request costs for your workflow using the [benchmark method](../benchmarks/workloads.md).

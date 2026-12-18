@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Only the Python entry point and its dependencies. Local cops_*.py files
+# Only the public entry points and their dependencies. Local cops_*.py files
 # may include private commands, so do not discover modules by globbing.
 MODULES = (
     'cops.py', 'src/cops_brief.py', 'src/cops_codes.py', 'src/cops_core.py', 'src/cops_frame.py',
@@ -16,6 +16,7 @@ MODULES = (
     'src/cops_local_reads.py', 'src/cops_lookup.py', 'src/cops_mail.py', 'src/cops_pytest.py',
     'src/cops_reads.py', 'src/cops_remote.py', 'src/cops_review.py', 'src/cops_sections.py',
     'src/cops_source.py', 'src/cops_symbol.py', 'src/cops_tables.py', 'src/cops_trees.py',
+    'tools/checked_task.py',
 )
 
 

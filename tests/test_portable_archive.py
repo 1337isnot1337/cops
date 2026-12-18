@@ -55,14 +55,14 @@ class PortableArchiveTests(unittest.TestCase):
 
     def copy_builder(self):
         for name in ('tools/portable.py', 'native/worker_index.py'):
-            (self.work / name).parent.mkdir()
+            (self.work / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, self.work / name)
 
     def test_reproducible_public_sources_and_worker_index(self):
         index = 'build/worker-index.json'
         sources = cli_sources()
         with ZipFile(self.archive) as bundle:
-            self.assertEqual(bundle.namelist(), sorted([*sources, index]))
+            self.assertEqual(bundle.namelist(), sorted([*sources, 'tools/checked_task.py', index]))
             for info in bundle.infolist():
                 self.assertEqual(info.compress_type, ZIP_DEFLATED)
                 self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
@@ -107,6 +107,7 @@ class PortableArchiveTests(unittest.TestCase):
             target.rename(source)
 
     def test_offline_source_reads(self):
+        self.assertIn('--check', self.invoke('tools/checked_task.py', '--help'))
         source = self.work / 'sample file.py'
         body = 'def square(x):\n    return x * x'
         source.write_text(body + '\n\nvalue = square(3)\n', encoding='utf-8')
@@ -116,3 +117,4 @@ class PortableArchiveTests(unittest.TestCase):
         self.assertEqual(result['references'][0]['line'], 4)
         self.assertEqual(self.invoke('cops.py', '114', '-C0', source.name + ':1,4'),
                          '@@1-1\ndef square(x):\n@@4-4\nvalue = square(3)\n')
+        self.assertIn('task_context', self.invoke('cops.py', '28', '-l', 'src/cops_brief.py'))

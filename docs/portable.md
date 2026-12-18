@@ -9,12 +9,12 @@ Run these commands at the root of a trusted checkout.
 ```sh
 python tools/portable.py cops-portable.zip
 python -m zipfile -e cops-portable.zip cops-cli
-python cops-cli/cops.py 28 -l cops-cli/cops.py
-python cops-cli/cops.py 114 -p2 cops-cli/cops.py:1-40
+python cops-cli/cops.py 28 -l cops-cli/src/cops_brief.py
+python cops-cli/cops.py 114 -p2 cops-cli/src/cops_brief.py:1-40
 python cops-cli/cops.py 126 -lH cops-cli/cops.py
 ```
 
-The archive contains the Python entry point and its modules. Extract it before use and keep the files together. Run the script by path from the project you want to inspect. A build from the same bytes with the same Python and zlib produces identical ZIP contents and metadata.
+The archive contains the Python entry point, its modules, the [checked task helper](checked-tasks.md) and a source index for smaller SSH requests. The CLI verifies the indexed source before use. Extract the archive and keep the files together. Run the script by path from the project you want to inspect. A build from the same bytes with the same Python and zlib produces identical ZIP contents and metadata.
 
 In PowerShell you can keep the extracted path in a function for the current terminal.
 
@@ -37,6 +37,21 @@ invoke_cops 11 -t5 README.md
 From the project to inspect, use `invoke_cops 52 --prompt - < task.txt` in Bash or Zsh. In PowerShell, use `Invoke-Cops 52 --prompt (Get-Content -Raw -Encoding utf8 .\task.txt)` for a short task. You can also pass a quoted task directly.
 
 The CLI prints a prompt locally with selected files from the Git index. Review it for sensitive data and check whether the working files have changed. You can omit `--prompt` to see only the paths. The [workflow comparison](../benchmarks/workloads.md) covers the tradeoff between sending source up front and paying for more requests.
+
+Try `52 --prompt --compact` to include shorter Python outlines and documentation excerpts. Add `--include src/example.py` to keep an indexed file whole. If you know the exact files to send, give one `--include` for each and set `-n` to the number of files.
+
+## Compressed output
+
+Use `--save-gz results.json.gz` in place of `--save results.json` where supported. Both save the full selected JSON. To compress long text previews' recovery files too, set `COPS_TEXT_GZIP=1` in the process environment. The reported position counts bytes in the decompressed text starting at one. With Python, substitute the printed position for `N` and the actual path for `FILE`.
+
+```python
+import gzip
+import shutil
+import sys
+with gzip.open(FILE, "rb") as source:
+    source.seek(N - 1)
+    shutil.copyfileobj(source, sys.stdout.buffer)
+```
 
 ## Dependencies and limits
 
