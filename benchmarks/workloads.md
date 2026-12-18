@@ -166,6 +166,14 @@ Shortening the prepared prompt in a fresh [compact run](results/context-compact.
 
 For a known API, try sending complete definitions by name. On [Click 8.2.1](agent_click_task.py), the same task and guide with eleven named definitions took [5,056 versus 44,319](results/selected-context.json) `o200k_base` tokens and 5,036 versus 44,095 `cl100k_base` tokens with the four Python files in full. The whole-file version is reconstructed locally because it exceeds the CLI budget. Run `python benchmarks/selected_context.py` with the pinned archive and tokenizer ranks cached. The script checks every source range independently. This comparison omits discovery time, follow-up reads and model usage. It does not establish that the smaller prompt is sufficient.
 
+### How much do the instructions add?
+
+[Ajju reported](https://github.com/1337isnot1337/cops/issues/16) that all 16 python-dotenv implementations passed 51 hidden checks. With COPS available, total tokens rose 17.8% to 45.3% across four clients. In two Grok runs the agent made 27 command lookups. Antigravity replaced five to seven reads with 13 to 15 shell commands. The report describes a separate rules file that is absent from [the tested revision](https://github.com/1337isnot1337/cops/tree/9830471). We don’t know its contents.
+
+The [current rule](../prompts/cops-rules.md) gives three commands directly. Including the final newline it takes 49 tokens in both `o200k_base` and `cl100k_base`. The [published example at 9830471](https://github.com/1337isnot1337/cops/blob/9830471/docs/reference.md#use-cops-across-projects) took 77. These counts measure the text alone.
+
+In [the offline Claude Code test](PYTEST_FEEDBACK.md#what-claude-code-sends-after-pytest), adding the rule to an existing user profile grew the first request’s instruction block by 157 UTF-8 bytes, down from 276. Creating a new profile with just the rule added a 485-byte block including Claude’s wrapper and file path. Enabling the pytest reporter alone added zero. The client used scripted calls, so this test leaves open how command choice and total usage change.
+
 ### Use in practice
 
 * Combine discovery and missing context in a single tool call when possible. Read a known short file directly. Use `114 -p3` when a quick view of the endpoints is enough.

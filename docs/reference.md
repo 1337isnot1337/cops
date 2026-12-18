@@ -33,19 +33,12 @@ For Claude Code projects that run pytest, you can start with just the [compact r
 
 For a persistent setup, check the agent’s startup `PATH`. If the install directory is missing, add it to the agent’s launch environment so new sessions can find the commands.
 
-If the numeric commands are installed, save the following rule once in the active agent’s user instructions. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
-
-```text
-Batch reads. Keep simple shell calls. Use cops to skip calls or shorten output.
-29 -r0 NAME finds definitions, 52 -xr NAME searches the index, 114 -b FILE:5-9,20
-reads ranges, 119 LOG previews logs, 51 -u reviews changes, 53 CMD checks quietly.
-8 WORDS finds commands.
-```
+If the numeric commands are installed, copy [the three-line rule](../prompts/cops-rules.md) once into the active agent’s user instructions. It gives the agent three commands it can use without a lookup. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
 
 - [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md` in `$CODEX_HOME` (default `~/.codex`). An existing nonempty `AGENTS.override.md` there takes precedence.
 - [Claude Code](https://code.claude.com/docs/en/memory) reads `~/.claude/CLAUDE.md` or `$CLAUDE_CONFIG_DIR/CLAUDE.md` with a custom configuration directory.
 
-In a fresh agent shell in another Git checkout, run `command -v 8`, `8 references` and `34`. Check that the path belongs to this install, the lookup finds `29` and the branch belongs to the new checkout.
+Once during setup, verify `command -v 29 114 53` in a fresh agent shell in another Git checkout. Check that all three paths belong to this install. Skip this step on subsequent tasks.
 
 ### Build options and updates
 

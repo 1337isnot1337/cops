@@ -14,14 +14,17 @@ Two experiments used fresh `gpt-6.2-sol` sessions at low reasoning effort. Their
 
 ### What Claude Code sends after pytest
 
-We ran `pytest -q` through Claude Code 2.1.353’s Bash tool on Linux with pytest 9.2.0. An isolated local server requested one Bash call and recorded the reply Claude Code sent back. Each cell is one run. The first request had identical instructions, tools and messages in all six runs.
+We ran pytest 9.2.0 through Claude Code 2.1.353’s Bash tool on Linux. An isolated local server requested one Bash call and recorded the reply Claude Code sent back. Each cell is one run. The first request had identical instructions, tools and messages across the three setups in each row.
 
 | Test result | No plugin | Installed, disabled | `COPS_PYTEST=1` |
 | --- | ---: | ---: | ---: |
 | 128 passed | 179 bytes | 179 bytes | 10 bytes |
 | 3 failed, 128 passed | 3,349 bytes | 3,349 bytes | 836 bytes |
+| python-dotenv, 152 passed and 34 warnings | 1,684 bytes | 1,684 bytes | 53 bytes |
 
-The passing case parametrized `assert x >= 0` over `range(128)`. The second case added three `RuntimeError` failures on the same line with `"prefix" * 100` followed by `TIMEOUT`, `TIMEOUT` and `DENIED`. The compact report kept exit code 1, both suffixes and the count of two matching failures. With the plugin disabled, the replies matched stock pytest after removing timings.
+The first two rows used `pytest -q`. The passing case parametrized `assert x >= 0` over `range(128)`. The second case added three `RuntimeError` failures on the same line with `"prefix" * 100` followed by `TIMEOUT`, `TIMEOUT` and `DENIED`. The compact report kept exit code 1, both suffixes and the count of two matching failures. With the plugin disabled, the replies matched stock pytest after removing timings.
+
+For the third row we ran [Ajju’s test command](https://github.com/1337isnot1337/cops/issues/16), `PYTHONPATH=src python -m pytest -q`, on [unmodified python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594). The 53 bytes include the warning count and the path to the full report. We did not repeat the coding task or the hidden tests.
 
 We counted UTF-8 bytes of the second request’s `tool_result` content up to the CLI’s appended system reminder, including the exit code and any log path. The server returned scripted responses and synthetic usage. This checks what the client sends back. It cannot tell us how often a model would reopen the log or what the task would cost. [Compare real CLI results](../docs/reference.md#compare-token-usage)
 

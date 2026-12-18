@@ -8,7 +8,7 @@ On Claude Code with pytest, try the [compact reporter](https://github.com/1337is
 
 For Windows, macOS or Linux without a compiler, use the [portable Python setup](https://github.com/1337isnot1337/cops/blob/main/docs/portable.md). Run IDs through `python /path/to/cops.py`.
 
-For Linux with a compiler, [install cops outside the project](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#install-in-the-agent-shell) and [save the default in your user instructions](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#use-cops-across-projects). Reuse an existing installation. Run `23` to verify, then check the commands from another project in a fresh shell.
+For Linux with a compiler, [install cops outside the project](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#install-in-the-agent-shell) and save only [the short rule](https://github.com/1337isnot1337/cops/blob/main/prompts/cops-rules.md) in the [active user profile](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#use-cops-across-projects). Reuse an existing installation. Run `23` to verify once, then check the commands from another project in a fresh shell.
 
 On Linux or macOS with Make, a C17 compiler and ripgrep, [install `g` from source](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#ripgrep-and-diagnostic-output) unless the name is taken. Once `g` resolves to this installation, add `Use g for numbered searches and g --paths for file lists.` to the same rule.
 
