@@ -40,7 +40,8 @@ class HitsTests(unittest.TestCase):
         self.assertEqual(self.invoke('54', '-n0', 'red,none', 'a', 'b'), 'red=4 none=0\n')
 
     def test_same_file_under_different_spellings(self):
-        result = json.loads(self.invoke('554', 'red', './a', 'a', str(self.root / 'a')))
+        # macOS may give us a temporary path through the /var symlink.
+        result = json.loads(self.invoke('554', 'red', './a', 'a', str(self.root.resolve() / 'a')))
         self.assertEqual(result['counts'], {'red': 3})
         self.assertEqual(result['matches'], [{'path': './a', 'line': 1, 'text': 'red red'}])
 
@@ -155,7 +156,7 @@ class HitsTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('rg'), 'directory search needs ripgrep')
     def test_explicit_and_discovered_inputs_overlap(self):
         (self.root / 'z.gz').write_bytes(gzip.compress(b'red\n'))
-        for args in (('a', '.'), ('.', './a'), ('.', str(self.root / 'a'))):
+        for args in (('a', '.'), ('.', './a'), ('.', str(self.root.resolve() / 'a'))):
             self.assertEqual(self.invoke('54', '-n0', 'red', *args), 'red=4\n')
         self.assertEqual(self.invoke('54', '-n0', 'red', '.', 'z.gz'), 'red=5\n')
 
