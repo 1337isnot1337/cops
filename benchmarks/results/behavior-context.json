@@ -98,8 +98,8 @@
       "hunks": 749,
       "windows_shown": 109,
       "tasks_with_window": 7,
-      "o200k_base": 30967,
-      "cl100k_base": 30808
+      "o200k_base": 26441,
+      "cl100k_base": 26291
     },
     "earlier": {
       "tasks": 23,

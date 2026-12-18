@@ -178,6 +178,6 @@ def rank_sources(task, indexed):
                 if first < best - 12:
                     spans.add(f'{max(1, first - 5)}-{first + 6}')
             else:
-                spans = {f'{start + 1}-{min(len(lines), start + 128)}'}
+                spans = {window}
         result.append((path, spans, window))
     return result

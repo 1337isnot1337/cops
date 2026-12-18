@@ -293,6 +293,17 @@ class BriefTests(unittest.TestCase):
         self.assertIn('benchmark_marker', self.cmd(*args, 'Update benchmarks/check.py'))
         self.assertIn('benchmark_marker', self.cmd(*args, 'Update check.py'))
 
+    def test_related_stops_after_the_match_when_no_definition_is_named(self):
+        task = ('Validate nested records during import and retain the current command options. '
+                'Add regression tests for nested records validation.')
+        text = ('// nested records validation\n' * 63 + 'int last_match = 1; // nested records validation\n' +
+                '// spacing\n' * 32 + 'int unrelated = 2;\n' + '// spacing\n' * 600)
+        (self.root / 'src/read.c').write_bytes(text.encode())
+        self.cmd('git', 'add', 'src/read.c')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        self.assertIn('int last_match = 1;', prompt)
+        self.assertNotIn('int unrelated = 2;', prompt)
+
     def test_related_keeps_the_matching_window_when_a_definition_is_far_away(self):
         terms = 'nested records validation'
         anchor = ('// ' + terms + '\n') * 30

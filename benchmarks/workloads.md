@@ -177,11 +177,13 @@ The [history replay](behavior_context.py) uses each commit's parent index. It sc
 | [Replay](results/behavior-context.json) | Earlier `o200k_base` | Revised | Tasks showing at least one edit window | Windows shown |
 | --- | ---: | ---: | ---: | ---: |
 | 66 messages under 180 characters | 145,391 | 53,965 | 3 → 19 | 11 → 43 of 560 |
-| 10 longer messages | 53,890 | 30,967 | 2 → 7 | 105 → 109 of 749 |
+| 10 longer messages | 53,890 | 26,441 | 2 → 7 | 105 → 109 of 749 |
 | 23 earlier messages | 29,348 | 13,117 | 2 → 4 | 7 → 7 of 115 |
-| **99 total** | **228,629** | **98,049** | **7 → 30** | **123 → 159 of 1,424** |
+| **99 total** | **228,629** | **93,523** | **7 → 30** | **123 → 159 of 1,424** |
 
-A window is the previous text of a diff hunk with two surrounding lines on each side, counted when that text occurs in the excerpt of the same file. The revision uses 57.1% fewer prompt tokens overall, yet 69 of 99 requests still show no such window. An agent may need another read. Supply known paths or definitions when possible.
+A window is the previous text of a diff hunk with two surrounding lines on each side, counted when that text occurs in the excerpt of the same file. The revision uses 59.1% fewer prompt tokens overall, yet 69 of 99 requests still show no such window. An agent may need another read. Supply known paths or definitions when possible.
+
+For long descriptions with a strong match inside a large file and no matching declaration, the selector now returns the scored passage with up to 16 lines of preceding context. Dropping the extra 48 lines reduced the ten longer prompts from 30,967 tokens to 26,441 (14.6%) with the same 109 edit windows. A change just beyond a passage can require another read.
 
 For requests up to 16 words, the selector gives more weight to terms occurring in fewer files. It limits the influence of repeated text and includes one match of up to 48 lines. On the 66 shorter messages the [previous selector](https://github.com/1337isnot1337/cops/blob/f8c77772aaa846176d97671330698f654aa15dee/benchmarks/results/behavior-context.json) used 58,444 tokens and found an edit window six times.
 
