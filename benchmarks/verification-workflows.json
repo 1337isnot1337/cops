@@ -1,0 +1,24 @@
+[
+  {
+    "study": "auto",
+    "plan_sha256": "4f694ef95698f733c3c8c842887115473553536343e0cf5e3d5d4617c7a6941e",
+    "tasks": [
+      "wheel1",
+      "packaging1",
+      "dotenv1",
+      "click1",
+      "click2",
+      "dotenv2",
+      "packaging2",
+      "wheel2"
+    ]
+  },
+  {
+    "study": "count",
+    "plan_sha256": "21896e5be6bdecc96ff7d0f50c9d3202f822913c927bb490a9e9bcb336a23d97",
+    "tasks": [
+      "count1",
+      "count2"
+    ]
+  }
+]

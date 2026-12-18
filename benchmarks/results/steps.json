@@ -1,0 +1,326 @@
+{
+  "scope": "CLI only: command + stdout + stderr per attempt",
+  "counted_encodings": [
+    "o200k_base",
+    "cl100k_base"
+  ],
+  "totals": {
+    "ordinary": {
+      "utf8_bytes": {
+        "command": 185,
+        "stdout": 520,
+        "stderr": 0,
+        "total": 705
+      },
+      "o200k_base": {
+        "command": 58,
+        "stdout": 160,
+        "stderr": 0,
+        "total": 218
+      },
+      "cl100k_base": {
+        "command": 58,
+        "stdout": 158,
+        "stderr": 0,
+        "total": 216
+      }
+    },
+    "cops": {
+      "utf8_bytes": {
+        "command": 133,
+        "stdout": 508,
+        "stderr": 0,
+        "total": 641
+      },
+      "o200k_base": {
+        "command": 44,
+        "stdout": 168,
+        "stderr": 0,
+        "total": 212
+      },
+      "cl100k_base": {
+        "command": 44,
+        "stdout": 167,
+        "stderr": 0,
+        "total": 211
+      }
+    }
+  },
+  "workflows": {
+    "source": {
+      "question": "How many attempts can deliver make, which helper delays retries and what is its cap?",
+      "ordinary": {
+        "answer": {
+          "attempts": 8,
+          "helper": "retry_delay",
+          "cap_seconds": 30
+        },
+        "steps": [
+          {
+            "command": "rg -IA5 '^def deliver' app",
+            "status": 0,
+            "stdout": "def deliver(send):\n    for attempt in range(8):\n        if send():\n            return True\n        sleep(retry_delay(attempt))\n    return False\n",
+            "stderr": ""
+          },
+          {
+            "command": "rg -IA5 '^def retry_delay' app",
+            "status": 0,
+            "stdout": "def retry_delay(attempt):\n    return min(2 ** attempt, 30)\n",
+            "stderr": ""
+          }
+        ],
+        "cost": {
+          "utf8_bytes": {
+            "command": 56,
+            "stdout": 203,
+            "stderr": 0,
+            "total": 259
+          },
+          "o200k_base": {
+            "command": 19,
+            "stdout": 49,
+            "stderr": 0,
+            "total": 68
+          },
+          "cl100k_base": {
+            "command": 19,
+            "stdout": 49,
+            "stderr": 0,
+            "total": 68
+          }
+        }
+      },
+      "cops": {
+        "answer": {
+          "attempts": 8,
+          "helper": "retry_delay",
+          "cap_seconds": 30
+        },
+        "steps": [
+          {
+            "command": "29 -r0 deliver app",
+            "status": 0,
+            "stdout": "app/outbox.py\n4-9\ndef deliver(send):\n    for attempt in range(8):\n        if send():\n            return True\n        sleep(retry_delay(attempt))\n    return False\n",
+            "stderr": ""
+          },
+          {
+            "command": "29 -r0 retry_delay app",
+            "status": 0,
+            "stdout": "app/outbox.py\n12-13\ndef retry_delay(attempt):\n    return min(2 ** attempt, 30)\n",
+            "stderr": ""
+          }
+        ],
+        "cost": {
+          "utf8_bytes": {
+            "command": 40,
+            "stdout": 241,
+            "stderr": 0,
+            "total": 281
+          },
+          "o200k_base": {
+            "command": 13,
+            "stdout": 67,
+            "stderr": 0,
+            "total": 80
+          },
+          "cl100k_base": {
+            "command": 13,
+            "stdout": 67,
+            "stderr": 0,
+            "total": 80
+          }
+        }
+      }
+    },
+    "review": {
+      "question": "Which paths are staged and what worker count and timeout would be committed?",
+      "ordinary": {
+        "answer": {
+          "paths": [
+            "notes.md",
+            "worker.toml"
+          ],
+          "workers": 4,
+          "timeout": 45
+        },
+        "steps": [
+          {
+            "command": "git diff --cached --name-only",
+            "status": 0,
+            "stdout": "notes.md\nworker.toml\n",
+            "stderr": ""
+          },
+          {
+            "command": "git diff --cached -U0 worker.toml",
+            "status": 0,
+            "stdout": "diff --git a/worker.toml b/worker.toml\nnew file mode 100644\nindex 0000000..ffe7502\n--- /dev/null\n+++ b/worker.toml\n@@ -0,0 +1,2 @@\n+workers = 4\n+timeout = 45\n",
+            "stderr": ""
+          }
+        ],
+        "cost": {
+          "utf8_bytes": {
+            "command": 62,
+            "stdout": 179,
+            "stderr": 0,
+            "total": 241
+          },
+          "o200k_base": {
+            "command": 17,
+            "stdout": 73,
+            "stderr": 0,
+            "total": 90
+          },
+          "cl100k_base": {
+            "command": 17,
+            "stdout": 72,
+            "stderr": 0,
+            "total": 89
+          }
+        }
+      },
+      "cops": {
+        "answer": {
+          "paths": [
+            "notes.md",
+            "worker.toml"
+          ],
+          "workers": 4,
+          "timeout": 45
+        },
+        "steps": [
+          {
+            "command": "32 --staged",
+            "status": 0,
+            "stdout": "notes.md\nworker.toml\n",
+            "stderr": ""
+          },
+          {
+            "command": "51 --staged -p -U0 -g worker.toml",
+            "status": 0,
+            "stdout": "paths [\"worker.toml\"]\nmain@unborn check OK\nstaged +2 -0\nA +2 -0 worker.toml\nnew file mode 100644\n@@ -0,0 +1,2 @@\n+workers = 4\n+timeout = 45\n",
+            "stderr": ""
+          }
+        ],
+        "cost": {
+          "utf8_bytes": {
+            "command": 44,
+            "stdout": 161,
+            "stderr": 0,
+            "total": 205
+          },
+          "o200k_base": {
+            "command": 18,
+            "stdout": 66,
+            "stderr": 0,
+            "total": 84
+          },
+          "cl100k_base": {
+            "command": 18,
+            "stdout": 65,
+            "stderr": 0,
+            "total": 83
+          }
+        }
+      }
+    },
+    "triage": {
+      "question": "Which job failed last, in which frame, and what service and status did it record?",
+      "ordinary": {
+        "answer": {
+          "job": "J21",
+          "frame": "queue.py:17 in dispatch",
+          "service": "upload",
+          "code": 504
+        },
+        "steps": [
+          {
+            "command": "tail -n3 worker.log",
+            "status": 0,
+            "stdout": "  File \"queue.py\", line 17, in dispatch\n    raise RuntimeError(message)\nRuntimeError: job J21 failed\n",
+            "stderr": ""
+          },
+          {
+            "command": "jq -ce .J21 current.json",
+            "status": 1,
+            "stdout": "null\n",
+            "stderr": ""
+          },
+          {
+            "command": "jq -ce .J21 archive.json",
+            "status": 0,
+            "stdout": "{\"service\":\"upload\",\"code\":504}\n",
+            "stderr": ""
+          }
+        ],
+        "cost": {
+          "utf8_bytes": {
+            "command": 67,
+            "stdout": 138,
+            "stderr": 0,
+            "total": 205
+          },
+          "o200k_base": {
+            "command": 22,
+            "stdout": 38,
+            "stderr": 0,
+            "total": 60
+          },
+          "cl100k_base": {
+            "command": 22,
+            "stdout": 37,
+            "stderr": 0,
+            "total": 59
+          }
+        }
+      },
+      "cops": {
+        "answer": {
+          "job": "J21",
+          "frame": "queue.py:17 in dispatch",
+          "service": "upload",
+          "code": 504
+        },
+        "steps": [
+          {
+            "command": "20 worker.log",
+            "status": 0,
+            "stdout": "queue.py:17 in dispatch\nRuntimeError: job J21 failed\n",
+            "stderr": ""
+          },
+          {
+            "command": "3 current.json J21",
+            "status": 1,
+            "stdout": "Missing: J21\n",
+            "stderr": ""
+          },
+          {
+            "command": "3 archive.json J21",
+            "status": 0,
+            "stdout": "J21: {\"service\": \"upload\", \"code\": 504}\n",
+            "stderr": ""
+          }
+        ],
+        "cost": {
+          "utf8_bytes": {
+            "command": 49,
+            "stdout": 106,
+            "stderr": 0,
+            "total": 155
+          },
+          "o200k_base": {
+            "command": 13,
+            "stdout": 35,
+            "stderr": 0,
+            "total": 48
+          },
+          "cl100k_base": {
+            "command": 13,
+            "stdout": 35,
+            "stderr": 0,
+            "total": 48
+          }
+        }
+      }
+    }
+  }
+}

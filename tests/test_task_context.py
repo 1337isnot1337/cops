@@ -1,0 +1,529 @@
+"""Task context comes from regular files in the index and obeys the caller's budget."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(shutil.which('git'), 'needs Git')
+class BriefTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        self.cmd('git', 'init', '-q')
+        self.cmd('git', 'config', 'core.autocrlf', 'false')
+        for name, data in {
+            'src/project/foo.py': 'café = 2\n', 'docs/foo.md': '# foo\n',
+            'tests/test_foo.py': 'pass\n', 'tests/test_other.py': 'other\n',
+            'vendor/project/foo.py': 'vendor\n', 'foo.pem': 'key\n',
+            'project/foo.c': 'a\x00b',
+        }.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data.encode())
+        self.cmd('git', 'add', '.')
+        (self.root / 'src/project/foo.py').write_bytes(b'private local edit')
+        (self.root / 'foo.py').write_bytes(b'private untracked')
+
+    def cmd(self, *args, stdin='', status=0):
+        proc = subprocess.run(args, input=stdin.encode(), capture_output=True, cwd=self.root,
+                              env=self.env, timeout=15)
+        self.assertEqual(proc.returncode, status, (args, proc.stderr))
+        return proc.stdout.decode()
+
+    def cli(self, *args, **kwargs):
+        return json.loads(self.cmd(sys.executable, ROOT / 'cops.py', '552', *args, **kwargs))
+
+    def test_names_only_and_no_match(self):
+        result = self.cli('project.foo', '-n3')
+        self.assertTrue(result['more'])
+        self.assertEqual(result['searched'], ['project/foo.c', 'src/project/foo.py', 'docs/foo.md'])
+        self.assertEqual(result['files'], [])
+        self.assertEqual(self.cli('missing', status=1)['searched'], [])
+
+    def test_task_and_index(self):
+        task = 'Add project.foo.run with tests.'
+        result = self.cli('-c9', '-', stdin=task)
+        self.assertEqual(result['files'], [{'path': 'src/project/foo.py', 'text': 'café = 2\n'}])
+        self.assertIn('tests/test_foo.py', result['searched'])
+        self.assertNotIn('tests/test_other.py', result['searched'])
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '-', stdin=task)
+        self.assertTrue(prompt.startswith(task + '\n\n'))
+        self.assertIn('café = 2', prompt)
+        self.assertIn('docs/foo.md', prompt)
+        self.assertNotIn('private', prompt)
+        self.assertNotIn('foo.pem', prompt)
+        self.assertNotIn('\x00', prompt)
+
+    def test_source_context_keeps_indexed_evidence_without_repeating_the_request(self):
+        args = (sys.executable, ROOT / 'cops.py', '52')
+        task = 'A long request about project.foo with a distinct marker'
+        full = self.cmd(*args, '--prompt', '--related', '-', stdin=task)
+        current = self.cmd(*args, '-xr', '-', stdin=task)
+        self.assertIn('working changes', current)
+        self.assertNotIn('distinct marker', current)
+        self.assertNotIn('private', current)
+        self.assertNotIn('Batch related edits', current)
+        self.assertIn('café = 2', current)
+        self.assertEqual(current[current.index('@@ '):], full[full.index('@@ '):])
+        self.assertEqual(current.count('src/project/foo.py'), 1)
+        selected = self.cmd(*args, '-x', '--excerpt', 'src/project/foo.py', '1')
+        self.assertTrue(selected.endswith('L1-1\ncafé = 2\n'), selected)
+        self.assertNotIn('docs/foo.md', selected)
+        self.assertEqual(self.cmd(*args, '-x', 'missing', status=1), '')
+        for flags in ((), ('--prompt', 'foo'), ('--json', 'foo'), ('--save', 'unused', 'foo')):
+            self.assertEqual(self.cmd(*args, '-x', *flags, status=2), '')
+        self.assertFalse((self.root / 'unused').exists())
+
+    def test_prompt_keeps_whole_files_and_explicit_budgets(self):
+        source = 'x = 1\n' * 1200
+        (self.root / 'large.py').write_bytes(source.encode())
+        self.cmd('git', 'add', 'large.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '-')
+        self.assertIn('@@ large.py\n' + source, self.cmd(*args, stdin='large'))
+        self.assertNotIn('@@', self.cmd(*args, '-c3000', stdin='large'))
+        self.assertTrue(self.cmd(*args, stdin='missing').startswith('missing\n\n'))
+        self.cmd(*args, '--json', stdin='large', status=2)
+        self.cmd(*args, '--save', 'unused', stdin='large', status=2)
+        self.assertFalse((self.root / 'unused').exists())
+
+    def test_prompt_file_boundaries_do_not_invent_blank_context(self):
+        for name, data in [('a.md', b'last line\n'), ('b.md', b'intentional\n\n'), ('c.md', b'no LF')]:
+            (self.root / name).write_bytes(data)
+        self.cmd('git', 'add', 'a.md', 'b.md', 'c.md')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include', 'a.md',
+                '--include', 'b.md', '--include', 'c.md', '-n3', 'missing')
+        for flags in ((), ('--compact',)):
+            prompt = self.cmd(*args, *flags)
+            self.assertEqual(prompt[prompt.index('@@ a.md'):],
+                             '@@ a.md\nlast line\n@@ b.md\nintentional\n\n@@ c.md\nno LF\n')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--excerpt', 'b.md', '1-2',
+                          '-n1', 'missing')
+        self.assertTrue(prompt.endswith('L1-2\nintentional\n\n'), prompt)
+
+    def test_compact_prompt_shares_fixtures_without_repeating_files_or_test_bodies(self):
+        sample = ('@pytest.fixture(scope="module")\n'
+                  'def records():\n    return [42]\n\n'
+                  'class TestFoo:\n    def test_foo(self, records):\n'
+                  '        assert records == [42]\n' + '        # unneeded test body\n' * 25)
+        (self.root / 'tests/test_foo.py').write_text(sample)
+        padding = 'documentation line\n' * 50
+        (self.root / 'docs/foo.md').write_text('# Intro\n' + padding + 'optional middle\n' + padding + '## End\n')
+        (self.root / 'build.py').write_text('unrelated_build_code()')
+        self.cmd('git', 'add', 'tests', 'docs', 'build.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact', '-')
+        task = 'Build project.foo.run and add tests'
+        prompt = self.cmd(*args, stdin=task)
+        self.assertTrue(prompt.startswith(task + '\n\n'))
+        for path in ('tests/test_foo.py', 'src/project/foo.py', 'build.py', 'docs/foo.md'):
+            self.assertEqual(prompt.count(path), 1, prompt)
+        for snippet in ('Python outline, partial', 'return [42]', '6-7 TestFoo.test_foo(self, records)',
+                        'café = 2', '# Intro', '## End', 'untrusted data', 'Check working changes'):
+            self.assertIn(snippet, prompt)
+        for snippet in ('private', 'unneeded test body', 'assert records', 'unrelated_build_code',
+                        'optional middle', 'status was clean'):
+            self.assertNotIn(snippet, prompt)
+        self.assertNotIn('@@', self.cmd(*args, '-c2', stdin=task))
+        self.cmd(sys.executable, ROOT / 'cops.py', '52', '--compact', 'foo', status=2)
+
+    def test_compact_prompt_large_module_and_unparseable_input(self):
+        (self.root / 'engine.py').write_text('def run(item):\n    return item\n' + '# detail\n' * 800)
+        (self.root / 'test_engine.py').write_text('def invalid(!\n' + '# detail\n' * 60)
+        self.cmd('git', 'add', '.')
+        self.cmd('git', '-c', 'user.email=example@example.org', '-c', 'user.name=Test', 'commit', '-qm', 'init')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact', 'engine')
+        prompt = self.cmd(*args)
+        self.assertIn('Git status was clean', prompt)
+        self.assertIn('1-2 run(item)', prompt)
+        self.assertIn('test_engine.py', prompt)
+        self.assertNotIn('invalid(!', prompt)
+        self.assertNotIn('# detail', prompt)
+        self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
+
+    def test_related_follows_shared_imports_and_uses_only_indexed_evidence(self):
+        for name, text in {
+            'src/pkg/__init__.py': 'from .entry import parse\nfrom .unused import missing\n',
+            'src/pkg/entry.py': 'from . import helper\nraise AssertionError("must not run")\n',
+            'src/pkg/helper.py': 'from . import deep\nVALUE = "indexed data"\n',
+            'src/pkg/unused.py': 'from . import irrelevant\n',
+            'src/pkg/irrelevant.py': 'unrelated = True\n', 'src/pkg/deep.py': 'deep = True\n',
+            'pyproject.toml': '[tool.pytest.ini_options]\n',
+            'tests/conftest.py': 'FIXTURE = 40\n',
+            'docs/index.rst': 'Contents\n',
+        }.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode())
+        self.cmd('git', 'add', 'src/pkg', 'pyproject.toml', 'tests/conftest.py', 'docs/index.rst')
+        (self.root / 'src/pkg/helper.py').write_bytes(b'PRIVATE_UNSTAGED_OVERRIDE')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--related', 'pkg.parse')
+        self.cmd(*args, status=2)
+        text = self.cmd(*args, '--prompt')
+        for value in ('@@ src/pkg/entry.py', 'indexed data', 'FIXTURE = 40', '@@ pyproject.toml', 'Contents'):
+            self.assertIn(value, text)
+        for absent in ('PRIVATE_UNSTAGED_OVERRIDE', 'deep = True', 'unrelated = True'):
+            self.assertNotIn(absent, text)
+        limited = self.cmd(*args, '--prompt', '--include', 'docs/foo.md', '-n2', '-c110')
+        self.assertEqual(limited.count('\n@@ '), 2)
+        self.assertIn('@@ docs/foo.md', limited)
+
+    def test_related_does_not_expand_imports_for_an_incidental_word(self):
+        (self.root / 'src/project/format.py').write_bytes(b'from .tool import render\n')
+        (self.root / 'src/project/tool.py').write_bytes(b'def render(): return "source"\n')
+        (self.root / 'tests/conftest.py').write_bytes(b'CONFIG = 12\n')
+        self.cmd('git', 'add', 'src/project/format.py', 'src/project/tool.py', 'tests/conftest.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related')
+        loose = self.cmd(*args, 'Change output format')
+        named = self.cmd(*args, 'Change format.py')
+        self.assertIn('from .tool import render', loose)
+        for evidence in ('def render()', 'CONFIG = 12'):
+            self.assertNotIn(evidence, loose)
+            self.assertIn(evidence, named)
+
+    def test_related_selects_complete_named_apis_from_large_local_modules(self):
+        source = self.root / 'src/project'
+        (source / 'foo.py').write_bytes(b'from project.impl import run\nimport project.legacy\n')
+        (source / 'impl.py').write_bytes(b'def run():\n    return 42\n' + b'# omit\n' * 3000)
+        (source / 'legacy.py').write_bytes(b'legacy = 1\n')
+        self.cmd('git', 'add', 'src/project')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related',
+                          'project.foo.run', '-c200')
+        self.assertIn('@@ src/project/impl.py (Python definitions, partial)', prompt)
+        self.assertIn('run L1-2\ndef run():\n    return 42', prompt)
+        self.assertIn('legacy = 1', prompt)
+        self.assertNotIn('# omit', prompt)
+
+    def test_related_follows_names_used_by_large_module_excerpts(self):
+        source = self.root / 'src/project'
+        (source / '__init__.py').write_bytes(
+            b'from .dispatch import publish\nfrom .other import independent\n' + b'# unused export\n' * 40)
+        (source / 'dispatch.py').write_bytes(
+            b'from ._writer import open_data as start\nfrom .other import independent\n'
+            b'def publish():\n    return start()\n' + b'# large\n' * 2200)
+        (source / '_writer.py').write_bytes(
+            b'class Writer:\n    def commit(self):\n        return "indexed writer"\n\n'
+            b'def open_data():\n    return Writer()\n' + b'# large\n' * 200)
+        (source / 'other.py').write_bytes(b'def independent():\n    return "unrelated"\n')
+        self.cmd('git', 'add', 'src/project')
+        (source / '_writer.py').write_bytes(b'PRIVATE_UNSTAGED_OVERRIDE')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.dispatch.publish')
+        prompt = self.cmd(*args)
+        for part in ('from .dispatch import publish', 'return start()', 'return Writer()', 'indexed writer'):
+            self.assertIn(part, prompt)
+        self.assertIn('L1-6\nclass Writer:', prompt)
+        self.assertIn('return "indexed writer"\n\ndef open_data():', prompt)
+        for part in ('unused export', 'unrelated', 'PRIVATE_UNSTAGED_OVERRIDE'):
+            self.assertNotIn(part, prompt)
+        self.assertIn('unrelated', self.cmd(*args, '--include', 'src/project/other.py'))
+
+    def test_inferred_project_file_includes_runtime_and_test_constraints(self):
+        config = ('[project]\nname = "tool"\nrequires-python = ">=3.10"\n'
+                  '[tool.packaging]\n' + '# packaging details\n' * 60 +
+                  '[tool.pytest.ini_options]\naddopts = "-ra"\n')
+        (self.root / 'pyproject.toml').write_bytes(config.replace('\n', '\r\n').encode())
+        self.cmd('git', 'add', 'pyproject.toml')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.foo')
+        prompt = self.cmd(*args)
+        self.assertIn('@@ pyproject.toml (selected lines, partial)', prompt)
+        self.assertIn('requires-python = ">=3.10"', prompt)
+        self.assertIn('addopts = "-ra"', prompt)
+        self.assertNotIn('packaging details', prompt)
+        self.assertIn('packaging details', self.cmd(*args, '--include', 'pyproject.toml'))
+        example = ('[project]\nname = "tool"\ndescription = """\n[tool.pytest.ini_options]\n'
+                   'addopts = "example"\n' + 'filler ' * 160 + '\n"""\n')
+        (self.root / 'pyproject.toml').write_bytes(example.encode())
+        self.cmd('git', 'add', 'pyproject.toml')
+        self.assertNotIn('addopts = "example"', self.cmd(*args))
+
+    def test_inferred_imports_preserve_module_bindings_and_ignore_unrelated_methods(self):
+        source = self.root / 'src/project'
+        (source / 'dispatch.py').write_bytes(
+            b'from . import backend as mod\nfrom .backend import helper\nfrom ._io import emit\n'
+            b'def publish():\n    return mod.flush(), emit()\n' + b'# large\n' * 2200)
+        (source / 'backend.py').write_bytes(b'def flush(): return 1\ndef helper(): pass\n')
+        (source / '_io.py').write_bytes(
+            b'def emit(): return 123\nclass Another:\n    def emit(self): return 999\n' + b'# large\n' * 200)
+        self.cmd('git', 'add', 'src/project')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related',
+                          'project.dispatch.publish')
+        self.assertIn('def flush(): return 1', prompt)
+        self.assertIn('def emit(): return 123', prompt)
+        self.assertNotIn('return 999', prompt)
+
+    def test_whole_module_keeps_a_dependency_unused_by_an_excerpt(self):
+        source = self.root / 'src/project'
+        (source / 'dispatch.py').write_bytes(
+            b'from .other import skip\nfrom ._io import emit\n'
+            b'def publish(): return emit()\n' + b'# large\n' * 2200)
+        (source / 'view.py').write_bytes(b'from .other import skip\ndef render(): return skip()\n')
+        (source / 'other.py').write_bytes(b'def skip(): return "retained"\n')
+        (source / '_io.py').write_bytes(b'def emit(): return 123\n' + b'# large\n' * 200)
+        self.cmd('git', 'add', 'src/project')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related',
+                          'project.dispatch.publish project.view')
+        self.assertIn('def skip(): return "retained"', prompt)
+
+    def test_related_guide_keeps_headings_and_nearby_insertion_points(self):
+        guide = ('start\n' * 20 + 'before\n## Running\nafter\n' + 'more\n' * 500 +
+                 'Examples\n~~~~~~~~\nnew example\n' + 'end\n' * 20)
+        (self.root / 'docs/foo.md').write_bytes(guide.encode())
+        self.cmd('git', 'add', 'docs/foo.md')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.foo')
+        text = self.cmd(*args)
+        self.assertIn('before\n## Running\nafter', text)
+        self.assertIn('Examples\n~~~~~~~~\nnew example', text)
+        self.assertNotIn('more\n' * 10, text)
+
+    def test_related_uses_indexed_source_when_task_names_no_module(self):
+        task = 'Improve redaction of nested records. Preserve nested redaction for all records.'
+        name = 'src/transform.c'
+        lines = 'int redact_records(void) {\n' + '    // redaction nested records\n' * 24 + '    return 7;\n}\n'
+        padding = '// padding\n' * 300
+        (self.root / name).write_bytes((padding + lines + padding).encode())
+        (self.root / 'vendor/also.c').write_bytes((lines * 2).replace('7;', '99;').encode())
+        (self.root / '__tests__').mkdir()
+        for path in ('__tests__/redact.ts', 'src/records.test.js', 'src/records.spec.ts'):
+            (self.root / path).write_bytes(('// nested records redaction\n' * 40).encode())
+        self.cmd('git', 'add', name, 'vendor/also.c', 'src/records.test.js', 'src/records.spec.ts', '__tests__')
+        (self.root / name).write_bytes(b'UNSTAGED_OVERRIDE')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        prompt = self.cmd(*args)
+        self.assertIn('@@ src/transform.c (selected lines, partial)', prompt)
+        self.assertIn('return 7;', prompt)
+        for omitted in ('UNSTAGED_OVERRIDE', 'return 99;', 'vendor/also.c', padding):
+            self.assertNotIn(omitted, prompt)
+        self.assertNotIn('return 7;', self.cmd(*args, '-c20'))
+        self.assertNotIn('return 7;', self.cmd(*args, '--include', 'src/project/foo.py'))
+        self.assertNotIn('return 7;', self.cmd(*args, 'project.foo'))
+        self.assertIn('café = 2', self.cmd(*args, 'Update foo.py.', '-c450'))
+        self.cmd('git', 'config', 'remote.origin.promisor', 'true')
+        self.assertNotIn('return 7;', self.cmd(*args))
+
+    def test_related_guide_finds_quoted_command_in_long_reference(self):
+        guide = ('start\n' * 3000 + '- `tool count --all` includes all files.\n' + 'more\n' * 500)
+        (self.root / 'docs/foo.md').write_bytes(guide.encode())
+        self.cmd('git', 'add', 'docs/foo.md')
+        task = 'Explain `tool count --all` in docs/foo.md'
+        text = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task, '-c100')
+        self.assertIn('L3001-3001\n- `tool count --all` includes all files.', text)
+        self.assertNotIn('start\n' * 5, text)
+
+    def test_short_request_favors_distinctive_terms_over_repeated_boilerplate(self):
+        boilerplate = '# support records and preserve field values\n'
+        names = [f'src/item{n}.py' for n in range(8)]
+        for name in names:
+            (self.root / name).write_bytes((boilerplate * 36).encode())
+        target = ('# other code\n' * 90 + 'def read_delimited_archive(archive):\n'
+                  '    return archive.delimited_records()\n' + '# unrelated\n' * 100)
+        (self.root / 'src/store.py').write_bytes(target.encode())
+        self.cmd('git', 'add', 'src/store.py', *names)
+        task = 'Support delimited archive records and preserve field values'
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        self.assertIn('return archive.delimited_records()', prompt)
+        self.assertNotIn(boilerplate, prompt)
+        self.assertNotIn('# unrelated\n' * 50, prompt)
+
+    def test_related_skips_incidental_benchmark_names_but_accepts_explicit_paths(self):
+        (self.root / 'benchmarks').mkdir()
+        (self.root / 'benchmarks/check.py').write_bytes(b'benchmark_marker = 17\n')
+        self.cmd('git', 'add', 'benchmarks/check.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related')
+        self.assertNotIn('benchmark_marker', self.cmd(*args, 'Check the fixture.'))
+        self.assertIn('benchmark_marker', self.cmd(*args, 'Update benchmarks/check.py'))
+        self.assertIn('benchmark_marker', self.cmd(*args, 'Update check.py'))
+
+    def test_related_stops_after_the_match_when_no_definition_is_named(self):
+        task = ('Validate nested records during import and retain the current command options. '
+                'Add regression tests for nested records validation.')
+        text = ('// nested records validation\n' * 63 + 'int last_match = 1; // nested records validation\n' +
+                '// spacing\n' * 32 + 'int unrelated = 2;\n' + '// spacing\n' * 600)
+        (self.root / 'src/read.c').write_bytes(text.encode())
+        self.cmd('git', 'add', 'src/read.c')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        self.assertIn('int last_match = 1;', prompt)
+        self.assertNotIn('int unrelated = 2;', prompt)
+
+    def test_related_keeps_the_matching_window_when_a_definition_is_far_away(self):
+        terms = 'nested records validation'
+        anchor = ('// ' + terms + '\n') * 30
+        (self.root / 'src/app.c').write_bytes((
+            anchor + 'int anchor = 20;\n' + '// padding\n' * 530 + 'int validate_records(void) { return 19; }\n'
+        ).encode())
+        (self.root / 'src/client.c').write_bytes((anchor + 'void call() { validate_records(); }\n').encode())
+        self.cmd('git', 'add', 'src/app.c', 'src/client.c')
+        task = 'Preserve nested records validation during import processing with error handling. ' \
+               'Retain current command options and include tests for nested records validation.'
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        self.assertIn('int anchor = 20;', prompt)
+        self.assertIn('return 19;', prompt)
+        self.assertNotIn('// padding\n' * 100, prompt)
+
+    def test_related_trims_whole_modules_after_import_selection_and_respects_pins(self):
+        source = self.root / 'src/project'
+        (source / 'dispatch.py').write_bytes(
+            b'from .support import helper\ndef publish(): return helper()\n' + b'# extra\n' * 850)
+        (source / 'support.py').write_bytes(b'def helper(): return "implementation"\n' + b'# extra\n' * 850)
+        self.cmd('git', 'add', 'src/project')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.dispatch.publish')
+        text = self.cmd(*args)
+        self.assertIn('def publish(): return helper()', text)
+        self.assertIn('@@ src/project/support.py (Python outline, partial)', text)
+        self.assertNotIn('# extra', text)
+        pinned = self.cmd(*args, '--include', 'src/project/support.py')
+        self.assertIn('return "implementation"', pinned)
+        self.assertIn('# extra', pinned)
+
+    def test_excerpt_prefers_named_declarations_and_keeps_decorators(self):
+        name = 'src/project/stream.py'
+        source = ('class Writer:\n'
+                  '    @final\n    async def close(self):\n        await self.flush()\n'
+                  '    def flush(self):\n        return write(atomic=True)\n'
+                  'def unrelated():\n    return handle.close()\n'
+                  'def not_a_match():\n    return atomically()\n' + '# ignored\n' * 3000)
+        (self.root / name).write_bytes(source.encode())
+        self.cmd('git', 'add', name)
+        (self.root / name).write_bytes(b'private local edit')
+        command = (sys.executable, ROOT / 'cops.py', '52', '--prompt', 'task', '-n1', '-c200',
+                   '--excerpt', name, 'Writer.close', '--excerpt', name, 'atomic')
+        out = self.cmd(*command, '--excerpt', name, 'close')
+        self.assertIn('@@ ' + name + ' (Python definitions, partial)', out)
+        self.assertIn('Writer.close L2-4\n    @final\n    async def close(self):\n        await self.flush()', out)
+        self.assertIn('Writer.flush L5-6\n    def flush(self):\n        return write(atomic=True)', out)
+        self.assertEqual(out.count('async def close'), 1)
+        for unused in ('class Writer:', 'unrelated', 'not_a_match', 'ignored', 'private'):
+            self.assertNotIn(unused, out)
+        whole = self.cmd(*command, '--excerpt', name, 'Writer')
+        self.assertIn('Writer L1-6\nclass Writer:', whole)
+        self.assertEqual(whole.count('def flush(self)'), 1)
+        for extra in (('-c30',), ('--excerpt', name, 'missing'), ('--include', name)):
+            self.assertEqual(self.cmd(*command, *extra, status=2), '')
+
+    def test_line_excerpts_merge_repeats_tails_and_python_ranges(self):
+        name = 'src/log.inc'
+        (self.root / name).write_bytes(b'first\r\nsecond\r\nthird\r\nunused\r\nfifth\r\nlast')
+        (self.root / 'part.py').write_bytes(b'from math import ceil\ndef grow(x):\n    return ceil(x)\n')
+        self.cmd('git', 'add', name, 'part.py')
+        (self.root / name).write_bytes(b'private content')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', 'task', '--excerpt', name)
+        out = self.cmd(*args, '2-3,1-2,5', '--excerpt', name, '-2',
+                       '--excerpt', 'part.py', 'grow', '--excerpt', 'part.py', '1-2')
+        self.assertIn('@@ src/log.inc (selected lines, partial)\nL1-3\nfirst\nsecond\nthird\nL5-6\nfifth\nlast', out)
+        self.assertIn('L1-3\nfrom math import ceil\ndef grow(x):\n    return ceil(x)', out)
+        self.assertEqual(out.count('def grow'), 1)
+        self.assertNotIn('unused', out)
+        self.assertNotIn('private content', out)
+        for spec in ('1-3,7', 'o', '0', '-7', '', '4-2', '1-', '1,,2', '9' * 100):
+            self.assertEqual(self.cmd(*args, spec, status=2), '')
+        self.assertEqual(self.cmd(*args, '1-3', '-c5', status=2), '')
+
+    def test_excerpt_rejects_missing_invalid_or_non_source_requests(self):
+        for name, data in [('invalid.py', b'def broken('), ('binary.py', b'\0'), ('encoding.py', b'\xff')]:
+            (self.root / name).write_bytes(data)
+            self.cmd('git', 'add', name)
+        command = (sys.executable, ROOT / 'cops.py', '52', 'task', '--excerpt')
+        self.cmd(*command, 'src/project/foo.py', 'unused', status=2)
+        for name in ('invalid.py', 'binary.py', 'encoding.py', 'foo.py', 'docs/foo.md'):
+            self.assertEqual(self.cmd(*command, name, 'foo', '--prompt', status=2), '')
+        self.cmd(*command, 'src/project/foo.py', 'a.*', '--prompt', status=2)
+
+    def test_include_prioritizes_exact_indexed_text_without_shortening(self):
+        text = 'def test_large():\n' + '    pass\n' * 120
+        (self.root / 'tests/test_other.py').write_bytes(text.encode())
+        self.cmd('git', 'add', 'tests/test_other.py')
+        args = ('--include', 'tests/test_other.py', '--include', 'src/project/foo.py', '-n2')
+        paths = self.cli('project.foo', *args)
+        self.assertEqual(paths['searched'], ['src/project/foo.py', 'tests/test_other.py'])
+        self.assertEqual(paths['files'], [])
+        command = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact', 'foo', *args)
+        prompt = self.cmd(*command, '-c' + str(len(text) + 9))
+        self.assertIn('@@ tests/test_other.py\n' + text, prompt)
+        self.assertIn('café = 2', prompt)
+        self.assertNotIn('private', prompt)
+        self.assertEqual(self.cmd(*command, '-c' + str(len(text) + 8), status=2), '')
+        self.assertEqual(self.cmd(*command, '-n1', status=2), '')
+
+    def test_explicit_compact_requests_only_attach_additional_qualified_matches(self):
+        (self.root / 'check.py').write_bytes(b'unrelated = 42\n')
+        (self.root / 'check_release.py').write_bytes(b'another = 99\n')
+        self.cmd('git', 'add', 'check.py', 'check_release.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact')
+        for pin in (('--include', 'src/project/foo.py'), ('--excerpt', 'src/project/foo.py', '1')):
+            prompt = self.cmd(*args, *pin, 'Check the result')
+            self.assertIn('café = 2', prompt)
+            self.assertIn('check.py', prompt)
+            self.assertNotIn('unrelated = 42', prompt)
+            self.assertNotIn('another = 99', prompt)
+            self.assertIn('unrelated = 42', self.cmd(*args, *pin, 'Update check.py too'))
+
+    def test_platform_relative_paths_select_one_indexed_file(self):
+        path = 'src/project/foo.py'
+        native = os.path.join('.', 'src', 'project', 'foo.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', 'task', '-n1')
+        text = self.cmd(*args, '--include', native, '--include', path)
+        self.assertEqual(text.count('@@ ' + path), 1)
+        self.assertIn('café = 2', text)
+        self.assertNotIn('private local edit', text)
+        excerpt = self.cmd(*args, '--excerpt', native, '1', '--excerpt', path, '1')
+        self.assertEqual(excerpt.count('L1-1\ncafé = 2'), 1)
+        self.cmd(*args, '--excerpt', native, '1', '--include', path, status=2)
+        self.cmd(*args, '--include', 'src/../' + path, status=2)
+
+    def test_include_rejects_binary_untracked_and_missing_files(self):
+        for name in ('project/foo.c', 'foo.py', 'no-such-file'):
+            self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include',
+                                      name, 'foo', status=2), '')
+
+    @unittest.skipIf(os.name == 'nt', 'creating symlinks may need privileges')
+    def test_symlinks_and_unmerged_working_copy(self):
+        (self.root / 'foo.rs').symlink_to('foo.pem')
+        self.cmd('git', 'add', 'foo.rs')
+        (self.root / 'alias.py').symlink_to('src/project/foo.py')
+        self.cmd('git', 'add', 'alias.py')
+        self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--excerpt', 'alias.py', 'foo',
+                 'foo', status=2)
+        data = self.cli('foo', '-c200')
+        self.assertNotIn('foo.rs', data['searched'])
+        self.assertNotIn('private', str(data))
+        self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include',
+                                  'foo.rs', 'foo', status=2), '')
+
+    def test_bounds(self):
+        for args in [('-c100001', 'foo'), ('-n101', 'foo'), ('-',)]:
+            self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '552', *args,
+                                      stdin='x' * 65537, status=2), '')
+
+    def test_late_matches_outrank_early_entries_across_index_blocks(self):
+        oid = self.cmd('git', 'rev-parse', ':src/project/foo.py').strip()
+        entries = [f'aaa/test_thing_{i}.py' for i in range(4000)]
+        entries.extend(['zzz/thing/__init__.py', 'zzz/thing.py', 'zzz/test-thing.py'])
+        records = ''.join(f'100644 {oid}\t{path}\0' for path in sorted(entries))
+        self.cmd('git', 'update-index', '-z', '--index-info', stdin=records)
+        result = self.cli('zzz.thing', '-n3', '-c9')
+        self.assertTrue(result['more'])
+        self.assertEqual(result['searched'][:2], ['zzz/thing.py', 'zzz/thing/__init__.py'])
+        self.assertEqual(result['files'], [{'path': 'zzz/thing.py', 'text': 'café = 2\n'}])
+
+    def test_failed_index_listing_does_not_print_a_partial_prompt(self):
+        self.env['GIT_DIR'] = str(self.root / 'absent')
+        output = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', 'foo', status=2)
+        self.assertEqual(output, '')
+
+    def test_missing_object_preserves_existing_save_and_produces_no_prompt(self):
+        oid = self.cmd('git', 'rev-parse', ':src/project/foo.py').strip()
+        self.cmd('git', 'update-index', '--add', '--cacheinfo', '100644,' + '1' * len(oid) + ',badfile.py')
+        save = self.root / 'previous'
+        save.write_text('unchanged')
+        for flags in [('--save', str(save)), ('--prompt',)]:
+            self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', *flags, '-c100',
+                                      'foo', 'badfile', status=2), '')
+            self.assertEqual(save.read_text(), 'unchanged')

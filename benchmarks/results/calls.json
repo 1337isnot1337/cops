@@ -1,0 +1,366 @@
+{
+  "pairs": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 16,
+      "shell_only": 93,
+      "other": 6,
+      "exec_tool_calls": 115,
+      "other_mixed": 2,
+      "other_pending": 1,
+      "other_empty": 3,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 21,
+      "shell_only": 105,
+      "other": 12,
+      "exec_tool_calls": 138,
+      "other_mixed": 4,
+      "other_pending": 1,
+      "other_empty": 7,
+      "other_ambiguous": 0
+    }
+  },
+  "long": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 10,
+      "shell_only": 63,
+      "other": 15,
+      "exec_tool_calls": 88,
+      "other_mixed": 1,
+      "other_pending": 9,
+      "other_empty": 5,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 23,
+      "shell_only": 62,
+      "other": 28,
+      "exec_tool_calls": 113,
+      "other_mixed": 1,
+      "other_pending": 15,
+      "other_empty": 12,
+      "other_ambiguous": 0
+    }
+  },
+  "grouped": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 1,
+      "shell_only": 30,
+      "other": 14,
+      "exec_tool_calls": 45,
+      "other_mixed": 0,
+      "other_pending": 7,
+      "other_empty": 7,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 3,
+      "shell_only": 36,
+      "other": 14,
+      "exec_tool_calls": 53,
+      "other_mixed": 0,
+      "other_pending": 7,
+      "other_empty": 7,
+      "other_ambiguous": 0
+    }
+  },
+  "interrupted": {
+    "shell": {
+      "attempts": 2,
+      "without_exit": 2,
+      "edit_only": 1,
+      "shell_only": 6,
+      "other": 2,
+      "exec_tool_calls": 9,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 2,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 2,
+      "without_exit": 2,
+      "edit_only": 1,
+      "shell_only": 4,
+      "other": 2,
+      "exec_tool_calls": 7,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 2,
+      "other_ambiguous": 0
+    }
+  },
+  "interrupted2": {
+    "shell": {
+      "attempts": 1,
+      "without_exit": 1,
+      "edit_only": 1,
+      "shell_only": 5,
+      "other": 3,
+      "exec_tool_calls": 9,
+      "other_mixed": 1,
+      "other_pending": 1,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 2,
+      "without_exit": 2,
+      "edit_only": 1,
+      "shell_only": 5,
+      "other": 3,
+      "exec_tool_calls": 9,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 3,
+      "other_ambiguous": 0
+    }
+  },
+  "brief": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 8,
+      "shell_only": 57,
+      "other": 16,
+      "exec_tool_calls": 81,
+      "other_mixed": 0,
+      "other_pending": 4,
+      "other_empty": 12,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 7,
+      "shell_only": 21,
+      "other": 11,
+      "exec_tool_calls": 39,
+      "other_mixed": 4,
+      "other_pending": 1,
+      "other_empty": 6,
+      "other_ambiguous": 0
+    }
+  },
+  "matched": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 2,
+      "shell_only": 30,
+      "other": 8,
+      "exec_tool_calls": 40,
+      "other_mixed": 2,
+      "other_pending": 0,
+      "other_empty": 6,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 6,
+      "shell_only": 22,
+      "other": 12,
+      "exec_tool_calls": 40,
+      "other_mixed": 5,
+      "other_pending": 0,
+      "other_empty": 7,
+      "other_ambiguous": 0
+    }
+  },
+  "compact": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 14,
+      "shell_only": 57,
+      "other": 10,
+      "exec_tool_calls": 81,
+      "other_mixed": 0,
+      "other_pending": 3,
+      "other_empty": 7,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 19,
+      "shell_only": 63,
+      "other": 13,
+      "exec_tool_calls": 95,
+      "other_mixed": 0,
+      "other_pending": 3,
+      "other_empty": 10,
+      "other_ambiguous": 0
+    }
+  },
+  "checked": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 20,
+      "shell_only": 14,
+      "other": 1,
+      "exec_tool_calls": 35,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 18,
+      "shell_only": 2,
+      "other": 1,
+      "exec_tool_calls": 21,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    }
+  },
+  "proposed": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 13,
+      "other": 0,
+      "exec_tool_calls": 13,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 0,
+      "other": 0,
+      "exec_tool_calls": 0,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
+  },
+  "deployed": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 21,
+      "shell_only": 19,
+      "other": 1,
+      "exec_tool_calls": 41,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 0,
+      "other": 0,
+      "exec_tool_calls": 0,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
+  },
+  "click": {
+    "shell": {
+      "attempts": 2,
+      "without_exit": 0,
+      "edit_only": 10,
+      "shell_only": 11,
+      "other": 0,
+      "exec_tool_calls": 21,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 2,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 3,
+      "other": 0,
+      "exec_tool_calls": 3,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
+  },
+  "auto": {
+    "shell": {
+      "attempts": 8,
+      "without_exit": 0,
+      "edit_only": 28,
+      "shell_only": 24,
+      "other": 1,
+      "exec_tool_calls": 53,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 8,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 6,
+      "other": 0,
+      "exec_tool_calls": 6,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
+  },
+  "count": {
+    "shell": {
+      "attempts": 2,
+      "without_exit": 0,
+      "edit_only": 6,
+      "shell_only": 17,
+      "other": 2,
+      "exec_tool_calls": 25,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 2,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 2,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 10,
+      "other": 0,
+      "exec_tool_calls": 10,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
+  }
+}

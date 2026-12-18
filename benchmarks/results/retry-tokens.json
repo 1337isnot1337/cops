@@ -1,0 +1,14 @@
+{
+  "files": 6,
+  "reused": 4,
+  "before": {
+    "utf8_bytes": 21969,
+    "o200k_base": 5574,
+    "cl100k_base": 5545
+  },
+  "after": {
+    "utf8_bytes": 12236,
+    "o200k_base": 3194,
+    "cl100k_base": 3178
+  }
+}

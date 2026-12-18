@@ -1,0 +1,139 @@
+{
+  "wheel": {
+    "explicit": {
+      "utf8_bytes": 36363,
+      "o200k_base": 8678,
+      "cl100k_base": 8589,
+      "files": [
+        "docs/reference/wheel_pack.rst",
+        "docs/reference/wheel_tags.rst",
+        "docs/reference/wheel_unpack.rst",
+        "pyproject.toml",
+        "src/wheel/cli/__init__.py",
+        "src/wheel/cli/pack.py",
+        "src/wheel/cli/tags.py",
+        "src/wheel/cli/unpack.py",
+        "src/wheel/wheelfile.py",
+        "tests/conftest.py"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 34598,
+      "o200k_base": 8213,
+      "cl100k_base": 8139,
+      "files": [
+        "src/wheel/cli/__init__.py",
+        "src/wheel/cli/pack.py",
+        "src/wheel/cli/tags.py",
+        "src/wheel/cli/unpack.py",
+        "docs/reference/wheel_pack.rst",
+        "docs/reference/wheel_tags.rst (first and last six lines, partial)",
+        "docs/reference/wheel_unpack.rst",
+        "pyproject.toml",
+        "tests/conftest.py",
+        "src/wheel/wheelfile.py"
+      ],
+      "missing_paths": []
+    }
+  },
+  "packaging": {
+    "explicit": {
+      "utf8_bytes": 21180,
+      "o200k_base": 4900,
+      "cl100k_base": 4888,
+      "files": [
+        "docs/index.rst",
+        "pyproject.toml",
+        "src/packaging/markers.py",
+        "src/packaging/requirements.py"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 25083,
+      "o200k_base": 5939,
+      "cl100k_base": 5930,
+      "files": [
+        "src/packaging/markers.py",
+        "src/packaging/requirements.py",
+        "docs/markers.rst (first and last six lines, partial)",
+        "docs/requirements.rst (first and last six lines, partial)",
+        "src/packaging/__init__.py",
+        "pyproject.toml",
+        "docs/index.rst",
+        "src/packaging/_parser.py (Python outline, partial)",
+        "src/packaging/_tokenizer.py (Python outline, partial)",
+        "src/packaging/specifiers.py (Python outline, partial)"
+      ],
+      "missing_paths": []
+    }
+  },
+  "dotenv": {
+    "explicit": {
+      "utf8_bytes": 39432,
+      "o200k_base": 9200,
+      "cl100k_base": 9136,
+      "files": [
+        "README.md",
+        "setup.cfg",
+        "src/dotenv/__init__.py",
+        "src/dotenv/cli.py",
+        "src/dotenv/main.py",
+        "src/dotenv/parser.py",
+        "tests/conftest.py"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 41742,
+      "o200k_base": 9753,
+      "cl100k_base": 9684,
+      "files": [
+        "src/dotenv/__init__.py",
+        "src/dotenv/cli.py",
+        "setup.cfg",
+        "tests/conftest.py",
+        "src/dotenv/main.py",
+        "src/dotenv/parser.py",
+        "README.md",
+        "src/dotenv/version.py",
+        "src/dotenv/variables.py"
+      ],
+      "missing_paths": []
+    }
+  },
+  "click": {
+    "explicit": {
+      "utf8_bytes": 23643,
+      "o200k_base": 5403,
+      "cl100k_base": 5381,
+      "files": [
+        "docs/handling-files.rst",
+        "src/click/_compat.py (Python definitions, partial)",
+        "src/click/core.py (Python definitions, partial)",
+        "src/click/types.py (Python definitions, partial)",
+        "src/click/utils.py (Python definitions, partial)"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 35629,
+      "o200k_base": 8325,
+      "cl100k_base": 8281,
+      "files": [
+        "docs/handling-files.rst",
+        "src/click/__init__.py",
+        "src/click/types.py (Python definitions, partial)",
+        "src/click/utils.py (Python definitions, partial)",
+        "pyproject.toml",
+        "tests/conftest.py",
+        "src/click/_compat.py (Python outline, partial)",
+        "src/click/exceptions.py",
+        "src/click/globals.py",
+        "src/click/core.py (Python definitions, partial)"
+      ],
+      "missing_paths": []
+    }
+  }
+}

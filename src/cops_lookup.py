@@ -40,6 +40,8 @@ def add_lookups(commands):
                       help='lines on each side (default 2, use -C0 for exact ranges)')
     size.add_argument('-b', '--bare', action='store_true',
                       help='exact lines without text labels, merged in file order (JSON keeps labels)')
+    size.add_argument('-p', '--preview', type=positive_int, metavar='N',
+                      help='show the first and last N lines of each merged range, --save keeps all lines')
     size.add_argument('-s', '--scope', action='store_const', const='body',
                       help='read the smallest declaration enclosing each range, or the exact lines at module level')
     size.add_argument('-l', '--locations', dest='scope', action='store_const', const='locations',
@@ -161,7 +163,10 @@ def at(args):
     except FileNotFoundError:
         raise missing_file(path) from None
     with stream:
-        for last, raw in enumerate(stream, 1):
+        if target is not None and target > args.context + 1:
+            from cops_reads import skip_line_blocks
+            last = skip_line_blocks(stream, target - args.context - 1)
+        for last, raw in enumerate(stream, last + 1):
             line = raw.removesuffix(b'\n')
             match = hits < limit and (last == target if target is not None else needle in line)
             if match:
@@ -175,7 +180,8 @@ def at(args):
                 break
             previous.append((last, line))
 
-    records = [{'line': n, 'text': os.fsdecode(line), 'match': hit} for n, (line, hit) in rows.items()]
+    records = [{'line': n, 'text': line.decode('utf-8', 'surrogateescape'), 'match': hit}
+               for n, (line, hit) in rows.items()]
     result = {'file': str(path.absolute()), 'lines': records}
     lines = []
     prior = None
@@ -206,7 +212,7 @@ def location(value):
             ranges.append(line_range(part))
     if any(last is None for _, last in ranges):
         raise argparse.ArgumentTypeError('expected a line number or a closed range')
-    return Path(path).expanduser(), ranges
+    return path, ranges
 
 
 class GitBlobs:
@@ -268,7 +274,8 @@ class GitBlobs:
     def __exit__(self, *_):
         # There is no following header to reach on the last file. Closing
         # the pipe skips a potentially very large unrequested suffix.
-        if self.left and not self.pending:
+        # Windows does not report SIGPIPE. Drain there so Git can exit cleanly.
+        if self.left and not self.pending and os.name != 'nt':
             self.early = True
             self.output.close()
             return
@@ -283,15 +290,20 @@ class GitBlobs:
 
 def windows(args):
     if args.context is None:
-        args.context = 0 if args.bare else 2
+        args.context = 0 if args.bare or args.preview else 2
     if args.context < 0:
         raise CopsError('context must be nonnegative')
+    if args.git:
+        from cops_symbol import is_git_path
     grouped = {}
     for path, ranges in args.locations:
         if args.scope and any(start < 0 for start, _ in ranges):
             raise CopsError('enclosing declarations require explicit line numbers')
+        # Git paths must retain forward slashes and case even on Windows.
+        if not (args.git and os.name == 'nt' and is_git_path(path)):
+            path = Path(path).expanduser()
         grouped.setdefault(path, []).extend(ranges)
-    refs = sum(':' in str(path) for path in grouped) if args.git else 0
+    refs = sum(is_git_path(str(path)) for path in grouped) if args.git else 0
     if refs:
         return read_git_blobs(refs, lambda blobs: read_windows(args, grouped, blobs))
     return read_windows(args, grouped)
@@ -310,17 +322,31 @@ def read_git_blobs(refs, read):
                 code = read(blobs)
             except (EOFError, BrokenPipeError):
                 code = None
-        if code is None or proc.returncode and not (blobs.early and proc.returncode == -signal.SIGPIPE):
+        if code is None or proc.returncode and not (blobs.early and -proc.returncode == getattr(signal, 'SIGPIPE', None)):
             errors.seek(0)
             raise CopsError(errors.read(1200).decode(errors='replace').strip() or 'Git blob read failed') from None
         return code
 
 
+def preview_spans(spans, limit, gaps):
+    for first, last in spans:
+        if last - first + 1 <= 2 * limit:
+            yield first, last
+        else:
+            gaps[first] = (first + limit, last - limit)
+            yield first, first + limit - 1
+            yield last - limit + 1, last
+
+
 def read_windows(args, grouped, git=None):
+    from cops_reads import seek_tail, skip_line_blocks
+    if git:
+        from cops_symbol import is_git_path
     if args.scope:
         from cops_source import scope_windows
         return scope_windows(args, {str(p): ranges for p, ranges in grouped.items()}, git=git.source if git else None)
     blocks, lines, errors = [], [], []
+    full = [] if args.preview and getattr(args, 'save', None) else None
     for path, ranges in grouped.items():
         spans = []
         tail = 0
@@ -334,7 +360,7 @@ def read_windows(args, grouped, git=None):
             else:
                 spans.append((start, end))
         try:
-            stream = git.open(str(path)) if git and ':' in str(path) else path.open('rb')
+            stream = git.open(str(path)) if git and is_git_path(str(path)) else path.open('rb')
         except OSError as error:
             if git:
                 errors.append(f'{display(str(path))}: {error.strerror}')
@@ -345,11 +371,31 @@ def read_windows(args, grouped, git=None):
         except ValueError as error:
             errors.append(f'{display(str(path))}: {error}')
             continue
+        gaps = {}
         selected = []
-        recent = deque(maxlen=min(tail, sys.maxsize))
-        number = 0
+        number = truncated_end = 0
         with stream:
+            # Resolve a local tail before splitting so even overlapping previews
+            # can skip the middle. Git and pipes need a single forward pass.
+            if args.preview and full is None and tail and stream is not git and stream.seekable():
+                total = skip_line_blocks(stream, sys.maxsize)
+                stream.seek(0)
+                while spans and spans[-1][0] > total:
+                    spans.pop()
+                if total:
+                    first, last = max(1, total - tail + 1), total
+                    while spans and spans[-1][1] >= first - 1:
+                        start, end = spans.pop()
+                        first, last = min(start, first), max(end, last)
+                    spans.append((first, last))
+                tail = 0
+            defer_preview = full is not None or tail
+            if args.preview and not defer_preview:
+                spans = preview_spans(spans, args.preview, gaps)
+            recent = deque(maxlen=min(tail, sys.maxsize))
             for first, last in spans:
+                if not tail:
+                    number += skip_line_blocks(stream, first - number - 1)
                 rows = []
                 while number < last:
                     raw = stream.readline()
@@ -359,18 +405,32 @@ def read_windows(args, grouped, git=None):
                     if tail:
                         recent.append(raw)
                     if number >= first:
-                        rows.append(os.fsdecode(raw.removesuffix(b'\n')))
+                        rows.append(raw.removesuffix(b'\n').decode('utf-8', 'surrogateescape'))
                 if rows:
                     selected.append((first, rows))
                 if number < last:
+                    if rows:
+                        truncated_end = last
                     break
             if tail:
+                if stream is not git and stream.seekable():
+                    # Jump over a gap after the last range. An overlapping
+                    # suffix already starts in recent, so resume where we left off.
+                    start = stream.tell()
+                    numbered = not args.bare or getattr(args, 'json', False) or getattr(args, 'save', None)
+                    skipped = seek_tail(stream, tail, numbered)
+                    if stream.tell() > start:
+                        recent.clear()
+                        if numbered:
+                            number = skipped
+                    elif start:
+                        stream.seek(start)
                 for raw in iter(stream.readline, b''):
                     recent.append(raw)
                     number += 1
         if recent:
             first = number - len(recent) + 1
-            suffix = [os.fsdecode(raw.removesuffix(b'\n')) for raw in recent]
+            suffix = [raw.removesuffix(b'\n').decode('utf-8', 'surrogateescape') for raw in recent]
             while selected and selected[-1][0] >= first:
                 selected.pop()
             if selected and selected[-1][0] + len(selected[-1][1]) >= first:
@@ -378,6 +438,18 @@ def read_windows(args, grouped, git=None):
                 rows[first - start:] = suffix
             else:
                 selected.append((first, suffix))
+        if args.preview and defer_preview:
+            page = []
+            for first, rows in selected:
+                last = first + len(rows) - 1
+                if full is not None:
+                    full.append(dict(path=str(path), first=first, last=last, lines=rows))
+                # Match an unsaved preview even if the requested end is past EOF.
+                end = truncated_end if truncated_end and last == number else last
+                for left, right in preview_spans([(first, end)], args.preview, gaps):
+                    if left <= last:
+                        page.append((left, rows[left - first:right - first + 1]))
+            selected = page
         for i, (first, rows) in enumerate(selected):
             last = first + len(rows) - 1
             if not args.bare:
@@ -386,12 +458,18 @@ def read_windows(args, grouped, git=None):
                 lines.append(f'@@{first}-{last}')
             lines.extend(rows)
             blocks.append(dict(path=str(path), first=first, last=last, lines=rows))
+            if first in gaps:
+                start, stop = gaps[first]
+                stop = min(stop, number)
+                if start <= stop:
+                    lines.append(f'... {start}-{stop}')
+                    blocks[-1]['omitted'] = [start, stop]
         requested = max(end for _, end in ranges)
         if number < requested:
             errors.append(f'{display(str(path))}: {number} lines (requested {requested})')
     if errors and args.bare and not getattr(args, 'json', False):
         raise CopsError('\n'.join(errors))
-    return emit_search(args, 'blocks', blocks, lines, sources=grouped, error='\n'.join(errors))
+    return emit_search(args, 'blocks', blocks, lines, sources=grouped, error='\n'.join(errors), full=full)
 
 
 FRAME = re.compile(r'^  File "(.*)", line (\d+)(?:, in (.*))?$')

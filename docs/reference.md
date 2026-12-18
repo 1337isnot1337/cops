@@ -15,6 +15,8 @@
 
 ## Install in the agent shell
 
+For Windows, macOS or a Linux installation without a compiler, see [the portable Python CLI](portable.md).
+
 Build on Linux with a C17 compiler, Make and Python 3.11+. Reuse an existing installation if available. For a new install, keep the checkout outside any project so the links survive project cleanup.
 
 ```sh
@@ -32,8 +34,9 @@ For a persistent setup, check the agent’s startup `PATH`. If the install direc
 Save the following rule once in the active agent’s user instructions. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
 
 ```text
-Prefer cops for compact shell results. Use 8 WORDS to find commands,
-29 NAME for definitions and references, 51 for Git review and 26 for pytest.
+Batch related reads and edits. Run tests and review together when practical.
+Use cops for compact results. Try 29 NAME for definitions, 51 -u for Git review,
+26 for pytest and 8 WORDS if you need a command.
 ```
 
 - [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md` in `$CODEX_HOME` (default `~/.codex`). An existing nonempty `AGENTS.override.md` there takes precedence.
@@ -132,7 +135,9 @@ Saved files use an atomic replacement and mode 0600. Saving over a local input f
 
 Large selected values, comment bodies, file lists, and context passages are bounded on stdout. `--save` retains complete selected values/comments/passages and fetched file lists.
 
-Default text is capped at 6,000 characters. When the rendered text exceeds that budget, cops saves the complete rendered text in a private mode-0600 artifact under `$XDG_STATE_HOME/cops/output` and prints its path with the preview.
+Default text is capped at 6,000 characters. When the rendered text exceeds that budget, cops saves the complete rendered text under `$XDG_STATE_HOME/cops/output` and prints its path with the preview. On Unix these files use mode 0600. Set `COPS_TEXT_GZIP=1` to compress recovery files for long text. This leaves QA logs alone. The reported offset is one-based in the decompressed bytes. Follow the printed recovery command or use [Python](portable.md#compressed-output).
+
+When the command lists `--save-gz FILE`, you can use it in place of `--save FILE` for the same JSON with gzip compression. The option controls the format regardless of the file name. It requires zlib. For example, `510 -cn3 WARN service.log --save-gz warnings.json.gz` displays a page of three hits and saves every matching line. On ordinary explicit files this streams matches to disk, so memory use depends mostly on the current match and visible page.
 
 Per-field truncation still applies. `--save` is the route to full fetched data. JSON schemas and existing list/field limits are unchanged. Prefer default text for reading and `--json` when a caller needs to process fields.
 
@@ -155,6 +160,28 @@ A final `+N` gives the first unread selected line. Resume at that line and retai
 
 ## Source navigation and review shortcuts
 
+For a task that names modules, try `52 project.module` once, or feed the task on stdin with `52 -`. The command ranks regular source files, tests and documentation in the Git index. It skips symlinks, unmerged entries and untracked files. `552 -c5000 -` includes complete indexed files within a shared character limit. Check for working changes before relying on the indexed version. [The workflow report](../benchmarks/workloads.md) covers preloading this material and its token cost.
+
+For a Python release task without a file list, preview `52 --prompt --related -`. Starting from matching Python modules, the command considers static top-level imports within the source tree. It follows shared or named dependencies one step further, for two steps at most. It also looks for project metadata, pytest setup and documentation. A large module can contribute a named definition or an outline. The same path and character limits apply. Review the whole prompt for sensitive data, especially configuration and test setup. Dynamic imports, local changes and project conventions can require more context.
+
+For example, `Change output format` might match a file named `format.py`. That word alone no longer pulls in the file's dependencies or project guides. Ask for `Change format.py` to make the match explicit. One- and two-word requests still support module shorthand. The [checked task preview](checked-tasks.md#preview-first) can list selected paths and sizes without displaying the task or file contents.
+
+Without a strong module match or explicit includes and excerpts, `--related` also looks for clusters of task words in indexed code. It can suggest up to three files. This search skips partial clones, common test and vendor folders, files over 400,000 bytes, and indexes with over 256 eligible paths or over 4 MiB of eligible blobs. It relies on English word fragments and approximate definition boundaries. Short requests often yield only paths. For a long guide, quoting an exact command in backticks can locate a matching example. Check the selected lines before sending the prompt. Use `--include` or `--excerpt` to require a specific file.
+
+When the task names a definition in a large module, the selector can include the imported functions it uses, local constructors and related methods. It can also show just the relevant package exports, compatibility settings and lines near guide headings. Partial selections carry a label. Use `--include` for a file that must be present in full or `--excerpt` for exact ranges.
+
+`52 --prompt --excerpt src/io.c 10-20,45,-5 -` includes indexed lines 10 through 20, line 45 and the last five lines. This works for any regular indexed UTF-8 text file up to 400,000 bytes. The numbers refer to the **index**. The command merges adjacent and overlapping spans, fails if a requested line does not exist and labels the selected lines. Repeat the flag to add ranges from other files or named Python definitions from the same module.
+
+To prepare a task before starting an agent, run `52 --prompt -` with the task on stdin. This prints the full task, batching guidance and matching indexed source locally, even when the text exceeds the usual preview limit. The defaults are `-n10 -c18000`. Avoid combining it with `--save` or `--json`. Review the prompt for sensitive content before sharing. If no files match, it still prints the task and guidance.
+
+`52 --prompt --compact -` checks Git status, prefers qualified module matches and can include Python outlines and short documentation excerpts marked as partial. `--include PATH` prioritizes a regular indexed file using its exact path relative to the current directory. Repeat the flag to request several files. With a source budget, every requested file must fit in full as UTF-8 text. Without one it only lists paths. The [checked task helper](checked-tasks.md) also supports a local preview and can run caller-supplied checks after a separate agent edits a clean checkout.
+
+Use `52 --prompt --excerpt src/io.py Writer.close -n1 -` for a known Python definition. This enables compact mode. Repeat `--excerpt PATH TERM` for more definitions or files. Names are case-sensitive. An unqualified name selects every matching declaration. When no declaration matches, the command includes complete functions that contain the word, including in comments and strings. It keeps decorators, labels source ranges and emits overlapping definitions once. Each selected module must be an indexed UTF-8 `.py` file up to 400,000 bytes that the current interpreter can parse. A missing term, a conflicting `--include` for the same path or insufficient budget fails the whole prompt. Imports and module constants can be outside the selected ranges.
+
+Use `51 -u` to check new files alongside tracked changes. It includes nonignored files, line counts, byte sizes and Git whitespace diagnostics. Patches and symbol summaries cover tracked changes only. Use `-g` to narrow the paths. The check refuses nonregular new files, changes during inspection, more than 256 new files, more than 32 MiB, or excessive potential diagnostic output. It cannot be combined with `--range` or `--staged`.
+
+Use `114 -p3 FILE:10-900` for the first and last three lines of each merged range. There is no added context. The text marks each skipped interval and `614` records it in `omitted`. Pass the gap to `114 -C0` to retrieve it. `--save` includes the full requested lines in the saved JSON. A range beyond EOF still returns a partial result and exit 2 when lines are available. Preview endpoints refer to the requested range.
+
 In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree changes, whitespace checks and recent commits. `51 -p` includes patch hunks. For a name in an unfamiliar project, `29 NAME` finds the definitions and nearby uses across source files.
 
 `8 -o git review` finds the review command and its flags. `8 10 28 29 51 113 115 116 125` returns all eight argument lists in one call.
@@ -164,11 +191,11 @@ In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree cha
 Run these examples from the cops checkout. For `113`, install the [optional Markdown parser](#optional-parsers-and-rebuilds). Use a JSON file named `results.json` with a `workflows` array for the last three JSON examples.
 
 ```sh
-28 -l -m diff cops.py
-29 -s diff_scopes,read_diff cops.py src/cops_review.py
-10 -wC2 read_diff cops.py
-10 -lc read_diff cops.py src/cops_review.py
-114 cops.py:1,7-10 src/cops_review.py:1-4 -C1
+28 -l -m diff src/cops_core.py
+29 -s diff_scopes,read_diff src/cops_core.py src/cops_review.py
+10 -wC2 read_diff src/cops_core.py
+10 -lc read_diff src/cops_core.py src/cops_review.py
+114 src/cops_core.py:1,7-10 src/cops_review.py:1-4 -C1
 113 docs/reference.md 'Concise local QA'
 115 results.json workflows
 116 results.json -p workflows task tokens.output -n3
@@ -204,6 +231,7 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 - `28 [PATH ...]` lists signatures and ranges. Use `28 -l` for names and coordinates only. `-m TEXT` filters qualified names, ignoring case. Use `-s N` for the next page of 60 declarations or change the page size with `-n`.
 - `29 NAME[,NAME...] [PATH ...]` accepts a short name or a qualified suffix such as `Client.read` or `Client::read`. It shows up to six bodies and eight reference lines outside matching bodies. Use `-n N` for more bodies, `-r0` to skip references or `-a` for all reference lines. `29 -l` groups reference locations by scope and omits source text. `29 -s` prints signatures and reference lines. `529` includes paths and enclosing names. References match the final identifier lexically, so comments, strings and unrelated uses can appear. Use `27` for a known Python file when only the definition matters.
+- `[above]` in `10 -S` or `29` means the same source lines are already visible inside an enclosing definition. The nested name and range remain visible. The JSON output keeps full bodies.
 - `28` and `29` read current files without importing the inspected program. Directory searches use ripgrep ignore rules. Narrow the search with paths, `-g GLOB` or `--hidden`. Explicit files are read directly. Python uses its AST. Local Tree-sitter parsers cover C, C++, Go, Rust, Java, JavaScript, TypeScript, TSX, C#, Ruby and Bash. Ranges cover physical lines, which may include another declaration on the same line. Syntax trees are best effort for macros and incomplete code. A `?` after a range marks an incomplete parse. There is a 4 MiB limit per source file.
 - `--save FILE` on `28` or `29` keeps all matches before paging or limits. `-r0` still disables reference collection. Missing names return 1. Unreadable, oversized or invalid Python input returns 2 with partial results when available.
 
@@ -228,6 +256,7 @@ For large Python modules, COPS can parse one section at a time and release funct
 - `51 -S` groups these ranges by the smallest enclosing declaration on each side of the diff. For example, `-18 +20 Client.read` means a deletion at line 18 and an addition at line 20 within `Client.read`. Renamed declarations get separate entries. `<module>` means outside a declaration. `?` marks a partial parse. `<unresolved>` keeps the ranges when a source exceeds 4 MiB, parsing fails or the working copy no longer matches Git’s content. Other file types keep the plain ranges. `551 -S` adds `symbols` with `name`, `old`, `new` and any `incomplete` or `unresolved` flags. Use `--staged`, `--range` and `-g` as with `-L`.
 - `51 -g src -g tests -p -l2` limits status, changes, checks, patch and history to the selected Git pathspecs. Paths are relative to the worktree root, even from a subdirectory. Quote globs. The `paths` heading and `pathspecs` JSON field identify the scope of a clean or passing result. The same filter works with `50` and `153`.
 - `12 42` lists paths in a PR, `12 @main` lists those changed by a remote commit and `13 HEAD` lists the local Git tree. Add a literal substring to filter names. Add `-n20` for the total and first page, `-n0` for only the total, or `-s20 -n20` for the next page. `-s` alone uses a page of 40. A final `+ -s N` gives the next offset. `--save FILE` keeps all matching paths. On a GitHub file limit warning, counts cover only the paths GitHub returned.
+- `12` and `93` request PR filenames through [GitHub CLI GraphQL pagination](https://cli.github.com/manual/gh_api). `12 42 -n0` without a filter or save requests the PR’s `changedFiles` count directly. Matching, saving and paging still load all available names. On a host without GraphQL access, add `--use-rest` to use the PR files endpoint. Failed requests stop without automatically retrying. Commit reads always use REST.
 - `37 HEAD HEAD~1 HEAD:README.md` resolves several objects in order. Use `42 -f` or `51 -f` for full commit IDs. In a full review, `@` in the history stands for the reviewed commit already printed in the heading.
 
 ### Markdown and JSON
@@ -392,7 +421,7 @@ Nine fixture workflows took **1,346 tokens through the shell CLI versus 2,852 wi
 
 The cops-owned profile uses batch authentication, an 8-second connection timeout, keepalives, and `ControlMaster=auto` with a 60-second idle persistence period. It inherits existing SSH aliases/keys and does not edit SSH configuration.
 
-Sockets live in a private, ownership-checked `cops-ssh-UID` directory under `$XDG_RUNTIME_DIR` or `/tmp`. `--no-reuse` disables this profile's connection sharing.
+Sockets live in a private, ownership-checked `cops-ssh-UID` directory under `$XDG_RUNTIME_DIR` or the system temporary directory. Cops opens a fresh connection on Windows, when the socket path is too long, or when you pass `--no-reuse`.
 
 `--timeout` bounds the client operation and pipe draining (60 seconds by default for explicit SSH commands), including when its parent exits before local child processes release their pipes. Cleanup signals only the local process group created for that call.
 

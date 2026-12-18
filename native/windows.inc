@@ -21,7 +21,7 @@ static void scope_hits(struct output *out, const struct window_file *file, uint6
 }
 
 static void emit_scope(struct output *out, struct text_window *w, const struct declaration *d, char **lines,
-                       const struct window_file *file, uint64_t hits) {
+                       const struct window_file *file, uint64_t hits, bool above) {
     if (out->json) {
         append(out, "%s{\"path\":", w->emitted ? "," : "");
         write_json_string(out, w->path);
@@ -49,8 +49,8 @@ static void emit_scope(struct output *out, struct text_window *w, const struct d
             append(out, ":");
             scope_hits(out, file, hits);
         }
-        append(out, " %s\n", d->name ? d->name : "<module>");
-        if (lines)
+        append(out, " %s%s\n", d->name ? d->name : "<module>", above ? " [above]" : "");
+        if (lines && !above)
             for (long n = d->first; n <= d->last && !out->overflow; ++n) append(out, "%s\n", lines[n]);
     }
     w->emitted = true;
@@ -108,8 +108,12 @@ static bool read_scopes(int dir, hash_bytes_fn hash, struct window_file *file, b
         if (k == used) seen[used++] = best;
         if (mark) hits[k] |= UINT64_C(1) << i;
     }
-    for (size_t k = 0; k < used && !out->overflow; ++k)
-        emit_scope(out, w, &seen[k], lines, file, hits[k]);
+    const struct declaration *shown = NULL;
+    for (size_t k = 0; k < used && !out->overflow; ++k) {
+        bool above = lines && !out->json && nested_body(shown, &seen[k]);
+        emit_scope(out, w, &seen[k], lines, file, hits[k], above);
+        if (!above) shown = &seen[k];
+    }
     ok = !out->overflow;
 done:
     free(lines);

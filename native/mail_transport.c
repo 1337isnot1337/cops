@@ -213,6 +213,8 @@ json_t *cops_mail_rpc(const char *url, const char *method, json_t *params) {
         if (!mail_header(&headers, auth)) goto done;
     }
     if (curl_easy_setopt(curl, CURLOPT_CURLU, endpoint) ||
+        /* Let curl negotiate only supported codings. mail_write still caps decoded bytes. */
+        curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "") ||
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers) ||
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body) ||
         curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1) ||

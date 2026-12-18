@@ -181,6 +181,12 @@ static void prefix_string(struct json_prefix *p, yyjson_val *v) {
         p->chars += 2 + (ascii_bytes(s, length) ? length : render_chars(s));
         return;
     }
+    if (length >= 32768 && yyjson_get_subtype(v) == YYJSON_SUBTYPE_NOESC && ascii_bytes(s, length)) {
+        prefix_ascii(p, "\"", 1);
+        prefix_ascii(p, s, length);
+        prefix_ascii(p, "\"", 1);
+        return;
+    }
     prefix_ascii(p, "\"", 1);
     for (size_t i = 0; i < length;) {
         unsigned char c = (unsigned char)s[i];

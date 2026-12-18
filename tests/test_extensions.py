@@ -53,7 +53,8 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(json.loads(data['stdout']), [str(directory), value])
         options = json.loads((self.root / 'ssh-args.json').read_text())
         self.assertEqual(options[-2:], ['fixture', 'bash -s'])
-        self.assertIn('BatchMode=yes', options); self.assertIn('ControlMaster=auto', options)
+        self.assertIn('BatchMode=yes', options)
+        self.assertIn('ControlMaster=auto' if data['connection_reuse'] else 'ControlMaster=no', options)
         self.assertEqual(Path(data['stdout_log']).stat().st_mode & 0o777, 0o600)
 
     def test_ssh_separator_without_leaf_output_options(self):
@@ -104,6 +105,23 @@ class ExtensionTests(unittest.TestCase):
         self.assertIn('hostname', data['remote'])
         self.assertEqual(json.loads(saved.read_text())['values']['text'], 'x' * 4000)
         self.assertFalse((self.root / '.local/lib/cops').exists())
+        log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
+        wire = log.read_bytes()
+        self.assertIn('cops_zlib', json.loads(wire))
+        self.assertEqual(cops_remote.worker_packet(wire)['raw'], json.loads(saved.read_bytes()))
+
+    def test_worker_keeps_incompressible_response_plain(self):
+        import random
+        alphabet = ''.join(c for c in map(chr, range(32, 127)) if c not in '"\\')
+        text = ''.join(random.Random(71).choices(alphabet, k=4000))
+        source = self.root / 'random.json'
+        source.write_text(json.dumps({'text': text}))
+        result = self.invoke('503', source, 'text', '--host', 'fixture', '--chars', '5000')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
+        wire = log.read_bytes()
+        self.assertNotIn('cops_zlib', json.loads(wire))
+        self.assertEqual(cops_remote.worker_packet(wire)['result']['values']['text'], text)
 
     def test_worker_large_fields_are_not_limited_by_one_exec_argument(self):
         import random
@@ -114,7 +132,7 @@ class ExtensionTests(unittest.TestCase):
         script = cops_remote.worker_script(args)
         result = subprocess.run(['bash', '-s'], input=script, capture_output=True, env=self.env, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr[:200])
-        packet = json.loads(result.stdout)
+        packet = cops_remote.worker_packet(result.stdout)
         self.assertEqual(packet['result']['values'], {key: 42})
         self.assertEqual(packet['lines'], [])
 
@@ -130,6 +148,18 @@ class ExtensionTests(unittest.TestCase):
         log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
         self.assertLess(log.stat().st_size, source.stat().st_size // 3)
         self.assertEqual(cops_remote.worker_packet(log.read_bytes())['raw']['values']['rows'], rows)
+
+    def test_worker_compresses_the_full_save_locally(self):
+        import gzip
+        source = self.root / 'input.json'
+        source.write_text(json.dumps({'large': 'x' * 12000}))
+        dest = self.root / 'local.json.gz'
+        r = self.invoke('503', source, 'large', '--host', 'fixture', '--chars', '8', '--save-gz', dest)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(json.loads(r.stdout)['values']['large']['truncated'])
+        result = json.loads(gzip.decompress(dest.read_bytes()))
+        self.assertEqual(result['values']['large'], 'x' * 12000)
+        self.assertIn('remote', result)
 
     def test_worker_packet_rejects_damaged_and_oversized_records(self):
         import base64
@@ -147,12 +177,30 @@ class ExtensionTests(unittest.TestCase):
             with self.assertRaisesRegex(cops.CopsError, 'protocol record limit'):
                 cops_remote.worker_packet(wrap(packed))
 
+    def test_remote_journal_sends_text_once_and_preserves_warnings(self):
+        journal = self.bin / 'journalctl'
+        journal.write_text("#!/bin/sh\nprintf 'first record\\nsecond\\n\\n'\nprintf 'warning\\n' >&2\n")
+        journal.chmod(0o755)
+        saved = self.root / 'journal.json'
+        response = self.invoke('service', 'log', 'fixture', '--host', 'fixture', '--save', saved)
+        self.assertEqual(response.returncode, 0, response.stderr)
+        self.assertEqual(response.stdout, f'first record\nsecond\n\nwarning\nSaved: {saved}\n')
+        log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
+        raw = log.read_bytes()
+        self.assertEqual(raw.count(b'first record'), 1)
+        packet = cops_remote.worker_packet(raw)
+        self.assertEqual(packet['lines'], ['first record\nsecond\n', 'warning'])
+        self.assertEqual(json.loads(saved.read_bytes()), packet['result'])
+        for result in ({}, {'text': [], 'warning': ''}, {'text': 'ok', 'warning': None}):
+            with self.assertRaises(cops.CopsError):
+                cops_remote.worker_packet(json.dumps(dict(cops_packet=1, result=result, lines='journal')))
+
     def test_worker_index_falls_back_as_a_unit_after_edits_or_damage(self):
         source = Path(cops.__file__).resolve().parent
         index = self.root / 'build/worker-index.json'
         index.parent.mkdir()
         index.write_bytes(subprocess.check_output([sys.executable, source / 'native/worker_index.py']))
-        modules = {'cops': 'cops.py', 'cops_inspect': 'src/cops_inspect.py'}
+        modules = {'cops': 'src/cops_core.py', 'cops_inspect': 'src/cops_inspect.py'}
         (self.root / 'src').mkdir()
         for path in modules.values():
             shutil.copyfile(source / path, self.root / path)
@@ -217,7 +265,7 @@ esac""",
                 result = subprocess.run(['/bin/bash', '-s'], input=script, capture_output=True,
                                         env={**self.env, 'PATH': str(self.bin)}, timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr[:200])
-                self.assertEqual(json.loads(result.stdout)['result'][key], expected)
+                self.assertEqual(cops_remote.worker_packet(result.stdout)['result'][key], expected)
 
     def test_remote_job_exit_and_read_errors(self):
         source = self.root / 'result.json'; source.write_text('{"status":"cancelled"}')

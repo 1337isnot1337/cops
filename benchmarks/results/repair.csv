@@ -1,0 +1,7 @@
+study,task,arm,ok,launches,calls,cached,uncached,output,total,other,elapsed_ms,prompt_bytes,model_ms
+repair,count1,without_file,1,1,2,45029,19122,636,64787,19758,66590,4944,21820
+repair,count1,with_file,1,1,3,72416,21255,1294,94965,22549,77630,11574,39340
+repair,count2,with_file,1,1,4,106083,24467,1443,131993,25910,80740,11574,43540
+repair,count2,without_file,1,1,2,45288,20825,602,66715,21427,64280,4944,26760
+focused,count1,with_guidance,1,1,0,7296,8189,744,16229,8933,60390,11766,22380
+focused,count2,with_guidance,1,1,2,47647,19889,582,68118,20471,48320,11766,22980

@@ -36,12 +36,16 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Count matching lines or paths without a preview | `10 -n0 PATTERN DIR` or `21 -n0 PATTERN DIR` |
 | Count matching lines and get locations | `10 -lc WORD DIR` |
 | Read several locations, merging overlap | `114 FILE:3,7-12 OTHER:26` |
+| Preview just the edges of each range | `114 -p3 FILE:10-900` shows the first and last three lines. `... 13-897` identifies the gap. |
 | Compare a commit, index and working file in one read | `114 -G HEAD:FILE:42 :FILE:43 FILE:43` |
 | Count matching filenames and show the first page | `21 -cn20 PATTERN DIR` |
 | Count paths in a PR or a local tree | `12 42 -n0` or `13 HEAD -n0` |
 | Inspect failed and active jobs with their step names | `85 owner/repo 42 -q` |
 | Follow changes on a branch | `86 owner/repo -b main -q` |
 | Get changed line ranges without patch text | `51 -L` or `551 -L` for JSON |
+| Check tracked and new files in one call | `51 -u` includes sizes, added lines and whitespace checks for nonignored new files. |
+| Find source, tests and docs named in a task | `52 package.module` or `52 - < task.txt` searches the Git index. |
+| Get related indexed code in the current conversation | `52 -xr package.module` or `52 -x --excerpt src/io.py Writer.close` |
 | Find which functions changed, including renamed or deleted ones | `51 -S` or `551 -S` for JSON |
 | Review only the paths you worked on | `51 -p -l2 -g PATH -g OTHER` |
 | Review a checkout with the latest three commits | `51 -l3` |
@@ -55,7 +59,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Preview three unread messages and keep them unread | `170 -b 3` |
 | Get a count for each file in order | `125 FILE...` |
 
-Text previews over 6,000 characters give the first unread byte. Use the printed `tail -c+N` with the full text path to avoid repeating the preview. A per-command limit still applies. Use `--save FILE` to keep a structured result and check the exit status for missing data.
+Text previews over 6,000 characters give the first unread byte. Use the printed recovery command with the full text path to avoid repeating the preview. A per-command limit still applies. Use `--save FILE` to keep a structured result or `--save-gz FILE` for the same JSON compressed with gzip. Check the exit status for missing data. `COPS_TEXT_GZIP=1` compresses long text recovery files separately.
 
 ## Agent Mail
 
@@ -81,7 +85,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `24 FILE [RANGE ...]` | Consecutive identical log lines with source coordinates. Combine ranges; `+N` gives the first unread selected line. |
 | `27 NAME[,NAME...] FILE...` | Python definitions with exact line ranges and decorators. A bare name finds all matches; use `Class.method` to select one. Text previews long bodies. `527` returns full source. For already-known ranges, `sed` or `11` avoids parsing. |
 | `25 LOG` | Innermost recorded location, exception headline and first displayed source line. Use `20 LOG` for the headline and location alone. |
-| `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. Add `-n20` for a total and the first 20 matches. The file limit warning applies to the original list. |
+| `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. Add `-n20` for the total and first 20 matches. `12 1192 -n0` requests only the count. Use `--use-rest` if GraphQL is unavailable. |
 | `12 @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
 | `13 [REV] [TEXT]` | File paths in a local Git tree. `13 HEAD .lean -s10 -n5` shows matches 11–15. On both `12` and `13`, `-n0` gives just the count and `--save FILE` retains all matches. |
 | `14 1192 [BUCKET]` | Check names and states. Select `fail`, `pending`, `cancel`, `pass` or `skipping`. A numeric prefix gives the number of consecutive identical checks. The command preserves the native check exit status. |
@@ -127,6 +131,13 @@ Run these from the checkout. Paths in results containing control characters are 
 | `46` | All registered worktree paths, including linked worktrees. |
 | `50 [DIR] [-g PATH]` | Diff statistics and whitespace checks. `-g` accepts a Git pathspec relative to the root. Repeat to select more paths. `153` applies the same check to staged changes. |
 | `51 [DIR]` | Branch and abbreviated commit, changed paths, staged and unstaged counts, untracked paths and whitespace checks. `-l N` adds recent commits, `-p` adds hunks, `-U0` shows zero context, `-L` gives old and new line ranges only. `-g PATH` limits the entire review, including history. `-f` prints full IDs and uses `@` for the reviewed commit in history. `--range BASE...HEAD` reviews a branch diff. Exit 1 flags conflicts or failed checks. |
+| `52 WORD ...` | Rank source and documentation paths from the Git index below the current directory. Use `-` to read a task on stdin. `-n N` limits candidates (default 16, maximum 100). `-c N` includes complete UTF-8 files that fit in a shared character budget (maximum 100,000). `552` returns JSON. |
+| `52 -x WORD ...` | Return compact Git index excerpts with a working tree status line. Omits the task and workflow instructions. Add `-r` for related code. With `--include` or `--excerpt` you may omit the words. Plain text only, defaults to `-n10 -c18000` without preview truncation. Exit 1 means no paths matched. |
+| `52 --prompt -` | Print a complete local task prompt with indexed source, bypassing preview truncation. Defaults to `-n10 -c18000`. Review before sharing. Use plain text only. |
+| `52 --prompt --compact -` | Check Git status, outline Python tests and large modules, and shorten long documents. Repeat `--include PATH` to keep specific indexed files whole. See [checked tasks](docs/checked-tasks.md) for caller-run tests and Git checks. |
+| `52 --prompt --excerpt src/io.py Writer.close -` | Attach a complete indexed Python definition with its line range. Repeat for more names. Use `-n1` to restrict the prompt to that one file. |
+| `52 --prompt --excerpt src/io.c 3-9,48-55 -` | Attach exact line ranges from any indexed UTF-8 text file. Ranges are inclusive and overlapping lines appear once. |
+| `52 --prompt --related -` | Follow local Python imports and consider tests, metadata and guides. Without named modules, search small indexed trees for matching code. Review before sharing. |
 
 ## Source and filesystem
 
@@ -193,7 +204,7 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 | `76 NUMBER -cu -n2 -m160` | Total, permalinks and two recent comment previews of up to 160 characters. `--save FILE` keeps the complete fetched comments. |
 | `79 OWNER/REPO NUMBER [-n N] [-m N]` | Issue details and recent comments with a configurable body preview. |
 | `90 NUMBER` | Full pull request body. |
-| `93 NUMBER` | Changed paths across the pages returned by GitHub’s pull request files endpoint. |
+| `93 NUMBER` | Changed PR paths across every page. Requests only names by default. Use `--use-rest` if GraphQL is unavailable. |
 | `94 NUMBER` | Reviewer, state and submission time per review returned by `gh pr view`. |
 | `92 NUMBER` | Base and head branch names. |
 | `91 NUMBER` | Full head commit ID. |

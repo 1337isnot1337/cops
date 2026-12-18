@@ -1,12 +1,17 @@
 import contextlib
+import gc
+import gzip
 import io
 import json
 import os
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import weakref
 
 import cops
 import cops_tables
@@ -75,11 +80,88 @@ class TableTests(unittest.TestCase):
                          'a\tb\tc\td\tz\nnull\t"null"\t"s\\tt\\n"\tfalse\t?\n')
         data = json.loads(self.run_cli('616', 'cells.json', 'e', '--chars', '8', '--save', 'out'))
         self.assertEqual(data['rows'][0]['e']['total_chars'], 302)
-        self.assertEqual(json.loads(Path('out').read_text())['rows'][0]['e'], '🎹'*300)
-        self.assertEqual(Path('out').stat().st_mode & 0o777, 0o600)
-        Path('link').symlink_to('cells.json')
-        self.run_cli('116', 'cells.json', 'a', '--save', 'link', status=2)
-        self.assertTrue(Path('link').is_symlink())
+        self.assertEqual(json.loads(Path('out').read_bytes())['rows'][0]['e'], '🎹'*300)
+        if os.name == 'posix':
+            self.assertEqual(Path('out').stat().st_mode & 0o777, 0o600)
+            Path('link').symlink_to('cells.json')
+            self.run_cli('116', 'cells.json', 'a', '--save', 'link', status=2)
+            self.assertTrue(Path('link').is_symlink())
+
+    def test_wide_jsonl_pages_quote_before_clipping_and_save_full_values(self):
+        prefix = 'ab🎹cdefg' + 'x' * 65536
+        endings = ('', ' ', '\u2009', '\u200b!', '\t!')
+        rows = [{'id': i, 'body': prefix + endings[i % 5], 'tag': ('?', 'null', None, '', 'ok')[i % 5]}
+                for i in range(20)]
+        with Path('wide.jsonl').open('w', encoding='utf-8') as f:
+            for row in rows:
+                print('{"keep":false,"body":"skip"}', file=f)
+                print(json.dumps(dict(row, keep=True), ensure_ascii=False), file=f)
+        args = ('--chars', '8', 'wide.jsonl', 'id', 'body', 'tag')
+        self.assertEqual(self.run_cli('116', '-n2', *args, fast=True),
+                         'id\tbody\ttag\n?\tskip\t?\n0\tab🎹cdefg…\t"?"\n...\n')
+        args = ('-n5', '-w', 'keep=true', *args)
+        header = '20 rows\nid\tbody\ttag\n'
+        for flag, start in (('-c', 0), ('-tc', 15)):
+            page = (f'{start}\tab🎹cdefg…\t"?"\n{start+1}\t"ab🎹cdef…\t"null"\n'
+                    f'{start+2}\t"ab🎹cdef…\tnull\n{start+3}\t"ab🎹cdef…\t""\n{start+4}\t"ab🎹cdef…\tok\n')
+            text = header + ('...\n' + page if start else page + '...\n')
+            self.assertEqual(self.run_cli('116', flag, *args, fast=True), text)
+            data = json.loads(self.run_cli('616', flag, *args, fast=True))
+            self.assertEqual((data['total'], data['more']), (20, True))
+            selected = rows[start:start + 5]
+            self.assertEqual(data['rows'], [
+                dict(row, body={'truncated': True, 'preview': '"ab🎹cdef', 'total_chars': len(prefix) + extra})
+                for row, extra in zip(selected, (2, 3, 3, 4, 5))])
+            dest = Path('saved')
+            if start:
+                out = json.loads(self.run_cli('616', flag, *args, '--save-gz', str(dest)))
+                self.assertEqual(out, dict(data, saved_to=str(dest.absolute())))
+                raw = gzip.decompress(dest.read_bytes())
+            else:
+                out = self.run_cli('116', flag, *args, '--save', str(dest))
+                self.assertEqual(out, text + f'Saved: {dest.absolute()}\n')
+                raw = dest.read_bytes()
+            self.assertEqual(json.loads(raw), dict(data, rows=selected))
+
+    def test_quoted_previews_bound_serialization_even_when_clipping_an_escape(self):
+        payload = 'x' * 65536
+        Path('quoted.jsonl').write_text(json.dumps({'body': 'δ\x01' + payload, 'log': payload + '\n'}))
+        compact = cops_tables.compact
+
+        def encode(value):
+            if isinstance(value, str):
+                self.assertLessEqual(len(value), 6)
+            return compact(value)
+
+        with patch.object(cops_tables, 'compact', encode):
+            self.assertEqual(self.run_cli('116', '--chars', '6', 'quoted.jsonl', 'body', 'log', fast=True),
+                             'body\tlog\n"δ\\u00…\t"xxxxx…\n')
+
+    def test_json_preview_counts_every_escape_and_unicode_across_blocks(self):
+        value = ('\t🎹\n' + ''.join(map(chr, range(256))) + '\udfff') * 517
+        text = json.dumps(value, ensure_ascii=False)
+        for chars in (1, 3, 11, 65535):
+            self.assertEqual(cops.bounded(value, chars),
+                             dict(truncated=True, preview=text[:chars], total_chars=len(text)))
+
+    def test_wide_jsonl_previews_release_earlier_values_during_scan(self):
+        class Body(str):
+            pass
+
+        def records(path, tail):
+            refs = []
+            for _ in range(16):
+                body = Body('x' * 65536)
+                refs.append(weakref.ref(body))
+                yield {'body': body}
+            gc.collect()
+            self.assertFalse(any(ref() is not None for ref in refs[:-2]))
+
+        Path('wide.jsonl').touch()
+        for mode in ('116', '616'):
+            with self.subTest(mode=mode), patch.object(cops_tables, 'records', records):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cops.main([mode, '-cn16', '--chars', '8', 'wide.jsonl', 'body']), 0)
 
     def test_ndjson_recovers_split_utf8_records_and_tail_skips_earlier_data(self):
         rows = list(self.rows)
@@ -104,6 +186,38 @@ class TableTests(unittest.TestCase):
                 expected.append((start, line))
                 start += len(line) + 1
             self.assertEqual(list(cops_tables.reverse_lines(io.BytesIO(data))), expected[::-1])
+
+    def test_log_rows_preserve_split_crlf_blanks_and_unterminated_blocks(self):
+        first = b'a' * (65536 - 1) + b'\r'
+        last = b'b' * (3 * 65536)
+        data = first + b'\n\n \r\n' + last
+        expected = [(0, first), (65537, b''), (65538, b' \r'), (65541, last)]
+        self.assertEqual(list(cops_tables.log_rows(io.BytesIO(data), False)), expected)
+        self.assertEqual(list(cops_tables.log_rows(io.BytesIO(data), True)), expected[::-1])
+
+    def test_split_invalid_record_reports_start_byte_from_either_end(self):
+        path = Path('broken.jsonl')
+        prefix = '"🎹"\r\n\n'.encode()
+        broken = b'{"body":"' + b'x' * (2 * 65536) + b'", "id":]}\r'
+        path.write_bytes(prefix + broken + b'\n{}')
+        with self.assertRaises(json.JSONDecodeError) as error:
+            json.loads(broken)
+        for tail in (False, True):
+            with self.assertRaises(cops.CopsError) as caught:
+                list(cops_tables.records(path, tail))
+            self.assertEqual(str(caught.exception), f'{path} byte {len(prefix)}: {error.exception}')
+
+    def test_split_record_limit_excludes_only_newline(self):
+        path = Path('limit.jsonl')
+        limit = 2 * 65536
+        row = b'"' + b'x' * (limit - 2) + b'"'
+        with patch.object(cops_tables, 'MAX_JSON_BYTES', limit):
+            for tail in (False, True):
+                path.write_bytes(row + b'\n')
+                self.assertEqual(list(cops_tables.records(path, tail)), ['x' * (limit - 2)])
+                path.write_bytes(row + b'\r\n')
+                with self.assertRaisesRegex(cops.CopsError, 'byte 0: JSON Lines record exceeds 32 MiB'):
+                    list(cops_tables.records(path, tail))
 
     def test_sparse_log_scans_from_both_ends_and_across_long_records(self):
         marker = b'{"tag":true,"owner":{"id":2},"name":"other"}'
@@ -168,13 +282,18 @@ class TableTests(unittest.TestCase):
         self.run_cli('116', '-p', 'data', 'empty.jsonl', 'x', status=2)
 
     def test_non_files_and_excessive_nesting_fail_cleanly(self):
-        Path('deep.json').write_text('[' * 100000 + '0' + ']' * 100000)
+        # CPython 3.14 can parse 100,000 levels on runners with larger stacks.
+        depth = 1_000_000
+        Path('deep.json').write_text('[' * depth + '0' + ']' * depth)
         self.run_cli('115', 'deep.json', status=2)
         self.run_cli('116', 'deep.json', 'item', status=2)
-        os.mkfifo('stream.jsonl')
+        if not hasattr(os, 'mkfifo'):
+            Path('stream.jsonl').mkdir()
+        else:
+            os.mkfifo('stream.jsonl')
         for name in ('115', '116'):
             args = ['stream.jsonl'] + (['field'] if name == '116' else [])
-            p = subprocess.run([BINARY.parent.parent / 'cops.py', name, *args],
+            p = subprocess.run([sys.executable, BINARY.parent.parent / 'cops.py', name, *args],
                                capture_output=True, timeout=5)
             self.assertEqual(p.returncode, 2)
             self.assertIn(b'regular file', p.stderr)

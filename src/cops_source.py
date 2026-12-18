@@ -134,8 +134,9 @@ def source_paths(args, terms, candidates=None):
     if candidates is not None:
         return source_files(candidates)
     if getattr(args, 'git', False):
+        from cops_symbol import is_git_path
         for path in args.paths:
-            if ':' not in path and not os.path.isfile(path):
+            if not is_git_path(path) and not os.path.isfile(path):
                 raise ValueError(f'{path}: -G requires explicit files')
             if not language(path):
                 raise ValueError(f'{path}: unsupported source type')
@@ -386,7 +387,7 @@ def plain_scope(operands, json_mode, budget, candidates=None):
     scope, trailing = None, False
     blobs = None
     if candidates is not None:
-        from cops_symbol import captured_blobs
+        from cops_symbol import captured_blobs, is_git_path
         blobs = captured_blobs(candidates)
     for word in operands:
         if word.startswith('-'):
@@ -418,7 +419,7 @@ def plain_scope(operands, json_mode, budget, candidates=None):
                 return None
             ranges.append((first, last))
     if scope and grouped:
-        if blobs is not None and blobs.keys() != {path for path in grouped if ':' in path}:
+        if blobs is not None and blobs.keys() != {path for path in grouped if is_git_path(path)}:
             return None
         return scope_windows(SimpleNamespace(scope=scope, json=json_mode), grouped, plain_budget=budget,
                              git=blobs.__getitem__ if blobs else None)
@@ -426,12 +427,14 @@ def plain_scope(operands, json_mode, budget, candidates=None):
 
 def scope_blocks(grouped, body, *, mark=False, git=None):
     from cops_index import Batch
+    if git:
+        from cops_symbol import is_git_path
     batch = Batch()
     blocks, errors = [], []
     for path, ranges in grouped.items():
         label = display(path)
         try:
-            blob = git and ':' in path
+            blob = git and is_git_path(path)
             if not blob and not os.path.isfile(path):
                 raise ValueError('expected a regular file')
             lang = language(path)
@@ -483,7 +486,31 @@ def scope_blocks(grouped, body, *, mark=False, git=None):
     return blocks, errors
 
 
+def body_tracker():
+    """Remember only the last full body in this rendering, never a previous page."""
+    outer = None
+
+    def shown_above(path, first, last, body):
+        nonlocal outer
+        if outer:
+            label, start, end, lines = outer
+            if (label == path and start <= first and last <= end
+                    and (first != start or last != end)):
+                # Focus stores text, scopes store lines. Split a containing body at most once.
+                if isinstance(lines, str):
+                    lines = lines.split('\n')
+                    outer = label, start, end, lines
+                nested = body.split('\n') if isinstance(body, str) else body
+                if lines[first - start:last - start + 1] == nested:
+                    return True
+        outer = path, first, last, body
+        return False
+
+    return shown_above
+
+
 def render_scopes(blocks, single):
+    shown_above = body_tracker()
     previous = None
     for block in blocks:
         path, first, last, name = (block[k] for k in ('path', 'first', 'last', 'name'))
@@ -496,8 +523,12 @@ def render_scopes(blocks, single):
             span += '?'
         if 'matches' in block and first != last:
             span += ':' + ','.join(map(str, block['matches']))
-        yield f'{span} {display(name) if name else "<module>"}'
-        yield from block.get('lines', ())
+        header = f'{span} {display(name) if name else "<module>"}'
+        if body and shown_above(path, first, last, block['lines']):
+            yield header + ' [above]'
+        else:
+            yield header
+            yield from block.get('lines', ())
 
 
 def scope_windows(args, grouped, *, plain_budget=0, git=None):
@@ -554,6 +585,7 @@ def emit_scopes(args, blocks, errors, single, sources, plain_budget, **page):
 
 
 def render(rows, refs, single):
+    shown_above = body_tracker()
     previous = None
     for row in rows:
         if not single and row['path'] != previous:
@@ -567,7 +599,10 @@ def render(rows, refs, single):
         if 'source' in row:
             if '.' in row['name']:
                 span += ' ' + row['name']
-            yield span + '\n' + row['source']
+            if shown_above(row['path'], row['start'], row['end'], row['source']):
+                yield span + ' [above]'
+            else:
+                yield span + '\n' + row['source']
         else:
             yield span + ' ' + row.get('signature', row['name'])
     if refs:
@@ -676,10 +711,12 @@ def read_sources(args, plain_budget, candidates, git=None):
         paths = source_paths(args, terms, candidates)
         if save:
             from pathlib import Path
+            from cops import overwrites_input
             dest = Path(save).expanduser().resolve()
             # A file without a match was still an input to the search.
-            inputs = source_paths(args, set()) if terms and dest.is_file() and language(dest) else paths
-            if any(Path(p).resolve() == dest for p in [*inputs, *args.paths]):
+            aliases = terms and dest.is_file() and (language(dest) or dest.stat().st_nlink > 1)
+            inputs = source_paths(args, set()) if aliases else paths
+            if overwrites_input(dest, [*inputs, *args.paths]):
                 raise ValueError('--save must not overwrite an input file')
     except TimeoutError as exc:
         print(f'cops: {exc}', file=sys.stderr)
@@ -694,11 +731,13 @@ def read_sources(args, plain_budget, candidates, git=None):
     match = '' if focus else args.match.casefold()
     # Reference scope labels require all declarations, even for one name.
     focus_name = names[0] if focus and not args.refs and len(names) == 1 else ''
+    if git:
+        from cops_symbol import is_git_path
     import cops_index
     batch = cops_index.Batch()
     for path in paths:
         try:
-            if git and ':' in path:
+            if git and is_git_path(path):
                 lines, symbols = source_document(path, git(path), wanted, batch, match, focus_name=focus_name)
             else:
                 lines, symbols = document(path, wanted, batch, match, focus_name=focus_name)

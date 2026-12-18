@@ -1,0 +1,7 @@
+Speed up count-only directory searches in COPS. A request such as `10 -n0 PATTERN DIR` currently transfers individual matches from ripgrep even though the caller only wants a total. Fix both the portable Python CLI and the native C implementation. Native directory totals must work with just ripgrep on PATH.
+
+For a normal count-only regex scan of a directory containing four short-named text files and several thousand matching lines, use one ripgrep search and transfer at most 4 KiB of stdout from ripgrep in total. Do not transfer a record per hit, rescan the files independently or bypass ripgrep. Keep the existing behavior when the directory defaults to the current directory.
+
+Count matching lines, not occurrences. Keep totals consistent with the counted search, including per-file limits, directory filters, unusual filenames, UTF-16 text and matches reported before a late binary notice. An unfamiliar or ambiguous summary must fall back to an accurate search, without emitting a partial answer first. Preserve text and JSON output, empty pages, skip and exit behavior, diagnostics, regular-file searches, file-list mode, ordinary result pages and complete saves.
+
+Add focused regression tests in tests/test_directory_totals.py and update docs/reference.md to explain the behavior. Keep the existing tests and build configuration intact. The caller builds the native binary, runs the focused upstream and new tests, and reviews the changes after submission.

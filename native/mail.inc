@@ -1,6 +1,7 @@
 #ifdef COPS_MAIL
 #include <jansson.h>
 #include <strings.h>
+#include <time.h>
 
 /* mail_rpc borrows params. Callers own each decoded response. */
 static json_t *mail_tool(const char *name, json_t *args) {
@@ -38,8 +39,19 @@ static char *mail_uri(long id, const char *project) {
     return uri;
 }
 
+static bool mail_fractional_utc(const char *stamp, size_t length) {
+    if (length <= 21 || stamp[19] != '.' || stamp[length - 1] != 'Z' ||
+        strspn(stamp + 20, "0123456789") != length - 21) return false;
+    struct tm utc = {0};
+    char canonical[20];
+    if (strptime(stamp, "%Y-%m-%dT%H:%M:%S", &utc) != stamp + 19 || timegm(&utc) < 0)
+        return false;
+    return strftime(canonical, sizeof canonical, "%Y-%m-%dT%H:%M:%S", &utc) == 19 &&
+           !memcmp(canonical, stamp, 19);
+}
+
 /* A broadcast's virtual address alone does not prove this agent received it. */
-static int mail_membership(json_t *message, json_t *identity, const char *agent, long id) {
+static int mail_membership(json_t *message, json_t *identity, const char *agent, long id, bool *already_read) {
     const char *fields[] = {"to", "cc", "bcc"};
     const char *broadcast = NULL;
     for (size_t f = 0; f < COUNT(fields); ++f) {
@@ -60,6 +72,16 @@ static int mail_membership(json_t *message, json_t *identity, const char *agent,
                              "project_key", json_object_get(identity, "project_key"),
                              "agent_name", agent, "limit", 64, "unread_only", 0,
                              "mark_read", 0, "include_bodies", 0);
+    /* Avoid transferring unrelated headers. since_ts is exclusive, so round
+       fractional UTC timestamps down and omit the bound on whole seconds. */
+    const char *topic = mail_string(message, "topic"), *created = mail_string(message, "created_ts");
+    if (peek && topic && *topic) json_object_set(peek, "topic", json_object_get(message, "topic"));
+    size_t length = created ? strlen(created) : 0;
+    if (peek && mail_fractional_utc(created, length) && strspn(created + 20, "0") < length - 21) {
+        char since[21];
+        snprintf(since, sizeof since, "%.19sZ", created);
+        json_object_set_new(peek, "since_ts", json_string(since));
+    }
     json_t *inbox = peek ? mail_tool("fetch_inbox", peek) : NULL;
     json_decref(peek);
     if (!json_is_array(inbox)) {
@@ -74,6 +96,9 @@ static int mail_membership(json_t *message, json_t *identity, const char *agent,
         const char *kind = mail_string(entry, "kind");
         if (kind && !strcmp(kind, "project") && mail_number(message, "project_id") > 0 &&
             mail_number(entry, "project_id") == mail_number(message, "project_id")) {
+            /* Only reuse receipts in the server's canonical microsecond format. */
+            const char *stamp = mail_string(entry, "read_ts");
+            *already_read = stamp && strlen(stamp) == 27 && mail_fractional_utc(stamp, 27);
             json_decref(inbox);
             return 1;
         }
@@ -125,10 +150,12 @@ static json_t *mail_read(json_t *args, const char *project, const char *agent, l
     if (mail_number(message, "id") != id || !from || !json_is_string(subject) || !json_is_string(body)) {
         fputs("cops: unexpected message resource\n", stderr);
     } else {
-        int member = mail_membership(message, args, agent, id);
+        bool already_read = false;
+        int member = mail_membership(message, args, agent, id, &already_read);
         if (member == 1) {
-            json_t *receipt = mail_tool("mark_message_read", args);
-            if (mail_number(receipt, "message_id") == id && json_is_true(json_object_get(receipt, "read")))
+            json_t *receipt = already_read ? NULL : mail_tool("mark_message_read", args);
+            if (already_read || (mail_number(receipt, "message_id") == id &&
+                                 json_is_true(json_object_get(receipt, "read"))))
                 result = json_pack("{s:I,s:s,s:O,s:O}", "id", (json_int_t)id, "from", from,
                                    "subject", subject, "body_md", body);
             else if (receipt)
@@ -303,6 +330,17 @@ static json_t *mail_rows(int id, json_t *rows, long after, bool bodies) {
     return result;
 }
 
+/* Keep stdout atomic on a malformed page. A bad header must not hide the
+ * IDs a caller can still read individually, or advance a peek cursor. */
+static void mail_recover(json_t *rows, long after) {
+    size_t i;
+    json_t *row;
+    json_array_foreach(rows, i, row) {
+        json_int_t number = mail_number(row, "id");
+        if (number > after) fprintf(stderr, "cops: recover with 171 %" JSON_INTEGER_FORMAT "\n", number);
+    }
+}
+
 static json_t *mail_summary(int id, json_t *response, long requested, long after, bool bodies) {
     if (id == 170 || id == 177) {
         if (bodies && json_array_size(response) > (size_t)requested + (after != 0)) return NULL;
@@ -454,7 +492,10 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
                 json_array_remove(result, json_array_size(result) - 1);
             }
         }
-        if (response && !result) fputs("cops: unexpected Agent Mail response\n", stderr);
+        if (response && !result) {
+            fputs("cops: unexpected Agent Mail response\n", stderr);
+            if (id == 170) mail_recover(response, after);
+        }
         json_decref(response);
     }
     if (!result) {

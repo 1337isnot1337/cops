@@ -12,6 +12,8 @@ static void at_row(struct output *out, long number, const char *line, bool match
 
 struct search_options {
     const char *pattern, *paths[64], *globs[64];
+    const char *dest;
+    struct local_save *save;
     size_t paths_count, globs_count;
     long limit, context, skip, per_file, window;
     long *scope_total;
@@ -313,7 +315,7 @@ static int text_match_record(json_t *event, bool single, bool first, const struc
 }
 
 enum { RETRY_JSON = -1 };
-enum rg_format { RG_JSON, RG_COLUMNS, RG_COUNTS };
+enum rg_format { RG_JSON, RG_COLUMNS, RG_COUNTS, RG_STATS };
 static int text_search_stream(const char *const cmd[], bool single, enum rg_format format,
                               const struct search_options *o, struct output *out);
 
@@ -686,7 +688,7 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
         char record[4 * TEXT_LIMIT];
         struct text_window w = {.lines.capacity = 8192, .matches.capacity = 8192};
         long remaining = o->limit ? o->context : 0;
-        bool ignored = false;
+        bool ignored = false, seen_total = false;
         while ((o->counted || count < o->limit || remaining) && !out->overflow &&
                fgets(record, sizeof(record), stream)) {
             bool tail = count - o->skip >= o->limit;
@@ -695,6 +697,21 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
             if (count == LONG_MAX || !lf) {
                 complete = false;
                 break;
+            }
+            if (format == RG_STATS) {
+                /* A binary file can have earlier hits missing from --count. */
+                if (lf > record && lf[-1] == '\r') --lf;
+                *lf = 0;
+                char *label = strchr(record, ' ');
+                if (label && !strcmp(label, " matched lines")) {
+                    *label = 0;
+                    if (seen_total || (strcmp(record, "0") && !positive(record, &count))) {
+                        complete = false;
+                        break;
+                    }
+                    seen_total = true;
+                }
+                continue;
             }
             if (format == RG_COUNTS) {
                 *lf = 0;
@@ -740,6 +757,7 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
             if (tail && remaining) --remaining;
             count += match;
         }
+        if (format == RG_STATS && !seen_total) complete = false;
         if (complete && !out->overflow) text_flush(&w, out);
         free(w.lines.large);
         free(w.matches.large);

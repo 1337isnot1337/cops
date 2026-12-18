@@ -2,9 +2,10 @@
 import json
 from pathlib import Path
 import re
+import stat
 
-from cops import (CopsError, diff_paths, diff_scopes, emit, output_flags, parse_status, positive_float,
-                  positive_int, read_diff, run, show_pathspecs)
+from cops import (CopsError, diff_files, diff_paths, diff_scopes, emit, output_flags, parse_status, positive_float,
+                  positive_int, read_diff, run, show_pathspecs, overwrites_input)
 
 
 def add_review(sub):
@@ -14,6 +15,8 @@ def add_review(sub):
     p.add_argument('-L', '--locations', action='store_true', help='list deleted and added line ranges without patch text')
     p.add_argument('-S', '--symbols', action='store_true', help='group changed line ranges by enclosing declaration')
     p.add_argument('-U', '--unified', type=int, metavar='N', help='include patch hunks with N lines of context')
+    p.add_argument('-u', '--untracked', action='store_true',
+                   help='check nonignored new files and show bytes and lines (summary only, no source text)')
     scope = p.add_mutually_exclusive_group()
     scope.add_argument('--staged', action='store_true', help='only staged changes')
     scope.add_argument('--range', dest='rev_range', metavar='BASE...HEAD', help='compare two commits as in repo check')
@@ -99,7 +102,7 @@ def render_changes(changes):
                     for sign, key in (('-', 'old'), ('+', 'new')) if changes[key])
 
 
-def review_blobs(root, ids, limit):
+def review_blobs(root, ids, limit, *, require_all=False):
     """Read the exact objects named by the patch in size-bounded batches."""
     if not ids:
         return
@@ -117,18 +120,28 @@ def review_blobs(root, ids, limit):
             yield key, raw[offset:offset + size]
             offset += size + 1
     chunk, used = {}, 0
+    expected = set(ids) if require_all else None
     for line in fetch('--batch-check', ids).splitlines():
         fields = line.split()
         if len(fields) != 3 or fields[1] != b'blob':
+            if require_all:
+                raise CopsError('Git could not read an indexed file')
             continue
+        oid = fields[0].decode()
+        if require_all:
+            if oid not in expected:
+                raise CopsError('unexpected Git object in index')
+            expected.remove(oid)
         size = int(fields[2])
         if size > limit:
             continue
         if used + size > 2 * limit:
             yield from contents(chunk)
             chunk, used = {}, 0
-        chunk[fields[0].decode()] = size
+        chunk[oid] = size
         used += size
+    if expected:
+        raise CopsError('incomplete Git object listing')
     if chunk:
         yield from contents(chunk)
 
@@ -237,7 +250,85 @@ def attach_symbols(root, requests):
             row['symbols'] = list(groups.values())
 
 
+def check_untracked(git, root, names):
+    """Compare regular files with the empty side, without touching the index."""
+    if len(names) > 256:
+        raise CopsError('over 256 untracked files; narrow the review with -g')
+    snapshots, messages = {}, {name: [] for name in names}
+    remaining = diagnostic_budget = 32 * 1024 * 1024
+    root = Path(root).resolve()
+    for name in names:
+        path = root / name
+        before = path.lstat()
+        label = display(name)
+        if not stat.S_ISREG(before.st_mode) or path.resolve() != path:
+            raise CopsError(f'{label}: untracked review requires a regular file in the worktree')
+        remaining -= before.st_size
+        if remaining < 0:
+            raise CopsError('over 32 MiB of untracked files; narrow the review with -g')
+        snapshots[name] = before
+
+    counts = {}
+
+    def compare(batch, pair):
+        nonlocal diagnostic_budget
+        options = ['--literal-pathspecs'] if len(batch) > 1 else []
+        diff = [*git, *options, 'diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color']
+        stats = run([*diff, '--numstat', '-z', *pair], check=False)
+        rows = diff_files(stats.stdout) if stats.returncode == 1 else []
+        by_path = {row['path']: row['added'] for row in rows}
+        if len(rows) != len(batch) or by_path.keys() != {'./' + name for name in batch}:
+            if len(batch) > 1:
+                return False  # Older Git lacks --no-index directory pathspecs.
+            raise CopsError(f'{display(batch[0])}: Git could not count untracked changes')
+        # Git repeats the path for every bad line. Bound diagnostic expansion too.
+        for name in batch:
+            counts[name] = by_path['./' + name]
+            diagnostic_budget -= (counts[name] or 0) * (len(name.encode('utf-8', 'surrogateescape')) + 96)
+            if diagnostic_budget < 0:
+                raise CopsError(f'{display(name)}: too many untracked lines to check; narrow the review with -g')
+        check = run([*diff, '--check', *pair], check=False)
+        # --no-index sets exit bit 1 for the new file and bit 2 for check errors.
+        if check.returncode == 3:
+            # Match exact paths at physical line starts, never the '+' source lines.
+            paths = '|'.join(map(re.escape, sorted(batch, key=len, reverse=True)))
+            header = re.compile(r'(?m)^\./(' + paths + r'):(\d+: [^\n]*)')
+            if not header.match(check.stdout):
+                raise CopsError('unexpected Git whitespace diagnostic for untracked files')
+            for match in header.finditer(check.stdout):
+                messages[match[1]].append(f'{display(match[1])}:{match[2]}')
+        elif check.returncode != 1 or check.stdout:
+            raise CopsError('Git could not check untracked changes')
+        return True
+
+    # Compare with a private empty directory. Literal paths keep wildcard names
+    # from pulling ignored or tracked files into the review. Keep ambiguous
+    # multiline diagnostics and very long command lines on the single-file path.
+    done = False
+    if (len(names) > 1 and not any('\n' in name for name in names)
+            and sum(len(name.encode('utf-8', 'surrogateescape')) for name in names) <= 16000):
+        import tempfile
+        with tempfile.TemporaryDirectory() as empty:
+            done = compare(names, ['--', empty, '.', *names])
+    if not done:
+        for name in names:
+            compare([name], ['--', '/dev/null', './' + name])
+
+    files, diagnostics = [], []
+    for name, before in snapshots.items():
+        after = (root / name).lstat()
+        if any(getattr(before, key) != getattr(after, key)
+               for key in ('st_dev', 'st_ino', 'st_mode', 'st_size', 'st_mtime_ns', 'st_ctime_ns')):
+            raise CopsError(f'{display(name)}: changed during untracked review')
+        lines = counts[name]
+        files.append(dict(path=name, added=lines, deleted=0 if lines is not None else None, bytes=before.st_size))
+        diagnostics.extend(messages[name])
+    return files, '\n'.join(diagnostics)
+
+
 def review(args):
+    if args.untracked and (args.staged or args.rev_range is not None):
+        raise CopsError('--untracked cannot be combined with --staged or --range')
     context = args.unified if args.unified is not None else 2 if args.patch else None
     locate = args.locations or args.symbols
     if locate:
@@ -252,7 +343,10 @@ def review(args):
     branch, changes = {}, []
     if not revisions:
         selection = ['--', *args.pathspec] if args.pathspec else []
-        status = run([*git, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal', *selection])
+        mode = '--untracked-files=all' if args.untracked else '--untracked-files=normal'
+        status = run([*git, 'status', '--porcelain=v2', '--branch', '-z', mode, *selection])
+        if args.untracked and status.stderr:
+            raise CopsError('Git could not list untracked files reliably: ' + status.stderr.strip()[:1200])
         branch, changes = parse_status(status.stdout)
         if args.staged:
             changes = [c for c in changes if c['status'][0] not in '.?']
@@ -261,6 +355,17 @@ def review(args):
     tracked = {c['path']: c['status'] for c in changes if c['status'] != '??'}
     lines, groups, full, inputs = [], [], [], set(tracked) | set(untracked)
     requests = [] if args.symbols else None
+
+    def add_group(scope, files, passed, report):
+        info = dict(scope=scope, passed=passed, files_total=len(files),
+                    added=sum(f['added'] or 0 for f in files), deleted=sum(f['deleted'] or 0 for f in files))
+        if scope == 'untracked':
+            info['bytes'] = sum(f['bytes'] for f in files)
+        full.append(dict(info, files=files, diagnostics=report))
+        diagnostics = '\n'.join(report.splitlines()[:args.limit])[:2000]
+        groups.append(dict(info, files=files[:args.limit], diagnostics=diagnostics,
+                           diagnostics_truncated=diagnostics != report.removesuffix('\n')))
+
     for scope, spec in scopes:
         side = int(scope == 'unstaged')
         if not revisions and all(code[side] == '.' for code in tracked.values()):
@@ -275,19 +380,16 @@ def review(args):
             inputs.add(f['path'])
             if 'old_path' in f:
                 inputs.add(f['old_path'])
-        info = dict(scope=scope, passed=not check.returncode, files_total=len(files),
-                    added=sum(f['added'] or 0 for f in files), deleted=sum(f['deleted'] or 0 for f in files))
-        full.append(dict(info, files=files, diagnostics=check.stdout))
-        shown = files[:args.limit]
-        diagnostics = '\n'.join(check.stdout.splitlines()[:args.limit])[:2000]
-        groups.append(dict(info, files=shown, diagnostics=diagnostics,
-                           diagnostics_truncated=diagnostics != check.stdout.removesuffix('\n')))
+        add_group(scope, files, not check.returncode, check.stdout)
         if locate:
-            rows = files if getattr(args, 'save', None) else shown
+            rows = files if getattr(args, 'save', None) else groups[-1]['files']
             locate_files(patch, files, rows, scope == 'unstaged', requests)
             patch = ''
         elif context is not None:
             full[-1]['patch'] = groups[-1]['patch'] = patch
+    if args.untracked and untracked:
+        files, diagnostics = check_untracked(git, root, untracked)
+        add_group('untracked', files, not diagnostics, diagnostics)
     if requests:
         attach_symbols(root, requests)
     for group, info in zip(groups, full):
@@ -297,13 +399,18 @@ def review(args):
         hunks = compact_patch(patch, files) if patch else None
         if not files and not diagnostics and not patch:
             continue
-        lines.append(f"{scope} +{info['added']} -{info['deleted']}")
+        suffix = f"{info['bytes']}B" if scope == 'untracked' else f"-{info['deleted']}"
+        lines.append(f"{scope} +{info['added']} {suffix}")
         if diagnostics:
             lines.append(diagnostics)
             if group['diagnostics_truncated']:
                 lines.append('... more diagnostics with --save')
         for index, f in enumerate(shown):
             name = display(f['path'])
+            if scope == 'untracked':
+                counts = 'binary' if f['added'] is None else f"+{f['added']}"
+                lines.append(f"?? {counts} {f['bytes']}B {name}")
+                continue
             if 'old_path' in f:
                 name = display(f['old_path']) + ' -> ' + name
             counts = 'binary' if f['added'] is None else f"+{f['added']} -{f['deleted']}"
@@ -324,10 +431,11 @@ def review(args):
         if patch and hunks is None:
             lines.append(patch.removesuffix('\n'))
     if not revisions:
-        for name in untracked[:args.limit]:
-            lines.append('?? ' + display(name))
-        if len(untracked) > args.limit:
-            lines.append(f'+{len(untracked) - args.limit} untracked')
+        if not args.untracked:
+            for name in untracked[:args.limit]:
+                lines.append('?? ' + display(name))
+            if len(untracked) > args.limit:
+                lines.append(f'+{len(untracked) - args.limit} untracked')
         if conflicts:
             lines.insert(0, 'unmerged ' + ', '.join(map(display, conflicts[:args.limit])))
     passed = not conflicts and all(group['passed'] for group in groups)
@@ -350,7 +458,7 @@ def review(args):
     lines.insert(0, label)
     if getattr(args, 'save', None):
         dest = Path(args.save).expanduser().resolve()
-        if any((Path(root) / p).resolve() == dest for p in inputs) or (
+        if overwrites_input(dest, (Path(root) / p for p in inputs)) or (
             dest.exists() and any(p.endswith('/') and (Path(root) / p).resolve() in dest.parents for p in untracked)
         ):
             raise CopsError('--save must not overwrite an input file')

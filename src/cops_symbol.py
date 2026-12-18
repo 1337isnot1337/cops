@@ -13,6 +13,11 @@ def git_option(p):
                    help='read explicit files, including REV:FILE and :FILE (Git index)')
 
 
+def is_git_path(path):
+    # A Windows drive prefix can contain a colon even on a local file.
+    return ':' in os.path.splitdrive(path)[1]
+
+
 def add_symbol(commands):
     from cops import output_flags
     p = commands.add_parser('symbol', description='read Python function, method or class bodies by name')
@@ -210,7 +215,7 @@ def signature_hints(records, lines, requested):
 
 def definitions(path, names, batch=None, git=None):
     import cops_index
-    if git and ':' in path:
+    if git and is_git_path(path):
         try:
             data = git(path)
         except ValueError as exc:
@@ -314,7 +319,7 @@ def captured_blobs(data):
 
 
 def git_sources(paths, candidates, read):
-    refs = {p for p in paths if ':' in p}
+    refs = {p for p in paths if is_git_path(p)}
     if not refs:
         return read(None)
     if candidates is not None:
@@ -371,8 +376,9 @@ def read_symbols(args, plain, git=None):
         result['errors'] = errors
     if getattr(args, 'save', None):
         from pathlib import Path
+        from cops import overwrites_input
         target = Path(args.save).expanduser().resolve()
-        if any(Path(p).resolve() == target for p in args.files):
+        if overwrites_input(target, args.files):
             raise ValueError('--save must not overwrite an input file')
 
     if plain and args.json:

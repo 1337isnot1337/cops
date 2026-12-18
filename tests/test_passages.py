@@ -58,17 +58,62 @@ class PassageTests(unittest.TestCase):
         self.assertEqual(self.run_cli('4', '-s2', '-fa', 'build', 'failed')[0], 1)
 
     def test_default_notes_memory_and_excerpt_offsets(self):
-        # The notes directory and named notes use the Python implementation.
-        self.run_cli('context', 'search', 'failed', '--topic', 'systems', '--memory', '--json', native=False)
-        self.run_cli('4', '--topic=systems', 'build', 'failed', '--chars=4', native=False)
-        self.run_cli('4', 'absent', native=False)
-        self.run_cli('4', '--dir', '.config/cops/context', 'build', 'failed', native=False)
+        self.run_cli('context', 'search', 'failed', '--topic', 'systems', '--memory', '--json')
+        self.run_cli('4', '--topic=systems', 'build', 'failed', '--chars=4')
+        self.assertEqual(self.run_cli('4', 'absent')[0], 1)
+        self.run_cli('4', '--dir', '.config/cops/context', 'build', 'failed')
         doc = json.loads(self.run_cli('504', '-m', '-fa', 'build', 'failed')[1])
         self.assertEqual(doc['matches_total'], 3)
         self.assertTrue(doc['searched'][-1].endswith('memories/MEMORY.md'))
         Path('c').write_text('🎼' * 72 + '\n' + '語' * 10 + ' build\nfailed')
         match = json.loads(self.run_cli('504', '-fc', '-c12', 'build')[1])['matches'][0]
         self.assertEqual((match['line'], match['text'], match['truncated']), (2, '語語 build\nfai', True))
+
+    def test_xdg_sorted_hidden_notes_and_memory_page(self):
+        os.environ['XDG_CONFIG_HOME'] = './settings//'
+        notes = Path('settings/cops/context')
+        notes.mkdir(parents=True)
+        for name in ('é.md', 'z.md', 'A.md', '.private.md', '.md', 'ignored.MD', 'other.md.bak'):
+            (notes / name).write_text('Build\nfailed\n')
+        (notes / 'nested.md').mkdir()
+        (notes / 'nested.md/child.md').write_text('build failed')
+        (notes / 'link.md').symlink_to('A.md')
+        (notes / 'broken.md').symlink_to('missing')
+        doc = json.loads(self.run_cli('504', '-ml', '-s2', '-n2', 'build failed')[1])
+        names = ['.md', '.private.md', 'A.md', 'link.md', 'z.md', 'é.md']
+        sources = [str(notes / name) for name in names] + [str(Path.cwd() / 'tool/memories/MEMORY.md')]
+        self.assertEqual(doc['searched'], sources)
+        self.assertEqual((doc['matches_total'], doc['next']), (7, 4))
+        self.run_cli('4', '-lt.private', 'failed')
+        self.run_cli('504', '-t', 'é', 'failed')
+
+    def test_home_defaults_relative_dirs_and_memory_deduplication(self):
+        del os.environ['XDG_CONFIG_HOME']
+        del os.environ['CODEX_HOME']
+        Path('tool').rename('.codex')
+        self.run_cli('504', '-m', 'build')
+        os.environ['XDG_CONFIG_HOME'] = ''
+        self.run_cli('4', '-mt=systems', 'build')
+        Path('here.md').write_text('Build failed')
+        self.assertEqual(json.loads(self.run_cli('504', '--dir=.', 'build')[1])['searched'], ['here.md'])
+        os.environ['CODEX_HOME'] = './.codex/'
+        for topic in ((), ('-tMEMORY',)):
+            doc = json.loads(self.run_cli('504', '--dir', './.codex//memories/.', '-m', *topic, 'build')[1])
+            self.assertEqual(doc['searched'], ['.codex/memories/MEMORY.md'])
+        self.run_cli('504', '--dir=missing', '-m', 'failed')
+
+    def test_topic_bypasses_discovery_limit_and_fallback_keeps_all_notes(self):
+        for i in range(513):
+            Path(f'{i:03}.md').write_text('build')
+        self.run_cli('4', '--dir=.', '-t512', 'build')
+        doc = json.loads(self.run_cli('504', '--dir=.', 'build', native=False)[1])
+        self.assertEqual(doc['matches_total'], 513)
+
+    def test_directory_and_topic_errors_defer(self):
+        for options in (('--dir', 'missing'), ('--topic=',), ('-t', '../systems'), ('-tmissing', '-m'),
+                        ('-fa', '--dir=.'), ('-fa', '-tsystems')):
+            with self.subTest(options=options):
+                self.assertEqual(self.run_cli('4', *options, 'build', native=False)[0], 2)
 
     def test_compact_options_and_matches_across_read_boundaries(self):
         for size in (4095, 32767, 65535, 131071):
@@ -97,6 +142,9 @@ class PassageTests(unittest.TestCase):
             os.close(os.open('.', os.O_TMPFILE | os.O_WRONLY, 0o600))
         except OSError:
             self.skipTest('anonymous files unavailable')
+        self.run_cli('504', '-ml', '-n1', 'build', '--save', 'results')
+        saved = json.loads(Path('results').read_bytes())
+        self.assertEqual([m['text'] for m in saved['matches']], ['Note build\nfailed 🌳', 'Memory build failed'])
         paragraph = 'Build 🪁\nFAILED on "step" ' + 'x' * 200
         Path('notes').write_bytes(((paragraph.replace('\n', '\r\n') + '\r\n\r\n') * 4600).encode())
         result = Path('results')

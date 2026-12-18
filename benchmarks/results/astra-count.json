@@ -1,0 +1,119 @@
+{
+  "tasks": {
+    "count1": {
+      "shell": {
+        "success": 1,
+        "failed": 0,
+        "missing": 0,
+        "reviewed": 1,
+        "correct": 1,
+        "command_count": 8,
+        "exec_tool_calls": 11,
+        "turns": 1,
+        "reported_turns": 1,
+        "input_tokens": 470311,
+        "cached_input_tokens": 423770,
+        "output_tokens": 10240,
+        "usage_missing": 0,
+        "total_tokens": 480551,
+        "uncached_input_tokens": 46541
+      },
+      "cops": {
+        "success": 1,
+        "failed": 0,
+        "missing": 0,
+        "reviewed": 1,
+        "correct": 1,
+        "command_count": 3,
+        "exec_tool_calls": 3,
+        "turns": 1,
+        "reported_turns": 1,
+        "input_tokens": 118168,
+        "cached_input_tokens": 89343,
+        "output_tokens": 12428,
+        "usage_missing": 0,
+        "total_tokens": 130596,
+        "uncached_input_tokens": 28825
+      }
+    },
+    "count2": {
+      "shell": {
+        "success": 1,
+        "failed": 0,
+        "missing": 0,
+        "reviewed": 1,
+        "correct": 1,
+        "command_count": 9,
+        "exec_tool_calls": 14,
+        "turns": 1,
+        "reported_turns": 1,
+        "input_tokens": 595996,
+        "cached_input_tokens": 538695,
+        "output_tokens": 12796,
+        "usage_missing": 0,
+        "total_tokens": 608792,
+        "uncached_input_tokens": 57301
+      },
+      "cops": {
+        "success": 1,
+        "failed": 0,
+        "missing": 0,
+        "reviewed": 1,
+        "correct": 1,
+        "command_count": 7,
+        "exec_tool_calls": 7,
+        "turns": 2,
+        "reported_turns": 2,
+        "input_tokens": 247845,
+        "cached_input_tokens": 198267,
+        "output_tokens": 13512,
+        "usage_missing": 0,
+        "total_tokens": 261357,
+        "uncached_input_tokens": 49578
+      }
+    }
+  },
+  "totals": {
+    "shell": {
+      "success": 2,
+      "failed": 0,
+      "missing": 0,
+      "reviewed": 2,
+      "correct": 2,
+      "command_count": 17,
+      "exec_tool_calls": 25,
+      "turns": 2,
+      "reported_turns": 2,
+      "input_tokens": 1066307,
+      "cached_input_tokens": 962465,
+      "output_tokens": 23036,
+      "usage_missing": 0,
+      "total_tokens": 1089343,
+      "uncached_input_tokens": 103842,
+      "tokens_per_correct": 544671.5
+    },
+    "cops": {
+      "success": 2,
+      "failed": 0,
+      "missing": 0,
+      "reviewed": 2,
+      "correct": 2,
+      "command_count": 10,
+      "exec_tool_calls": 10,
+      "turns": 3,
+      "reported_turns": 3,
+      "input_tokens": 366013,
+      "cached_input_tokens": 287610,
+      "output_tokens": 25940,
+      "usage_missing": 0,
+      "total_tokens": 391953,
+      "uncached_input_tokens": 78403,
+      "tokens_per_correct": 195976.5
+    }
+  },
+  "comparison": {
+    "token_delta": -697390,
+    "token_change_pct": -64.01932173796499,
+    "equal_correctness": true
+  }
+}

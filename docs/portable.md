@@ -1,0 +1,83 @@
+# Run the Python CLI on Windows, macOS and Linux
+
+Use Python 3.11 or newer. The file, JSON and Python source examples below work offline with the standard library. From a source checkout you can run `python cops.py` directly. On systems where Python is named `python3` or `py -3`, use that command in the examples.
+
+## Build a small copy
+
+Run these commands at the root of a trusted checkout.
+
+```sh
+python tools/portable.py cops-portable.zip
+python -m zipfile -e cops-portable.zip cops-cli
+python cops-cli/cops.py 28 -l cops-cli/src/cops_brief.py
+python cops-cli/cops.py 114 -p2 cops-cli/src/cops_brief.py:1-40
+python cops-cli/cops.py 126 -lH cops-cli/cops.py
+```
+
+The archive contains the Python entry point, its modules, the [checked task helper](checked-tasks.md) and a source index for smaller SSH requests. The CLI verifies the indexed source before use. Extract the archive and keep the files together. Run the script by path from the project you want to inspect. A build from the same bytes with the same Python and zlib produces identical ZIP contents and metadata.
+
+In PowerShell you can keep the extracted path in a function for the current terminal.
+
+```powershell
+$CopsCli = (Resolve-Path .\cops-cli\cops.py).Path
+function Invoke-Cops { py -3 $CopsCli @args }
+Invoke-Cops 11 -t5 .\README.md
+```
+
+For a multi-file task, [preview the request in PowerShell](checked-tasks.md#powershell). The helper reads a UTF-8 task file directly, so the terminal's encoding does not affect the request.
+
+In Bash or Zsh you can use a function too.
+
+```sh
+cops_cli="$PWD/cops-cli/cops.py"
+invoke_cops() { python3 "$cops_cli" "$@"; }
+invoke_cops 11 -t5 README.md
+```
+
+## Run several reads together
+
+Use one Python process for a series of local text reads. Separate argument lists with `::`.
+
+```sh
+python cops-cli/tools/read_batch.py 28 -l cops-cli/src/cops_brief.py :: 11 cops-cli/cops.py 1 4
+```
+
+Plain mode writes the same text in request order and adds no separators. To identify individual results, put `--frame` before the first ID. Each header is `@ID STATUS OUT ERR` followed by LF, then exactly OUT bytes of standard output and ERR bytes of diagnostics. Read byte counts even when the content looks like a header. The process returns the first nonzero status after running all requests. Interrupts stop it.
+
+Run `python cops-cli/tools/read_batch.py --help` for supported IDs. Batch mode accepts local text reads only. It excludes SSH, Git revisions, JSON output, explicit saves and shared stdin. Normal previews can still write recovery files. For several ranges, a single `114` already accepts multiple paths.
+
+## Prepare a task before an agent starts
+
+From the project to inspect, use `invoke_cops 52 --prompt - < task.txt` in Bash or Zsh. In PowerShell, use `Invoke-Cops 52 --prompt (Get-Content -Raw -Encoding utf8 .\task.txt)` for a short task. You can also pass a quoted task directly.
+
+The CLI prints a prompt locally with selected files from the Git index. Review it for sensitive data and check whether the working files have changed. You can omit `--prompt` to see only the paths. The [workflow comparison](../benchmarks/workloads.md) covers the tradeoff between sending source up front and paying for more requests.
+
+Try `52 --prompt --compact` to include shorter Python outlines and documentation excerpts. Add `--include src/example.py` to keep an indexed file whole. If you know the exact files to send, give one `--include` for each and set `-n` to the number of files.
+
+## Compressed output
+
+Use `--save-gz results.json.gz` in place of `--save results.json` where supported. Both save the full selected JSON. To compress long text previews' recovery files too, set `COPS_TEXT_GZIP=1` in the process environment. The reported position counts bytes in the decompressed text starting at one. With Python, substitute the printed position for `N` and the actual path for `FILE`.
+
+```python
+import gzip
+import shutil
+import sys
+with gzip.open(FILE, "rb") as source:
+    source.seek(N - 1)
+    shutil.copyfileobj(source, sys.stdout.buffer)
+```
+
+## Dependencies and limits
+
+| Operation | Requirements |
+| --- | --- |
+| Python outlines and definitions, exact ranges, JSON and JSONL, file metadata and hashes | Python standard library. Use explicit files to avoid directory searches. |
+| Git status, review and task context | Git on PATH. Mixed revision and working file reads with `-G` use Git's `cat-file --batch-command -Z`. Use forward slashes for Git paths. On Windows, `--include` and `--excerpt` also accept relative paths such as `.\src\app.py`. Qualify a one-letter branch as `refs/heads/X:path` to distinguish it from a drive. |
+| Recursive search and source discovery | ripgrep on PATH |
+| `26` and `526` | pytest in the selected Python environment. Failed checks retain their log. |
+| Non-Python syntax parsing | Optional parsers described in the [reference](reference.md#install-in-the-agent-shell) |
+| SSH and GitHub queries | The corresponding external client and its usual configuration |
+
+The ZIP omits the native Linux binaries, parser libraries, the standalone pytest plugin distribution, developer tools, tests and benchmarks. Agent Mail needs the native transport. Linux process and service commands require the corresponding host facilities. File permissions and timestamps follow the host filesystem. On Windows, private state relies on the user directory's inherited access controls.
+
+Run `python -m unittest discover -s tests -p "test_portable*.py"` from the source checkout to check the portable distribution. [CI](../.github/workflows/portable.yml) defines checks on all three operating systems.

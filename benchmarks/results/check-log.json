@@ -1,0 +1,15 @@
+{
+  "input_bytes": 112005,
+  "recovered_bytes": 112059,
+  "compressed_bytes": 23389,
+  "ordinary": {
+    "utf8_bytes": 112104,
+    "o200k_base": 24425,
+    "cl100k_base": 24064
+  },
+  "compressed": {
+    "utf8_bytes": 116,
+    "o200k_base": 39,
+    "cl100k_base": 39
+  }
+}

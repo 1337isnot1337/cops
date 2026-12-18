@@ -1,0 +1,122 @@
+{
+  "attempts": [
+    {
+      "arm": "shell",
+      "attempt": 1,
+      "cached_input_tokens": 423770,
+      "edit_only": 2,
+      "exec_tool_calls": 11,
+      "input_tokens": 470311,
+      "other": 1,
+      "output_tokens": 10240,
+      "pair": 1,
+      "reason": "initial",
+      "shell_only": 8,
+      "total_tokens": 480551
+    },
+    {
+      "arm": "shell",
+      "attempt": 1,
+      "cached_input_tokens": 538695,
+      "edit_only": 4,
+      "exec_tool_calls": 14,
+      "input_tokens": 595996,
+      "other": 1,
+      "output_tokens": 12796,
+      "pair": 2,
+      "reason": "initial",
+      "shell_only": 9,
+      "total_tokens": 608792
+    },
+    {
+      "arm": "cops",
+      "attempt": 1,
+      "cached_input_tokens": 89343,
+      "edit_only": 0,
+      "exec_tool_calls": 3,
+      "input_tokens": 118168,
+      "other": 0,
+      "output_tokens": 12428,
+      "pair": 1,
+      "reason": "initial",
+      "shell_only": 3,
+      "total_tokens": 130596
+    },
+    {
+      "arm": "cops",
+      "attempt": 1,
+      "cached_input_tokens": 153306,
+      "edit_only": 0,
+      "exec_tool_calls": 5,
+      "input_tokens": 182774,
+      "other": 0,
+      "output_tokens": 12718,
+      "pair": 2,
+      "reason": "initial",
+      "shell_only": 5,
+      "total_tokens": 195492
+    },
+    {
+      "arm": "cops",
+      "attempt": 2,
+      "cached_input_tokens": 44961,
+      "edit_only": 0,
+      "exec_tool_calls": 2,
+      "input_tokens": 65071,
+      "other": 0,
+      "output_tokens": 794,
+      "pair": 2,
+      "reason": "visible_test_failure",
+      "shell_only": 2,
+      "total_tokens": 65865
+    }
+  ],
+  "complete": true,
+  "pairs": 2,
+  "proposal_arms": "cops",
+  "totals": {
+    "cops": {
+      "cached_input_tokens": 287610,
+      "completed_lanes": 2,
+      "correct": 2,
+      "edit_only": 0,
+      "exec_tool_calls": 10,
+      "failed": 0,
+      "input_tokens": 366013,
+      "model_starts": 3,
+      "other": 0,
+      "output_tokens": 25940,
+      "pending_lanes": 0,
+      "retries": 1,
+      "retry_causes": {
+        "visible_test_failure": {
+          "count": 1,
+          "total_tokens": 65865
+        }
+      },
+      "retry_tokens": 65865,
+      "reviewed": 2,
+      "shell_only": 10,
+      "total_tokens": 391953
+    },
+    "shell": {
+      "cached_input_tokens": 962465,
+      "completed_lanes": 2,
+      "correct": 2,
+      "edit_only": 6,
+      "exec_tool_calls": 25,
+      "failed": 0,
+      "input_tokens": 1066307,
+      "model_starts": 2,
+      "other": 2,
+      "output_tokens": 23036,
+      "pending_lanes": 0,
+      "retries": 0,
+      "retry_causes": {},
+      "retry_tokens": 0,
+      "reviewed": 2,
+      "shell_only": 17,
+      "total_tokens": 1089343
+    }
+  }
+}

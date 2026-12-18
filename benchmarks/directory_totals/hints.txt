@@ -1,0 +1,1 @@
+The portable search starts in src/cops_reads.py (add_reads and text_match). The native search uses native/search_reads.inc (search_matches) and native/text.inc (rg_format, text_search_stream and text_finish). See tests/test_match_context.py for existing coverage and docs/reference.md for the CLI contract.

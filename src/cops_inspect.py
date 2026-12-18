@@ -1,13 +1,10 @@
 """Read-only process, service, filesystem, and pull-request summaries."""
-from datetime import datetime, timezone
 from collections import deque
 import json
 import os
 from pathlib import Path
-import shutil
 import signal
 import subprocess
-import tempfile
 
 from cops import CopsError, bounded, emit, process_status, run
 
@@ -34,6 +31,7 @@ def path_preview(args, paths, counted):
 
 
 def file_search(args):
+    import tempfile
     from cops import emit_search
     counted = args.count or args.skip is not None or not args.limit
     if args.skip is not None and args.skip < 0:
@@ -78,7 +76,7 @@ def file_search(args):
         raise CopsError(found.stderr.decode(errors='replace').strip()[:1200])
     parts = found.stdout.split(b'\0')
     paths = [os.fsdecode(p) for p in parts if p]
-    interrupted = stop_early and code in (-signal.SIGTERM, -signal.SIGPIPE)
+    interrupted = stop_early and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))
     error = diagnostic or (f'rg --files exited {code}' if code not in (0, 1) and not interrupted else '')
     if counted:
         start = args.skip or 0
@@ -249,6 +247,7 @@ PROPERTIES = ['Id', 'Description', 'LoadState', 'ActiveState', 'SubState', 'Main
 
 
 def service_inspect(args):
+    from datetime import datetime, timezone
     if not args.unit or args.unit.startswith('-'):
         raise CopsError('provide a service/unit name without a leading dash')
     scope = [] if args.system else ['--user']
@@ -365,6 +364,7 @@ def scan_du(root, limit, timeout):
 
 
 def disk_inspect(args):
+    import shutil
     path = Path(args.path).expanduser().resolve(strict=True)
     usage = shutil.disk_usage(path)
     fs = {'total_bytes': usage.total, 'used_bytes': usage.used, 'free_bytes': usage.free}
@@ -374,6 +374,8 @@ def disk_inspect(args):
             result['file'] = str(path)
         emit(args, result, [f'{usage.free} free {usage.used} used {usage.total} total bytes'])
         return 0
+    if os.name == 'nt':
+        raise CopsError('directory allocation requires GNU du on POSIX; use --filesystem for volume usage')
     full = getattr(args, 'save', None) or getattr(args, '_full_output', False)
     allocated, total, children, code, timed_out, error = scan_du(str(path), None if full else args.limit, args.timeout)
     raw = {'path': str(path), 'filesystem': fs,

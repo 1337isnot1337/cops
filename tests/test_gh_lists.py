@@ -56,12 +56,35 @@ class ListTests(unittest.TestCase):
         doc = json.loads(self.compare('512', *args))
         self.assertEqual(doc, dict(paths=paths[97:102], total=3000, next=102, possibly_incomplete=True))
         self.assertIn(b'repos/owner/name/commits/feature%2Fa%20b%2B%CE%B2?per_page=100', Path('calls').read_bytes())
-        self.assertEqual(self.compare('12', '52', 'β', '-n0'), '1 path\n[GitHub file limit reached]\n')
+        self.assertEqual(self.compare('12', '52', 'β', '-n0', '--use-rest'), '1 path\n[GitHub file limit reached]\n')
         self.assertIn(b'repos/{owner}/{repo}/pulls/52/files?per_page=100', Path('calls').read_bytes())
         self.assertEqual(json.loads(self.compare('512', '52', 'not found')),
                          dict(paths=[], possibly_incomplete=True))
         self.assertEqual(json.loads(self.compare('560', 'patch'))['paths'], paths)
         self.assertEqual(json.loads(self.compare('593', '-Rowner/name', '52'))['paths'], paths)
+
+    def test_pr_count_only_skips_path_pages_unless_needed(self):
+        for count in (0, 1, 2, 3001):
+            Path('data').write_text(str(count) + '\n')
+            noun = 'path' if count == 1 else 'paths'
+            self.assertEqual(self.compare('12', '7', '-n0'), f'{count} {noun}\n')
+            self.assertEqual(json.loads(self.compare('512', '-Rowner/007', '7', '-s5', '-n0')),
+                             dict(paths=[], total=count))
+            args = Path('calls').read_bytes().split(b'\0')
+            self.assertEqual(args[:3], [b'api', b'graphql', b'-f'])
+            self.assertIn(b'{changedFiles}', args[3])
+            self.assertEqual(args[4:10], [b'-f', b'owner=owner', b'-f', b'repo=007', b'-F', b'number=7'])
+        Path('data').write_text('["a","b"]\n["src/c"]\n')
+        self.assertEqual(self.compare('12', '7', 'src/', '-n0'), '1 path\n')
+        self.assertIn(b'--paginate\0graphql\0', Path('calls').read_bytes())
+        self.assertEqual(self.compare('12', '7', '-n0', '--use-rest'), '3 paths\n')
+        self.assertIn(b'pulls/7/files?', Path('calls').read_bytes())
+        self.assertEqual(self.compare('12', '@main', '-n0'), '3 paths\n')
+        self.assertIn(b'commits/main?', Path('calls').read_bytes())
+        result = json.loads(self.compare('512', '7', '-n0', '--save', 'full', direct=False))
+        self.assertEqual(result['total'], 3)
+        self.assertEqual(json.loads(Path('full').read_bytes()), dict(paths=['a', 'b', 'src/c'], total=3))
+        self.assertIn(b'--paginate\0graphql\0', Path('calls').read_bytes())
 
     def test_local_tree_count_and_page_preserve_original_order(self):
         files = ['lib/common-prefix-1.py', 'new.md', 'lib/common-prefix-3.py', 'lib/common-prefix-2.py']
@@ -72,6 +95,21 @@ class ListTests(unittest.TestCase):
                          '3 paths\nlib/common-prefix-3.py\n+ -s 2\n')
         self.assertEqual(json.loads(self.compare('513', 'HEAD', '.py', '-s', '3')), dict(paths=[], total=3))
         self.assertEqual(json.loads(self.compare('513', 'HEAD')), dict(paths=files))
+
+    def test_missing_or_invalid_page_cannot_replace_saved_paths(self):
+        saved = Path('saved')
+        saved.write_bytes(b'previous')
+        for data in ['', '\n\n', '["ok"]\n[null]', '[""]', '["a\\u0000b"]', '{"paths":[]}']:
+            with self.subTest(data=data):
+                Path('data').write_text(data)
+                self.compare('593', '7', direct=False, status=2)
+                self.compare('512', '7', '--save', str(saved), direct=False, status=2)
+                self.assertEqual(saved.read_bytes(), b'previous')
+        Path('data').write_text('[]\n')
+        self.assertEqual(self.compare('12', '7'), '')
+        for malformed in ['-1', 'true', '[]', 'null']:
+            Path('data').write_text(malformed)
+            self.compare('512', '7', '-n0', direct=False, status=2)
 
     def test_page_save_keeps_all_matching_paths(self):
         paths = ['src/one', 'src/two', 'readme', 'src/three']

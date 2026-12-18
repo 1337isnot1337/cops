@@ -1,0 +1,139 @@
+{
+  "wheel": {
+    "explicit": {
+      "utf8_bytes": 36114,
+      "o200k_base": 8635,
+      "cl100k_base": 8546,
+      "files": [
+        "docs/reference/wheel_pack.rst",
+        "docs/reference/wheel_tags.rst",
+        "docs/reference/wheel_unpack.rst",
+        "pyproject.toml",
+        "src/wheel/cli/__init__.py",
+        "src/wheel/cli/pack.py",
+        "src/wheel/cli/tags.py",
+        "src/wheel/cli/unpack.py",
+        "src/wheel/wheelfile.py",
+        "tests/conftest.py"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 24953,
+      "o200k_base": 5918,
+      "cl100k_base": 5869,
+      "files": [
+        "src/wheel/cli/__init__.py",
+        "src/wheel/cli/pack.py",
+        "src/wheel/cli/tags.py",
+        "src/wheel/cli/unpack.py",
+        "docs/reference/wheel_pack.rst",
+        "docs/reference/wheel_tags.rst",
+        "docs/reference/wheel_unpack.rst",
+        "pyproject.toml (selected lines, partial)",
+        "tests/conftest.py",
+        "src/wheel/wheelfile.py (Python outline, partial)"
+      ],
+      "missing_paths": []
+    }
+  },
+  "packaging": {
+    "explicit": {
+      "utf8_bytes": 20931,
+      "o200k_base": 4857,
+      "cl100k_base": 4845,
+      "files": [
+        "docs/index.rst",
+        "pyproject.toml",
+        "src/packaging/markers.py",
+        "src/packaging/requirements.py"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 15044,
+      "o200k_base": 3467,
+      "cl100k_base": 3463,
+      "files": [
+        "src/packaging/markers.py (Python definitions, partial)",
+        "src/packaging/requirements.py",
+        "docs/markers.rst (selected lines, partial)",
+        "docs/requirements.rst (selected lines, partial)",
+        "src/packaging/__init__.py",
+        "pyproject.toml (selected lines, partial)",
+        "docs/index.rst",
+        "src/packaging/_parser.py (Python outline, partial)",
+        "src/packaging/_tokenizer.py (Python outline, partial)",
+        "src/packaging/specifiers.py (Python outline, partial)"
+      ],
+      "missing_paths": []
+    }
+  },
+  "dotenv": {
+    "explicit": {
+      "utf8_bytes": 39183,
+      "o200k_base": 9157,
+      "cl100k_base": 9093,
+      "files": [
+        "README.md",
+        "setup.cfg",
+        "src/dotenv/__init__.py",
+        "src/dotenv/cli.py",
+        "src/dotenv/main.py",
+        "src/dotenv/parser.py",
+        "tests/conftest.py"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 30195,
+      "o200k_base": 7181,
+      "cl100k_base": 7121,
+      "files": [
+        "src/dotenv/__init__.py",
+        "src/dotenv/cli.py",
+        "setup.cfg",
+        "tests/conftest.py",
+        "src/dotenv/main.py (Python outline, partial)",
+        "src/dotenv/parser.py",
+        "README.md",
+        "src/dotenv/version.py",
+        "src/dotenv/variables.py"
+      ],
+      "missing_paths": []
+    }
+  },
+  "click": {
+    "explicit": {
+      "utf8_bytes": 23394,
+      "o200k_base": 5360,
+      "cl100k_base": 5338,
+      "files": [
+        "docs/handling-files.rst",
+        "src/click/_compat.py (Python definitions, partial)",
+        "src/click/core.py (Python definitions, partial)",
+        "src/click/types.py (Python definitions, partial)",
+        "src/click/utils.py (Python definitions, partial)"
+      ],
+      "missing_paths": []
+    },
+    "automatic": {
+      "utf8_bytes": 28111,
+      "o200k_base": 6523,
+      "cl100k_base": 6498,
+      "files": [
+        "docs/handling-files.rst",
+        "src/click/__init__.py (selected lines, partial)",
+        "src/click/types.py (Python definitions, partial)",
+        "src/click/utils.py (Python definitions, partial)",
+        "pyproject.toml (selected lines, partial)",
+        "tests/conftest.py",
+        "src/click/_compat.py (Python definitions, partial)",
+        "src/click/exceptions.py (Python definitions, partial)",
+        "src/click/globals.py",
+        "src/click/core.py (Python definitions, partial)"
+      ],
+      "missing_paths": []
+    }
+  }
+}

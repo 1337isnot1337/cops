@@ -1,0 +1,74 @@
+{
+  "characters": {
+    "shell": {
+      "runs": 6,
+      "commands": 32,
+      "exec_calls": 40,
+      "prompt": 28306,
+      "output": 325140,
+      "first_context": 185246,
+      "repeated_prompt": 223108,
+      "repeated_output": 1642985,
+      "total": 1866093
+    },
+    "cops": {
+      "runs": 6,
+      "commands": 27,
+      "exec_calls": 40,
+      "prompt": 127858,
+      "output": 206544,
+      "first_context": 202276,
+      "repeated_prompt": 970379,
+      "repeated_output": 893464,
+      "total": 1863843
+    }
+  },
+  "o200k_base": {
+    "shell": {
+      "runs": 6,
+      "commands": 32,
+      "exec_calls": 40,
+      "prompt": 5570,
+      "output": 81087,
+      "first_context": 43673,
+      "repeated_prompt": 44074,
+      "repeated_output": 410878,
+      "total": 454952
+    },
+    "cops": {
+      "runs": 6,
+      "commands": 27,
+      "exec_calls": 40,
+      "prompt": 29682,
+      "output": 54100,
+      "first_context": 48769,
+      "repeated_prompt": 226510,
+      "repeated_output": 232103,
+      "total": 458613
+    }
+  },
+  "cl100k_base": {
+    "shell": {
+      "runs": 6,
+      "commands": 32,
+      "exec_calls": 40,
+      "prompt": 5540,
+      "output": 80476,
+      "first_context": 43424,
+      "repeated_prompt": 43815,
+      "repeated_output": 408143,
+      "total": 451958
+    },
+    "cops": {
+      "runs": 6,
+      "commands": 27,
+      "exec_calls": 40,
+      "prompt": 29514,
+      "output": 53654,
+      "first_context": 48536,
+      "repeated_prompt": 225205,
+      "repeated_output": 230608,
+      "total": 455813
+    }
+  }
+}

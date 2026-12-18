@@ -1,0 +1,30 @@
+{
+  "c206ba0": {
+    "known": {
+      "tasks": 99,
+      "changed_files": 227,
+      "bodies": 524,
+      "changed_files_shown": 118,
+      "hunks": 1424,
+      "windows_shown": 158,
+      "tasks_with_window": 99,
+      "o200k_base": 235282,
+      "cl100k_base": 233814
+    },
+    "requested_sha256": "f72e629f2998964c6f4a4a402ca7cdb7412c6259e06744bfef02df293f660f0b"
+  },
+  "compact": {
+    "known": {
+      "tasks": 99,
+      "changed_files": 227,
+      "bodies": 107,
+      "changed_files_shown": 106,
+      "hunks": 1424,
+      "windows_shown": 130,
+      "tasks_with_window": 99,
+      "o200k_base": 48138,
+      "cl100k_base": 47960
+    },
+    "requested_sha256": "f72e629f2998964c6f4a4a402ca7cdb7412c6259e06744bfef02df293f660f0b"
+  }
+}

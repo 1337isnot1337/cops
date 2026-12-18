@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cops import parser, root_help
 from cops_frame import GUIDE, POSITIONAL_GUIDE
 from cops_github import ISSUE_QUERY, RUN_FIELDS, RUN_PRIORITY, comment_query
-from cops_github_reads import VIEW_DEFAULTS, recent_query
+from cops_github_reads import (PR_COUNT_FILTER, PR_COUNT_QUERY, PR_PATHS_FILTER, PR_PATHS_QUERY,
+                               VIEW_DEFAULTS, recent_query)
 from cops_codes import command_metadata, flag_rows, signature, JSON_OFFSET
 from cops_index import COMPACT_LIMIT, COMPACT_MIN, COMPACT_ROWS, DIRECTORY, ROW_LIMIT, SLOT, PARSER_CORE
 from cops_source import FOCUS_LIMIT, OUTLINE_LIMIT, REF_LIMIT, SOURCE_SCAN, SOURCE_TYPES, LANGUAGES
@@ -67,6 +68,10 @@ if __name__ == '__main__':
     print('#define GH_VIEW_DEFAULTS', ', '.join(
         '{' + ', '.join(map(literal, (domain, *fields))) + ', NULL}' for domain, fields in VIEW_DEFAULTS.items()))
     print('#define GH_ISSUE_QUERY', literal('query=' + ISSUE_QUERY))
+    print('#define GH_PR_PATHS_QUERY', literal('query=' + PR_PATHS_QUERY))
+    print('#define GH_PR_PATHS_FILTER', literal(PR_PATHS_FILTER))
+    print('#define GH_PR_COUNT_QUERY', literal('query=' + PR_COUNT_QUERY))
+    print('#define GH_PR_COUNT_FILTER', literal(PR_COUNT_FILTER))
     print('#define GH_RUN_FIELDS', literal(RUN_FIELDS))
     print('#define GH_RUN_PRIORITY', ', '.join(
         '{' + literal(key) + ', ' + str(rank) + '}' for key, rank in RUN_PRIORITY.items()))

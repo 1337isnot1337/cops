@@ -4,6 +4,8 @@ from pathlib import Path
 
 from cops import CopsError, MAX_JSON_BYTES, bounded, emit, output_flags, positive_int, read_json, select
 
+BLOCK_SIZE = 65536
+
 
 def add_tables(sub):
     for name, help_text, action in [
@@ -45,12 +47,24 @@ def input_path(args):
     return path
 
 
+def _finish_line(pending, part, reverse=False):
+    """Join a split line once and release its blocks before yielding to the parser."""
+    if not pending:
+        return part
+    pending.append(part)
+    if reverse:
+        pending.reverse()
+    line = b''.join(pending)
+    pending.clear()
+    return line
+
+
 def reverse_lines(f):
     """Yield (byte offset, line) from the end without reading earlier blocks."""
     pos = f.seek(0, 2)
     pending = []
     while pos:
-        size = min(65536, pos)
+        size = min(BLOCK_SIZE, pos)
         pos -= size
         f.seek(pos)
         data = f.read(size)
@@ -58,25 +72,31 @@ def reverse_lines(f):
             raise CopsError('file changed while reading its tail')
         end = size
         while (at := data.rfind(b'\n', 0, end)) >= 0:
-            yield pos + at + 1, data[at+1:end] + b''.join(reversed(pending))
-            pending.clear()
+            yield pos + at + 1, _finish_line(pending, data[at+1:end], reverse=True)
             end = at
         pending.append(data[:end])
-        if len(pending) > MAX_JSON_BYTES // 65536 + 1:
+        if len(pending) > MAX_JSON_BYTES // BLOCK_SIZE + 1:
             raise CopsError('JSON Lines record exceeds 32 MiB')
-    yield 0, b''.join(reversed(pending))
+    yield 0, _finish_line(pending, b'', reverse=True)
 
 
 def log_rows(f, tail):
     if tail:
         yield from reverse_lines(f)
-    else:
-        while True:
-            offset = f.tell()
-            line = f.readline(MAX_JSON_BYTES + 2)
-            if not line:
-                break
-            yield offset, line.removesuffix(b'\n')
+        return
+
+    offset = f.tell()
+    limit = MAX_JSON_BYTES + 2
+    chunk = min(BLOCK_SIZE, limit)
+    pending = []
+    while part := f.readline(chunk):
+        size = len(part)
+        while len(part) == chunk and size < limit and not part.endswith(b'\n'):
+            pending.append(part)
+            part = f.readline(min(chunk, limit - size))
+            size += len(part)
+        yield offset, _finish_line(pending, part.removesuffix(b'\n'))
+        offset += size
 
 
 def records(path, tail):
@@ -84,11 +104,12 @@ def records(path, tail):
         for offset, line in log_rows(f, tail):
             if len(line) > MAX_JSON_BYTES:
                 raise CopsError(f'{path} byte {offset}: JSON Lines record exceeds 32 MiB')
-            if line.strip():
+            if line and not line.isspace():
                 try:
                     yield json.loads(line)
                 except (ValueError, RecursionError) as error:
                     raise CopsError(f'{path} byte {offset}: {error}') from error
+            del line
 
 
 def at(value, field):
@@ -167,10 +188,26 @@ def matches(item, filters):
     return True
 
 
-def cell(value):
-    if isinstance(value, str) and value and value.isprintable() and value.strip() == value and value not in ('?', 'null'):
-        return value
-    return compact(value)
+ASCII_PRINTABLE = bytes(range(32, 127))
+
+
+def printable(value):
+    if len(value) <= BLOCK_SIZE or not value.isascii():
+        return value.isprintable()
+    # Large unbroken log fields need only a scan for ASCII control bytes.
+    return all(not value[i:i + BLOCK_SIZE].encode().translate(None, ASCII_PRINTABLE)
+               for i in range(0, len(value), BLOCK_SIZE))
+
+
+def cell(value, chars=None):
+    if (isinstance(value, str) and value and not value[0].isspace() and not value[-1].isspace()
+            and printable(value) and value not in ('?', 'null')):
+        text = value
+    else:
+        # Quoting depends on the entire value, but each input character
+        # contributes at least one character to its JSON representation.
+        text = compact(value[:chars] if isinstance(value, str) else value)
+    return text[:chars] + '…' if chars is not None and len(text) > chars else text
 
 
 def table_input(args, path, tail=False):
@@ -196,13 +233,17 @@ def rows(args):
     path = input_path(args)
     source, filters = table_input(args, path, args.tail)
     columns = list(dict.fromkeys(args.fields))
-    selected, more, total = [], False, 0
+    # A log page can span many very large records. Only a full export needs
+    # the unabridged values. SSH workers receive the export flag separately.
+    full = [] if getattr(args, 'save', None) or getattr(args, '_full_output', False) else None
+    as_json = getattr(args, 'json', False)
+    selected, lines, more, total = [], [], False, 0
     try:
         for item in source:
             if not matches(item, filters):
                 continue
             total += 1
-            if len(selected) == args.limit:
+            if total > args.limit:
                 more = True
                 if args.count:
                     continue
@@ -213,28 +254,33 @@ def rows(args):
                     row[field] = select(item, field)
                 except (KeyError, IndexError):
                     pass
-            selected.append(row)
+            if full is not None:
+                full.append(row)
+            if as_json:
+                selected.append({k: bounded(v, args.chars) for k, v in row.items()})
+            else:
+                lines.append('\t'.join(cell(row[key], args.chars) if key in row else '?' for key in columns))
+            # Release the previous projection before reading another large record.
+            del row, item
     finally:
         if is_log(args):
             source.close()
     if args.tail:
         selected.reverse()
-    result = dict(file=str(path), columns=columns, rows=[], more=more)
-    lines = ['\t'.join(map(cell, columns))] if selected else []
-    for row in selected:
-        result['rows'].append({k: bounded(v, args.chars) for k, v in row.items()})
-        cells = []
-        for column in columns:
-            text = cell(row[column]) if column in row else '?'
-            cells.append(text if len(text) <= args.chars else text[:args.chars] + '…')
-        lines.append('\t'.join(cells))
-    if more:
+        lines.reverse()
+        if full is not None:
+            full.reverse()
+    result = dict(file=str(path), columns=columns, rows=selected, more=more)
+    if lines:
+        lines.insert(0, '\t'.join(map(cell, columns)))
+    if more and not as_json:
         lines.insert(1 if args.tail else len(lines), '...')
     if args.count:
         result['total'] = total
         lines.insert(0, f"{total} {'row' if total == 1 else 'rows'}")
-    emit(args, result, lines, raw=dict(result, rows=selected), end='\n' if lines else '')
-    return 0 if selected else 1
+    raw = dict(result, rows=full) if full is not None else None
+    emit(args, result, lines, raw=raw, end='\n' if lines else '')
+    return 0 if total else 1
 
 
 def group_key(item, field):

@@ -1,7 +1,6 @@
 """Short, read-only commands for source text, Git objects, and HTTP response codes."""
 
 import argparse
-import base64
 import codecs
 from collections import deque
 from itertools import chain, groupby, islice
@@ -11,9 +10,9 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-import tempfile
 
-from cops import CopsError, emit, emit_search, output_flags, page_number, positive_float, positive_int, run
+from cops import (CopsError, emit, emit_search, output_flags, page_number, positive_float, positive_int, run,
+                  skip_line_blocks, slice_lines)
 from cops_inspect import path_preview, search_scope_args, search_scope_options
 
 
@@ -104,15 +103,91 @@ def add_repo_reads(sub):
     p.set_defaults(handler=changed_paths)
 
 
-def slice_lines(args, source):
-    return [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape')
-            for s in islice(source, args.first - 1, args.last_line)]
-
-
 def emit_lines(args, lines, *, raw=None, **source):
     rendered = [f'{n}\t{s}' for n, s in enumerate(lines, args.first)] if args.number else lines
     if lines or getattr(args, 'json', False) or getattr(args, 'save', None):
         emit(args, {**source, 'first': args.first, 'lines': lines}, rendered, raw=raw)
+    return 0
+
+
+def seek_tail(source, count, numbered, *, fallback=0):
+    """Return skipped lines, or fallback if the caller still needs to filter the tail."""
+    end = os.fstat(source.fileno()).st_size
+    if end <= 65536 or not source.seekable():
+        return fallback
+    pos, left = end, count
+    while pos:
+        size = min(pos, 65536)
+        pos -= size
+        source.seek(pos)
+        data = source.read(size)
+        if len(data) != size:
+            source.seek(0)
+            return fallback
+        # A final newline terminates the last line without starting a new one.
+        if pos + size == end and data.endswith(b'\n'):
+            left += 1
+        n = data.count(b'\n')
+        if n >= left:
+            stop = len(data)
+            for _ in range(left):
+                stop = data.rindex(b'\n', 0, stop)
+            offset = pos + stop + 1
+            skipped = 0
+            if numbered:
+                skipped = n - left + 1
+                source.seek(0)
+                while pos:
+                    chunk = source.read(min(pos, 262144))
+                    if not chunk:
+                        raise CopsError('file changed while reading its tail')
+                    skipped += chunk.count(b'\n')
+                    pos -= len(chunk)
+            source.seek(offset)
+            return skipped
+        left -= n
+    source.seek(0)
+    return 0
+
+
+class _TailGrew(Exception):
+    """The suffix acquired additional lines after the backward scan."""
+
+
+def plain_file(stream, tail=None):
+    """Stream text from the current offset to EOF, including a single giant line."""
+    from io import TextIOWrapper
+    from cops import HUMAN_OUTPUT_CHARS, artifact_preview, new_artifact
+    reader = TextIOWrapper(stream, encoding='utf-8', errors='surrogateescape', newline='\n')
+    try:
+        def chunk():
+            nonlocal tail
+            text = reader.read(65536)
+            if tail is not None and text:
+                tail -= text.count('\n')
+                if tail < 0 or (not tail and not text.endswith('\n')):
+                    raise _TailGrew
+            return text if text.isascii() else text.encode('utf-8', 'backslashreplace').decode()
+
+        head = chunk()
+        if len(head.removesuffix('\n')) < HUMAN_OUTPUT_CHARS:
+            if head:
+                print(head.removesuffix('\n'), flush=True)
+            return 0
+        length = 0
+        with new_artifact() as (output, name):
+            current = head
+            while current:
+                following = chunk()
+                if not following:
+                    # Joining physical lines removes exactly one final LF.
+                    current = current.removesuffix('\n')
+                output.write(current.encode())
+                length += len(current)
+                current = following
+    finally:
+        reader.detach()
+    print(artifact_preview(head, length, name), flush=True)
     return 0
 
 
@@ -128,8 +203,20 @@ def file_lines(args):
         from cops_lookup import missing_file
         raise missing_file(path) from None
     with stream as source:
+        numbered = args.number or getattr(args, 'json', False) or getattr(args, 'save', None)
+        # A complete scan can legitimately select the whole file (zero skipped).
+        skipped = seek_tail(source, args.tail, numbered, fallback=None) if args.tail else 0
+        if skipped is not None and args.first is None and not numbered:
+            from cops import REMOTE_CHANNEL
+            if REMOTE_CHANNEL is None:
+                start = source.tell() if args.tail else 0
+                try:
+                    return plain_file(source, args.tail)
+                except _TailGrew:
+                    # Reapply the exact line limit to the now longer suffix.
+                    source.seek(start)
         if args.tail:
-            page = deque(enumerate(source, 1), maxlen=min(sys.maxsize, args.tail))
+            page = deque(enumerate(source, (skipped or 0) + 1), maxlen=min(sys.maxsize, args.tail))
             args.first = page[0][0] if page else 1
             lines = [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape') for _, s in page]
             return emit_lines(args, lines, file=str(path.absolute()))
@@ -156,6 +243,7 @@ def selected_lines(stream, ranges):
         first = max(first, cursor)
         if last is not None and last < first:
             continue
+        cursor += skip_line_blocks(stream, first - cursor)
         chunk = islice(stream, first - cursor, None if last is None else last - cursor + 1)
         yield from enumerate(chunk, first)
         if last is None:
@@ -191,6 +279,7 @@ def fold_lines(args):
 
 
 def blob_lines(args):
+    import tempfile
     if ':' not in args.blob or args.blob.startswith('-'):
         raise CopsError('expected REV:PATH')
     if args.raw and (args.number or getattr(args, 'json', False) or getattr(args, 'save', None) is not None):
@@ -210,15 +299,25 @@ def blob_lines(args):
             else:
                 lines = slice_lines(args, proc.stdout)
                 count = len(lines)
+            # Git for Windows cannot signal an intentional short read via
+            # SIGPIPE. Drain the pipe in bounded chunks to preserve its status.
+            if os.name == 'nt':
+                while proc.stdout.read(131072):
+                    pass
         code = proc.wait()
-        if code and not (code == -signal.SIGPIPE and count == args.last_line - args.first + 1):
+        if code and not (-code == getattr(signal, 'SIGPIPE', None) and count == args.last_line - args.first + 1):
             errors.seek(0)
             raise CopsError(errors.read(1200).decode(errors='replace').strip() or f'git exited {code}')
     return 0 if args.raw else emit_lines(args, lines, blob=args.blob)
 
 
-def rg_text(field):
-    return field['text'] if 'text' in field else os.fsdecode(base64.b64decode(field['bytes']))
+def rg_text(field, *, path=False):
+    if 'text' in field:
+        return field['text']
+    import base64
+    data = base64.b64decode(field['bytes'])
+    # File contents may have arbitrary bytes even on a Unicode filesystem.
+    return os.fsdecode(data) if path else data.decode('utf-8', 'surrogateescape')
 
 
 def render_blocks(blocks, single_file):
@@ -293,17 +392,51 @@ def match_window(line, offset, radius):
     index = offset
     if not line.isascii():
         prefix = codecs.getincrementaldecoder('utf-8')('surrogateescape')
-        index = len(prefix.decode(os.fsencode(line)[:offset]))
+        index = len(prefix.decode(line.encode('utf-8', 'surrogateescape')[:offset]))
     first, last = max(0, index - radius), index + radius
     return ('…' if first else '') + line[first:last] + ('…' if last < len(line) else '')
 
 
-def text_match(args):
+def saved_matches(stream):
+    """Extract whole-line matches without building unused submatch objects."""
+    import re
+    # Only recognize complete short records with unescaped strings and one
+    # hit. Every variable field excludes its delimiter. Other rg layouts,
+    # escaping, binary fields and long lines use the standard JSON decoder.
+    single = re.compile(
+        r'{"type":"match","data":{"path":{"text":"([^"\\\x00-\x1f]*)"},'
+        r'"lines":{"text":"([^"\\\x00-\x1f]*)\\n"},"line_number":([1-9][0-9]{0,19}),'
+        r'"absolute_offset":%(uint)s,"submatches":\[{"match":{"text":"[^"\\\x00-\x1f]*"},'
+        r'"start":%(uint)s,"end":%(uint)s}\]}}\n' % {'uint': r'(?:0|[1-9][0-9]{0,19})'}
+    ).fullmatch
+    for record in stream:
+        if len(record) <= 8192 and (row := single(record.decode())):
+            yield row[1], int(row[3]), row[2]
+            continue
+        event = json.loads(record)
+        if event['type'] == 'match':
+            data = event['data']
+            yield rg_text(data['path'], path=True), data['line_number'], rg_text(data['lines']).removesuffix('\n')
+
+
+def directory_total(records):
+    """Only the stats total includes hits preceding a late binary notice."""
+    total = None
+    for record in records:
+        value, _, label = record.rstrip(b'\r\n').partition(b' ')
+        if label == b'matched lines':
+            if total is not None or not value.isdigit() or len(value) > 20:
+                return None
+            total = int(value)
+    return total
+
+
+def text_match(args, *, json_records=False):
+    from contextlib import nullcontext
+    import tempfile
     paths_only = getattr(args, 'files_with_matches', False)
     ranges = getattr(args, 'ranges', False)
     window = getattr(args, 'window', None)
-    mode = ['--files-with-matches', '--null'] if paths_only else ['--json', '--line-number']
-    cmd = ['rg', '--no-config', *mode, '-e', args.pattern]
     context = getattr(args, 'context', 0)
     if context < 0:
         raise CopsError('context must be nonnegative')
@@ -311,6 +444,24 @@ def text_match(args):
     per_file = getattr(args, 'per_file', None)
     if paths_only and (scoped or per_file):
         raise CopsError('--files-with-matches cannot be combined with --scope or --per-file')
+
+    def explicit_files():
+        return bool(args.paths) and all(path != '-' and Path(path).is_file() for path in args.paths)
+
+    totals = not (args.limit or paths_only or scoped or getattr(args, 'save', None) or json_records)
+    stats = totals and not explicit_files()
+    if stats and not all(p != '-' and (Path(p).is_dir() or Path(p).is_file()) for p in args.paths):
+        # Do not attempt a second read of a pipe if the stats format is unfamiliar.
+        stats = totals = False
+    if totals:
+        mode = ['--count', '--no-filename']
+        if stats:
+            mode.append('--stats')
+    elif paths_only:
+        mode = ['--files-with-matches', '--null']
+    else:
+        mode = ['--json', '--line-number']
+    cmd = ['rg', '--no-config', *mode, '-e', args.pattern]
     if scoped:
         if ranges:
             raise CopsError('choose --scope or --ranges')
@@ -325,7 +476,7 @@ def text_match(args):
         raise CopsError('skip must be nonnegative')
     counted = args.count or args.skip is not None or not args.limit
     tail = getattr(args, 'tail', False) and args.limit > 0
-    if context:
+    if context and not totals:
         cmd.extend(['--context', str(context)])
     if per_file:
         cmd.extend(['--max-count', str(min(per_file, sys.maxsize))])
@@ -372,9 +523,20 @@ def text_match(args):
             before.append((number, line))
 
     single_file = len(args.paths) == 1 and Path(args.paths[0]).is_file()
+    # A directory walk could find its own temporary output. Only stream
+    # independent match rows from explicitly named input files.
+    output = nullcontext((None, None))
+    if (full is not None and field == 'matches' and not (paths_only or window)
+            and explicit_files()):
+        from cops import REMOTE_CHANNEL, check_search_output, json_output
+        if REMOTE_CHANNEL is None:
+            output = json_output(args.save, compressed=hasattr(args, 'save_gz'))
     # rg emits one record per matching line. Counted pages continue scanning
     # past the limit, retaining only the selected rows and their context.
-    with tempfile.TemporaryFile() as errors:
+    with output as (writer, saved_to), tempfile.TemporaryFile() as errors:
+        if writer is not None:
+            writer.write('{\n  "matches": [')
+            quote = json.encoder.encode_basestring
         with subprocess.Popen(
             [*cmd, '--', *(args.paths or ['.'])],
             stdout=subprocess.PIPE,
@@ -384,7 +546,31 @@ def text_match(args):
             exhausted = ignored = False
             file_hits = source = 0
             try:
-                for record in matched_paths(proc.stdout) if paths_only else proc.stdout:
+                records = matched_paths(proc.stdout) if paths_only else proc.stdout
+                if stats:
+                    count = directory_total(records)
+                    records = ()
+                elif writer is not None:
+                    records = saved_matches(proc.stdout)
+                for record in records:
+                    if writer is not None:
+                        count += 1
+                        path, number, line = record
+                        searched.add(path)
+                        if tail:
+                            recent.append(record)
+                            if len(recent) > end:
+                                recent.popleft()
+                        elif skip < count <= end:
+                            hits.append(dict(path=path, line=number, text=line))
+                        # Match json.dump(indent=2, ensure_ascii=False).
+                        separator = ',' if count > 1 else ''
+                        writer.write(f'{separator}\n    {{\n      "path": {quote(path)},\n'
+                                     f'      "line": {number},\n      "text": {quote(line)}\n    }}')
+                        continue
+                    if totals:
+                        count += int(record)
+                        continue
                     if paths_only:
                         count += 1
                         if tail:
@@ -410,7 +596,7 @@ def text_match(args):
                         source += 1
                         file_hits = 0
                         if scoped:
-                            path = rg_text(event['data']['path'])
+                            path = rg_text(event['data']['path'], path=True)
                             ignored = not language(path) and path not in args.paths
                     if ignored:
                         continue
@@ -432,7 +618,7 @@ def text_match(args):
                     if not tail and full is None and not context and not selected:
                         continue
                     data = event['data']
-                    path = rg_text(data['path'])
+                    path = rg_text(data['path'], path=True)
                     line = '' if locations else rg_text(data['lines']).removesuffix('\n')
                     number = data['line_number']
                     if getattr(args, 'save', None):
@@ -441,7 +627,7 @@ def text_match(args):
                     if window:
                         # rg omits the empty submatch at an unterminated EOF.
                         parts = data['submatches']
-                        offset = parts[0]['start'] if parts else len(os.fsencode(line))
+                        offset = parts[0]['start'] if parts else len(line.encode('utf-8', 'surrogateescape'))
                         if full is not None and counted:
                             full.append(dict(path=path, line=number, column=offset + 1, text=line))
                     elif full is not None:
@@ -462,10 +648,22 @@ def text_match(args):
                 if not exhausted and proc.poll() is None:
                     proc.terminate()
             code = proc.wait()
+        if stats and count is None:
+            return text_match(args, json_records=True)
         errors.seek(0)
         msg = errors.read(1200).decode(errors='replace').strip()
-    if tail and paths_only:
+        cut = not tail and not counted and count >= end and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))
+        error = msg or (f'rg exited {code}' if code not in (0, 1) and not cut else '')
+        if writer is not None:
+            check_search_output(args, searched, error, count)
+            metadata = {'total': count}
+            if error:
+                metadata.update(partial=True, diagnostic=error)
+            writer.write(('\n  ],' if count else '],') + json.dumps(metadata, ensure_ascii=False, indent=2)[1:])
+    if tail and (paths_only or saved_to is not None):
         hits = list(islice(recent, max(0, len(recent) - skip)))
+        if saved_to is not None:
+            hits = [dict(path=path, line=number, text=line) for path, number, line in hits]
     elif tail:
         previous = None
         for source, rank, path, number, line, match, offset in chain(leading, recent):
@@ -474,8 +672,6 @@ def text_match(args):
                 active_path = None
                 previous = source
             show(rank, path, number, line, match, offset, count - end, count - skip)
-    cut = not tail and not counted and count >= end and code in (-signal.SIGTERM, -signal.SIGPIPE)
-    error = msg or (f'rg exited {code}' if code not in (0, 1) and not cut else '')
     if scoped:
         return searched_scopes(args, hits, single_file, searched, total=count if counted else None,
                                full=full, error=error)
@@ -486,7 +682,7 @@ def text_match(args):
     elif not getattr(args, 'json', False):
         lines = render_matches(hits, field, single_file)
     return emit_search(args, 'locations' if ranges else field, hits, lines, sources=searched, error=error,
-                       total=count if counted else None, full=full)
+                       total=count if counted else None, full=full, saved_to=saved_to)
 
 
 def last_commit(args):

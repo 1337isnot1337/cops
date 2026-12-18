@@ -96,6 +96,21 @@ def child_traceback(value):
     return diagnosis
 
 
+def child_status_message(message):
+    """Recover stderr from an explicit assertion message before clipping it."""
+    if len(message) > 65536 or not message.startswith('AssertionError: ' + TRACE_HEADER + '\n'):
+        return message
+    # For "assert p.returncode == 0, p.stderr" pytest indents continuation
+    # lines by two spaces, then appends the failed comparison.
+    trace, _, rest = message.partition('\nassert ')
+    status = rest.partition('\n')[0]
+    if re.fullmatch(r'-?[0-9]+ == -?[0-9]+', status):
+        child = child_traceback(trace.removeprefix('AssertionError: ').replace('\n  ', '\n'))
+        if child:
+            return f'assert {status} | {child}'
+    return message
+
+
 def child_trace_plugin(pytest):
     # Keep pytest optional when importing the main CLI and generating its index.
     class ChildTracePlugin:
@@ -193,7 +208,7 @@ class Reports:
             if os.path.isabs(path):
                 path = os.path.relpath(path)
             location = f'{path}:{crash.lineno}'
-            message = crash.message
+            message = child_status_message(crash.message) if self.groups is not None else crash.message
         else:
             location = report.nodeid.split('::', 1)[0]
             message = str(report.longrepr)
@@ -261,6 +276,13 @@ def tail(log):
 
 
 def worker(report_fd, log, json_mode, args):
+    if os.name == 'nt':
+        # Popen on Windows passes the report as stdout, not a POSIX descriptor.
+        # Give pytest the same combined log as the Unix supervisor.
+        report_fd = os.dup(1)
+        with open(log, 'wb') as full:
+            os.dup2(full.fileno(), 1)
+            os.dup2(full.fileno(), 2)
     os.set_inheritable(report_fd, False)
     reporter = Reports(group_diagnostics=not json_mode)
     # Match the import root used by python -m pytest, including projects that
@@ -310,7 +332,12 @@ def worker(report_fd, log, json_mode, args):
     if keep_log:
         result['log'] = log
         output.append(f'log {log}')
-    with os.fdopen(report_fd, 'w', encoding='utf-8', errors='backslashreplace') as display:
+    elif os.name == 'nt':
+        # Windows cannot unlink a successful run's log while either stream is open.
+        with open(os.devnull, 'wb') as sink:
+            os.dup2(sink.fileno(), 1)
+            os.dup2(sink.fileno(), 2)
+    with os.fdopen(report_fd, 'w', encoding='utf-8', errors='backslashreplace', newline='\n') as display:
         print(json.dumps(result, ensure_ascii=True, separators=(',', ':')) if json_mode else '\n'.join(output),
               file=display)
     if not keep_log:
@@ -321,9 +348,14 @@ def worker(report_fd, log, json_mode, args):
 def run(args, json_mode):
     """Compiler-free entry point. The native supervisor uses the same pytest reporter."""
     with tempfile.TemporaryFile() as report:
-        fd, log = tempfile.mkstemp(prefix='cops-pytest-', dir='/tmp')
+        fd, log = tempfile.mkstemp(prefix='cops-pytest-')
         with os.fdopen(fd, 'wb') as full:
             cmd = [sys.executable, __file__, str(report.fileno()), log, 'json' if json_mode else 'text', *args]
+            if os.name == 'nt':
+                full.close()
+                destination = dict(stdout=report)
+            else:
+                destination = dict(stdout=full, stderr=subprocess.STDOUT, pass_fds=(report.fileno(),))
             child = None
             pending = []
             def forward(signum, frame):
@@ -333,11 +365,10 @@ def run(args, json_mode):
                     child.send_signal(signum)
             previous = {}
             try:
-                for sig in (signal.SIGINT, signal.SIGTERM):
+                for sig in (() if os.name == 'nt' else (signal.SIGINT, signal.SIGTERM)):
                     if signal.getsignal(sig) != signal.SIG_IGN:
                         previous[sig] = signal.signal(sig, forward)
-                with subprocess.Popen(cmd, stdout=full, stderr=subprocess.STDOUT,
-                                      pass_fds=(report.fileno(),)) as child:
+                with subprocess.Popen(cmd, **destination) as child:
                     for sig in pending:
                         child.send_signal(sig)
                     rc = child.wait()
