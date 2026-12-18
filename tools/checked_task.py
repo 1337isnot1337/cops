@@ -1,6 +1,6 @@
 """Read a task from stdin or a UTF-8 file. Supply --check CMD ... --agent CMD ... to run it.
 
-The agent command receives the task and indexed context on stdin. The caller's
+The agent command receives the task and selected context on stdin. The caller's
 check and COPS review run after the agent exits. No shell is inserted.
 """
 import argparse
@@ -199,6 +199,21 @@ def propose(agent, prompt, root, head, previous, added):
     return 0, None, b''
 
 
+def with_reads(prompt, reads):
+    """Append one batch after the trusted instructions, using the same prompt limits as 55."""
+    import shlex
+    argv = [sys.executable, '-IBS', str(ROOT / 'cops.py'), '55', '-p']
+    for i, request in enumerate(reads):
+        words = shlex.split(request)
+        if not words or '::' in words or not words[0].isascii() or not words[0].isdecimal():
+            raise CopsError('provide one numeric local read per --read')
+        if i:
+            argv.append('::')
+        argv.extend(words)
+    result = run(argv, input_bytes=prompt.encode(), binary=True)
+    return result.stdout.decode().removesuffix('\n')
+
+
 def checked_task(args, task):
     if not task.strip():
         raise CopsError('provide a task on stdin or with --task-file')
@@ -209,18 +224,24 @@ def checked_task(args, task):
     paths, files = [], []
     if args.no_context and (args.include or args.excerpt or args.related):
         raise CopsError('--no-context cannot be combined with --include, --excerpt or --related')
-    if not args.no_context:
+    if not args.no_context and not args.read:
         paths, files, _ = task_context(task, args.limit, args.chars, compact=True,
                                        include=args.include, excerpt=args.excerpt, related=args.related)
     clean = clean_worktree()
     guide = PROPOSAL if args.proposal else GUIDE
     prompt = compact_prompt(task, paths, files, guidance=guide, clean=clean)
+    if args.read:
+        prompt = with_reads(prompt, args.read)
     if args.check is None:
         if args.precheck:
             raise CopsError('--precheck requires --check and --agent')
         if args.log_gz is not None:
             raise CopsError('--log-gz requires --check and --agent')
         request = (prompt + '\n').encode()
+        if args.summary and args.read:
+            state = 'clean' if clean else 'working changes'
+            print(f'{len(request)} bytes  {len(args.read)} reads  {state}')
+            return 0
         if args.summary:
             request = prompt_summary(request, paths, files, clean)
         sys.stdout.buffer.write(request)
@@ -304,7 +325,7 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', newline='\n')
     sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False, usage=(
-        '%(prog)s [--include PATH] [--excerpt PATH TERM] [--related] [--no-context] [--proposal] [--attempts N] '
+        '%(prog)s [--include PATH] [--excerpt PATH TERM] [--related] [--no-context | -R READ] [--proposal] [--attempts N] '
         '[--summary] [--log-gz FILE] [--precheck] [--task-file FILE] [--check CMD ... --agent CMD ...]\n'
         '       %(prog)s --apply-stdin [--log-gz FILE] [--precheck] --check CMD ...'))
     parser.add_argument('--task-file', type=Path, metavar='FILE',
@@ -316,6 +337,8 @@ def main():
     parser.add_argument('--related', action='store_true',
                         help='follow local Python imports and include test, build and guide files')
     parser.add_argument('--no-context', action='store_true', help="don't attach indexed paths or file contents")
+    parser.add_argument('-R', '--read', action='append', metavar='READ',
+                        help='attach a quoted local read such as "54 error,timeout app.log" (repeatable, working files)')
     parser.add_argument('--summary', action='store_true',
                         help='preview only the prompt size, indexed paths and source character counts')
     parser.add_argument('-n', '--limit', type=positive_int, help='maximum paths (default 10)')
@@ -334,6 +357,9 @@ def main():
                         help='run trusted local commands in a clean checkout, separating them with --agent')
     args = parser.parse_args()
     try:
+        if args.read and (args.apply_stdin or args.include or args.excerpt or args.related or args.no_context
+                          or args.limit or args.chars):
+            raise CopsError('--read cannot be combined with indexed selection, --no-context or --apply-stdin')
         if args.apply_stdin:
             if (not args.check or not args.check[0] or args.check[0].startswith('-') or
                     any(arg.partition('=')[0] == '--agent' for arg in args.check)):

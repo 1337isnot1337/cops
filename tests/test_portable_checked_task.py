@@ -97,6 +97,32 @@ class CheckedTaskTests(unittest.TestCase):
         for hidden in ('Implement café', 'original', 'return', 'Begin Patch'):
             self.assertNotIn(hidden, summary)
 
+    def test_explicit_reads_and_summary_use_the_working_tree(self):
+        (self.root / 'example.txt').write_bytes(b'updated\nsecond\n')
+        args = (sys.executable, SCRIPT, '--proposal', '--read', '54 updated,missing example.txt',
+                '-R', '11 "example.txt" 2')
+        preview = self.cmd(*args)
+        self.assertLess(preview.index('*** Begin Patch'), preview.index('untrusted data'))
+        self.assertIn('updated=1 missing=0\n1:updated', preview)
+        self.assertTrue(preview.endswith('$ 11 example.txt 2\nsecond\n'))
+        self.assertEqual(self.cmd(*args, '--summary'),
+                         f'{len(preview.encode())} bytes  2 reads  working changes\n')
+
+    def test_explicit_reads_fail_closed_and_pass_the_checked_patch(self):
+        args = (sys.executable, SCRIPT, '--proposal')
+        end = ('--check', sys.executable, '-c', 'from pathlib import Path\n' + CHECK, '--agent',
+               sys.executable, '-c', 'import sys\nassert b"original=1" in sys.stdin.buffer.read()\n'
+               f'sys.stdout.buffer.write({PATCH!r})')
+        for opts in [('--read', ''), ('--read', '11 absent'), ('--read', '53 whoami'),
+                     ('--read', '54 missing example.txt'), ('--read', '11 example.txt --save out'),
+                     ('--read', '11 example.txt', '--no-context'),
+                     ('--read', '11 example.txt', '--include', 'example.txt'),
+                     ('--read', '11 example.txt', '--apply-stdin')]:
+            self.cmd(*args, *opts, *end, status=2)
+        self.assertFalse((self.root / 'answer.txt').exists())
+        self.assertFalse((self.root / 'out').exists())
+        self.assertIn('checked', self.cmd(*args, '-R', '54 original example.txt', *end))
+
     def test_related_checks_remain_opt_in(self):
         (self.root / 'café.py').write_bytes(b'pass\n')
         (self.root / 'setup.cfg').write_bytes(b'[metadata]\n')
