@@ -961,8 +961,7 @@ def remote_flags(parser, *, timeout=True):
 
 
 class _ValidationFormatter(argparse.HelpFormatter):
-    # Argument validation checks metavar arity and help interpolation. Neither
-    # uses the terminal theme, which on Python 3.14 imports inspect/dataclasses.
+    # Python 3.14 loads inspect/dataclasses for a theme validation never uses.
     def _set_color(self, color):
         pass
 
@@ -979,7 +978,8 @@ class CliParser(argparse.ArgumentParser):
                     counts.pop()
             return counts
 
-    if hasattr(argparse.ArgumentParser, '_get_validation_formatter'):
+    # From 3.15 argparse validates without color and needs its own theme cache.
+    if sys.version_info < (3, 15) and hasattr(argparse.ArgumentParser, '_get_validation_formatter'):
         def _get_validation_formatter(self):
             if self._cached_formatter is None:
                 self._cached_formatter = _ValidationFormatter(prog=self.prog, width=80)
