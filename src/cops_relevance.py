@@ -17,42 +17,92 @@ def implementation(path, languages):
     } for p in parts)
 
 
+def task_symbol(task):
+    """Only treat a single distinctive identifier in a short request as a target."""
+    if len(task.split()) > 16:
+        return None
+    names = {m[0] for m in re.finditer(r'\b[A-Za-z_]\w{2,}\b', task)
+             if '_' in m[0] or re.search('[a-z][A-Z]', m[0]) or task.startswith('(', m.end())
+             or (m.start() and task[m.start() - 1] == '`' and task.startswith('`', m.end()))}
+    return next(iter(names)) if len(names) == 1 else None
+
+
+def symbol_source(symbol, sources):
+    """Prefer one verified Python definition, otherwise a single exact location."""
+    from cops_brief import python_definitions
+
+    word = re.compile(r'\b' + re.escape(symbol) + r'\b')
+    needle = symbol.encode()
+    literal = definition = None
+    hits = 0
+    for path, data in sources:
+        if needle not in data or b'\0' in data:
+            continue
+        try:
+            body = data.decode().replace('\r\n', '\n').replace('\r', '\n')
+        except UnicodeDecodeError:
+            continue
+        match = word.search(body)
+        if not match:
+            continue
+        hits += 1
+        if hits == 1 and not word.search(body, match.end()):
+            line = body.count('\n', 0, match.start()) + 1
+            end = body.count('\n') + int(not body.endswith('\n'))
+            window = f'{max(1, line - 8)}-{min(end, line + 23)}'
+            literal = path, body, {window}, window
+        if path.endswith('.py') and re.search(r'\b(?:def|class)\s+' + symbol + r'\b', body):
+            try:
+                nodes = python_definitions(body)
+            except (SyntaxError, ValueError, RecursionError, OverflowError):
+                continue
+            for _, node in nodes:
+                if node.name == symbol:
+                    if definition:
+                        return None
+                    start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+                    definition = path, body, {symbol}, f'{start}-{min(start + 31, node.end_lineno)}'
+    return definition or (literal if hits == 1 else None)
+
+
 def related_sources(task, entries, blob_limit):
-    """Search only small, complete repositories. Do not hydrate a partial clone."""
+    """Bound indexed reads. Never hydrate a partial clone."""
     from cops import run
     from cops_review import review_blobs
     from cops_source import LANGUAGES
 
+    if run(['git', 'config', '--name-only', '--get-regexp', r'^(extensions\.partialclone|remote\..*\.promisor)$'],
+           check=False).returncode != 1:
+        return
+    symbol = task_symbol(task)
     ids, blobs = {}, {}
+    for entry in entries():
+        meta, _, raw = entry.partition(b'\t')
+        if not meta.startswith(b'100') or not meta.endswith(b' 0'):
+            continue
+        path = raw.decode('utf-8', 'replace')
+        if path.isprintable() and '\ufffd' not in path and implementation(path, LANGUAGES):
+            ids[path] = meta.split()[1].decode('ascii')
+            if len(ids) > (4096 if symbol else 256):
+                return
+    # Charge copies against the limit even though Git reads each blob once.
+    copies = Counter(ids.values())
+    total = 0
+    for oid, data in review_blobs('.', sorted(copies), blob_limit, require_all=True):
+        total += copies[oid] * len(data)
+        if total > (16 if symbol else 4) * 1024 * 1024:
+            return
+        blobs[oid] = data
 
     def sources():
-        if run(['git', 'config', '--name-only', '--get-regexp', r'^(extensions\.partialclone|remote\..*\.promisor)$'],
-               check=False).returncode != 1:
-            return
-        for entry in entries():
-            meta, _, raw = entry.partition(b'\t')
-            if not meta.startswith(b'100') or not meta.endswith(b' 0'):
-                continue
-            path = raw.decode('utf-8', 'replace')
-            if path.isprintable() and '\ufffd' not in path and implementation(path, LANGUAGES):
-                ids[path] = meta.split()[1].decode('ascii')
-                if len(ids) > 256:
-                    return
-        # Count duplicate paths in document frequencies, fetching each blob
-        # only once. Include copies in the limit on decoded source.
-        copies = Counter(ids.values())
-        total = 0
-        for oid, data in review_blobs('.', sorted(copies), blob_limit, require_all=True):
-            total += copies[oid] * len(data)
-            if total > 4 * 1024 * 1024:
-                return
-            blobs[oid] = data
-        for path, oid in ids.items():
-            if oid in blobs:
-                yield path, blobs[oid]
+        return ((path, blobs[oid]) for path, oid in ids.items() if oid in blobs)
 
-    for path, ranges, window in rank_sources(task, sources()):
-        yield path, blobs[ids[path]].decode(), ranges, window
+    if symbol and (match := symbol_source(symbol, sources())):
+        yield match
+        return
+    if len(ids) <= 256 and total <= 4 * 1024 * 1024:
+        for path, ranges, window in rank_sources(task, sources()):
+            yield path, blobs[ids[path]].decode(), ranges, window
 
 
 def declaration(lines, start):

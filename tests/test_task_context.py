@@ -309,6 +309,46 @@ class BriefTests(unittest.TestCase):
         self.cmd('git', 'config', 'remote.origin.promisor', 'true')
         self.assertNotIn('return 7;', self.cmd(*args))
 
+    def test_related_prefers_a_named_definition_over_word_overlap(self):
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr', 'fix _is_agent_output_stream detection')
+        target = self.root / 'src/project/misc.py'
+        target.write_text('irrelevant = 0\n' * 100 + '@wrap\nasync def _is_agent_output_stream(fd):\n    return fd\n'
+                          + 'unrelated = 1\n' * 100)
+        (self.root / 'src/agent.py').write_text('# agent stream output detection\n' * 30 +
+                                              'result = _is_agent_output_stream(1)\n')
+        (self.root / 'vendor/copy.py').write_bytes(target.read_bytes())
+        self.cmd('git', 'add', '.')
+        target.write_text('UNSTAGED_OVERRIDE')
+        for large in (False, True):
+            if large:
+                for i in range(260):
+                    (self.root / f'src/file{i}.py').write_text('pass\n')
+                self.cmd('git', 'add', 'src/file*.py')
+            with self.subTest(large=large):
+                text = self.cmd(*args)
+                self.assertIn('@@ src/project/misc.py', text)
+                self.assertIn('@wrap\nasync def _is_agent_output_stream(fd):\n    return fd', text)
+                for other in ('src/agent.py', 'vendor/', 'UNSTAGED_OVERRIDE', 'unrelated', 'irrelevant'):
+                    self.assertNotIn(other, text)
+                self.assertNotIn('return fd', self.cmd(*args, '-c8', status=1))
+        self.cmd('git', 'config', 'remote.origin.promisor', 'true')
+        self.assertNotIn('return fd', self.cmd(*args, status=1))
+
+    def test_related_finds_one_exact_identifier_across_languages(self):
+        padding = '// other\r\n' * 60
+        source = padding + 'int saveBatch(void) { return 2; }\r\n' + padding
+        (self.root / 'src/hidden.c').write_bytes(source.encode())
+        (self.root / 'src/ignore.c').write_text('int saveBatchLazy(void) { return 0; }\n')
+        self.cmd('git', 'add', 'src/hidden.c', 'src/ignore.c')
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr', 'saveBatch')
+        text = self.cmd(*args)
+        self.assertIn('@@ src/hidden.c (selected lines, partial)', text)
+        self.assertIn('int saveBatch(void)', text)
+        self.assertNotIn('// other\n' * 30, text)
+        (self.root / 'src/duplicate.c').write_bytes(source.encode())
+        self.cmd('git', 'add', 'src/duplicate.c')
+        self.cmd(*args, status=1)
+
     def test_related_guide_finds_quoted_command_in_long_reference(self):
         guide = ('start\n' * 3000 + '- `tool count --all` includes all files.\n' + 'more\n' * 500)
         (self.root / 'docs/foo.md').write_bytes(guide.encode())

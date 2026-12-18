@@ -8,10 +8,11 @@ Use `52 -x` to read just the indexed context. This works in a continuing convers
 
 ```sh
 cops 52 -x --excerpt src/io.py Writer.close
+cops 52 -xr save_batch
 cops 52 -xr -c5000 - < ../task.txt
 ```
 
-The first command selects the method by name. The second uses `-r` (`--related`) to search for relevant code within a 5,000-character source budget. Check the status line before editing. Unstaged changes can differ from the Git index. Use a direct working-tree read for local edits.
+The first command selects the method by name. The second looks for `save_batch` even if the file has an unrelated name. The third searches for relevant code within a 5,000-character source budget. Check the status line before editing. Unstaged changes can differ from the Git index. Use a direct working-tree read for local edits.
 
 The default limit is ten paths and 18,000 source characters. Each included excerpt starts with an `@@` file header. A search can succeed with paths alone if no text fits. To require a particular excerpt, name it with `--excerpt`. An explicit request that cannot fit returns an error.
 

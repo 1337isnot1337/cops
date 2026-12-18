@@ -20,7 +20,7 @@ def add_task_brief(sub):
     p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
                    help='with --prompt, --summary or -x, select lines (1-4,9), Python names or terms (repeatable)')
     p.add_argument('-r', '--related', action='store_true',
-                   help='with --prompt, --summary or -x, follow imports and search small indexes for related code')
+                   help='with --prompt, --summary or -x, follow imports and search indexed code for names or task words')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--prompt', action='store_true',
                       help='print a complete local task prompt with indexed source (default 18000 characters)')
