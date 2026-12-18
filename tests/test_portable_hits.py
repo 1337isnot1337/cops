@@ -40,10 +40,15 @@ class HitsTests(unittest.TestCase):
         self.assertEqual(self.invoke('54', '-n0', 'red,none', 'a', 'b'), 'red=4 none=0\n')
 
     def test_same_file_under_different_spellings(self):
-        # macOS may give us a temporary path through the /var symlink.
-        result = json.loads(self.invoke('554', 'red', './a', 'a', str(self.root.resolve() / 'a')))
+        result = json.loads(self.invoke('554', 'red', './a', 'a', str(self.root / 'a'),
+                                        str(self.root.resolve() / 'a')))
         self.assertEqual(result['counts'], {'red': 3})
         self.assertEqual(result['matches'], [{'path': './a', 'line': 1, 'text': 'red red'}])
+
+    @unittest.skipIf(os.name == 'nt', 'directory symlink privileges vary')
+    def test_absolute_alias_of_working_directory(self):
+        (self.root / 'alias').symlink_to('.', target_is_directory=True)
+        self.assertEqual(self.invoke('54', '-n0', 'red', 'a', str(self.root / 'alias/a')), 'red=3\n')
 
     def test_bare_counts_follow_input_order_without_repeating_examples(self):
         self.assertEqual(self.invoke('54', '-b', 'red,none,red,green', 'a'), '3 0 3 2\n1:red red\n2:red green\n')

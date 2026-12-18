@@ -524,14 +524,25 @@ def hit_files(args):
         if paths != ['-'] or args.glob or args.hidden:
             raise CopsError('use - alone for stdin, without --glob or --hidden')
         return paths, False
-    # Merge ./name and name, including overlaps with directory discovery.
-    # Path keeps '..' and symlinks distinct. Prefer the caller's spelling so
-    # explicitly named compressed and binary inputs retain their semantics.
-    root = Path.cwd()
+    # An absolute path may spell the working directory via /var on macOS
+    # or a short name on Windows. Resolve each parent once when combining
+    # absolute and relative inputs. Keep the original name for display.
+    mixed = len({os.path.isabs(path) for path in paths}) > 1
+    parents = {}
+
+    def path_key(path):
+        p = Path(path)
+        if not mixed:
+            return p
+        parent = p.parent
+        if parent not in parents:
+            parents[parent] = parent.resolve()
+        return parents[parent] / p.name
+
     named = {}
     for path in paths:
-        named.setdefault(root / path, path)
-    if paths and not args.glob and not args.hidden and not any(p.is_dir() for p in named):
+        named.setdefault(path_key(path), path)
+    if paths and not args.glob and not args.hidden and not any(Path(p).is_dir() for p in paths):
         return list(named.values()), False
     from cops_inspect import search_scope_args
     cmd = ['rg', '--no-config', '--files', '--null', '--sort=path', *search_scope_args(args)]
@@ -543,7 +554,7 @@ def hit_files(args):
         return list(found), True
     files = {}
     for path in found:
-        key = root / path
+        key = path_key(path)
         files.setdefault(key, named.get(key, path))
     return list(files.values()), True
 
