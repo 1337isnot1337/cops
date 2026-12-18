@@ -1,0 +1,751 @@
+{
+  "revision": "ed79a2c1c856d3e72dc494f63eff919c1c777c30",
+  "totals": {
+    "hits": {
+      "utf8_bytes": {
+        "command": 1616,
+        "stdout": 4722,
+        "stderr": 0,
+        "total": 6338
+      },
+      "o200k_base": {
+        "command": 398,
+        "stdout": 1186,
+        "stderr": 0,
+        "total": 1584
+      },
+      "cl100k_base": {
+        "command": 393,
+        "stdout": 1174,
+        "stderr": 0,
+        "total": 1567
+      }
+    },
+    "match": {
+      "utf8_bytes": {
+        "command": 2196,
+        "stdout": 4873,
+        "stderr": 0,
+        "total": 7069
+      },
+      "o200k_base": {
+        "command": 647,
+        "stdout": 1498,
+        "stderr": 0,
+        "total": 2145
+      },
+      "cl100k_base": {
+        "command": 643,
+        "stdout": 1489,
+        "stderr": 0,
+        "total": 2132
+      }
+    },
+    "rg_pair": {
+      "utf8_bytes": {
+        "command": 2618,
+        "stdout": 3724,
+        "stderr": 0,
+        "total": 6342
+      },
+      "o200k_base": {
+        "command": 937,
+        "stdout": 996,
+        "stderr": 0,
+        "total": 1933
+      },
+      "cl100k_base": {
+        "command": 932,
+        "stdout": 987,
+        "stderr": 0,
+        "total": 1919
+      }
+    },
+    "rg": {
+      "utf8_bytes": {
+        "command": 1734,
+        "stdout": 18897,
+        "stderr": 0,
+        "total": 20631
+      },
+      "o200k_base": {
+        "command": 505,
+        "stdout": 4789,
+        "stderr": 0,
+        "total": 5294
+      },
+      "cl100k_base": {
+        "command": 498,
+        "stdout": 4759,
+        "stderr": 0,
+        "total": 5257
+      }
+    }
+  },
+  "cases": {
+    "src/cops_brief.py": {
+      "terms": [
+        "add_task_brief",
+        "prompt_file",
+        "task_prompt",
+        "parse_python"
+      ],
+      "hits": {
+        "utf8_bytes": 253,
+        "o200k_base": 69,
+        "cl100k_base": 69
+      },
+      "match": {
+        "utf8_bytes": 277,
+        "o200k_base": 90,
+        "cl100k_base": 90
+      },
+      "rg_pair": {
+        "utf8_bytes": 243,
+        "o200k_base": 80,
+        "cl100k_base": 80
+      },
+      "rg": {
+        "utf8_bytes": 637,
+        "o200k_base": 152,
+        "cl100k_base": 154
+      }
+    },
+    "src/cops_codes.py": {
+      "terms": [
+        "expand_command",
+        "command_ids",
+        "command_metadata",
+        "fixed_options"
+      ],
+      "hits": {
+        "utf8_bytes": 286,
+        "o200k_base": 63,
+        "cl100k_base": 63
+      },
+      "match": {
+        "utf8_bytes": 304,
+        "o200k_base": 86,
+        "cl100k_base": 86
+      },
+      "rg_pair": {
+        "utf8_bytes": 270,
+        "o200k_base": 76,
+        "cl100k_base": 76
+      },
+      "rg": {
+        "utf8_bytes": 631,
+        "o200k_base": 141,
+        "cl100k_base": 141
+      }
+    },
+    "src/cops_core.py": {
+      "terms": [
+        "run",
+        "open_input",
+        "read_json",
+        "select"
+      ],
+      "hits": {
+        "utf8_bytes": 280,
+        "o200k_base": 78,
+        "cl100k_base": 77
+      },
+      "match": {
+        "utf8_bytes": 333,
+        "o200k_base": 109,
+        "cl100k_base": 108
+      },
+      "rg_pair": {
+        "utf8_bytes": 290,
+        "o200k_base": 93,
+        "cl100k_base": 92
+      },
+      "rg": {
+        "utf8_bytes": 3580,
+        "o200k_base": 1007,
+        "cl100k_base": 995
+      }
+    },
+    "src/cops_frame.py": {
+      "terms": [
+        "_setup",
+        "_guide"
+      ],
+      "hits": {
+        "utf8_bytes": 105,
+        "o200k_base": 33,
+        "cl100k_base": 33
+      },
+      "match": {
+        "utf8_bytes": 146,
+        "o200k_base": 56,
+        "cl100k_base": 56
+      },
+      "rg_pair": {
+        "utf8_bytes": 133,
+        "o200k_base": 54,
+        "cl100k_base": 54
+      },
+      "rg": {
+        "utf8_bytes": 275,
+        "o200k_base": 90,
+        "cl100k_base": 88
+      }
+    },
+    "src/cops_github.py": {
+      "terms": [
+        "add_github_parsers",
+        "graphql_location",
+        "read_issue",
+        "issue_inspect"
+      ],
+      "hits": {
+        "utf8_bytes": 308,
+        "o200k_base": 81,
+        "cl100k_base": 81
+      },
+      "match": {
+        "utf8_bytes": 323,
+        "o200k_base": 100,
+        "cl100k_base": 100
+      },
+      "rg_pair": {
+        "utf8_bytes": 289,
+        "o200k_base": 90,
+        "cl100k_base": 90
+      },
+      "rg": {
+        "utf8_bytes": 520,
+        "o200k_base": 140,
+        "cl100k_base": 140
+      }
+    },
+    "src/cops_github_reads.py": {
+      "terms": [
+        "add_github_reads",
+        "view_path",
+        "selected_view",
+        "show_value"
+      ],
+      "hits": {
+        "utf8_bytes": 348,
+        "o200k_base": 91,
+        "cl100k_base": 90
+      },
+      "match": {
+        "utf8_bytes": 372,
+        "o200k_base": 112,
+        "cl100k_base": 111
+      },
+      "rg_pair": {
+        "utf8_bytes": 338,
+        "o200k_base": 102,
+        "cl100k_base": 101
+      },
+      "rg": {
+        "utf8_bytes": 838,
+        "o200k_base": 217,
+        "cl100k_base": 216
+      }
+    },
+    "src/cops_index.py": {
+      "terms": [
+        "parser_identity",
+        "cache_directory",
+        "location",
+        "symbol_location"
+      ],
+      "hits": {
+        "utf8_bytes": 317,
+        "o200k_base": 66,
+        "cl100k_base": 66
+      },
+      "match": {
+        "utf8_bytes": 336,
+        "o200k_base": 90,
+        "cl100k_base": 90
+      },
+      "rg_pair": {
+        "utf8_bytes": 302,
+        "o200k_base": 80,
+        "cl100k_base": 80
+      },
+      "rg": {
+        "utf8_bytes": 1136,
+        "o200k_base": 254,
+        "cl100k_base": 254
+      }
+    },
+    "src/cops_inspect.py": {
+      "terms": [
+        "search_scope_options",
+        "search_scope_args",
+        "path_preview",
+        "file_search"
+      ],
+      "hits": {
+        "utf8_bytes": 296,
+        "o200k_base": 67,
+        "cl100k_base": 67
+      },
+      "match": {
+        "utf8_bytes": 299,
+        "o200k_base": 84,
+        "cl100k_base": 84
+      },
+      "rg_pair": {
+        "utf8_bytes": 274,
+        "o200k_base": 80,
+        "cl100k_base": 80
+      },
+      "rg": {
+        "utf8_bytes": 396,
+        "o200k_base": 98,
+        "cl100k_base": 97
+      }
+    },
+    "src/cops_local_reads.py": {
+      "terms": [
+        "display",
+        "scalar",
+        "listing",
+        "read_parser"
+      ],
+      "hits": {
+        "utf8_bytes": 266,
+        "o200k_base": 67,
+        "cl100k_base": 67
+      },
+      "match": {
+        "utf8_bytes": 316,
+        "o200k_base": 99,
+        "cl100k_base": 99
+      },
+      "rg_pair": {
+        "utf8_bytes": 273,
+        "o200k_base": 83,
+        "cl100k_base": 83
+      },
+      "rg": {
+        "utf8_bytes": 2462,
+        "o200k_base": 648,
+        "cl100k_base": 645
+      }
+    },
+    "src/cops_lookup.py": {
+      "terms": [
+        "add_lookups",
+        "display",
+        "git_root",
+        "locate"
+      ],
+      "hits": {
+        "utf8_bytes": 395,
+        "o200k_base": 105,
+        "cl100k_base": 99
+      },
+      "match": {
+        "utf8_bytes": 435,
+        "o200k_base": 127,
+        "cl100k_base": 123
+      },
+      "rg_pair": {
+        "utf8_bytes": 401,
+        "o200k_base": 117,
+        "cl100k_base": 113
+      },
+      "rg": {
+        "utf8_bytes": 1546,
+        "o200k_base": 395,
+        "cl100k_base": 390
+      }
+    },
+    "src/cops_mail.py": {
+      "terms": [
+        "lease_seconds",
+        "inbox_page",
+        "delivery_cursor",
+        "add_mail_parsers"
+      ],
+      "hits": {
+        "utf8_bytes": 261,
+        "o200k_base": 64,
+        "cl100k_base": 64
+      },
+      "match": {
+        "utf8_bytes": 279,
+        "o200k_base": 85,
+        "cl100k_base": 85
+      },
+      "rg_pair": {
+        "utf8_bytes": 245,
+        "o200k_base": 75,
+        "cl100k_base": 75
+      },
+      "rg": {
+        "utf8_bytes": 382,
+        "o200k_base": 90,
+        "cl100k_base": 90
+      }
+    },
+    "src/cops_pytest.py": {
+      "terms": [
+        "short",
+        "clean_failure_message",
+        "report_path",
+        "_is_workspace_frame"
+      ],
+      "hits": {
+        "utf8_bytes": 311,
+        "o200k_base": 78,
+        "cl100k_base": 78
+      },
+      "match": {
+        "utf8_bytes": 336,
+        "o200k_base": 106,
+        "cl100k_base": 106
+      },
+      "rg_pair": {
+        "utf8_bytes": 293,
+        "o200k_base": 90,
+        "cl100k_base": 90
+      },
+      "rg": {
+        "utf8_bytes": 1029,
+        "o200k_base": 255,
+        "cl100k_base": 255
+      }
+    },
+    "src/cops_pytest_agent.py": {
+      "terms": [
+        "_argfile_words",
+        "_explicit_options",
+        "_custom_reporter",
+        "_has_custom_log_output"
+      ],
+      "hits": {
+        "utf8_bytes": 340,
+        "o200k_base": 86,
+        "cl100k_base": 86
+      },
+      "match": {
+        "utf8_bytes": 352,
+        "o200k_base": 111,
+        "cl100k_base": 111
+      },
+      "rg_pair": {
+        "utf8_bytes": 309,
+        "o200k_base": 95,
+        "cl100k_base": 95
+      },
+      "rg": {
+        "utf8_bytes": 585,
+        "o200k_base": 146,
+        "cl100k_base": 146
+      }
+    },
+    "src/cops_pytest_optin.py": {
+      "terms": [
+        "pytest_configure"
+      ],
+      "hits": {
+        "utf8_bytes": 95,
+        "o200k_base": 25,
+        "cl100k_base": 22
+      },
+      "match": {
+        "utf8_bytes": 89,
+        "o200k_base": 25,
+        "cl100k_base": 23
+      },
+      "rg_pair": {
+        "utf8_bytes": 114,
+        "o200k_base": 38,
+        "cl100k_base": 35
+      },
+      "rg": {
+        "utf8_bytes": 79,
+        "o200k_base": 21,
+        "cl100k_base": 19
+      }
+    },
+    "src/cops_reads.py": {
+      "terms": [
+        "add_peek",
+        "add_reads",
+        "line_options",
+        "line_bounds"
+      ],
+      "hits": {
+        "utf8_bytes": 220,
+        "o200k_base": 60,
+        "cl100k_base": 60
+      },
+      "match": {
+        "utf8_bytes": 252,
+        "o200k_base": 84,
+        "cl100k_base": 84
+      },
+      "rg_pair": {
+        "utf8_bytes": 218,
+        "o200k_base": 74,
+        "cl100k_base": 74
+      },
+      "rg": {
+        "utf8_bytes": 303,
+        "o200k_base": 83,
+        "cl100k_base": 83
+      }
+    },
+    "src/cops_relevance.py": {
+      "terms": [
+        "implementation",
+        "related_sources",
+        "declaration",
+        "rank_sources"
+      ],
+      "hits": {
+        "utf8_bytes": 385,
+        "o200k_base": 81,
+        "cl100k_base": 81
+      },
+      "match": {
+        "utf8_bytes": 405,
+        "o200k_base": 106,
+        "cl100k_base": 106
+      },
+      "rg_pair": {
+        "utf8_bytes": 371,
+        "o200k_base": 96,
+        "cl100k_base": 96
+      },
+      "rg": {
+        "utf8_bytes": 628,
+        "o200k_base": 137,
+        "cl100k_base": 136
+      }
+    },
+    "src/cops_remote.py": {
+      "terms": [
+        "private_dir",
+        "ssh_argv",
+        "terminate",
+        "transport"
+      ],
+      "hits": {
+        "utf8_bytes": 321,
+        "o200k_base": 81,
+        "cl100k_base": 78
+      },
+      "match": {
+        "utf8_bytes": 365,
+        "o200k_base": 111,
+        "cl100k_base": 109
+      },
+      "rg_pair": {
+        "utf8_bytes": 322,
+        "o200k_base": 95,
+        "cl100k_base": 93
+      },
+      "rg": {
+        "utf8_bytes": 1198,
+        "o200k_base": 298,
+        "cl100k_base": 292
+      }
+    },
+    "src/cops_review.py": {
+      "terms": [
+        "add_review",
+        "display",
+        "compact_patch",
+        "changed_lines"
+      ],
+      "hits": {
+        "utf8_bytes": 252,
+        "o200k_base": 65,
+        "cl100k_base": 63
+      },
+      "match": {
+        "utf8_bytes": 281,
+        "o200k_base": 89,
+        "cl100k_base": 87
+      },
+      "rg_pair": {
+        "utf8_bytes": 247,
+        "o200k_base": 79,
+        "cl100k_base": 77
+      },
+      "rg": {
+        "utf8_bytes": 1004,
+        "o200k_base": 255,
+        "cl100k_base": 251
+      }
+    },
+    "src/cops_sections.py": {
+      "terms": [
+        "sections",
+        "section"
+      ],
+      "hits": {
+        "utf8_bytes": 127,
+        "o200k_base": 29,
+        "cl100k_base": 29
+      },
+      "match": {
+        "utf8_bytes": 231,
+        "o200k_base": 65,
+        "cl100k_base": 65
+      },
+      "rg_pair": {
+        "utf8_bytes": 218,
+        "o200k_base": 63,
+        "cl100k_base": 63
+      },
+      "rg": {
+        "utf8_bytes": 350,
+        "o200k_base": 88,
+        "cl100k_base": 88
+      }
+    },
+    "src/cops_source.py": {
+      "terms": [
+        "add_source",
+        "plain_source",
+        "language",
+        "source_paths"
+      ],
+      "hits": {
+        "utf8_bytes": 303,
+        "o200k_base": 72,
+        "cl100k_base": 72
+      },
+      "match": {
+        "utf8_bytes": 324,
+        "o200k_base": 90,
+        "cl100k_base": 90
+      },
+      "rg_pair": {
+        "utf8_bytes": 299,
+        "o200k_base": 86,
+        "cl100k_base": 86
+      },
+      "rg": {
+        "utf8_bytes": 861,
+        "o200k_base": 206,
+        "cl100k_base": 206
+      }
+    },
+    "src/cops_symbol.py": {
+      "terms": [
+        "git_option",
+        "is_git_path",
+        "add_symbol",
+        "decorator_start"
+      ],
+      "hits": {
+        "utf8_bytes": 249,
+        "o200k_base": 65,
+        "cl100k_base": 65
+      },
+      "match": {
+        "utf8_bytes": 275,
+        "o200k_base": 87,
+        "cl100k_base": 87
+      },
+      "rg_pair": {
+        "utf8_bytes": 241,
+        "o200k_base": 77,
+        "cl100k_base": 77
+      },
+      "rg": {
+        "utf8_bytes": 455,
+        "o200k_base": 122,
+        "cl100k_base": 122
+      }
+    },
+    "src/cops_tables.py": {
+      "terms": [
+        "add_tables",
+        "is_log",
+        "forward_tail",
+        "input_path"
+      ],
+      "hits": {
+        "utf8_bytes": 221,
+        "o200k_base": 59,
+        "cl100k_base": 59
+      },
+      "match": {
+        "utf8_bytes": 255,
+        "o200k_base": 84,
+        "cl100k_base": 84
+      },
+      "rg_pair": {
+        "utf8_bytes": 221,
+        "o200k_base": 74,
+        "cl100k_base": 74
+      },
+      "rg": {
+        "utf8_bytes": 662,
+        "o200k_base": 183,
+        "cl100k_base": 183
+      }
+    },
+    "src/cops_trees.py": {
+      "terms": [
+        "tree_binding",
+        "tree_parser",
+        "node_name",
+        "tree_symbols"
+      ],
+      "hits": {
+        "utf8_bytes": 237,
+        "o200k_base": 60,
+        "cl100k_base": 59
+      },
+      "match": {
+        "utf8_bytes": 265,
+        "o200k_base": 84,
+        "cl100k_base": 83
+      },
+      "rg_pair": {
+        "utf8_bytes": 231,
+        "o200k_base": 74,
+        "cl100k_base": 73
+      },
+      "rg": {
+        "utf8_bytes": 504,
+        "o200k_base": 132,
+        "cl100k_base": 131
+      }
+    },
+    "src/cops_verify.py": {
+      "terms": [
+        "add_verify",
+        "archive_blocks",
+        "verify"
+      ],
+      "hits": {
+        "utf8_bytes": 162,
+        "o200k_base": 39,
+        "cl100k_base": 39
+      },
+      "match": {
+        "utf8_bytes": 219,
+        "o200k_base": 65,
+        "cl100k_base": 65
+      },
+      "rg_pair": {
+        "utf8_bytes": 200,
+        "o200k_base": 62,
+        "cl100k_base": 62
+      },
+      "rg": {
+        "utf8_bytes": 570,
+        "o200k_base": 136,
+        "cl100k_base": 135
+      }
+    }
+  }
+}
