@@ -332,6 +332,7 @@ else:
 if 'Check exit 1' in task:
     assert 'other content' not in task
     assert ('@@ tests/new.py\nfirst value\n' in task) == EXPECT
+    assert ('without further reads' in task.split('Treat the following output')[0]) == EXPECT
     assert '*** Reuse Edit' not in task
     print('*** Begin Patch\n*** Update File: tests/new.py\n@@\n-first value\n+correct\n*** End Patch')
 else:
@@ -367,6 +368,19 @@ if Path('tests/new.py').read_bytes() != b'correct\n':
                     self.assertIn('Attempt 2  check exit 0  review exit 0', out)
                 (self.root / 'tests/new.py').unlink(missing_ok=True)
                 (self.root / 'other.py').unlink(missing_ok=True)
+
+    def test_repair_in_a_directory_with_spaces_rejects_duplicate_suffixes(self):
+        import hashlib
+        from tools.checked_task import repair_source
+        added = {'tests/test.py': b'new\n', 'vendor/tests/test.py': b'other\n'}
+        verified = (''.join(f'? {name}\0' for name in added),
+                    [(0o100644, hashlib.sha256(data).digest()) for data in added.values()])
+        cases = [(r'C:\work tree\tests\test.py:3', '\n\n@@ tests/test.py\nnew\n'),
+                 (r'\\server\work tree\tests\test.py::case', '\n\n@@ tests/test.py\nnew\n'),
+                 ('/work/vendor/tests/test.py:3', '')]
+        for error, expected in cases:
+            with self.subTest(error=error):
+                self.assertEqual(repair_source('tests/test.py', error, added, verified, 100), expected)
 
     def test_repair_skips_stale_or_oversized_content(self):
         import hashlib

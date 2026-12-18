@@ -332,6 +332,20 @@ We [repeated the Click task twice](long-workflows.md#repeating-click-after-remov
 
 The first run cost 2.1% more. Across both runs the saving was 33.0%, close to the cost of the earlier 28,585-token retry. We chose this task because it had already failed twice. The result does not estimate how often a different issue would need a retry.
 
+### Repairing one failed test
+
+The second directory-count proposal created a test that restricted `PATH` to ripgrep. A comparison in that test needed Python. We restored the same pending edits for [six single-attempt repairs](long-workflows.md#replaying-a-failed-test). Every repair passed the original suite, the new tests, a negative control on the original implementation and 17 independent cases in each engine.
+
+| Two repairs per [request](results/repair.csv) | Prompt bytes each | Calls | Total tokens | Excluding cache hits | Model seconds | Seconds through grading |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Error and Git review | 4,944 | 4 | 131,502 | 41,185 | 48.6 | 130.9 |
+| Also include the test file | 11,574 | 7 | 226,958 | 48,459 | 82.9 | 158.4 |
+| Include the file and [narrow the repair](long-workflows.md#a-narrower-repair-request) | 11,766 | 2 | 84,347 | 29,404 | 45.4 | 108.7 |
+
+Attaching the file alone cost 72.6% more. Both workers still explored the implementation. We then told the worker that the file was current and asked for only the fix if the evidence was enough. One worker used no tools and 16,229 tokens. The other used two calls and 68,118 tokens, slightly more than either original control.
+
+Together the last two repairs saved 35.9% against the original controls and 28.6% excluding cache hits. They ran after the first four. These numbers cover one known failure and exclude the original proposal and failed check. We replayed both replies through the portable helper and matched the revised prompts and resulting files byte for byte.
+
 ### A caller reading the verification log
 
 When a parent agent reads the checked helper’s stdout, it can receive the entire test log again. We [replayed](check_log.py) a successful 782-case verbose Linux test log from `2810370` through a local one-file editing stub. This is an output measurement with no model calls. The 11 optional skips were exercised in separate runs, outside the replay.

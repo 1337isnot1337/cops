@@ -159,6 +159,7 @@ runs and the two original controls. Use the same grading, model,
 effort, time accounting and one-attempt limit. The extra runs come
 later and were prompted by a regression on a single case. The plan
 SHA-256 is `1f2cb9a4e2468c88a438344c7aeddea86467aa071e157fea38b5f929f2d2f059`.
+See [all six repairs](workloads.md#repairing-one-failed-test).
 
 ## Repeating Click after removing blank lines
 

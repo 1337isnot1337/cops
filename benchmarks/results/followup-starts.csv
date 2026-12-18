@@ -97,3 +97,9 @@ slim,packaging2,cops,1,16040,7296,5038,1905,0
 slim,wheel2,cops,1,18489,7296,8568,3508,0
 boundary,click1,cops,1,19048,7296,10384,6282,0
 boundary,click2,cops,1,19048,0,9682,5673,0
+repair,count1,without_file,1,64151,45029,636,74,2
+repair,count1,with_file,1,93671,72416,1294,310,3
+repair,count2,with_file,1,130550,106083,1443,365,4
+repair,count2,without_file,1,66113,45288,602,152,2
+focused,count1,with_guidance,1,15485,7296,744,553,0
+focused,count2,with_guidance,1,67536,47647,582,258,2
