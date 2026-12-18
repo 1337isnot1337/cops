@@ -1,6 +1,7 @@
 """Sum recorded usage without returning any transcript text."""
 from contextlib import nullcontext
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -22,13 +23,13 @@ def token_weights(value):
 def add_tokens(commands):
     p = commands.add_parser('tokens', help='Codex/Claude totals',
                             usage='%(prog)s [-d] [-w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
-    p.add_argument('-d', '--detail', action='store_true', help='show tool calls and separate cache reads and writes')
+    p.add_argument('-d', '--detail', action='store_true', help='show calls, cache reads/writes and Claude CLI turns/cost')
     p.add_argument('-w', '--weights', type=token_weights, metavar='READ,OUTPUT[,WRITE]',
                    help='weight cache reads, output and cache writes relative to plain input (write defaults to 1)')
     p.add_argument('-m', '--min-saved', type=page_number, metavar='PERCENT',
                    help='exit 1 below this total saving (weighted with -w, whole percent from 0 to 100)')
     p.add_argument('files', nargs='+', metavar='FILE',
-                   help='JSONL or .gz logs, - for stdin. Separate before and after groups with ::')
+                   help='JSONL logs or Claude CLI results, optionally gzipped. Use - for stdin, :: between groups')
     output_flags(p)
     p.set_defaults(handler=tokens)
 
@@ -62,12 +63,30 @@ def usage(data, claude=False):
     return incoming, cached, outgoing, writes
 
 
-def read_log(stream, number, messages, sessions, claude_tools):
+def claude_cost(row, values):
+    # On resume, modelUsage and total_cost_usd can include previous invocations.
+    models = row.get('model_usage_since_last_result') or row.get('modelUsage')
+    if not isinstance(models, dict) or not models or not all(isinstance(m, dict) for m in models.values()):
+        return None
+    incoming, cached, outgoing, writes = values
+    fields = ('inputTokens', 'cacheReadInputTokens', 'outputTokens', 'cacheCreationInputTokens')
+    for key, expected in zip(fields, (incoming - cached - writes, cached, outgoing, writes)):
+        counts = [m.get(key) for m in models.values()]
+        if any(type(n) is not int or n < 0 for n in counts) or sum(counts) != expected:
+            return None
+    costs = [m.get('costUSD') for m in models.values()]
+    if any(type(c) not in (int, float) or not 0 <= c < 2**63 for c in costs):
+        return None
+    return math.fsum(costs)
+
+
+def read_log(stream, number, messages, sessions, claude_tools, results):
     mode = None
     waiting = active = pending = interrupted = False
     totals = (0, 0, 0, 0)
     calls = 0
     session = None
+    cli_session = None
     for line, raw in enumerate(iter(lambda: stream.readline(MAX_JSON_BYTES + 1), b''), 1):
         if len(raw) > MAX_JSON_BYTES:
             raise CopsError(f'input {number}, line {line}: exceeds 32 MiB')
@@ -76,6 +95,22 @@ def read_log(stream, number, messages, sessions, claude_tools):
         try:
             row = json.loads(raw.decode('utf-8'), object_pairs_hook=unique)
             kind = row['type']
+            init = kind == 'system' and row.get('subtype') == 'init' and 'session_id' in row
+            streaming = kind in ('assistant', 'user', 'stream_event') and (
+                mode == 'claude-cli' or ('parent_tool_use_id' in row and 'session_id' in row))
+            if init or kind == 'result' or streaming:
+                sid = row['session_id']
+                if mode not in (None, 'claude-cli') or not isinstance(sid, str) or not sid.strip():
+                    raise ValueError
+                if init:
+                    interrupted |= pending
+                elif cli_session and sid != cli_session:
+                    raise ValueError
+                mode = 'claude-cli'
+                pending = kind != 'result'
+                cli_session = sid if pending else None
+                if kind not in ('assistant', 'result'):
+                    continue
             if kind == 'response_item':
                 item = row.get('payload')
                 if isinstance(item, dict) and item.get('type') in ('function_call', 'custom_tool_call'):
@@ -124,17 +159,31 @@ def read_log(stream, number, messages, sessions, claude_tools):
                 if info is None:  # A rate limit update without usage.
                     continue
                 source, values = 'codex-session', usage(info['total_token_usage'])
+            elif kind == 'result':
+                source, values = 'claude-cli', usage(row['usage'], claude=True)
+                key = row.get('uuid', row['session_id'])
+                if not isinstance(key, str) or not key.strip() or key in results:
+                    raise ValueError
+                interrupted |= (row.get('is_error', False) is not False or row.get('subtype') != 'success'
+                                or row.get('terminal_reason', 'completed') != 'completed'
+                                or row.get('api_error_status') is not None)
+                turns = row.get('num_turns')
+                if turns is not None and (type(turns) is not int or not 0 <= turns < 2**63):
+                    raise ValueError
+                results[key] = (turns, claude_cost(row, values) if claude_tools is not None else None)
             elif kind == 'assistant':
                 message = row['message']
-                key = message['id']
-                if not isinstance(key, str) or not key.strip():
-                    raise ValueError
-                source, values = 'claude', usage(message['usage'], claude=True)
                 content = message.get('content')
                 if claude_tools is not None and isinstance(content, list):
                     for block in content:
                         if isinstance(block, dict) and block.get('type') == 'tool_use' and block.get('id'):
                             claude_tools.add(block['id'])
+                if mode == 'claude-cli':
+                    continue  # Streaming assistant usage can precede the final output count.
+                key = message['id']
+                if not isinstance(key, str) or not key.strip():
+                    raise ValueError
+                source, values = 'claude', usage(message['usage'], claude=True)
                 if key in messages:
                     if messages[key] != values:
                         raise ValueError
@@ -157,7 +206,7 @@ def read_log(stream, number, messages, sessions, claude_tools):
                 totals = tuple(a + b for a, b in zip(totals, values))
         except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
             raise CopsError(f'input {number}, line {line}: invalid or conflicting usage record') from None
-    if active or waiting or not mode:
+    if active or waiting or not mode or (mode == 'claude-cli' and not any(totals)):
         raise CopsError(f'input {number}: unfinished turn or missing usage')
     if session:
         if session in sessions:
@@ -167,7 +216,7 @@ def read_log(stream, number, messages, sessions, claude_tools):
 
 
 def group(files, detail):
-    messages, sessions, identities = {}, set(), set()
+    messages, sessions, identities, results = {}, set(), set(), {}
     claude_tools = set() if detail else None
     mode = None
     incoming = cached = outgoing = writes = incomplete = calls = 0
@@ -178,7 +227,7 @@ def group(files, detail):
             if identity in identities:
                 raise CopsError(f'input {i}: repeated file')
             identities.add(identity)
-            source, (a, b, c, w), partial, count = read_log(stream, i, messages, sessions, claude_tools)
+            source, (a, b, c, w), partial, count = read_log(stream, i, messages, sessions, claude_tools, results)
         if mode and mode != source:
             raise CopsError('use one log format per group')
         mode = source
@@ -194,6 +243,10 @@ def group(files, detail):
     if detail:
         result.update(plain_input_tokens=incoming - cached - writes, cache_creation_input_tokens=writes,
                       tool_calls=calls + len(claude_tools))
+        if results:
+            turns, costs = zip(*results.values())
+            result.update(num_turns=sum(turns) if None not in turns else None,
+                          reported_cost_usd=math.fsum(costs) if None not in costs else None)
     return result
 
 
@@ -204,11 +257,14 @@ def weighted(row, weights):
 
 
 def details(*rows):
-    def counts(key):
-        return '→'.join(str(row[key]) for row in rows)
-    return (f"{counts('plain_input_tokens')} plain {counts('cached_input_tokens')} read "
+    def counts(key, spec=''):
+        return '→'.join(format(row[key], spec) if row.get(key) is not None else 'n/a' for row in rows)
+    line = (f"{counts('plain_input_tokens')} plain {counts('cached_input_tokens')} read "
             f"{counts('cache_creation_input_tokens')} write {counts('output_tokens')} out "
             f"{counts('tool_calls')} tool calls")
+    if any('num_turns' in row for row in rows):
+        line += f" {counts('num_turns')} turns {counts('reported_cost_usd', '.10g')} USD"
+    return line
 
 
 def tokens(args):

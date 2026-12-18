@@ -33,6 +33,14 @@ def assistant(key, generated=4):
         input_tokens=7, cache_read_input_tokens=30, cache_creation_input_tokens=9, output_tokens=generated)))
 
 
+def claude_result(key, generated, cost):
+    model = dict(inputTokens=7, cacheReadInputTokens=30, cacheCreationInputTokens=9,
+                 outputTokens=generated, costUSD=cost)
+    return dict(type='result', subtype='success', session_id='session', uuid=key, num_turns=1,
+                result='TRANSCRIPT_CANARY_72a4', usage=assistant(key, generated)['message']['usage'],
+                modelUsage={'model': model}, total_cost_usd=cost)
+
+
 class TokenTotalsTests(unittest.TestCase):
     def setUp(self):
         self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -102,6 +110,63 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual([result[k] for k in ('input_tokens', 'cached_input_tokens', 'output_tokens',
                                              'total_tokens', 'uncached_plus_output')], [138, 90, 14, 152, 62])
         self.invoke('56', 'a', '-', data=events(assistant('m', 6)), error=True)
+
+    def test_claude_stream_uses_final_counts_and_per_result_cost(self):
+        init = dict(type='system', subtype='init', session_id='session')
+        early = dict(assistant('m', 1), parent_tool_use_id=None, session_id='session')
+        early['message']['content'] = [dict(type='tool_use', id='call')]
+        first, second = claude_result('a', 21, .04), claude_result('b', 22, .05)
+        second['model_usage_since_last_result'] = second['modelUsage']
+        second['modelUsage'] = {'model': dict(inputTokens=14, cacheReadInputTokens=60,
+                                              cacheCreationInputTokens=18, outputTokens=43, costUSD=.09)}
+        second['total_cost_usd'] = .09
+        start = events(init, early, early, first)
+        end = events(init, dict(assistant('n', 1), session_id='session'), second)
+        (self.path / 'first.gz').write_bytes(gzip.compress(start))
+        row = json.loads(self.invoke('556', '-d', 'first.gz', '-', data=end)[0])
+        self.assertEqual((row['format'], row['num_turns'], row['tool_calls']), ('claude-cli', 2, 1))
+        self.assertEqual((row['total_tokens'], row['output_tokens']), (135, 43))
+        self.assertAlmostEqual(row['reported_cost_usd'], .09)
+        self.assertIn('2 turns 0.09 USD', self.invoke('56', '-d', '-', data=start + end)[1])
+        del second['model_usage_since_last_result']
+        self.assertIsNone(json.loads(self.invoke('556', '-d', '-', data=events(second))[0])['reported_cost_usd'])
+        self.assertIn('n/a USD', self.invoke('56', '-d', 'first.gz', '-', data=events(second))[1])
+
+    def test_claude_result_only_comparison_and_incomplete_streams(self):
+        first, second = claude_result('a', 21, .04), claude_result('b', 22, .05)
+        (self.path / 'first').write_bytes(events(first))
+        row = json.loads(self.invoke('556', '-m0', '-w.1,5,1.25', 'first', '::', '-',
+                                     data=events(second), status=1)[0])
+        self.assertEqual(row['before']['weighted_tokens'], 126.25)
+        self.assertEqual(row['after']['reported_cost_usd'], .05)
+        init = dict(type='system', subtype='init', session_id='session')
+        early = dict(assistant('m', 1), session_id='session', parent_tool_use_id=None)
+        for partial in (events(init, early), events(early), events(init, dict(second, session_id='other'))):
+            self.invoke('56', '-', data=partial, error=True)
+        self.invoke('56', 'first', '-', data=events(first), error=True)
+        self.invoke('56', 'first', '-', data=events(assistant('m')), error=True)
+        partial_event = dict(type='stream_event', session_id='session', event=dict(type='message_start'))
+        for partial in (events(second, init), events(second, early), events(dict(second, is_error=True)),
+                        events(second, partial_event), events(dict(second, api_error_status=500)),
+                        events(dict(second, subtype='error_max_turns'))):
+            self.assertIn('incomplete', self.invoke('56', '-', data=partial)[0])
+            self.invoke('56', 'first', '::', '-', data=partial, error=True)
+
+    def test_claude_cost_requires_matching_model_counts(self):
+        result = claude_result('a', 21, .04)
+        del result['num_turns']
+        result['modelUsage'] = dict(
+            a=dict(inputTokens=4, cacheReadInputTokens=12, cacheCreationInputTokens=4, outputTokens=8, costUSD=.01),
+            b=dict(inputTokens=3, cacheReadInputTokens=18, cacheCreationInputTokens=5, outputTokens=13, costUSD=.03))
+        row = json.loads(self.invoke('556', '-d', '-', data=events(result))[0])
+        self.assertAlmostEqual(row['reported_cost_usd'], .04)
+        self.assertIsNone(row['num_turns'])
+        model = result['modelUsage']['a']
+        for bad in (dict(costUSD=True), dict(costUSD=-1), dict(costUSD=float('inf')), dict(outputTokens=9)):
+            result['modelUsage']['a'] = dict(model, **bad)
+            row = json.loads(self.invoke('556', '-d', '-', data=events(result))[0])
+            self.assertIsNone(row['reported_cost_usd'])
+            self.assertEqual(row['total_tokens'], 67)
 
     def test_no_savings_estimate_with_a_zero_denominator(self):
         (self.path / 'all').write_bytes(turn(90, 90, 0))

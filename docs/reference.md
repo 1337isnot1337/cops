@@ -29,9 +29,11 @@ The installer creates `c` and the numeric commands. It also installs the full na
 
 ### Use cops across projects
 
+For Claude Code projects that run pytest, you can start with just the [compact reporter](#compact-feedback-for-ordinary-pytest-commands). It works on ordinary `pytest` calls without adding anything to `CLAUDE.md`. [Measure it separately](#compare-token-usage) before adding command shortcuts.
+
 For a persistent setup, check the agent’s startup `PATH`. If the install directory is missing, add it to the agent’s launch environment so new sessions can find the commands.
 
-Save the following rule once in the active agent’s user instructions. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
+If the numeric commands are installed, save the following rule once in the active agent’s user instructions. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
 
 ```text
 Batch reads. Keep simple shell calls. Use cops to skip calls or shorten output.
@@ -201,7 +203,12 @@ Use one format per group and supply disjoint logs.
 
 - **Codex exec** logs from `codex exec --json` count each completed turn once. Include the start and completion records. A failed or unfinished turn prevents a comparison.
 - **Codex sessions** use the last cumulative `total_token_usage` snapshot. Cached input is already part of input. A falling counter or repeated session ID is an error. An interrupted or open task flags the file as incomplete. You can inspect that group's recorded totals but cannot compare it.
-- **Claude Code** logs can repeat the same assistant usage across content blocks. Each message ID counts once. Conflicting counts are an error. Input includes cache reads and writes. Only reads are subtracted on the second line.
+- **Claude Code session logs** can repeat the same assistant usage across content blocks. Each message ID counts once. Conflicting counts are an error. Input includes cache reads and writes. Only reads are subtracted on the second line.
+- **Claude Code CLI** output from `claude -p --output-format json` or `claude -p --verbose --output-format stream-json` uses the final `result.usage` for each invocation. Streaming assistant events can arrive before output counts are final. Keep the stream if you need tool call counts. A result alone has no recorded calls. Repeated result IDs are an error. Failed or interrupted runs cannot be compared.
+
+For Claude CLI results, `-d` includes the number of turns and the CLI’s estimated USD cost. `556 -d` calls these fields `num_turns` and `reported_cost_usd`. A resumed run can include earlier charges in `total_cost_usd`. COPS adds each result’s per-model costs only when the input, cache and output counts match that result. Otherwise it shows `n/a` (`null` in JSON). The estimate may differ from your bill. `-m` still checks tokens or your supplied weights.
+
+To test a Claude setup, run the same task in three fresh sessions with COPS absent, installed but unused, then active. Hold the model, effort, inputs and grading fixed. Count retries and check the result independently. Compare each group with the first. From a source checkout without numeric links, run `python3 cops.py 56 -d off.jsonl :: on.jsonl`. Share just the totals if your logs contain private material.
 
 See the [counter replay](../benchmarks/command-previews.md#counting-tokens-in-saved-runs) and [checked edit trials](../benchmarks/lookups.md).
 

@@ -48,6 +48,17 @@ Cached input accounts for 1,719,936 of the 1,760,941 tokens saved. Excluding cac
 
 To compare other token weights, give each uncached input token a weight of 1. Let `c` be the weight of a cache hit and `o` the weight of an output token. The ten-pair saving is `1 − (240129 + 496480c + 113803o) / (309474 + 2216416c + 85463o)`. With `c = 0.1` and `o = 1` the saving is 34.55%. Raising `o` to 4 cuts it to 14.66%. These examples use hypothetical weights. The 40% test counts each token once.
 
+[XBTDMT suggested two other weights](https://github.com/1337isnot1337/cops/issues/10#issuecomment-7853431754). With output weighted at 5, the automatic selection runs cost more under both assumptions. The table applies the same formula to each group’s pooled Codex counts. Positive numbers mean savings. These runs provide no separate cache-write counts or measurements of Claude’s behavior.
+
+| Pairs | Cache hit at 0.05 | Cache hit at 0.025 |
+| --- | ---: | ---: |
+| Path hints (6) | 17.71% | 13.02% |
+| Click (2) | 34.16% | 30.93% |
+| Automatic selection (8) | −5.34% | −10.41% |
+| Directory totals (2) | 16.72% | 11.43% |
+| Verification (last 10) | 1.61% | −3.71% |
+| All 18 | 11.04% | 6.25% |
+
 The [per-run CSV](results/long-workflows.csv) includes model launches, retries, time and tokens. `ok` requires a clean exit and a passing grade. `other` adds uncached input and output. Run `python -m unittest discover -s tests -p test_paired_attempts.py` to reconcile every row against the published task and launch counts and check the 40% calculation.
 
 Of the 78 calls in the shell group, 34 only edited files, 41 only ran shell commands and three did other work. The COPS workers returned patches, so all 16 of their calls ran shell commands. The records for [automatic selection](results/attempts-auto.json) and [directory totals](results/attempts-count.json) include retries.
