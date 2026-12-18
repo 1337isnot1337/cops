@@ -26,6 +26,14 @@ def clean_failure_message(text, limit=340):
     return short(cleaned or text, limit)
 
 
+def report_path(path, start=None):
+    try:
+        return os.path.relpath(path, start)
+    except ValueError:
+        # Windows drives and UNC shares can have no common root.
+        return str(path)
+
+
 def _is_workspace_frame(path, cwd_prefix):
     if not path or path.startswith('<'):
         return False
@@ -206,7 +214,7 @@ class Reports:
         if crash:
             path = crash.path
             if os.path.isabs(path):
-                path = os.path.relpath(path)
+                path = report_path(path)
             location = f'{path}:{crash.lineno}'
             message = child_status_message(crash.message) if self.groups is not None else crash.message
         else:

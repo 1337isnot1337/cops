@@ -4,14 +4,13 @@ import os
 from pathlib import Path
 import re
 import shlex
-import shutil
 import stat
 import tempfile
 
 import pytest
 from _pytest.terminal import TerminalReporter
 
-from cops_pytest import ANSI, Reports, child_trace_plugin, failure_lines, short
+from cops_pytest import ANSI, Reports, child_trace_plugin, failure_lines, report_path, short
 
 SILENT_SUMMARY_MODULES = frozenset(('_hypothesis_pytestplugin', 'xdist.plugin', 'xdist.dsession'))
 SHORT_OPTS_WITH_VALUE = frozenset('kmocpWrnb')
@@ -230,6 +229,14 @@ def _ordinary_pipe(config, terminal):
     return not _custom_reporter(config)
 
 
+def _write_report(stream, text):
+    try:
+        stream.write(text)
+    except UnicodeEncodeError:
+        # The UTF-8 log can contain characters a Windows pipe cannot encode.
+        stream.write(text.encode(stream.encoding, 'backslashreplace').decode(stream.encoding))
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session):
     config = session.config
@@ -254,7 +261,8 @@ def pytest_sessionstart(session):
             terminal._tw._file = stream
             log.flush()
             log.seek(0)
-            shutil.copyfileobj(log, stream)
+            for chunk in iter(lambda: log.read(65536), ''):
+                _write_report(stream, chunk)
             log.close()
             os.unlink(log.name)
 
@@ -273,7 +281,7 @@ def _ordinary_pass(log, session, terminal, summary):
     headers = set(terminal.pytest_report_header(session.config)) if normal else set()
     if any('WARNING:' in line for line in headers):
         return False
-    paths = ({os.path.relpath(path, terminal.startpath) for path in {item.path for item in session.items}}
+    paths = ({report_path(path, terminal.startpath) for path in {item.path for item in session.items}}
              if normal else set())
     progress = re.compile(r'[.sxXPu]*(?:\s*\[\s*\d+%\])?')
     verbose_item = re.compile(r'^(?:(.+?)::.*\s+(?:PASSED|SKIPPED|XFAIL|XPASS)(?:\s+\[\s*\d+%\])?|(?:PASSED|SKIPPED|XFAIL|XPASS)\s+(.+?)::.*)$')
@@ -415,22 +423,21 @@ def pytest_sessionfinish(session):
     session.config._cops_agent_compacted = True
     terminal._tw._file = stream
     log.close()
-    for line in failure_lines(reports.failures):
-        print(line, file=stream)
+    lines = failure_lines(reports.failures)
     omitted = reports.omitted()
     if omitted:
-        print(f'+{omitted} more failed reports', file=stream)
-    print(f'{summary} {duration}' if duration else summary, file=stream)
+        lines.append(f'+{omitted} more failed reports')
+    lines.append(f'{summary} {duration}' if duration else summary)
     if warnings and not status and not session.config.option.disable_warnings:
         if mode == 'warnings':
             example = warning_example(warnings[0])
             if example:
-                print(f'eg {example}', file=stream)
+                lines.append(f'eg {example}')
         elif mode == 'detail':
-            for line in grouped_warnings(warnings):
-                print(line, file=stream)
+            lines.extend(grouped_warnings(warnings))
     if status or warnings:
-        print(f'log {log.name}', file=stream)
+        lines.append(f'log {log.name}')
     else:
         os.unlink(log.name)
+    _write_report(stream, '\n'.join(lines) + '\n')
     stream.flush()
