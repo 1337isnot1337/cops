@@ -393,9 +393,6 @@ def read_windows(args, grouped, git=None):
             if args.preview and not defer_preview:
                 spans = preview_spans(spans, args.preview, gaps)
             recent = deque(maxlen=min(tail, sys.maxsize))
-            if tail and not spans and not git:
-                numbered = not args.bare or getattr(args, 'json', False) or getattr(args, 'save', None)
-                number = seek_tail(stream, tail, numbered)
             for first, last in spans:
                 if not tail:
                     number += skip_line_blocks(stream, first - number - 1)
@@ -416,6 +413,18 @@ def read_windows(args, grouped, git=None):
                         truncated_end = last
                     break
             if tail:
+                if stream is not git and stream.seekable():
+                    # Jump over a gap after the last range. An overlapping
+                    # suffix already starts in recent, so resume where we left off.
+                    start = stream.tell()
+                    numbered = not args.bare or getattr(args, 'json', False) or getattr(args, 'save', None)
+                    skipped = seek_tail(stream, tail, numbered)
+                    if stream.tell() > start:
+                        recent.clear()
+                        if numbered:
+                            number = skipped
+                    elif start:
+                        stream.seek(start)
                 for raw in iter(stream.readline, b''):
                     recent.append(raw)
                     number += 1

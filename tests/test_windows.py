@@ -91,6 +91,36 @@ class WindowTests(unittest.TestCase):
                 self.assertEqual(out.getvalue(), '@@1-1\nfirst\n... 2-99999\n@@100000-100000\nlast\n')
                 self.assertLess(stream.reads, 10)
 
+    def test_mixed_suffix_skips_gap_and_resumes_overlap(self):
+        from unittest.mock import patch
+        import io
+        import cops
+
+        class Log(io.FileIO):
+            consumed = 0
+
+            def readinto(self, buffer):
+                size = super().readinto(buffer)
+                self.consumed += size
+                return size
+
+        path = self.base / 'log'
+        path.write_bytes(b'head\n' + b'x\n' * 100000 + b'last')
+        raw = Log(path)
+        with io.BufferedReader(raw, 8192) as stream, patch.object(Path, 'open', return_value=stream), \
+                patch('sys.stdout', new=io.StringIO()) as out:
+            self.assertEqual(cops.main(['114', '-b', 'log:1,-2']), 0)
+        self.assertEqual(out.getvalue(), 'head\nx\nlast\n')
+        self.assertLess(raw.consumed, path.stat().st_size // 2)
+        with patch('sys.stdout', new=io.StringIO()) as out:
+            self.assertEqual(cops.main(['614', '-b', f'{path}:1,-2']), 0)
+        blocks = json.loads(out.getvalue())['blocks']
+        self.assertEqual([(b['first'], b['last']) for b in blocks], [(1, 1), (100001, 100002)])
+        path.write_bytes(b'x' * 70000 + b'\nhead\nlast\n')
+        with patch('sys.stdout', new=io.StringIO()) as out:
+            self.assertEqual(cops.main(['114', '-b', f'{path}:2,-2']), 0)
+        self.assertEqual(out.getvalue(), 'head\nlast\n')
+
     def test_preview_git_tail_preserves_next_blob(self):
         self.revisions()
         args = ('614', '-G', '-p1', 'HEAD:a:b:1-6,-5', 'HEAD:file name.py:1-3')
