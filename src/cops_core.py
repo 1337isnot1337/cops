@@ -22,6 +22,7 @@ if __name__ == '__main__':
             sys.exit(code)
 
 import argparse
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
@@ -104,7 +105,9 @@ def bounded(value, limit=1600):
     return {'truncated': True, 'preview': text[:limit], 'total_chars': len(text)}
 
 
-def save_json(path, value, *, compressed=False):
+@contextmanager
+def json_output(path, *, compressed=False):
+    """Publish the completed UTF-8 document only after all writes and closes succeed."""
     from io import TextIOWrapper
     import tempfile
     path = Path(path).expanduser().absolute()
@@ -120,13 +123,18 @@ def save_json(path, value, *, compressed=False):
                     raise CopsError('--save-gz requires Python with zlib') from None
                 stream = gzip.GzipFile(filename='', fileobj=raw, mode='wb', compresslevel=1, mtime=0)
             with TextIOWrapper(stream, encoding='utf-8', errors='backslashreplace', newline='\n') as f:
-                json.dump(value, f, ensure_ascii=False, indent=2, allow_nan=False)
+                yield f, str(path)
                 f.write('\n')
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
-    return str(path)
+
+
+def save_json(path, value, *, compressed=False):
+    with json_output(path, compressed=compressed) as (f, destination):
+        json.dump(value, f, ensure_ascii=False, indent=2, allow_nan=False)
+    return destination
 
 
 def new_artifact(prefix='text-'):
@@ -171,6 +179,10 @@ def emit(args, result, lines, *, raw=None, end='\n'):
             raise CopsError('--save must not overwrite an input file')
         result['saved_to'] = save_json(args.save, raw if raw is not None else result,
                                        compressed=hasattr(args, 'save_gz'))
+    render_output(args, result, lines, end)
+
+
+def render_output(args, result, lines, end='\n'):
     if getattr(args, 'json', False):
         text = json.dumps(result, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
         print(text.encode('utf-8', 'backslashreplace').decode('utf-8'), flush=True)
@@ -186,18 +198,26 @@ def emit(args, result, lines, *, raw=None, end='\n'):
         print(text, end=end, flush=True)
 
 
-def emit_search(args, field, rows, lines, *, sources, error='', total=None, full=None):
-    from cops_source import search_page
-    if error and not (rows or total):
+def check_search_output(args, sources, error, found):
+    if error and not found:
         raise CopsError(error)
     if getattr(args, 'save', None):
         dest = Path(args.save).expanduser().resolve()
         if any(dest == Path(source).resolve() for source in sources):
             raise CopsError('--save must not overwrite an input file')
+
+
+def emit_search(args, field, rows, lines, *, sources, error='', total=None, full=None, saved_to=None):
+    from cops_source import search_page
+    if saved_to is None:
+        check_search_output(args, sources, error, rows or total)
     result, lines, status = search_page(args, field, rows, lines, total)
     if error:
         result.update(partial=True, diagnostic=error)
-    if rows or total is not None or getattr(args, 'json', False) or getattr(args, 'save', None):
+    if saved_to is not None:
+        result['saved_to'] = saved_to
+        render_output(args, result, lines)
+    elif rows or total is not None or getattr(args, 'json', False) or getattr(args, 'save', None):
         raw = None
         if full is not None and getattr(args, 'save', None):
             raw = {**result, field: full}

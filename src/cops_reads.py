@@ -429,6 +429,7 @@ def match_window(line, offset, radius):
 
 
 def text_match(args):
+    from contextlib import nullcontext
     import tempfile
     paths_only = getattr(args, 'files_with_matches', False)
     ranges = getattr(args, 'ranges', False)
@@ -440,10 +441,13 @@ def text_match(args):
     per_file = getattr(args, 'per_file', None)
     if paths_only and (scoped or per_file):
         raise CopsError('--files-with-matches cannot be combined with --scope or --per-file')
+
+    def explicit_files():
+        return bool(args.paths) and all(path != '-' and Path(path).is_file() for path in args.paths)
+
     # Directory scans can emit hits before noticing binary data that --count
     # omits. Match the native shortcut only for explicit regular files.
-    totals = (not args.limit and not paths_only and not scoped and not getattr(args, 'save', None)
-              and bool(args.paths) and all(path != '-' and Path(path).is_file() for path in args.paths))
+    totals = not args.limit and not paths_only and not scoped and not getattr(args, 'save', None) and explicit_files()
     if totals:
         mode = ['--count', '--no-filename']
     elif paths_only:
@@ -512,9 +516,20 @@ def text_match(args):
             before.append((number, line))
 
     single_file = len(args.paths) == 1 and Path(args.paths[0]).is_file()
+    # A directory walk could find its own temporary output. Only stream
+    # independent match rows from explicitly named input files.
+    output = nullcontext((None, None))
+    if (full is not None and field == 'matches' and not (paths_only or window or tail)
+            and explicit_files()):
+        from cops import REMOTE_CHANNEL, check_search_output, json_output
+        if REMOTE_CHANNEL is None:
+            output = json_output(args.save, compressed=hasattr(args, 'save_gz'))
     # rg emits one record per matching line. Counted pages continue scanning
     # past the limit, retaining only the selected rows and their context.
-    with tempfile.TemporaryFile() as errors:
+    with output as (writer, saved_to), tempfile.TemporaryFile() as errors:
+        if writer is not None:
+            writer.write('{\n  "matches": [')
+            quote = json.encoder.encode_basestring
         with subprocess.Popen(
             [*cmd, '--', *(args.paths or ['.'])],
             stdout=subprocess.PIPE,
@@ -587,6 +602,12 @@ def text_match(args):
                         offset = parts[0]['start'] if parts else len(os.fsencode(line))
                         if full is not None and counted:
                             full.append(dict(path=path, line=number, column=offset + 1, text=line))
+                    elif writer is not None:
+                        # Match json.dump(indent=2, ensure_ascii=False) without
+                        # retaining an object per row or buffering the full array.
+                        separator = ',' if count > 1 else ''
+                        writer.write(f'{separator}\n    {{\n      "path": {quote(path)},\n'
+                                     f'      "line": {number},\n      "text": {quote(line)}\n    }}')
                     elif full is not None:
                         add_match(full, field, path, number, line, match)
                     if tail:
@@ -607,6 +628,14 @@ def text_match(args):
             code = proc.wait()
         errors.seek(0)
         msg = errors.read(1200).decode(errors='replace').strip()
+        cut = not tail and not counted and count >= end and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))
+        error = msg or (f'rg exited {code}' if code not in (0, 1) and not cut else '')
+        if writer is not None:
+            check_search_output(args, searched, error, count)
+            metadata = {'total': count}
+            if error:
+                metadata.update(partial=True, diagnostic=error)
+            writer.write(('\n  ],' if count else '],') + json.dumps(metadata, ensure_ascii=False, indent=2)[1:])
     if tail and paths_only:
         hits = list(islice(recent, max(0, len(recent) - skip)))
     elif tail:
@@ -617,8 +646,6 @@ def text_match(args):
                 active_path = None
                 previous = source
             show(rank, path, number, line, match, offset, count - end, count - skip)
-    cut = not tail and not counted and count >= end and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))
-    error = msg or (f'rg exited {code}' if code not in (0, 1) and not cut else '')
     if scoped:
         return searched_scopes(args, hits, single_file, searched, total=count if counted else None,
                                full=full, error=error)
@@ -629,7 +656,7 @@ def text_match(args):
     elif not getattr(args, 'json', False):
         lines = render_matches(hits, field, single_file)
     return emit_search(args, 'locations' if ranges else field, hits, lines, sources=searched, error=error,
-                       total=count if counted else None, full=full)
+                       total=count if counted else None, full=full, saved_to=saved_to)
 
 
 def last_commit(args):
