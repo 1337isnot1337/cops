@@ -1,0 +1,183 @@
+"""Replay focused reads and checks against public COPS files and history.
+
+Run with Python 3.14 on Linux in a full checkout with Git, Bash, sed, cut and jq.
+Charge the command spelling and each output separately. --check skips tokenization.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from workflow_tokens import ENCODINGS, ROOT, measure, tokenizers
+
+
+HERE = ROOT / 'benchmarks/results'
+OBS = '../rg_file_lists/observations.jsonl'
+FILES = ['scale.jsonl', 'workloads.jsonl', 'json-previews.jsonl', 'quoted-previews.jsonl', 'long-workflows.csv', OBS]
+DIGEST = '724df0d01b14f60717299dd9620f5075877d4760115a6aef99437de58d893e1a'
+MARK = r"s/^(.{160}).+/\1…/"
+
+
+def cases():
+    data = [(HERE / path).read_bytes() for path in FILES]
+    if hashlib.sha256(b'\0'.join(data)).hexdigest() != DIGEST:
+        raise ValueError('expected public results from dc96823')
+    scale, workloads, first, second, narrow, obs = [s.decode('ascii').splitlines() for s in data]
+    # Both JSONL files with >8 rows. Sample the start and latest results in file order.
+    shell = 'for f in scale.jsonl workloads.jsonl;do head -3 "$f";tail -5 "$f";done|'
+    edges = scale[:3] + scale[-5:] + workloads[:3] + workloads[-5:]
+    yield ('edges', 'scale.jsonl:1-3,-5 workloads.jsonl:1-3,-5', edges,
+           shell + 'cut -c-160', shell + f"sed -E '{MARK}'")
+    # Two short logs with overlapping ends. Reading each once is enough.
+    pair = ' {json,quoted}-previews.jsonl'
+    yield ('overlap', 'json-previews.jsonl:1-3,-5 quoted-previews.jsonl:1-3,-5', first + second,
+           'cut -c-160' + pair, f"sed -E '{MARK}'" + pair)
+    # A known interval. Give sed the exact rows. Only -p3 adds range labels.
+    yield ('interval', OBS + ':1-3,-3', obs[:3] + obs[-3:],
+           f"sed '4,100d' {OBS}|cut -c-160", f"sed -E '4,100d;{MARK}' {OBS}")
+    # Control with narrow CSV records. Neither shell nor COPS needs clipping.
+    short = 'f=long-workflows.csv;head -3 "$f";tail -5 "$f"'
+    yield 'narrow', 'long-workflows.csv:1-3,-5', narrow[:3] + narrow[-5:], short, short
+
+
+def run(command, encoders, expected=None, cwd=HERE):
+    args = shlex.split(command)
+    if args[0].isdigit():
+        argv = [sys.executable, '-BS', ROOT / 'cops.py', *args]
+    else:
+        argv = ['bash', '-eo', 'pipefail', '-c', command]
+    result = subprocess.run(argv, cwd=cwd, check=True, capture_output=True, timeout=30)
+    stdout = result.stdout.decode()
+    if result.stderr or (expected is not None and stdout != expected):
+        raise ValueError(f'unexpected response to {command}')
+    record = dict(command=command, stdout=stdout, stderr='')
+    return dict(call=command, **measure([record], encoders)), stdout
+
+
+def previews(encoders):
+    report = {}
+    for name, paths, rows, prefix, marked in cases():
+        clipped = [s[:160] + ('…' if len(s) > 160 else '') for s in rows]
+        methods = {'shell': (prefix, [s[:160] for s in rows]), 'shell_marked': (marked, clipped)}
+        methods.update(bare=('114 -b ' + paths, rows), width=('114 -bW160 ' + paths, clipped))
+        if name == 'interval':
+            for key, flags, body in [('preview', '-p3', rows), ('preview_width', '-p3 -W160', clipped)]:
+                labeled = ['@@1-3', *body[:3], '... 4-100', '@@101-103', *body[-3:]]
+                methods[key] = (f'114 {flags} {OBS}:1-103', labeled)
+        report[name] = {key: run(cmd, encoders, '\n'.join([*expected, '']))[0]
+                        for key, (cmd, expected) in methods.items()}
+    return report
+
+
+def definition(rev, name, path, encoders, control=False):
+    old, new = rev + '^:' + path, rev + ':' + path
+    pair = (name, old, new)
+    both = json.loads(run(shlex.join(('529', '-Gr0', *pair)), {}, cwd=ROOT)[1])['definitions']
+    diff = json.loads(run(shlex.join(('529', '-Gd', *pair)), {}, cwd=ROOT)[1])
+    # Reconstruct the exact new definition from the old lines and absolute hunk positions.
+    before, after = [r['source'].split('\n') for r in both]
+    out, cursor = [], 0
+    for h in diff['hunks']:
+        start = h['old_start'] - both[0]['start'] + (not h['deleted'])
+        out.extend(before[cursor:start])
+        if h['new_start'] != both[1]['start'] + len(out) - (not h['added']):
+            raise ValueError('invalid new hunk position')
+        cursor = start + len(h['deleted'])
+        if before[start:cursor] != h['deleted']:
+            raise ValueError('deletions do not match the original')
+        out.extend(h['added'])
+    if out + before[cursor:] != after or diff.get('more_hunks'):
+        raise ValueError('hunks do not reproduce the new definition')
+    span = rev + '^..' + rev
+    calls = dict(git=('git', 'diff', '-U0', span, '--', path),
+                 review=('51', '-U0', '--range', span, '-g', path), diff=('29', '-Gd', *pair))
+    if not control:  # The long control's full definitions would spill.
+        calls['bodies'] = ('29', '-Gr0', *pair)
+    report = {}
+    for key, args in calls.items():
+        report[key], reply = run(shlex.join(args), encoders, cwd=ROOT)
+        if len(reply) > 6000:
+            raise ValueError('unexpected preview overflow')
+    return report
+
+
+def inputs(encoders):
+    ledger = json.loads((HERE / 'verification-gate.json').read_bytes())
+    pooled = f'"cops"\t{ledger["cops_tokens"]}\n"shell"\t{ledger["shell_tokens"]}\n'
+    jq = "jq -sr '[.[].attempts[]]|group_by(.arm)[]|[.[0].arm,(map(.total_tokens)|add)]|@tsv' attempts-{auto,count}.json"
+    cmd = '118 -sg arm -p attempts -f attempts-count.json attempts-auto.json total_tokens'
+    results = {'jq': run(jq, encoders, pooled.replace('"', ''))[0],
+               'sums': run(cmd, encoders, pooled)[0]}
+    # Give the shell the exact file length for selecting the same first and last records.
+    rows = (HERE / 'workloads.jsonl').read_bytes().decode('ascii').splitlines()
+    edges = [*rows[:3], '... 8 more', *rows[-3:]]
+    sample = '\n'.join([*(s[:160] + ('…' if len(s) > 160 else '') for s in edges), ''])
+    results['peek'] = run('119 workloads.jsonl', encoders, sample)[0]
+    script = "sed -E '4i... 8 more\n4,11d;" + MARK + "' workloads.jsonl"
+    results['sed'] = run(script, encoders, sample)[0]
+    # Validate syntax. A quiet shell success needs no reply at all.
+    check = 'python3 -m json.tool verification-gate.json'
+    results['verbose'], reply = run(check, encoders)
+    if json.loads(reply) != ledger:
+        raise ValueError('inconsistent ledger')
+    results['redirect'] = run(check + ' >/dev/null', encoders, '')[0]
+    results['verify'] = run('53 ' + check, encoders, 'ok\n')[0]
+    return results
+
+
+def selection(encoders):
+    # Isolate the original index selection from later edits or local changes.
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        path = 'src/cops_brief.py'
+        data = subprocess.check_output(['git', 'show', '6e15872:' + path], cwd=ROOT)
+        (root / 'src').mkdir()
+        (root / path).write_bytes(data)
+        for args in (['init', '-q'], ['add', path],
+                     ['-c', 'user.name=Replay', '-c', 'user.email=replay@example.invalid', 'commit', '-qm', 'index']):
+            subprocess.run(['git', *args], cwd=root, check=True)
+        query = ' --excerpt src/cops_brief.py task_context task_context'
+        full, body = run('52 --prompt --compact' + query, encoders, cwd=root)
+        brief, summary = run('52 --summary' + query, encoders, cwd=root)
+        if not (summary.startswith(f'{len(body.encode())} bytes ') and '  clean\n' in summary
+                and summary.endswith(' ' + path + '\n') and 'def task_context(' in body):
+            raise ValueError('selection mismatch')
+        return dict(prompt=full, summary=brief)
+
+
+def check_costs(report, encoders):
+    for encoding in encoders:
+        for group, before, after in [('diffs', 'bodies', 'diff'), ('widths', 'bare', 'width')]:
+            rows = report[group].values()
+            baseline = sum(row[before][encoding]['total'] for row in rows)
+            current = sum(row[after][encoding]['total'] for row in rows)
+            if current * 100 > baseline * 60:
+                raise ValueError(f'{encoding}: {group} saved less than 40% on the fixed sample')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='validate answers without tiktoken')
+    check = parser.parse_args().check
+    encoders = {} if check else tokenizers()
+    if not check and set(encoders) != set(ENCODINGS):
+        sys.exit('cache both tiktoken rank files or run with --check')
+    os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_NO_LAZY_FETCH='1',
+                      GIT_OPTIONAL_LOCKS='0', COPS_SOURCE_CACHE='0', PYTHONUTF8='1')
+    tasks = [('d12c2ad', 'render', 'src/cops_source.py'), ('ec84735', 'review_blobs', 'src/cops_review.py'),
+             ('41da3e3', 'compact_prompt', 'src/cops_brief.py'), ('1da63cc', 'bounded', 'src/cops_core.py')]
+    diffs = {name: definition(rev, name, path, encoders) for rev, name, path in tasks}
+    single = definition('049f5b3', 'task_context', 'src/cops_brief.py', encoders, control=True)
+    report = dict(diffs=diffs, single=single, widths=previews(encoders),
+                  inputs=inputs(encoders), selection=selection(encoders))
+    check_costs(report, encoders)
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == '__main__':
+    main()
