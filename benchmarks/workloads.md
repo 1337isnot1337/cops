@@ -199,6 +199,17 @@ The [known-range replay](results/known-excerpts.json) supplies the first impleme
 
 Run `python benchmarks/behavior_context.py --known` and repeat with `--runtime DIR` pointing to an export of `c206ba0`. The source budget is 18,000 characters. The report includes a digest over the revisions, requested ranges and returned excerpts.
 
+### Checking a prompt before sending it
+
+If a supervising agent only needs the selection and sizes, [`--summary`](../docs/checked-tasks.md#preview-first) avoids copying the entire prompt into its own history. We ran the four [automatic previews](related.py) at a 40,000-character budget with and without this option. Both previews used identical inputs. Each reported byte count matched the complete prompt including the final newline.
+
+| Preview output | wheel | packaging | python-dotenv | Click | Total `o200k_base` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Prompt | 5,918 | 3,467 | 7,181 | 6,523 | 23,089 |
+| Summary | 121 | 113 | 101 | 110 | 445 |
+
+That saves 98.1% of the preview output. The `cl100k_base` counts were 22,951 and 439. The actual worker receives the same full request. There is no saving if the caller already skips previewing or reads the entire prompt afterwards. The live worker totals exclude this optional preview.
+
 ### A caller reading the verification log
 
 When a parent agent reads the checked helper’s stdout, it can receive the entire test log again. We [replayed](check_log.py) a successful 782-case verbose Linux test log from `2810370` through a local one-file editing stub. This is an output measurement with no model calls. The 11 optional skips were exercised in separate runs, outside the replay.

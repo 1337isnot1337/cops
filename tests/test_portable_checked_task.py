@@ -65,6 +65,22 @@ class CheckedTaskTests(unittest.TestCase):
         self.cmd(*options, '--no-context', status=2)
         self.assertIn('L1-1\noriginal', self.cmd(*options, '--excerpt', 'example.txt', '1'))
 
+    def test_summary_measures_the_preview_without_repeating_the_source(self):
+        self.workflow(EDIT, CHECK, '--summary', status=2)
+        self.assertFalse((self.root / 'answer.txt').exists())
+        body = 'def hello():\n    return "café"\ndef other(): pass\n'
+        (self.root / 'module.py').write_bytes(body.encode())
+        self.cmd('git', 'add', 'module.py')
+        args = (sys.executable, SCRIPT, '--proposal', '--include', 'example.txt',
+                '--excerpt', 'module.py', 'hello')
+        preview = self.cmd(*args)
+        summary = self.cmd(*args, '--summary')
+        self.assertIn(f'{len(preview.encode())} bytes', summary)
+        self.assertIn('9 full example.txt', summary)
+        self.assertIn('Python definitions module.py', summary)
+        for hidden in ('Implement café', 'original', 'return', 'Begin Patch'):
+            self.assertNotIn(hidden, summary)
+
     def test_related_checks_remain_opt_in(self):
         (self.root / 'café.py').write_bytes(b'pass\n')
         (self.root / 'setup.cfg').write_bytes(b'[metadata]\n')

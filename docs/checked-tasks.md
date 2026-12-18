@@ -6,6 +6,16 @@ Use this workflow for an editing task with a known test command. COPS prepares t
 
 Extract the [portable ZIP](portable.md) or use a source checkout. From the Git project being edited, provide a task on standard input. The examples use a POSIX shell and assume `COPSDIR` holds the absolute path to COPS.
 
+To check the selection without repeating the task or source in a conversation, add `--summary` to a preview.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --summary --proposal --related < ../task.txt
+```
+
+The first line gives the complete prompt size in UTF-8 bytes, source characters and Git status. Each row lists the source character count, the kind of excerpt or full file, and its indexed path. A `0 name` row contributes only the path. These sizes help identify large files. The [preview measurements](../benchmarks/workloads.md#checking-a-prompt-before-sending-it) use specific tokenizers. File names can also be sensitive.
+
+The summary cannot start an agent or be combined with `--check`. Omit `--summary` to inspect the actual content locally before sending it.
+
 ```sh
 python3 "$COPSDIR/tools/checked_task.py" --include src/example.py < task.txt
 ```

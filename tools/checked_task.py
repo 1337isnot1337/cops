@@ -151,6 +151,8 @@ def checked_task(args, task):
         raise CopsError('provide a task on stdin')
     if len(task) > 65536:
         raise CopsError('provide at most 65536 task characters')
+    if args.summary and args.check is not None:
+        raise CopsError('--summary is for preview only and cannot be combined with --check')
     paths, files = [], []
     if args.no_context and (args.include or args.excerpt or args.related):
         raise CopsError('--no-context cannot be combined with --include, --excerpt or --related')
@@ -165,7 +167,18 @@ def checked_task(args, task):
             raise CopsError('--precheck requires --check and --agent')
         if args.log_gz is not None:
             raise CopsError('--log-gz requires --check and --agent')
-        sys.stdout.buffer.write((prompt + '\n').encode())
+        request = (prompt + '\n').encode()
+        if args.summary:
+            state = 'clean' if clean else 'working changes'
+            print(f'{len(request)} bytes  {sum(len(item["text"]) for item in files)} source chars  {state}')
+            for item in files:
+                print(len(item['text']), item.get('partial', 'full'), item['path'])
+            shown = {item['path'] for item in files}
+            for path in paths:
+                if path not in shown:
+                    print('0 name', path)
+        else:
+            sys.stdout.buffer.write(request)
         return 0
     if '--agent' not in args.check:
         raise CopsError('provide --check CMD ... --agent CMD ...')
@@ -231,7 +244,7 @@ def main():
     sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__, usage=(
         '%(prog)s [--include PATH] [--excerpt PATH TERM] [--related] [--no-context] [--proposal] [--attempts N] '
-        '[--log-gz FILE] [--precheck] [--check CMD ... --agent CMD ...] < TASK'))
+        '[--summary] [--log-gz FILE] [--precheck] [--check CMD ... --agent CMD ...] < TASK'))
     parser.add_argument('--include', action='append', default=[], metavar='PATH',
                         help='prioritize an indexed file in full, repeatable')
     parser.add_argument('--excerpt', nargs=2, action='append', default=[], metavar=('PATH', 'TERM'),
@@ -239,6 +252,8 @@ def main():
     parser.add_argument('--related', action='store_true',
                         help='follow local Python imports and include test, build and guide files')
     parser.add_argument('--no-context', action='store_true', help="don't attach indexed paths or file contents")
+    parser.add_argument('--summary', action='store_true',
+                        help='preview only the prompt size, indexed paths and source character counts')
     parser.add_argument('-n', '--limit', type=positive_int, default=10, help='maximum paths (default 10)')
     parser.add_argument('-c', '--chars', type=positive_int, default=18000, help='source budget (default 18000)')
     parser.add_argument('--attempts', type=positive_int, default=1,
