@@ -78,6 +78,18 @@ All eight used fewer tokens, including when we exclude cache hits. The median sa
 
 Uncached input fell 26.4% and output fell 12.0%. Combined, they fell 21.3%. Elapsed time fell 13.2%, with another 1.39 and 0.95 seconds respectively for preparation. These runs happened later, so cache availability and machine load could differ. Both source selection and patch instructions changed.
 
+### Why did output increase?
+
+The [per-launch counts](results/followup-starts.csv) include the model's `reasoning_output_tokens`. That number is part of `output_tokens`. Subtract it once to get the remaining output, which can include tool calls as well as the final answer.
+
+| Comparison | Reasoning | Other output | Total output |
+| --- | ---: | ---: | ---: |
+| Ten verification pairs, shell → COPS | 28,983 → 49,302 | 56,480 → 64,501 | 85,463 → 113,803 |
+| Six pairs where both return patches, shell → COPS | 11,838 → 21,558 | 35,785 → 36,060 | 47,623 → 57,618 |
+| Eight COPS tasks, earlier → smaller prompts | 34,354 → 34,995 | 53,509 → 42,336 | 87,863 → 77,331 |
+
+Reasoning accounted for 20,319 of the 28,340 extra output tokens in the verification. Even when both workers [returned a patch](#returning-the-edit-in-one-response), the difference in reasoning was 9,720 tokens and the difference in other output was 275. The smaller prompts reduced other output by 11,173 tokens with little change in reasoning. The counts cannot tell us what the model was reasoning about.
+
 ### What changed in the prepared workflow?
 
 | Project | Pairs | Ordinary shell | Prepared workflow | Saved |
@@ -118,8 +130,8 @@ For a known API, try sending complete definitions by name. On [Click 8.2.1](agen
 
 * Combine discovery and missing context in a single tool call when possible. Read a known short file directly. Use `114 -p3` when a quick view of the endpoints is enough.
 * Make related edits together. Combine tests and final review. Allow enough time for a check to finish before asking for its result. `51 -u` checks whitespace in new files too.
-* Before the first request, run `cops 52 --prompt - < task.txt` from the project being inspected. It prints the entire prompt locally, including up to ten paths and 18,000 source characters from the Git index by default. It does not send prompts, run an agent or change the project. An indexed file may differ from its working copy. Inspect the paths first with `cops 52 - < task.txt` for sensitive projects and review the prompt before sharing.
-* If the agent already has the source or the problem needs only a small lookup, sending whole files can increase cost. Try `52 --prompt --compact -` for outlines, or [let the caller run tests](../docs/checked-tasks.md) if the checks can determine success.
+* In an existing conversation, use `cops 52 -x --excerpt PATH NAME` for a named definition or `cops 52 -xr - < task.txt` for related code. These read the Git index and skip the task text. Use a working-tree read for local edits.
+* To preview the automatic study settings locally, run `python3 "$COPSDIR/tools/checked_task.py" --summary --proposal --related -c40000 < task.txt`. Omit `--summary` to check the full prompt for sensitive content. The study allowed one retry with `--attempts 2`. Only enable retries if it is safe to share failure output with the worker. See [agent and test commands](../docs/checked-tasks.md#count-tokens-during-a-codex-task).
 
 ### Study design
 
@@ -284,7 +296,7 @@ If a supervising agent only needs the selection and sizes, [`--summary`](../docs
 
 That saves 98.1% of the preview output. The `cl100k_base` counts were 22,896 and 439. The actual worker receives the same full request. There is no saving if the caller already skips previewing or reads the entire prompt afterwards. The live worker totals exclude this optional preview.
 
-Removing blank padding between source blocks lowered the earlier 23,089 to 23,080. In the second automatic Click pair, the worker used a blank line after the last paragraph as patch context. That line appeared in the prompt but was absent from the file. COPS correctly rejected the patch. The second attempt used 99,409 tokens, which remain in the study. Prompts now put the next label directly after the last source line and preserve actual blank lines. We have not measured how often this avoids retries.
+Removing blank padding between source blocks lowered the earlier 23,089 to 23,080. In the second automatic Click pair, the worker used a blank line after the last paragraph as patch context. That line appeared in the prompt but was absent from the file. COPS rejected the patch. The second attempt used 99,409 tokens, which remain in the study. Prompts now put the next label directly after the last source line and preserve actual blank lines.
 
 Joining adjacent inferred Python definitions saved the other 47 tokens. In Click, intervening labels had broken up the old lines needed for a patch. We compared the same automatic request before and after joining, against edits from both arms of the two hinted pairs and two automatic pairs. The number of edit windows present rose from 66 to 79 of 110 for the hinted submissions and from 62 to 74 of 101 for the automatic submissions. We required the original hunk at its original location with two lines of context on both sides where available, including both anchors for insertions. New files have no previous text and are excluded. Explicit named excerpts keep separate labels.
 
@@ -304,6 +316,21 @@ We replaced unchanged sections with [explicit reuse instructions](../docs/checke
 These are reply text savings. The additional instruction used 20 tokens in isolation on each tokenizer. It appears only on an eligible retry. The actual workers used the older helper and paid for the full replies. Their reported costs include reasoning and tool calls.
 
 To repeat the [token count](results/retry-tokens.json) on saved UTF-8 replies, run `python benchmarks/patch_tokens.py --retry-of rejected.txt corrected.txt`. The script verifies that expansion reproduces exactly the same decoded proposal. It does not apply the edits.
+
+#### Did the corrected prompt avoid the retry?
+
+We [repeated the Click task twice](long-workflows.md#repeating-click-after-removing-blank-lines) with the corrected file ending and the joined definitions. Both passed the checks and independent grading on the first try, without using the reuse instructions. Neither version made any tool calls on these four runs.
+
+| [Click runs](results/smaller-prompts.csv) | Earlier (`slim`) | Revised (`boundary`) |
+| --- | ---: | ---: |
+| First run | 28,831 | 29,432 |
+| Second run including retries | 57,926 | 28,730 |
+| All tokens | 86,757 | 58,162 |
+| Excluding cache hits | 75,749 | 50,866 |
+| Worker starts | 3 | 2 |
+| Seconds including caller checks | 526.4 | 413.7 |
+
+The first run cost 2.1% more. Across both runs the saving was 33.0%, close to the cost of the earlier 28,585-token retry. We chose this task because it had already failed twice. The result does not estimate how often a different issue would need a retry.
 
 ### A caller reading the verification log
 

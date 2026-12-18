@@ -146,6 +146,20 @@ the first failed check from both sides. These four runs measure one
 failure and do not change either long-workflow total. The plan SHA-256
 is `2535450259605ff612c5ac0a813f8de26bbfede38c1ae9b5a8eb5c0b7dcdb2a4`.
 
+### A narrower repair request
+
+After the first attached-file worker reread much of the implementation,
+we scheduled two more workers on the same failure. They receive the
+same 11,574 bytes plus one instruction before the diagnostics.
+
+> A current file from the applied patch follows the diagnostics. Fix the reported failure without weakening the tests. If the evidence is sufficient, return only that fix without further reads.
+
+Keep both results. Compare them with the two earlier attached-file
+runs and the two original controls. Use the same grading, model,
+effort, time accounting and one-attempt limit. The extra runs come
+later and were prompted by a regression on a single case. The plan
+SHA-256 is `1f2cb9a4e2468c88a438344c7aeddea86467aa071e157fea38b5f929f2d2f059`.
+
 ## Repeating Click after removing blank lines
 
 Both the original automatic selector and the smaller prompt produced
@@ -163,6 +177,7 @@ Compare both runs with the two previous smaller prompts. Report every
 attempt, including rejected patches. This is a repeat on a known failure.
 It contributes no additional pairs to either comparison against shell.
 The plan SHA-256 is `79fe36ccb572dcec70ba8a16f169189588d8d3107b1828e8a5a1aaecad812ea8`.
+The [results](workloads.md#did-the-corrected-prompt-avoid-the-retry) include both runs and the earlier retry.
 
 ## What does the effort setting cost?
 
