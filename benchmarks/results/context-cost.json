@@ -1,0 +1,24 @@
+{
+  "shell": {
+    "runs": 6,
+    "prompt_chars": 28306,
+    "output_chars": 325140,
+    "exec_calls": 40,
+    "commands": 32,
+    "output_echo_chars": 1642985,
+    "first_context_chars": 185246,
+    "prompt_echo_chars": 223108,
+    "total_echo_chars": 1866093
+  },
+  "cops": {
+    "runs": 6,
+    "prompt_chars": 127858,
+    "output_chars": 206544,
+    "exec_calls": 40,
+    "commands": 27,
+    "output_echo_chars": 893464,
+    "first_context_chars": 202276,
+    "prompt_echo_chars": 970379,
+    "total_echo_chars": 1863843
+  }
+}
