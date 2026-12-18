@@ -1,0 +1,45 @@
+{
+  "attempts": 22,
+  "jq": {
+    "call": "for f in before after;do jq -sc 'map(.usage//empty)|(map(.input_tokens+.output_tokens)|add)as $t|[$t,$t-(map(.cached_input_tokens)|add)]' $f;done",
+    "utf8_bytes": {
+      "command": 145,
+      "stdout": 33,
+      "stderr": 0,
+      "total": 178
+    },
+    "o200k_base": {
+      "command": 49,
+      "stdout": 15,
+      "stderr": 0,
+      "total": 64
+    },
+    "cl100k_base": {
+      "command": 49,
+      "stdout": 15,
+      "stderr": 0,
+      "total": 64
+    }
+  },
+  "tokens": {
+    "call": "56 before :: after",
+    "utf8_bytes": {
+      "command": 18,
+      "stdout": 69,
+      "stderr": 0,
+      "total": 87
+    },
+    "o200k_base": {
+      "command": 4,
+      "stdout": 24,
+      "stderr": 0,
+      "total": 28
+    },
+    "cl100k_base": {
+      "command": 4,
+      "stdout": 24,
+      "stderr": 0,
+      "total": 28
+    }
+  }
+}

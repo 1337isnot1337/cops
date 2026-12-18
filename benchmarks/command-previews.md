@@ -64,6 +64,12 @@ We [sampled two commands](results/short-reads.json), a search in a results ledge
 
 Reading line four from each archive added 65 tokens. Reopening both in full after `53 -e1` brought the cost to 733. For a one-line commit hash, the command by itself cost 32, against 38 with `53 -e1`. The [preview replay](command_previews.py) verifies the archived bytes and the recovered lines.
 
+## Counting tokens in saved runs
+
+For the [ten paired coding runs](workloads.md#complete-workflow-comparison), the published counters cover 22 attempts. We put the counters back into minimal Codex start and completion events. `56 before :: after` reproduced the four totals and reported the percentage changes. The command and its reply cost 28 tokens in both encodings. A jq loop that printed the totals alone cost 64. Its reply was shorter, with 15 tokens against 24. The COPS command took four tokens to write, against 49 for the loop.
+
+Run `python3 benchmarks/token_receipts.py` with Bash and jq to [repeat this comparison](results/token-receipts.json). It checks both sums and runs `556 -m40` against the same counters. It does not call a model or repeat the coding tasks.
+
 ## Bundling different questions
 
 We put the Git check, search and file reads in one shell call so each answer stays visible. In the [three replays](results/mixed-reads.json) the default COPS commands cost one token more than shell overall. Two flags cut the total from 470 to 452 tokens. They remove details already given in the command.

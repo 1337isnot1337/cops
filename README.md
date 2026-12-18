@@ -10,7 +10,7 @@
   <a href="docs/portable.md"><img src="https://img.shields.io/badge/Python-3.11%2B-2878d7?style=flat-square" alt="Python 3.11 or newer"></a>
 </p>
 
-**cops** gives your agent [136 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
+**cops** gives your agent [137 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
 Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
@@ -29,6 +29,8 @@ Cached input accounted for 97.7% of the tokens saved. Excluding cache hits, cops
 [See all the results](benchmarks/workloads.md#complete-workflow-comparison), including the original 18-pair study. One shell run failed because we left a file out of the test environment. We fixed it and recorded the ten-pair comparison before those ten pairs started.
 
 For a new task, [preview the selection](docs/checked-tasks.md#preview-first) with `52 --summary` before sending code. If your agent already has the task, [`52 -x`](docs/checked-tasks.md#when-the-agent-already-has-the-task) reads the relevant code without repeating the instructions.
+
+To [compare your own runs](docs/reference.md#compare-token-usage), ask your agent to run `56 before.jsonl :: after.jsonl` on local Codex or Claude Code logs. It shows the change with and without cache hits.
 
 <details>
 <summary>Earlier comparisons with shell shortcuts and compact pytest</summary>

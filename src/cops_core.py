@@ -1055,6 +1055,9 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'batch'):
         from cops_batch import add_batch
         add_batch(commands)
+    if command in (None, 'tokens'):
+        from cops_tokens import add_tokens
+        add_tokens(commands)
     if command in (None, 'verify'):
         from cops_verify import add_verify
         add_verify(commands)

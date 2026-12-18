@@ -1,0 +1,132 @@
+"""Recorded usage, including retries, without a network or a tokenizer."""
+import gzip
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+CLI = Path(__file__).resolve().parents[1] / 'cops.py'
+
+
+def usage(incoming=90, cached=50, outgoing=10):
+    return dict(input_tokens=incoming, cached_input_tokens=cached, output_tokens=outgoing)
+
+
+def events(*rows):
+    return b''.join(json.dumps(row).encode() + b'\n' for row in rows)
+
+
+def turn(*counts):
+    return events(dict(type='turn.started'), dict(type='turn.completed', usage=usage(*counts)))
+
+
+def snapshot(*counts):
+    return dict(type='event_msg', payload=dict(type='token_count', info=dict(total_token_usage=usage(*counts))))
+
+
+def assistant(key, generated=4):
+    return dict(type='assistant', message=dict(id=key, content='private', usage=dict(
+        input_tokens=7, cache_read_input_tokens=30, cache_creation_input_tokens=9, output_tokens=generated)))
+
+
+class TokenTotalsTests(unittest.TestCase):
+    def setUp(self):
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def invoke(self, *args, data=b'', error=False, status=0):
+        proc = subprocess.run([sys.executable, '-IS', CLI, *args], input=data, cwd=self.path, timeout=10,
+                              capture_output=True, env=dict(os.environ, PATH=''))
+        self.assertNotIn(b'private', proc.stdout + proc.stderr)
+        self.assertNotIn(b'Traceback', proc.stderr)
+        self.assertEqual(proc.returncode, 2 if error else status, proc.stderr)
+        if error:
+            self.assertEqual(proc.stdout, b'')
+            self.assertTrue(proc.stderr)
+        else:
+            self.assertFalse(proc.stderr)
+        return proc.stdout.decode().splitlines()
+
+    def test_complete_turns_include_all_supplementary_runs(self):
+        (self.path / 'one.gz').write_bytes(gzip.compress(turn() + turn()))
+        (self.path / 'two').write_bytes(turn(65, 55, 35))
+        args = ('one.gz', 'two', '::', '-')
+        data = turn(115, 30, 35)
+        self.assertEqual(self.invoke('56', *args, data=data),
+                         ['300→150 total -50.00%', '145→120 without cache -17.24%'])
+        obj = json.loads(self.invoke('556', *args, data=data)[0])
+        self.assertEqual(obj['before']['input_tokens'], 245)
+        self.assertEqual(obj['before']['cached_input_tokens'], 155)
+        self.assertEqual(obj['after']['output_tokens'], 35)
+        self.assertEqual(obj['saved_percent']['total_tokens'], 50)
+
+    def test_rollout_snapshots_are_cumulative(self):
+        data = events(dict(type='session_meta', payload=dict(id='thread')),
+                      dict(type='event_msg', payload=dict(type='token_count', info=None)),
+                      snapshot(60, 45), snapshot(60, 45), snapshot(100, 80, 12),
+                      dict(type='response_item', payload=dict(text='private')))
+        self.assertEqual(self.invoke('56', '-', data=data),
+                         ['100 in 80 cached 12 out 112 total 32 without cache'])
+        self.invoke('56', '-', data=events(snapshot(), snapshot(100, 49, 12)), error=True)
+        self.invoke('56', '-', data=events(snapshot(100, 0), snapshot(101, 100)), error=True)
+
+    def test_sessions_require_valid_ids_and_flag_incomplete_usage(self):
+        def meta(key):
+            return dict(type='session_meta', payload=dict(id=key))
+
+        for key in (None, False, '', '   '):
+            self.invoke('56', '-', data=events(meta('fork'), meta(key), snapshot()), error=True)
+        (self.path / 'original').write_bytes(events(meta('a'), snapshot()))
+        self.invoke('56', 'original', '-', data=events(meta('a'), snapshot()), error=True)
+        for flag in ('turn_aborted', 'error', 'task_started'):
+            data = events(snapshot(), dict(type='event_msg', payload=dict(type=flag)))
+            self.assertIn('incomplete', self.invoke('56', '-', data=data)[0])
+            self.invoke('56', 'original', '::', '-', data=data, error=True)
+
+    def test_savings_threshold_uses_unrounded_total_cost(self):
+        (self.path / 'before').write_bytes(turn(9000, 8800, 1000))
+        args = ('556', '-m40', 'before', '::', '-')
+        for gross, expected in ((6000, True), (6001, False)):
+            row = self.invoke(*args, data=turn(gross - 1, 0, 1), status=int(not expected))
+            self.assertIs(json.loads(row[0])['meets_minimum'], expected)
+        self.invoke('56', '-m40', 'before', error=True)
+        self.invoke('56', '-m101', 'before', '::', '-', data=turn(), error=True)
+
+    def test_one_claude_message_can_span_many_records(self):
+        (self.path / 'a').write_bytes(events(assistant('m'), assistant('m'), assistant('n')))
+        data = events(assistant('m'), assistant('p', 6))
+        result = json.loads(self.invoke('tokens', '--json', 'a', '-', data=data)[0])
+        self.assertEqual([result[k] for k in ('input_tokens', 'cached_input_tokens', 'output_tokens',
+                                             'total_tokens', 'uncached_plus_output')], [138, 90, 14, 152, 62])
+        self.invoke('56', 'a', '-', data=events(assistant('m', 6)), error=True)
+
+    def test_no_savings_estimate_with_a_zero_denominator(self):
+        (self.path / 'all').write_bytes(turn(90, 90, 0))
+        result = json.loads(self.invoke('556', 'all', '::', '-', data=turn())[0])
+        self.assertIsNone(result['saved_percent']['uncached_plus_output'])
+        self.assertLess(result['saved_percent']['total_tokens'], 0)
+
+    def test_errors_never_leak_log_lines_or_report_partial_totals(self):
+        for data in (b'', b'private', b'[]', turn() + b'{"private":',
+                     turn() + events(dict(type='turn.started')), events(dict(type='turn.failed')),
+                     turn() + events(dict(type='thread.started')),
+                     events(dict(type='turn.completed', usage=usage())), turn() + events(snapshot()),
+                     turn(10, 11), turn(10, False), turn(1, 0, -1), turn(0, 0, 0),
+                     events(dict(type='assistant', message=dict(id='private'))),
+                     events(dict(type='response_item', payload='private')),
+                     turn().replace(b'"input_tokens":', b'"input_tokens":2,"input_tokens":')):
+            self.invoke('56', '-', data=data, error=True)
+
+    def test_duplicate_inputs_and_save_collisions(self):
+        path = self.path / 'run'
+        path.write_bytes(turn())
+        for args in (('run', './run'), ('run', '::'), ('::', 'run'), ('-', '::', '-'),
+                     ('run', '::', 'run', '::', 'run'), ('run', '--save', 'run')):
+            self.invoke('56', *args, data=turn(), error=True)
+        self.assertEqual(path.read_bytes(), turn())
+        self.invoke('56', 'run', '--save-gz', 'total.gz')
+        result = json.loads(gzip.decompress((self.path / 'total.gz').read_bytes()))
+        self.assertEqual(result['total_tokens'], 100)

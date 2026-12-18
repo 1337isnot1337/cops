@@ -22,7 +22,7 @@ GROUPS = (
     (10, '', 'match lines paths tree checks steps workflows body where at tb files ssh check'),
     (30, 'repo', 'lines last changed root branch upstream origin sha count tree-files commit-files divergence history untracked refs tracked-count trees tip contains inspect check review'),
     (52, 'repo', 'brief'),
-    (53, '', 'verify hits batch'),
+    (53, '', 'verify hits batch tokens'),
     (60, 'gh', 'commit-files dir file default name comment workflows rate view'),
     (70, 'issue', 'body title state labels assignees dates recent list comments inspect'),
     (80, 'run', 'status steps latest jobs list inspect watch'),
@@ -83,6 +83,7 @@ def command_ids(args):
 
 # Query words agents use before they know the CLI spelling.
 SEARCH_HINTS = {
+    56: 'codex claude transcript logs jsonl compare token usage savings cost input output cache',
     55: 'batch local reads prepare handoff task prompt combine commands multiple files frame',
     54: 'search multiple literal terms counts samples examples each first last matching lines files logs gzip pipe',
     53: 'run command test build check exit status failure log quiet tail peek preview first last edges',
@@ -165,6 +166,9 @@ def flag_rows(menu):
 
 
 def signature(shown, command, leaf, options):
+    if command == ('tokens',):
+        flag = ' [-m PERCENT]' if options else ''
+        return f'{shown}{flag} FILE... [:: FILE...] # tokens'
     if command == ('batch',):
         # Argparse renders REMAINDER as just "..." and hides the separator.
         mode = ' [-p | -f]' if options and shown < JSON_OFFSET else ''

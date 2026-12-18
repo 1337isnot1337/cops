@@ -39,6 +39,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Count lines for each literal and see the first example of each | `54 retry,timeout,ERROR LOG.gz`. Add `-t` for the last examples, `-n0` for counts alone or `-W24` to show nearby text. |
 | Search inside named functions | `29 -e PATTERN read,write FILE`. Use `-le` for line numbers or add `-C1` for neighbors. |
 | Combine local reads | `55 28 -l FILE :: 11 FILE 1 6`. Put `-p` before the first ID to attach results to a task on stdin. |
+| Compare token usage on the same task | `56 before.jsonl :: after.jsonl`. Include all attempts on each side. Use `-m40` to require 40% fewer total tokens. [Log formats](docs/reference.md#compare-token-usage) |
 | Count matching lines or paths without a preview | `10 -n0 PATTERN DIR` or `21 -n0 PATTERN DIR` |
 | Count matching lines and get locations | `10 -lc WORD DIR` |
 | Read several locations, merging overlap | `114 FILE:3,7-12 OTHER:26` |

@@ -179,6 +179,27 @@ A final `+N` gives the first unread selected line. Resume at that line and retai
 
 For a single term with a short answer, a [single ripgrep call](../benchmarks/command-previews.md#several-literals) can cost less.
 
+### Compare token usage
+
+`56 run.jsonl` prints input, cached input, output, total tokens, and the total after subtracting cache hits. It reads locally and returns no prompts, commands or replies. It accepts `.gz` files and standard input (`-`). Give it every attempt, including retries.
+
+```sh
+56 before.jsonl :: after.jsonl repair.jsonl
+56 -m40 before.jsonl :: after.jsonl repair.jsonl
+```
+
+In text output a negative change means fewer tokens. The first line includes cache hits and the second excludes them. `556` returns both groups as JSON. Its `saved_percent` uses positive numbers for savings. A zero denominator gives `n/a` in text and `null` in JSON.
+
+`-m40` checks the unrounded total. It returns 0 for at least 40% savings, 1 below that threshold and 2 on input errors. Check that both runs finished the same work and passed the same tests. The command can only measure recorded usage. It cannot determine correctness, cost in dollars or whether two models use comparable tokenizers.
+
+Use one format per group and supply disjoint logs.
+
+- **Codex exec** logs from `codex exec --json` count each completed turn once. Include the start and completion records. A failed or unfinished turn prevents a comparison.
+- **Codex sessions** use the last cumulative `total_token_usage` snapshot. Cached input is already part of input. A falling counter or repeated session ID is an error. An interrupted or open task flags the file as incomplete. You can inspect that group's recorded totals but cannot compare it.
+- **Claude Code** logs can repeat the same assistant usage across content blocks. Each message ID counts once. Conflicting counts are an error. Input includes cache reads and writes. Only reads are subtracted on the second line.
+
+See the [counter replay](../benchmarks/command-previews.md#counting-tokens-in-saved-runs) and [checked edit trials](../benchmarks/lookups.md).
+
 ## Source navigation and review shortcuts
 
 For a task that names modules, try `52 project.module` once, or feed the task on stdin with `52 -`. The command ranks regular source files, tests and documentation in the Git index. It skips symlinks, unmerged entries and untracked files. `552 -c5000 -` includes complete indexed files within a shared character limit. Check for working changes before relying on the indexed version. [The workflow report](../benchmarks/workloads.md) covers preloading this material and its token cost.
