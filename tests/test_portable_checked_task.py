@@ -283,13 +283,14 @@ print('Return the result.\n*** Begin Patch\n*** Add File: answer.txt\n+42\n*** E
         agent = r"""
 if 'Proposal rejected' in task:
     assert '*** Reuse Edit: PATH' in task and not Path('answer.txt').exists()
-    assert '42\n' in task
+    assert any(line in ('42', '+42') for line in task.splitlines())
     old = 'original' if 'still_missing' in task else 'still_missing'
     print('*** Begin Patch\n*** Reuse Edit: answer.txt\n*** Update File: example.txt\n@@\n-' + old + '\n+fixed\n*** End Patch')
 else:
     assert '*** Reuse Edit' not in task
-    print('*** Begin Patch\n*** New File: answer.txt\n42\n*** End File\n*** Add File: extra\n+unused')
-    print('*** Update File: example.txt\n@@\n-missing\n+fixed\n*** End Patch')
+    sys.stdout.buffer.write(b'*** Begin Patch\r\n*** New File: answer.txt\r\n42\r\n*** End File\r\n'
+                            b'*** Add File: extra\r\n+unused\r\n*** Update File: example.txt\r\n'
+                            b'@@\r\n-missing\r\n+fixed\r\n*** End Patch\r\n')
 """
         out = self.workflow(agent, CHECK, '--proposal', '--attempts', '3')
         self.assertIn('Attempt 3  check exit 0  review exit 0', out)
