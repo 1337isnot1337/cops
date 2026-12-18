@@ -27,7 +27,13 @@ def summarize(rows):
 def emitted_blocks(packed):
     # Consume the counted literal body so header-shaped source cannot become a new block.
     lines = io.BytesIO(packed)
+    path = b''
     for line in lines:
+        plain = re.fullmatch(rb'@@([1-9][0-9]*):(.+)\n', line)
+        if plain:
+            rows = [next(lines) for _ in range(int(plain[1]))]
+            yield b''.join(plain[2] + b':' + row for row in rows), line + b''.join(rows)
+            continue
         sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t(.+:)\n', line)
         if sparse:
             rows = [next(lines) for _ in range(int(sparse[1]))]
@@ -38,16 +44,18 @@ def emitted_blocks(packed):
                 source.append(sparse[2] + str(previous).encode() + b':' + body)
             yield b''.join(source), line + b''.join(rows)
             continue
-        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,]*)\t(.*)\n', line)
+        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,]*)(?:\t(.*))?\n', line)
         if h is None:
             continue
+        if h[4] is not None:
+            path = h[4]
         first, last = int(h[1]), int(h[2])
         matches = range(first, last + 1) if h[3] == b'*' else {int(v) for v in h[3].split(b',') if v}
         source, emitted = [], [line]
         for i in range(first, last + 1):
             body = next(lines)
             sep = b':' if i in matches else b'-'
-            source.append((h[4] + sep if h[4] else b'') + str(i).encode() + sep + body)
+            source.append((path + sep if path else b'') + str(i).encode() + sep + body)
             emitted.append(body)
         yield b''.join(source), b''.join(emitted)
 

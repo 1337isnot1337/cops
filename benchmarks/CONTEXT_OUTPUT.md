@@ -1,6 +1,27 @@
 # Native search output
 
-Build the optional terminal formatter with `make build/cops-context`. Use `make install-context BINDIR=/path/to/agent/bin` to give the binary the one-token name `g` on an agent’s PATH. The target preserves any existing command with that name. The formatter passes ordinary ripgrep arguments unchanged to `rg` and groups numbered matches by path. Use `g --exec COMMAND ARG...` to format the final stdout of an existing command or shell pipeline. Both forms pass through the command's stderr and shell exit status. The formatter may buffer up to 64 result rows per block, so stdout and stderr may interleave differently. Use this format at the point where an agent reads the result. Programs that consume conventional ripgrep rows can read the expanded stream.
+Build the optional terminal formatter with `make build/cops-context`. Use `make install-context BINDIR=/path/to/agent/bin` to give the binary the one-token name `g` on an agent’s PATH. The target preserves any existing command with that name. The formatter passes ordinary ripgrep arguments unchanged to `rg` and groups matches by path. Use `g --exec COMMAND ARG...` to format the final stdout of an existing command or shell pipeline. Both forms pass through the command's stderr and shell exit status. The formatter may buffer up to 64 result rows per block, so stdout and stderr may interleave differently. Use this format at the point where an agent reads the result. Programs that consume conventional ripgrep rows can read the expanded stream.
+
+## Plain searches and context ranges
+
+We compared the same 12 searches in three modes on each of two source trees. Plain searches now group repeated paths. With surrounding lines, consecutive ranges can reuse the preceding filename. Numbered searches without context served as a control.
+
+| Tree and flags | `rg` | `rg --heading` | `g` at 4981b7c | Current `g` |
+| --- | ---: | ---: | ---: | ---: |
+| COPS, plain | 373,723 | 273,464 | 373,723 | 277,316 |
+| COPS, `-n` | 409,847 | 308,944 | 307,153 | 307,153 |
+| COPS, `-n -C2` | 1,269,785 | 901,670 | 893,417 | 859,470 |
+| python-dotenv, plain | 11,537 | 8,321 | 11,537 | 8,394 |
+| python-dotenv, `-n` | 12,721 | 9,402 | 9,275 | 9,275 |
+| python-dotenv, `-n -C2` | 29,674 | 18,412 | 17,865 | 17,085 |
+
+These are o200k_base counts for the command plus full stdout. Ordinary headings cost slightly less for plain searches on both trees. The new `g` cost less than headings for the two numbered modes. All 72 outputs decoded to the exact bytes from `rg`. This replay excludes any model calls, clipping and cache costs.
+
+Use the COPS snapshot and terms below. For [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594), search `src tests` for `as_bool`, `as_int`, `as_list`, `__all__`, `get_key`, `cli`, `click`, `KEY`, `dotenv`, `Key not found`, `default` and `value`. We picked these terms from [the reported task](https://github.com/1337isnot1337/cops/issues/16) and the source. This measures search output only. The reporter’s agents chose their own commands.
+
+Run each program with `--sort path`, then the flags in the table, then `-F "$term"` and the directories. Keep searches that find nothing. Compare both versions of the packed output with the original using the current `g --unpack`. The numbered control also produced identical packed bytes on both versions.
+
+A long line used to force the formatter to allocate space for the entire row before deciding to pass it through. We piped 32 MiB of zeros without a newline into `g --pack` and expanded the stream with `g --unpack`. The median peak resident memory of the packer over five runs fell from 34,464 to 1,720 KiB on Linux. We measured the child with [resource_run.c](resource_run.c) and compared the recovered bytes with `head -c 33554432 /dev/zero`.
 
 ## Numbered searches without surrounding lines
 

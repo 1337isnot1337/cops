@@ -40,6 +40,49 @@ class ContextOutput(unittest.TestCase):
         decoded = self.run_tool(['--unpack'], packed.stdout)
         self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
 
+    def test_plain_matches_share_paths_without_reinterpreting_source(self):
+        path = b'@@project/long folder/reader.c'
+        bodies = [b'char *s = "a:b";\r\n', b'@@2:fake.txt\n', b'\n', b':\x00\xff\n', b'no LF']
+        raw = b''.join(path + b':' + body for body in bodies)
+        packed = self.run_tool(['--pack'], raw)
+        self.assertEqual(packed.stdout, b'@@5:' + path + b'\n' + b''.join(bodies))
+        decoded = self.run_tool(['--unpack'], packed.stdout)
+        self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_plain_groups_stop_at_path_and_numbering_changes(self):
+        prefix = b'src/repeated/path.c:'
+        mixed = (prefix + b'abc\n') * 67 + prefix + b'1:first\n' + prefix + b'10:next\n'
+        raw = mixed + b'different/file.c:xyz\n' * 3 + prefix
+        packed = self.run_tool(['--pack'], raw)
+        self.assertIn(b'@@64:src/repeated/path.c\n', packed.stdout)
+        self.assertIn(b'@@2\tsrc/repeated/path.c:\n1:first\n10:next\n', packed.stdout)
+        self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
+        for data in (b'x.c:y\n' * 2, b'https://example.com\n' * 10, b'  self.name: foo\n' * 4,
+                     b'ordinary text: with a colon\n' * 8, b'src/a.c:' + b'x' * 70000):
+            self.assertEqual(self.run_tool(['--pack'], data).stdout, data)
+
+    def test_plain_groups_reject_missing_rows_and_excessive_expansion(self):
+        for data in (b'@@2:src/a.c\nx\n', b'@@1:src/a.c\nx\n', b'@@2:\nx\ny\n',
+                     b'@@2:file', b'@@65:a.c\n' + b'x\n' * 65, b'@@2:' + b'a' * 32768 + b'\nx\ny\n'):
+            self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_plain_search_preserves_rg_output_and_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = pathlib.Path(tmp) / 'project'
+            directory.mkdir()
+            path = directory / 'implementation.c'
+            path.write_bytes(b'first find\nnoise\nfind: here\nfind\n')
+            for term in ('find', 'absent'):
+                args = ['--no-config', '-F', term, 'project']
+                raw = subprocess.run(['rg', *args], cwd=tmp, capture_output=True)
+                packed = self.run_tool(args, cwd=tmp)
+                self.assertEqual((packed.returncode, packed.stderr), (raw.returncode, raw.stderr))
+                if raw.returncode == 0:
+                    self.assertLess(len(packed.stdout), len(raw.stdout))
+                restored = self.run_tool(['--unpack'], packed.stdout)
+                self.assertEqual((restored.returncode, restored.stdout), (0, raw.stdout))
+
     def test_unterminated_empty_body_round_trips(self):
         for sep in (b':', b'-'):
             path = b'project/long_name.py' + sep
@@ -56,6 +99,36 @@ class ContextOutput(unittest.TestCase):
         for field in (b'**', b'1,*', b'*,2', b'*2'):
             data = b'@@1-2:' + field + b'\tfile\na\nb\n'
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
+
+    def test_ranges_can_use_the_preceding_path_across_rg_separators(self):
+        def window(path, first):
+            return b''.join(path + sep + str(first + index).encode() + sep + b'code\n'
+                            for index, sep in enumerate((b'-', b':', b'-')))
+        a, b = b'folder/source.c', b'folder/other.c'
+        raw = b'--\n'.join([window(a, 10), window(a, 30), window(b, 40), window(b, 99)])
+        packed = self.run_tool(['--pack'], raw)
+        self.assertEqual(packed.stdout.count(a), 1)
+        self.assertEqual(packed.stdout.count(b), 1)
+        self.assertIn(b'--\n@@30-32:31\n', packed.stdout)
+        self.assertIn(b'--\n@@99-101:100\n', packed.stdout)
+        self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
+        many = b'--\n'.join(window(a, n) for n in range(1, 231, 10))
+        packed = self.run_tool(['--pack'], many).stdout
+        self.assertEqual(packed.count(a), 2)
+        self.assertEqual(self.run_tool(['--unpack'], packed).stdout, many)
+        bare = b'@@30-32:31\n' + b'body\n' * 3
+        first = b'@@1-2:*\tfile\nhello\nworld\n'
+        for invalid in (bare, first + b'unrelated\n' + bare, first + b'@@1-64:*\n' + b'x\n' * 64):
+            self.assertEqual(self.run_tool(['--unpack'], invalid).returncode, 2)
+
+    def test_long_search_rows_stay_literal_and_recover_the_next_group(self):
+        prefix = b'src/deep/module.cc:'
+        short = (prefix + b'body\n') * 4
+        long = b'@@' + prefix + b'x' * 65536 + b'@@' + b'\x00' * 300000
+        for data in (long, short + long + b'\n' + short, long[:65536] + b'\n' + short):
+            packed = self.run_tool(['--pack'], data)
+            restored = self.run_tool(['--unpack'], packed.stdout)
+            self.assertEqual((packed.returncode, restored.returncode, restored.stdout), (0, 0, data))
 
     def test_sparse_groups_preserve_context_and_do_not_grow_short_results(self):
         short = b'a:1:x\na:4:y\n1:bare\n9:bare\n'

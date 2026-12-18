@@ -385,7 +385,9 @@ A session keeps up to 8 MiB of private history. Give each agent its own director
 
 On Linux or macOS, run `make install-context BINDIR=/path/to/agent/bin` in the source checkout to install `g`. The standalone formatter needs Make and a C17 compiler. For searches, put `rg` on PATH. Choose a directory where the name `g` is free.
 
-`g -n parse src` can show a shared path once, followed by numbered hits. In this example the third hit is on line 20. A leading colon advances one line.
+`g parse src` can show a shared path once. The header `@@3:src/reader.c` means the next three rows each started with `src/reader.c:`. If you want the smallest unnumbered display, also try `rg --heading`. It used slightly fewer tokens in [two search replays](../benchmarks/CONTEXT_OUTPUT.md#plain-searches-and-context-ranges).
+
+`g -n parse src` keeps the line numbers. In this example the third hit is on line 20. A leading colon advances one line.
 
 ```text
 @@4	src/reader.c:
@@ -395,7 +397,7 @@ On Linux or macOS, run `make install-context BINDIR=/path/to/agent/bin` in the s
 427:    return parse();
 ```
 
-Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,15` marks hits at 12 and 15 and `@@10-16:*` means every line matched. To filter ordinary rows first, put `g --pack` at the end of the pipeline. This version of `g --unpack` restores stdout bytes from both current and older formats.
+Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,15` marks hits at 12 and 15 and `@@10-16:*` means every line matched. A header that ends immediately after the hit list carries over the last range’s filename. A trailing tab with an empty filename means a search without a path. The formatter repeats the name at least every 64 source lines. To filter ordinary rows first, put `g --pack` at the end of the pipeline. This version of `g --unpack` restores stdout bytes from both current and older formats.
 
 Ordinary `rg --heading` also cuts repeated paths. [Compared commands, recovery and timings](../benchmarks/CONTEXT_OUTPUT.md) · [515 held-out searches and individual regressions](../benchmarks/CONTEXT_OUTPUT_REPLAY.md)
 
