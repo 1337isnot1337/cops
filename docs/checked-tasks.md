@@ -23,6 +23,8 @@ Check the surrounding imports and callers when they affect the change. The [Clic
 
 If the task names Python modules but you do not yet have a file list, preview `python3 "$COPSDIR/tools/checked_task.py" --related -c40000 < ../task.txt`. This considers local imports, project metadata, test setup and guides. It can select more than you need or omit an important caller. Read the preview before using it with `--check`. Prefer explicit paths when you already know the files.
 
+For a cross-language task, `--excerpt src/io.c 10-30,90-107 --excerpt docs/guide.md 22-40` selects just those indexed ranges. You can combine line selections and Python names for one file. The helper merges overlapping and adjacent ranges and charges the range labels against the source budget.
+
 ## Run an editing command
 
 Start with a clean, disposable checkout, including no untracked files. Put the brief outside it. Use an agent command that takes a prompt on stdin, edits the current directory, leaves changes uncommitted, waits for the work to finish and exits nonzero on failure. Here `my-editor` stands for that command.

@@ -224,7 +224,7 @@ def main():
     parser.add_argument('--include', action='append', default=[], metavar='PATH',
                         help='prioritize an indexed file in full, repeatable')
     parser.add_argument('--excerpt', nargs=2, action='append', default=[], metavar=('PATH', 'TERM'),
-                        help='include Python definitions by name or a word inside them, repeatable')
+                        help='include indexed lines (1-4,9), Python names or terms, repeatable')
     parser.add_argument('--related', action='store_true',
                         help='follow local Python imports and include test, build and guide files')
     parser.add_argument('--no-context', action='store_true', help="don't attach indexed paths or file contents")

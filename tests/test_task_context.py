@@ -181,6 +181,24 @@ class BriefTests(unittest.TestCase):
         for extra in (('-c30',), ('--excerpt', name, 'missing'), ('--include', name)):
             self.assertEqual(self.cmd(*command, *extra, status=2), '')
 
+    def test_line_excerpts_merge_repeats_tails_and_python_ranges(self):
+        name = 'src/log.inc'
+        (self.root / name).write_bytes(b'first\r\nsecond\r\nthird\r\nunused\r\nfifth\r\nlast')
+        (self.root / 'part.py').write_bytes(b'from math import ceil\ndef grow(x):\n    return ceil(x)\n')
+        self.cmd('git', 'add', name, 'part.py')
+        (self.root / name).write_bytes(b'private content')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', 'task', '--excerpt', name)
+        out = self.cmd(*args, '2-3,1-2,5', '--excerpt', name, '-2',
+                       '--excerpt', 'part.py', 'grow', '--excerpt', 'part.py', '1-2')
+        self.assertIn('@@ src/log.inc (selected lines, partial)\nL1-3\nfirst\nsecond\nthird\n\nL5-6\nfifth\nlast', out)
+        self.assertIn('L1-3\nfrom math import ceil\ndef grow(x):\n    return ceil(x)', out)
+        self.assertEqual(out.count('def grow'), 1)
+        self.assertNotIn('unused', out)
+        self.assertNotIn('private content', out)
+        for spec in ('1-3,7', 'o', '0', '-7', '', '4-2', '1-', '1,,2', '9' * 100):
+            self.assertEqual(self.cmd(*args, spec, status=2), '')
+        self.assertEqual(self.cmd(*args, '1-3', '-c5', status=2), '')
+
     def test_excerpt_rejects_missing_invalid_or_non_source_requests(self):
         for name, data in [('invalid.py', b'def broken('), ('binary.py', b'\0'), ('encoding.py', b'\xff')]:
             (self.root / name).write_bytes(data)

@@ -18,7 +18,7 @@ def add_task_brief(sub):
     p.add_argument('--include', metavar='PATH', action='append', default=[],
                    help='prioritize an exact indexed path, keeping its text whole (repeatable)')
     p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
-                   help='with --prompt, include Python definitions by name or a word inside them (repeatable)')
+                   help='with --prompt, include indexed lines (1-4,9), Python names or terms (repeatable)')
     p.add_argument('--related', action='store_true',
                    help='with --prompt, follow local Python imports and include test, build and guide files')
     p.add_argument('--prompt', action='store_true',
@@ -60,7 +60,7 @@ def python_definitions(body):
     return sorted(definition_nodes(parse_python(body)), key=lambda item: item[1].lineno)
 
 
-def python_excerpt(path, body, terms, *, inferred=False):
+def definition_spans(path, body, lines, terms, inferred):
     """Prefer declarations. For a concept without a declaration, find its containing functions."""
     import ast
     import re
@@ -69,13 +69,12 @@ def python_excerpt(path, body, terms, *, inferred=False):
         nodes = python_definitions(body)
     except (SyntaxError, ValueError, RecursionError, OverflowError):
         if inferred:
-            return ''
+            return []
         raise CopsError(f'cannot parse indexed Python file {path!r}') from None
     if inferred:
         terms = {node.name for _, node in nodes if node.name.casefold() in terms}
         if not terms:
-            return ''
-    lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+            return []
     exact = terms.intersection(key for name, node in nodes for key in (name, node.name))
     words = {term: re.compile(r'\b' + re.escape(term) + r'\b') for term in terms - exact}
     found = set()
@@ -87,19 +86,55 @@ def python_excerpt(path, body, terms, *, inferred=False):
         hits = exact.intersection((name, node.name))
         if not hits and (not words or isinstance(node, ast.ClassDef)):
             continue
-        source = '\n'.join(lines[start - 1:end])
-        if not isinstance(node, ast.ClassDef):
+        if words and not isinstance(node, ast.ClassDef):
+            source = '\n'.join(lines[start - 1:end])
             hits.update(term for term, pattern in words.items() if pattern.search(source))
         if hits:
             found.update(hits)
             if start <= last:
                 continue
-            parts.append(f'{name} L{start}-{end}\n{source}')
+            parts.append((start, end, name))
             last = end
     if found != terms:
         missing = ', '.join(sorted(terms - found))
         raise CopsError(f'no matching Python definitions in {path!r} for {missing}')
-    return '\n\n'.join(parts)
+    return parts
+
+
+def indexed_excerpt(path, body, terms, *, inferred=False):
+    """Combine explicit line ranges and declarations in original file order."""
+    from cops import CopsError
+    lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    if not lines[-1]:
+        lines.pop()
+    names = terms if inferred else {t for t in terms if t[0].isidentifier()}
+    spans = definition_spans(path, body, lines, names, inferred) if names else []
+    label = 'Python definitions'
+    if names != terms:
+        from cops_lookup import location
+        label = 'selected lines'
+        try:
+            for term in terms - names:
+                for start, end in location(path + ':' + term)[1]:
+                    if start < 0:
+                        start, end = len(lines) + start + 1, len(lines)
+                    if start < 1 or end > len(lines):
+                        raise CopsError(f'line selection outside indexed file {path!r}')
+                    spans.append((start, end, ''))
+        except (ArgumentTypeError, ValueError):
+            raise CopsError(f'invalid indexed line selection for {path!r}') from None
+        merged = []
+        for start, end, _ in sorted(spans):
+            if merged and start <= merged[-1][1] + 1:
+                first, last, _ = merged.pop()
+                start, end = first, max(last, end)
+            merged.append((start, end, ''))
+        spans = merged
+    parts = []
+    for start, end, name in spans:
+        header = (name + ' ' if name else '') + f'L{start}-{end}'
+        parts.append('\n'.join([header, *lines[start - 1:end]]))
+    return '\n\n'.join(parts), label
 
 
 def python_outline(body, limit):
@@ -323,8 +358,9 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     pinned = set(include)
     selectors = {}
     for path, term in excerpt:
-        if path in pinned or not path.endswith('.py') or not all(p.isidentifier() for p in term.split('.')):
-            raise CopsError('--excerpt needs a Python path outside --include and a name or identifier')
+        if path in pinned or not term or (term[0].isidentifier() and (
+                not path.endswith('.py') or not all(p.isidentifier() for p in term.split('.')))):
+            raise CopsError('--excerpt needs a separate path and a line selection or Python name')
         selectors.setdefault(path, set()).add(term)
     pinned.update(selectors)
     if len(pinned) > limit:
@@ -421,16 +457,16 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
             private = module.startswith('_') and module != '__init__.py'
             python_limit = 900 if private else 16000
         if path in selectors:
-            excerpt_text = python_excerpt(path, body, selectors[path])
+            excerpt_text, label = indexed_excerpt(path, body, selectors[path])
             if len(excerpt_text) > left:
-                raise CopsError('selected Python definitions exceed the source budget')
-            files.append(dict(path=path, text=excerpt_text, partial='Python definitions'))
+                raise CopsError('selected excerpts exceed the source budget')
+            files.append(dict(path=path, text=excerpt_text, partial=label))
             left -= len(excerpt_text)
         elif shorten and path.casefold().endswith('.py') and len(body) > min(left, python_limit):
             if related and not test and qualified:
-                section = python_excerpt(path, body, qualified, inferred=True)
+                section, label = indexed_excerpt(path, body, qualified, inferred=True)
                 if section and len(section) <= left:
-                    files.append(dict(path=path, text=section, partial='Python definitions'))
+                    files.append(dict(path=path, text=section, partial=label))
                     left -= len(section)
                     continue
             outline = python_outline(body, min(left, 900 if related else 2400))

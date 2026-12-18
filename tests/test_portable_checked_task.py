@@ -63,6 +63,7 @@ class CheckedTaskTests(unittest.TestCase):
         self.assertIn('@@ example.txt\noriginal', preview)
         self.assertNotIn('def other()', preview)
         self.cmd(*options, '--no-context', status=2)
+        self.assertIn('L1-1\noriginal', self.cmd(*options, '--excerpt', 'example.txt', '1'))
 
     def test_related_checks_remain_opt_in(self):
         (self.root / 'café.py').write_bytes(b'pass\n')
