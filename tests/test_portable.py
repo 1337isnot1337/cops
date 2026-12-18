@@ -28,6 +28,18 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(p.returncode, status, (args, p.stderr))
         return p.stdout
 
+    def test_isolated_source_read_can_recover_large_output(self):
+        body = 'def example():\n' + '    expression()\n' * 500
+        (self.root / 'large.py').write_bytes(body.encode())
+        env = dict(os.environ, XDG_STATE_HOME=str(self.root), COPS_TEXT_GZIP='0')
+        result = subprocess.run([sys.executable, '-IBS', CLI, '29', '-r0', 'example', 'large.py'],
+                                env=env, cwd=self.root, capture_output=True, timeout=20)
+        self.assertEqual((result.returncode, result.stderr), (0, b''))
+        self.assertIn(b'Full text: ', result.stdout)
+        saved = Path(result.stdout.decode().split('Full text: ')[-1].strip())
+        self.assertTrue(saved.is_relative_to(self.root))
+        self.assertEqual(saved.read_text(encoding='utf-8'), '1-501\n' + body.rstrip())
+
     @unittest.skipUnless(os.name == 'posix', 'POSIX control sockets')
     def test_ssh_sharing_only_with_short_socket_paths(self):
         with patch.object(sys, 'path', [str(CLI.parent), str(CLI.parent / 'src'), *sys.path]):

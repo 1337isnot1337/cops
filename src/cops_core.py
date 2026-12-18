@@ -15,7 +15,10 @@ if __name__ == '__main__':
         sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     name = os.path.basename(os.environ.get('_COPS_NATIVE_ARGV0', sys.argv[0]))
     words = [name, *sys.argv[1:]] if name[:1].isdigit() else sys.argv[1:]
-    if words and words[0] in ('27', '28', '29', '527', '528', '529', 'symbol', 'outline', 'focus'):
+    # In isolated mode the early path cannot import cops for Git or large-output recovery.
+    # Let the normal CLI register itself first without adding the script directory to sys.path.
+    if (words and words[0] in ('27', '28', '29', '527', '528', '529', 'symbol', 'outline', 'focus')
+            and not getattr(sys.flags, 'safe_path', False)):
         from cops_symbol import plain_read
         code = plain_read(words[0], words[1:])
         if code is not None:
