@@ -21,7 +21,7 @@ The [complete workflow comparison](#complete-workflow-comparison) measured 67.4%
 
 The [18-pair plan](long-workflows.md) fixes enrollment, order, controls and the 40% threshold. Both sides receive the same task, any path hints, advice to combine edits and caller-run checks. The shell editor discovers source and edits in place. The COPS worker gets indexed source, can request more and returns a patch to the caller. This changes both the context and how the worker edits.
 
-| Study | Pairs | Shell tokens | COPS tokens | Saved | Uncached input + output | Calls | Correct |
+| Study | Pairs | Shell tokens | COPS tokens | Saved | Uncached input + output | Completed exec calls | Correct |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Three Python projects with hints](results/astra-deployed.json) | 6 | 1,202,922 | 176,898 | 85.3% | 194,108 → 133,122 | 41 → 0 | 6/6 each |
 | [Click with selected definitions](results/astra-click.json) | 2 | 612,932 | 120,710 | 80.3% | 105,006 → 51,004 | 21 → 3 | Shell 1/2, COPS 2/2 |
@@ -47,6 +47,8 @@ Cached input accounts for 1,719,936 of the 1,760,941 tokens saved. Excluding cac
 To compare other token weights, give each uncached input token a weight of 1. Let `c` be the weight of a cache hit and `o` the weight of an output token. The ten-pair saving is `1 − (240129 + 496480c + 113803o) / (309474 + 2216416c + 85463o)`. With `c = 0.1` and `o = 1` the saving is 34.55%. Raising `o` to 4 cuts it to 14.66%. These examples use hypothetical weights. The 40% test counts each token once.
 
 The [per-run CSV](results/long-workflows.csv) includes model launches, retries, time and tokens. `ok` requires a clean exit and a passing grade. `other` adds uncached input and output. Run `python -m unittest discover -s tests -p test_paired_attempts.py` to reconcile every row against the published task and launch counts and check the 40% calculation.
+
+Of the 78 calls in the shell group, 34 only edited files, 41 only ran shell commands and three did other work. The COPS workers returned patches, so all 16 of their calls ran shell commands. The records for [automatic selection](results/attempts-auto.json) and [directory totals](results/attempts-count.json) include retries.
 
 #### What happened in each study?
 

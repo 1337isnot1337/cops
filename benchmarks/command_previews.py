@@ -1,6 +1,6 @@
 """Replay focused reads and checks against public COPS files and history.
 
-Run with Python 3.14 on Linux in a full checkout with Git, Bash, sed, cut and jq.
+Run with Python 3.14 on Linux in a full checkout with Git, Bash, sed, cut, jq, rg and gzip.
 Charge the command spelling and each output separately. --check skips tokenization.
 """
 import argparse
@@ -130,6 +130,49 @@ def inputs(encoders):
     return results
 
 
+def sampling(encoders):
+    """Charge the recovery filename consistently across machines and temporary directories."""
+    path = '/home/user/.local/state/cops/output/verify-abcdefgh.log.gz'
+    cli = [sys.executable, '-BS', ROOT / 'cops.py']
+
+    def cost(command, reply):
+        return measure([dict(command=command, stdout=reply, stderr='')], encoders)
+
+    results = {}
+    for name, command in [('search', 'rg --no-config total_tokens attempts-auto.json'),
+                          ('history', 'git log -30 --format=%s 6e15872'),
+                          ('short', 'git rev-parse 6e15872')]:
+        args = shlex.split(command)
+        raw = subprocess.check_output(args, cwd=HERE, timeout=15)
+        full = raw.decode()
+        rows = full.splitlines()
+        expected = rows if len(rows) <= 6 else [*rows[:3], f'... {len(rows) - 6} more', *rows[-3:]]
+        piped = subprocess.check_output([*cli, '119'], cwd=HERE, input=raw, timeout=15).decode()
+        if piped.splitlines() != expected:
+            raise ValueError(f'{name}: pipe mismatch')
+        group = dict(raw=cost(command, full), pipe=cost(command + '|119', piped))
+        for option in ('-p', '-kn6'):
+            with tempfile.TemporaryDirectory() as state:
+                env = dict(os.environ, XDG_STATE_HOME=state)
+                output = subprocess.check_output([*cli, '53', option, *args], cwd=HERE, env=env, timeout=15)
+                lines = output.decode().splitlines()
+                saved = option == '-kn6' or len(rows) > 6
+                if saved:
+                    log = Path(lines.pop())
+                    if log.parent != Path(state) / 'cops/output' or subprocess.check_output(['gzip', '-dc', log]) != raw:
+                        raise ValueError(f'{name}: failed to recover exact output')
+                tail = ['...', *rows[-6:]] if len(rows) > 6 else rows
+                if lines != ['ok', *(expected if option == '-p' else tail)]:
+                    raise ValueError(f'{name}: {option} mismatch')
+                if saved:
+                    lines.append(path)
+                group[option] = cost(f'53 {option} {command}', '\n'.join(lines) + '\n')
+        if len(rows) > 6:
+            group['reopen'] = cost('gzip -dc ' + path, full)
+        results[name] = group
+    return results
+
+
 def selection(encoders):
     # Isolate the original index selection from later edits or local changes.
     with tempfile.TemporaryDirectory() as folder:
@@ -174,7 +217,7 @@ def main():
     diffs = {name: definition(rev, name, path, encoders) for rev, name, path in tasks}
     single = definition('049f5b3', 'task_context', 'src/cops_brief.py', encoders, control=True)
     report = dict(diffs=diffs, single=single, widths=previews(encoders),
-                  inputs=inputs(encoders), selection=selection(encoders))
+                  inputs=inputs(encoders), sampling=sampling(encoders), selection=selection(encoders))
     check_costs(report, encoders)
     print(json.dumps(report, indent=2))
 

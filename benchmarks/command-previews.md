@@ -21,9 +21,21 @@ These measurements count the command and its visible reply. They exclude model r
 
 **Checks.** Printing the formatted JSON cost 293 tokens in each encoding. Both quiet commands cost 13 on success. `53` returns a short failure preview and preserves the complete failure output in a gzip log.
 
+## When to keep a command’s full output
+
+`53 -p COMMAND` shows three lines from each end and keeps a gzip log if it skips or clips anything. For a command you can cheaply repeat, piping it into `119` costs less. If you already need every row, read them directly.
+
+| Command | Direct | Pipe to `119` | `53 -p` | `53 -kn6` | `53 -p` then reopen in full |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Search 20 matching lines in the launch ledger | 190 | 71 | 89 | 86 | 288 |
+| List 30 commit subjects | 409 | 101 | 119 | 114 | 533 |
+| Print one commit ID | 32 | 34 | 37 | 53 | No log needed |
+
+These are o200k_base counts. `53 -kn6` keeps the log and shows only the last six lines. The replay checks the displayed lines and decompresses each saved log to verify every byte. It substitutes a fixed absolute path for the random filename when counting tokens. The last column includes the second command and its reply.
+
 ## Reproduce
 
-Use a full checkout on Linux with Python 3.14, Git, Bash, GNU sed, cut and jq. The [replay](command_previews.py) uses tiktoken with both rank files already cached. The measurements above used tiktoken 0.14.0. Command, stdout and stderr are encoded separately. The replay runs the Python CLI and charges the installed numeric spellings.
+Use a full checkout on Linux with Python 3.14, Git, Bash, GNU sed, cut, jq, ripgrep and gzip. The [replay](command_previews.py) uses tiktoken with both rank files already cached. The measurements above used tiktoken 0.14.0. Command, stdout and stderr are encoded separately. The replay runs the Python CLI and charges the installed numeric spellings.
 
 ```sh
 python3 benchmarks/command_previews.py
