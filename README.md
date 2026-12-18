@@ -6,6 +6,7 @@
 <p align="center"><strong>Save tokens in Claude Code and Codex across all your projects.</strong></p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/status-work_in_progress-b45309?style=flat-square" alt="Work in progress">
   <a href="https://github.com/1337isnot1337/cops/releases/latest"><img src="https://img.shields.io/github/v/release/1337isnot1337/cops?style=flat-square&amp;color=2878d7" alt="Latest release"></a>
   <a href="docs/portable.md"><img src="https://img.shields.io/badge/Python-3.11%2B-2878d7?style=flat-square" alt="Python 3.11 or newer"></a>
 </p>
