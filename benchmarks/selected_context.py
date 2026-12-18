@@ -58,18 +58,18 @@ def measure(root, encoders):
            '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture')
     selected = invoke(sys.executable, ROOT / 'cops.py', '52', '--prompt', *selection(), '-', data=BRIEF.encode())
     # Independently reconstruct the expected ranges from the pinned release.
-    doc = '@@ ' + DOC.as_posix() + '\n' + (root / DOC).read_text(encoding='utf-8')
+    doc = '@@ ' + DOC.as_posix() + '\n' + (root / DOC).read_text(encoding='utf-8').removesuffix('\n')
     full, excerpts = [doc], [doc]
     for path, names in DEFINITIONS.items():
         text = (root / path).read_text(encoding='utf-8')
-        full.append('@@ ' + path + '\n' + text)
+        full.append('@@ ' + path + '\n' + text.removesuffix('\n'))
         excerpts.append('@@ ' + path + ' (Python definitions, partial)\n' +
-                        '\n\n'.join(section(text, name) for name in names))
+                        '\n'.join(section(text, name) for name in names))
     prefix, sep, rest = selected.partition(doc.encode())
-    if not sep or sep + rest != ('\n\n'.join(excerpts) + '\n').encode():
+    if not sep or sep + rest != ('\n'.join(excerpts) + '\n').encode():
         raise ValueError('selected prompt differs from the requested source ranges')
     # Whole files together exceed the brief command's maximum source budget.
-    whole = prefix + ('\n\n'.join(full) + '\n').encode()
+    whole = prefix + ('\n'.join(full) + '\n').encode()
     return dict(archive_sha256=SHA256, definitions=DEFINITIONS, whole_files=costs(whole, encoders),
                 selected=costs(selected, encoders))
 
