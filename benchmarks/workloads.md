@@ -306,6 +306,19 @@ These [medians](results/json-previews.jsonl) compare `85c04bb` with the change o
 
 The Python ID control was 3.7% slower and already held only the selected IDs. A single large record can still require substantial temporary memory. Ordinary JSON arrays and complete exports use separate paths.
 
+The next change avoids serializing an entire log string to display a small quoted field. It scans strings in blocks to preserve the exact JSON length and releases each projected record before reading another. The [log replay](results/quoted-previews.jsonl) compares Python against `112d7e6` on Linux. Each case displays the first 48 characters of 64 strings of about 512 KiB each. The late newline forces quoting even though the visible prefix contains only plain text.
+
+| Content | Format | Wall ms | CPU ms | Peak KiB |
+| --- | --- | ---: | ---: | ---: |
+| Build lines | `116` | 283.6 → 199.6 | 281.3 → 198.0 | 19,840 → 18,204 |
+| Build lines | `616` | 288.7 → 250.3 | 286.3 → 247.6 | 19,200 → 18,208 |
+| Late newline | `116` | 284.7 → 159.2 | 282.2 → 157.8 | 19,716 → 18,128 |
+| Late newline | `616` | 243.5 → 213.5 | 240.8 → 211.4 | 18,760 → 18,140 |
+| Plain text | `116` | 205.1 → 186.5 | 203.3 → 184.7 | 18,688 → 18,128 |
+| Plain text | `616` | 231.4 → 225.8 | 229.3 → 222.6 | 18,700 → 18,128 |
+
+Reproduce with `taskset -c 3 python benchmarks/workloads.py "$baseline" . --quoted --rounds 7`, choosing an available core. The harness compares output bytes and alternates run order. Timings are medians after warmup. Small changes like the 2.9% CPU saving for plain JSON are sensitive to system load.
+
 ### Storage and SSH
 
 `--save-gz` reduced a 100,000-row warning export from 13,397,826 to 725,201 bytes. [Recovery file measurements](results/render.jsonl) compare plain text with `COPS_TEXT_GZIP=1`, on the same CLI in seven alternating rounds. Every preview plus the recovered remainder reproduced the original rendered bytes in Python and native mode. Compression adds CPU work, so it is optional.

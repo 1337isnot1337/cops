@@ -93,7 +93,24 @@ def select(value, field):
     return value
 
 
+def json_string_length(value):
+    """Count extra characters that JSON quoting adds, in bounded chunks."""
+    literal = bytes(range(32, 256)).translate(None, b'"\\')
+    size = len(value) + 2
+    # UTF-8 continuation bytes are above 127. Only ASCII characters need escapes.
+    for i in range(0, len(value), 65536):
+        block = value[i:i + 65536].encode('utf-8', 'surrogatepass')
+        escaped = block.translate(None, literal)
+        if escaped:
+            # Two characters for a short escape, six for the remaining controls.
+            size += len(escaped) + 4 * len(escaped.translate(None, b'"\\\b\f\n\r\t'))
+    return size
+
+
 def bounded(value, limit=1600):
+    if isinstance(value, str) and 0 <= limit < 65536 < len(value):
+        preview = json.encoder.encode_basestring(value[:limit])[:limit]
+        return {'truncated': True, 'preview': preview, 'total_chars': json_string_length(value)}
     text = json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
     if len(text) <= limit:
         return value

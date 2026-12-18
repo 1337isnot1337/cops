@@ -109,6 +109,7 @@ def records(path, tail):
                     yield json.loads(line)
                 except (ValueError, RecursionError) as error:
                     raise CopsError(f'{path} byte {offset}: {error}') from error
+            del line
 
 
 def at(value, field):
@@ -187,10 +188,26 @@ def matches(item, filters):
     return True
 
 
-def cell(value):
-    if isinstance(value, str) and value and value.isprintable() and value.strip() == value and value not in ('?', 'null'):
-        return value
-    return compact(value)
+ASCII_PRINTABLE = bytes(range(32, 127))
+
+
+def printable(value):
+    if len(value) <= BLOCK_SIZE or not value.isascii():
+        return value.isprintable()
+    # Large unbroken log fields need only a scan for ASCII control bytes.
+    return all(not value[i:i + BLOCK_SIZE].encode().translate(None, ASCII_PRINTABLE)
+               for i in range(0, len(value), BLOCK_SIZE))
+
+
+def cell(value, chars=None):
+    if (isinstance(value, str) and value and not value[0].isspace() and not value[-1].isspace()
+            and printable(value) and value not in ('?', 'null')):
+        text = value
+    else:
+        # Quoting depends on the entire value, but each input character
+        # contributes at least one character to its JSON representation.
+        text = compact(value[:chars] if isinstance(value, str) else value)
+    return text[:chars] + '…' if chars is not None and len(text) > chars else text
 
 
 def table_input(args, path, tail=False):
@@ -242,11 +259,9 @@ def rows(args):
             if as_json:
                 selected.append({k: bounded(v, args.chars) for k, v in row.items()})
             else:
-                cells = []
-                for column in columns:
-                    text = cell(row[column]) if column in row else '?'
-                    cells.append(text if len(text) <= args.chars else text[:args.chars] + '…')
-                lines.append('\t'.join(cells))
+                lines.append('\t'.join(cell(row[key], args.chars) if key in row else '?' for key in columns))
+            # Release the previous projection before reading another large record.
+            del row, item
     finally:
         if is_log(args):
             source.close()

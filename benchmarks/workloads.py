@@ -266,8 +266,20 @@ def json_previews():
         yield 'ids_' + engine, native, '116 -n256 commands.jsonl id'
 
 
+def quoted_previews():
+    """Compare projected build output, a late escape and an unquoted control."""
+    for name, line in (('multiline', 'building target: src/cli.py\n'), ('late', 'x'), ('plain', 'x')):
+        payload = line * (524288 // len(line)) + ('\n' if name == 'late' else '')
+        with open('log.jsonl', 'w', encoding='utf-8') as f:
+            record = json.dumps({'output': payload}) + '\n'
+            for _ in range(64):
+                f.write(record)
+        yield name, False, '116 -n64 --chars 48 log.jsonl output'
+        yield name + '_json', False, '616 -n64 --chars 48 log.jsonl output'
+
+
 def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False, ranges=False,
-          tail=False, previews=False):
+          tail=False, previews=False, quoted=False):
     env = dict(os.environ, XDG_CONFIG_HOME=os.getcwd(), XDG_STATE_HOME=os.getcwd(),
                COPS_MAIL_URL=f'http://127.0.0.1:{server.server_port}/mcp', COPS_MAIL_PROJECT='/example',
                COPS_MAIL_AGENT='bench', COPS_MAIL_TOKEN='', NO_COLOR='1')
@@ -276,7 +288,9 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, r
                         kind='project', read_ts='2026-12-17T12:00:00.123456Z', **{'from': 'tester'})
                    for i in range(64, 0, -1)]
     server.transfers = []
-    if previews:
+    if quoted:
+        jobs = quoted_previews()
+    elif previews:
         jobs = json_previews()
     elif tail:
         jobs = tail_saves()
@@ -333,6 +347,7 @@ if __name__ == '__main__':
     group.add_argument('--ranges', action='store_true', help='compare directory counts and mixed ranges')
     group.add_argument('--tail', action='store_true', help='compare counted tail pages with full exports')
     group.add_argument('--previews', action='store_true', help='compare bounded cells on large JSONL pages')
+    group.add_argument('--quoted', action='store_true', help='compare quoted and plain Python log previews')
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error('positive --rounds required')
@@ -344,7 +359,8 @@ if __name__ == '__main__':
         thread.start()
         try:
             bench(roots, args.rounds, server, scale=args.scale, stress=args.stress,
-                  portable=args.portable, render=args.render, ranges=args.ranges, tail=args.tail, previews=args.previews)
+                  portable=args.portable, render=args.render, ranges=args.ranges, tail=args.tail,
+                  previews=args.previews, quoted=args.quoted)
         finally:
             server.shutdown()
             thread.join()

@@ -123,6 +123,27 @@ class TableTests(unittest.TestCase):
                 raw = dest.read_bytes()
             self.assertEqual(json.loads(raw), dict(data, rows=selected))
 
+    def test_quoted_previews_bound_serialization_even_when_clipping_an_escape(self):
+        payload = 'x' * 65536
+        Path('quoted.jsonl').write_text(json.dumps({'body': 'δ\x01' + payload, 'log': payload + '\n'}))
+        compact = cops_tables.compact
+
+        def encode(value):
+            if isinstance(value, str):
+                self.assertLessEqual(len(value), 6)
+            return compact(value)
+
+        with patch.object(cops_tables, 'compact', encode):
+            self.assertEqual(self.run_cli('116', '--chars', '6', 'quoted.jsonl', 'body', 'log', fast=True),
+                             'body\tlog\n"δ\\u00…\t"xxxxx…\n')
+
+    def test_json_preview_counts_every_escape_and_unicode_across_blocks(self):
+        value = ('\t🎹\n' + ''.join(map(chr, range(256))) + '\udfff') * 517
+        text = json.dumps(value, ensure_ascii=False)
+        for chars in (1, 3, 11, 65535):
+            self.assertEqual(cops.bounded(value, chars),
+                             dict(truncated=True, preview=text[:chars], total_chars=len(text)))
+
     def test_wide_jsonl_previews_release_earlier_values_during_scan(self):
         class Body(str):
             pass
