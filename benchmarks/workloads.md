@@ -222,12 +222,14 @@ If a supervising agent only needs the selection and sizes, [`--summary`](../docs
 
 | Preview output | wheel | packaging | python-dotenv | Click | Total `o200k_base` |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Prompt | 5,915 | 3,462 | 7,181 | 6,522 | 23,080 |
+| Prompt | 5,915 | 3,462 | 7,181 | 6,475 | 23,033 |
 | Summary | 121 | 113 | 101 | 110 | 445 |
 
-That saves 98.1% of the preview output. The `cl100k_base` counts were 22,943 and 439. The actual worker receives the same full request. There is no saving if the caller already skips previewing or reads the entire prompt afterwards. The live worker totals exclude this optional preview.
+That saves 98.1% of the preview output. The `cl100k_base` counts were 22,896 and 439. The actual worker receives the same full request. There is no saving if the caller already skips previewing or reads the entire prompt afterwards. The live worker totals exclude this optional preview.
 
-The difference from 23,089 above comes from removing blank padding between source blocks. In the second automatic Click pair, the worker used a blank line after the last paragraph as patch context. That line appeared in the prompt but was absent from the file. COPS correctly rejected the patch. The second attempt used 99,409 tokens, which remain in the study. Prompts now put the next label directly after the last source line and preserve actual blank lines. We have not measured how often this avoids retries.
+Removing blank padding between source blocks lowered the earlier 23,089 to 23,080. In the second automatic Click pair, the worker used a blank line after the last paragraph as patch context. That line appeared in the prompt but was absent from the file. COPS correctly rejected the patch. The second attempt used 99,409 tokens, which remain in the study. Prompts now put the next label directly after the last source line and preserve actual blank lines. We have not measured how often this avoids retries.
+
+Joining adjacent inferred Python definitions saved the other 47 tokens. In Click, intervening labels had broken up the old lines needed for a patch. We compared the same automatic request before and after joining, against edits from both arms of the two hinted pairs and two automatic pairs. The number of edit windows present rose from 66 to 79 of 110 for the hinted submissions and from 62 to 74 of 101 for the automatic submissions. We required the original hunk at its original location with two lines of context on both sides where available, including both anchors for insertions. New files have no previous text and are excluded. Explicit named excerpts keep separate labels.
 
 ### Cost of repeating a rejected edit
 

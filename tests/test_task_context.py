@@ -191,7 +191,7 @@ class BriefTests(unittest.TestCase):
             b'from ._writer import open_data as start\nfrom .other import independent\n'
             b'def publish():\n    return start()\n' + b'# large\n' * 2200)
         (source / '_writer.py').write_bytes(
-            b'class Writer:\n    def commit(self):\n        return "indexed writer"\n'
+            b'class Writer:\n    def commit(self):\n        return "indexed writer"\n\n'
             b'def open_data():\n    return Writer()\n' + b'# large\n' * 200)
         (source / 'other.py').write_bytes(b'def independent():\n    return "unrelated"\n')
         self.cmd('git', 'add', 'src/project')
@@ -200,6 +200,8 @@ class BriefTests(unittest.TestCase):
         prompt = self.cmd(*args)
         for part in ('from .dispatch import publish', 'return start()', 'return Writer()', 'indexed writer'):
             self.assertIn(part, prompt)
+        self.assertIn('L1-6\nclass Writer:', prompt)
+        self.assertIn('return "indexed writer"\n\ndef open_data():', prompt)
         for part in ('unused export', 'unrelated', 'PRIVATE_UNSTAGED_OVERRIDE'):
             self.assertNotIn(part, prompt)
         self.assertIn('unrelated', self.cmd(*args, '--include', 'src/project/other.py'))

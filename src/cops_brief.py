@@ -144,13 +144,22 @@ def indexed_excerpt(path, body, terms, *, inferred=None, parse=parse_python):
     return render_spans(lines, spans), label
 
 
-def render_spans(lines, spans):
-    parts = []
+def render_spans(lines, spans, *, join_neighbors=False):
+    blocks = []
     last = 0
+    parent = None
     for start, end, name in spans:
         if start <= last:
             continue
-        last = end
+        owner = name.rpartition('.')[0]
+        if join_neighbors and owner == parent and start <= last + 4 and not any(lines[last:start - 1]):
+            # Keep the real lines between adjacent definitions usable as patch context.
+            start = blocks.pop()[0]
+            name = owner
+        blocks.append((start, end, name))
+        last, parent = end, owner
+    parts = []
+    for start, end, name in blocks:
         header = (name + ' ' if name else '') + f'L{start}-{end}'
         parts.append('\n'.join([header, *lines[start - 1:end]]))
     return '\n'.join(parts)
@@ -443,7 +452,7 @@ def scope_imports(files, data, dependencies, inferred, parse):
                     wanted = python_neighbors(nodes, names)
                     spans = ((node.decorator_list[0].lineno if node.decorator_list else node.lineno,
                               node.end_lineno, name) for name, node in definitions if name in wanted)
-                    text = render_spans(source_lines(body), spans)
+                    text = render_spans(source_lines(body), spans, join_neighbors=True)
                     item = dict(path=path, text=text, partial='Python definitions')
             out.append(item)
         # When the package re-exports these definitions, retain their public bindings.

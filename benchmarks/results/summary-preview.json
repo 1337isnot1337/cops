@@ -38,9 +38,9 @@
     },
     "click": {
       "prompt": {
-        "utf8_bytes": 28085,
-        "o200k_base": 6522,
-        "cl100k_base": 6498
+        "utf8_bytes": 27926,
+        "o200k_base": 6475,
+        "cl100k_base": 6451
       },
       "summary": {
         "utf8_bytes": 426,
@@ -51,9 +51,9 @@
   },
   "totals": {
     "prompt": {
-      "utf8_bytes": 98221,
-      "o200k_base": 23080,
-      "cl100k_base": 22943
+      "utf8_bytes": 98062,
+      "o200k_base": 23033,
+      "cl100k_base": 22896
     },
     "summary": {
       "utf8_bytes": 1582,
