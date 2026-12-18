@@ -67,7 +67,10 @@ def add_reads(commands):
     p.add_argument('-t', '--tail', action='store_true', help='last N per term, in input order')
     p.add_argument('-b', '--bare', action='store_true', help='unlabeled counts in term order, including repeats')
     p.add_argument('-i', '--ignore-case', action='store_true', help='case-insensitive matching')
-    p.add_argument('-l', '--locations', action='store_true', help='show sample locations for 114 instead of text')
+    samples = p.add_mutually_exclusive_group()
+    samples.add_argument('-l', '--locations', action='store_true', help='show sample locations for 114 instead of text')
+    samples.add_argument('-W', '--window', type=positive_int, metavar='N',
+                         help='show each literal’s first hit on sampled lines with N characters on both sides')
     search_scope_options(p)
     output_flags(p)
     p.set_defaults(handler=hits)
@@ -532,27 +535,64 @@ def hit_files(args):
     return list(dict.fromkeys(os.fsdecode(p) for p in result.stdout.split(b'\0') if p)), True
 
 
-def long_hit_line(stream, raw, needles, ignore_case):
-    """Find all requested terms in one oversized line without retaining the text."""
+def hit_line_parts(stream, raw):
+    """Continue an oversized physical line without splitting a UTF-8 character."""
     decoder = codecs.getincrementaldecoder('utf-8')('surrogateescape')
-    overlap = max(len(needle) for _, needle in needles) - 1
-    carry = ''
-    found = set()
     while True:
         end = not raw or raw.endswith(b'\n')
-        text = decoder.decode(raw, final=end)
-        block = carry + (text.casefold() if ignore_case else text)
-        found.update(term for term, needle in needles if term not in found and needle in block)
+        yield decoder.decode(raw, final=end), end
         if end:
-            return found
-        carry = block[-overlap:] if overlap else ''
+            return
         raw = stream.readline(65536)
+
+
+def hit_windows(parts, needles, args):
+    """Count a term once per line. Keep just its first complete window when requested."""
+    radius = args.window or 0
+    overlap = max(len(needle) for _, needle in needles) + 2 * radius
+    found, spans = set(), []
+    carry, length = '', 0
+    for text, end in parts:
+        base = length - len(carry)
+        block = carry + text
+        if end:
+            block = block.removesuffix('\n').removesuffix('\r')
+        length = base + len(block)
+        folded = block.casefold() if args.ignore_case else block
+        indices = None
+        for term, needle in needles:
+            if term in found or (i := folded.find(needle)) < 0:
+                continue
+            if radius:
+                j = i + len(needle)
+                if len(folded) != len(block):
+                    # A single original character can expand, e.g. ß to ss.
+                    if indices is None:
+                        indices = [k for k, char in enumerate(block) for _ in char.casefold()]
+                    i, j = indices[i], indices[j - 1] + 1
+                if not end and j + radius >= len(block):
+                    continue  # The right edge needs more input.
+                a, b = max(0, i - radius), min(len(block), j + radius)
+                spans.append((base + a, base + b, block[a:b]))
+            found.add(term)
+        carry = block[-overlap:]
+    pieces, stop = [], 0
+    for a, b, text in sorted(spans):
+        if b <= stop:
+            continue
+        if a > stop:
+            pieces.append('…')
+        pieces.append(text[max(0, stop - a):])
+        stop = b
+    if spans and stop < length:
+        pieces.append('…')
+    return found, ''.join(pieces)
 
 
 def collect_hits(stream, index, args, needles, counts, pages, discovered):
     """Keep samples per term. Yield each matching line once for an optional save."""
     saving = hasattr(args, 'save')
-    need_text = not args.locations and (saving or args.limit)
+    need_text = not args.locations and (saving or (args.limit and not args.window))
     offset = 0
     while raw := stream.read(65536):
         if discovered and not offset and b'\0' in raw:
@@ -568,6 +608,7 @@ def collect_hits(stream, index, args, needles, counts, pages, discovered):
         folded = block.casefold() if args.ignore_case else block
         lines = None
         save = set() if saving else None
+        previews = {} if args.window else None
         for term, needle in needles:
             if needle not in folded:
                 continue
@@ -581,19 +622,24 @@ def collect_hits(stream, index, args, needles, counts, pages, discovered):
             counts[term] += len(hits)
             if args.limit:
                 for n in hits[-args.limit:] if args.tail else hits[:left]:
-                    text = '' if args.locations else lines[n].removesuffix('\r')
+                    if args.window:
+                        if n not in previews:
+                            previews[n] = hit_windows([(lines[n], True)], needles, args)[1]
+                        text = previews[n]
+                    else:
+                        text = '' if args.locations else lines[n].removesuffix('\r')
                     pages[term].append((index, offset + n + 1, text))
         if save:
             for n in sorted(save):
                 yield offset + n + 1, lines[n].removesuffix('\r')
         offset += block.count('\n')
         if fragment:
-            found = long_hit_line(stream, fragment, needles, args.ignore_case)
+            found, text = hit_windows(hit_line_parts(stream, fragment), needles, args)
             offset += 1
             for term in found:
                 counts[term] += 1
                 if args.limit and (args.tail or counts[term] <= args.limit):
-                    pages[term].append((index, offset, ''))
+                    pages[term].append((index, offset, text))
             if found and saving:
                 yield offset, ''
 

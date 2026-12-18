@@ -1,0 +1,628 @@
+{
+  "keywords": {
+    "scale.jsonl": {
+      "rows": {
+        "call": "54 first_line,dense_context_count,large_index scale.jsonl",
+        "utf8_bytes": {
+          "command": 57,
+          "stdout": 1094,
+          "stderr": 0,
+          "total": 1151
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 425,
+          "stderr": 0,
+          "total": 438
+        },
+        "cl100k_base": {
+          "command": 13,
+          "stdout": 425,
+          "stderr": 0,
+          "total": 438
+        }
+      },
+      "windows": {
+        "call": "54 -W24 first_line,dense_context_count,large_index scale.jsonl",
+        "utf8_bytes": {
+          "command": 62,
+          "stdout": 210,
+          "stderr": 0,
+          "total": 272
+        },
+        "o200k_base": {
+          "command": 16,
+          "stdout": 66,
+          "stderr": 0,
+          "total": 82
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 66,
+          "stderr": 0,
+          "total": 82
+        }
+      }
+    },
+    "workloads.jsonl": {
+      "rows": {
+        "call": "54 tail,whole,reread workloads.jsonl",
+        "utf8_bytes": {
+          "command": 36,
+          "stdout": 990,
+          "stderr": 0,
+          "total": 1026
+        },
+        "o200k_base": {
+          "command": 10,
+          "stdout": 405,
+          "stderr": 0,
+          "total": 415
+        },
+        "cl100k_base": {
+          "command": 11,
+          "stdout": 406,
+          "stderr": 0,
+          "total": 417
+        }
+      },
+      "windows": {
+        "call": "54 -W24 tail,whole,reread workloads.jsonl",
+        "utf8_bytes": {
+          "command": 41,
+          "stdout": 160,
+          "stderr": 0,
+          "total": 201
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 61,
+          "stderr": 0,
+          "total": 74
+        },
+        "cl100k_base": {
+          "command": 14,
+          "stdout": 62,
+          "stderr": 0,
+          "total": 76
+        }
+      }
+    },
+    "json-previews.jsonl": {
+      "rows": {
+        "call": "54 rows_python,rows_native,ids_native json-previews.jsonl",
+        "utf8_bytes": {
+          "command": 57,
+          "stdout": 1113,
+          "stderr": 0,
+          "total": 1170
+        },
+        "o200k_base": {
+          "command": 14,
+          "stdout": 433,
+          "stderr": 0,
+          "total": 447
+        },
+        "cl100k_base": {
+          "command": 14,
+          "stdout": 433,
+          "stderr": 0,
+          "total": 447
+        }
+      },
+      "windows": {
+        "call": "54 -W24 rows_python,rows_native,ids_native json-previews.jsonl",
+        "utf8_bytes": {
+          "command": 62,
+          "stdout": 193,
+          "stderr": 0,
+          "total": 255
+        },
+        "o200k_base": {
+          "command": 17,
+          "stdout": 64,
+          "stderr": 0,
+          "total": 81
+        },
+        "cl100k_base": {
+          "command": 17,
+          "stdout": 64,
+          "stderr": 0,
+          "total": 81
+        }
+      }
+    },
+    "quoted-previews.jsonl": {
+      "rows": {
+        "call": "54 multiline,late_json,plain_json quoted-previews.jsonl",
+        "utf8_bytes": {
+          "command": 55,
+          "stdout": 1082,
+          "stderr": 0,
+          "total": 1137
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 427,
+          "stderr": 0,
+          "total": 440
+        },
+        "cl100k_base": {
+          "command": 13,
+          "stdout": 425,
+          "stderr": 0,
+          "total": 438
+        }
+      },
+      "windows": {
+        "call": "54 -W24 multiline,late_json,plain_json quoted-previews.jsonl",
+        "utf8_bytes": {
+          "command": 60,
+          "stdout": 185,
+          "stderr": 0,
+          "total": 245
+        },
+        "o200k_base": {
+          "command": 16,
+          "stdout": 64,
+          "stderr": 0,
+          "total": 80
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 62,
+          "stderr": 0,
+          "total": 78
+        }
+      }
+    }
+  },
+  "sampling": {
+    "search": {
+      "raw": {
+        "utf8_bytes": {
+          "command": 46,
+          "stdout": 574,
+          "stderr": 0,
+          "total": 620
+        },
+        "o200k_base": {
+          "command": 9,
+          "stdout": 181,
+          "stderr": 0,
+          "total": 190
+        },
+        "cl100k_base": {
+          "command": 9,
+          "stdout": 181,
+          "stderr": 0,
+          "total": 190
+        }
+      },
+      "pipe": {
+        "utf8_bytes": {
+          "command": 50,
+          "stdout": 190,
+          "stderr": 0,
+          "total": 240
+        },
+        "o200k_base": {
+          "command": 11,
+          "stdout": 60,
+          "stderr": 0,
+          "total": 71
+        },
+        "cl100k_base": {
+          "command": 11,
+          "stdout": 60,
+          "stderr": 0,
+          "total": 71
+        }
+      },
+      "pipe1": {
+        "utf8_bytes": {
+          "command": 58,
+          "stdout": 71,
+          "stderr": 0,
+          "total": 129
+        },
+        "o200k_base": {
+          "command": 17,
+          "stdout": 24,
+          "stderr": 0,
+          "total": 41
+        },
+        "cl100k_base": {
+          "command": 17,
+          "stdout": 24,
+          "stderr": 0,
+          "total": 41
+        }
+      },
+      "one_line": {
+        "utf8_bytes": {
+          "command": 67,
+          "stdout": 29,
+          "stderr": 0,
+          "total": 96
+        },
+        "o200k_base": {
+          "command": 20,
+          "stdout": 9,
+          "stderr": 0,
+          "total": 29
+        },
+        "cl100k_base": {
+          "command": 20,
+          "stdout": 9,
+          "stderr": 0,
+          "total": 29
+        }
+      },
+      "-p": {
+        "utf8_bytes": {
+          "command": 52,
+          "stdout": 252,
+          "stderr": 0,
+          "total": 304
+        },
+        "o200k_base": {
+          "command": 12,
+          "stdout": 77,
+          "stderr": 0,
+          "total": 89
+        },
+        "cl100k_base": {
+          "command": 12,
+          "stdout": 77,
+          "stderr": 0,
+          "total": 89
+        }
+      },
+      "-e1": {
+        "utf8_bytes": {
+          "command": 53,
+          "stdout": 133,
+          "stderr": 0,
+          "total": 186
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 41,
+          "stderr": 0,
+          "total": 54
+        },
+        "cl100k_base": {
+          "command": 13,
+          "stdout": 41,
+          "stderr": 0,
+          "total": 54
+        }
+      },
+      "-kn6": {
+        "utf8_bytes": {
+          "command": 54,
+          "stdout": 241,
+          "stderr": 0,
+          "total": 295
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 73,
+          "stderr": 0,
+          "total": 86
+        },
+        "cl100k_base": {
+          "command": 13,
+          "stdout": 73,
+          "stderr": 0,
+          "total": 86
+        }
+      },
+      "reopen": {
+        "utf8_bytes": {
+          "command": 67,
+          "stdout": 574,
+          "stderr": 0,
+          "total": 641
+        },
+        "o200k_base": {
+          "command": 18,
+          "stdout": 181,
+          "stderr": 0,
+          "total": 199
+        },
+        "cl100k_base": {
+          "command": 18,
+          "stdout": 181,
+          "stderr": 0,
+          "total": 199
+        }
+      }
+    },
+    "history": {
+      "raw": {
+        "utf8_bytes": {
+          "command": 31,
+          "stdout": 2232,
+          "stderr": 0,
+          "total": 2263
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 396,
+          "stderr": 0,
+          "total": 409
+        },
+        "cl100k_base": {
+          "command": 13,
+          "stdout": 394,
+          "stderr": 0,
+          "total": 407
+        }
+      },
+      "pipe": {
+        "utf8_bytes": {
+          "command": 35,
+          "stdout": 466,
+          "stderr": 0,
+          "total": 501
+        },
+        "o200k_base": {
+          "command": 15,
+          "stdout": 86,
+          "stderr": 0,
+          "total": 101
+        },
+        "cl100k_base": {
+          "command": 15,
+          "stdout": 86,
+          "stderr": 0,
+          "total": 101
+        }
+      },
+      "pipe1": {
+        "utf8_bytes": {
+          "command": 43,
+          "stdout": 169,
+          "stderr": 0,
+          "total": 212
+        },
+        "o200k_base": {
+          "command": 21,
+          "stdout": 32,
+          "stderr": 0,
+          "total": 53
+        },
+        "cl100k_base": {
+          "command": 21,
+          "stdout": 32,
+          "stderr": 0,
+          "total": 53
+        }
+      },
+      "one_line": {
+        "utf8_bytes": {
+          "command": 67,
+          "stdout": 85,
+          "stderr": 0,
+          "total": 152
+        },
+        "o200k_base": {
+          "command": 20,
+          "stdout": 16,
+          "stderr": 0,
+          "total": 36
+        },
+        "cl100k_base": {
+          "command": 20,
+          "stdout": 16,
+          "stderr": 0,
+          "total": 36
+        }
+      },
+      "-p": {
+        "utf8_bytes": {
+          "command": 37,
+          "stdout": 528,
+          "stderr": 0,
+          "total": 565
+        },
+        "o200k_base": {
+          "command": 16,
+          "stdout": 103,
+          "stderr": 0,
+          "total": 119
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 103,
+          "stderr": 0,
+          "total": 119
+        }
+      },
+      "-e1": {
+        "utf8_bytes": {
+          "command": 38,
+          "stdout": 231,
+          "stderr": 0,
+          "total": 269
+        },
+        "o200k_base": {
+          "command": 17,
+          "stdout": 49,
+          "stderr": 0,
+          "total": 66
+        },
+        "cl100k_base": {
+          "command": 17,
+          "stdout": 49,
+          "stderr": 0,
+          "total": 66
+        }
+      },
+      "-kn6": {
+        "utf8_bytes": {
+          "command": 39,
+          "stdout": 507,
+          "stderr": 0,
+          "total": 546
+        },
+        "o200k_base": {
+          "command": 17,
+          "stdout": 97,
+          "stderr": 0,
+          "total": 114
+        },
+        "cl100k_base": {
+          "command": 17,
+          "stdout": 97,
+          "stderr": 0,
+          "total": 114
+        }
+      },
+      "reopen": {
+        "utf8_bytes": {
+          "command": 67,
+          "stdout": 2232,
+          "stderr": 0,
+          "total": 2299
+        },
+        "o200k_base": {
+          "command": 18,
+          "stdout": 396,
+          "stderr": 0,
+          "total": 414
+        },
+        "cl100k_base": {
+          "command": 18,
+          "stdout": 394,
+          "stderr": 0,
+          "total": 412
+        }
+      }
+    },
+    "short": {
+      "raw": {
+        "utf8_bytes": {
+          "command": 21,
+          "stdout": 41,
+          "stderr": 0,
+          "total": 62
+        },
+        "o200k_base": {
+          "command": 9,
+          "stdout": 23,
+          "stderr": 0,
+          "total": 32
+        },
+        "cl100k_base": {
+          "command": 8,
+          "stdout": 23,
+          "stderr": 0,
+          "total": 31
+        }
+      },
+      "pipe": {
+        "utf8_bytes": {
+          "command": 25,
+          "stdout": 41,
+          "stderr": 0,
+          "total": 66
+        },
+        "o200k_base": {
+          "command": 11,
+          "stdout": 23,
+          "stderr": 0,
+          "total": 34
+        },
+        "cl100k_base": {
+          "command": 10,
+          "stdout": 23,
+          "stderr": 0,
+          "total": 33
+        }
+      },
+      "pipe1": {
+        "utf8_bytes": {
+          "command": 33,
+          "stdout": 41,
+          "stderr": 0,
+          "total": 74
+        },
+        "o200k_base": {
+          "command": 17,
+          "stdout": 23,
+          "stderr": 0,
+          "total": 40
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 23,
+          "stderr": 0,
+          "total": 39
+        }
+      },
+      "-p": {
+        "utf8_bytes": {
+          "command": 27,
+          "stdout": 44,
+          "stderr": 0,
+          "total": 71
+        },
+        "o200k_base": {
+          "command": 12,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 37
+        },
+        "cl100k_base": {
+          "command": 11,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 36
+        }
+      },
+      "-e1": {
+        "utf8_bytes": {
+          "command": 28,
+          "stdout": 44,
+          "stderr": 0,
+          "total": 72
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 38
+        },
+        "cl100k_base": {
+          "command": 12,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 37
+        }
+      },
+      "-kn6": {
+        "utf8_bytes": {
+          "command": 29,
+          "stdout": 103,
+          "stderr": 0,
+          "total": 132
+        },
+        "o200k_base": {
+          "command": 13,
+          "stdout": 40,
+          "stderr": 0,
+          "total": 53
+        },
+        "cl100k_base": {
+          "command": 12,
+          "stdout": 40,
+          "stderr": 0,
+          "total": 52
+        }
+      }
+    }
+  }
+}

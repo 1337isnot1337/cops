@@ -114,6 +114,24 @@ class HitsTests(unittest.TestCase):
         self.assertEqual(json.loads((self.root / 'saved').read_bytes()),
                          {'counts': {'absent': 0}, 'locations': []})
 
+    def test_window_keeps_each_literal_merges_overlap_and_saves_full_rows(self):
+        data = '0123red456789blue-x-green---red\nStraße plus square\nmissing'
+        (self.root / 'wide').write_bytes(data.encode())
+        out = self.invoke('54', '-bW2', 'red,blue,x,green', 'wide', '--save', 'all')
+        self.assertEqual(out.splitlines()[:2], ['1 1 1 1', '1:…23red45…89blue-x-green--…'])
+        self.assertEqual(json.loads((self.root / 'all').read_bytes())['matches'][0]['text'],
+                         data.splitlines()[0])
+        out = json.loads(self.invoke('554', '-iW1', 'strasse,square', 'wide'))
+        self.assertEqual(out['matches'][0]['text'], 'Straße … square')
+        self.invoke('54', '-lW2', 'red', 'wide', status=2)
+        self.invoke('54', '-W0', 'red', 'wide', status=2)
+
+    def test_window_spans_block_boundaries_and_final_unterminated_line(self):
+        text = 'x' * (131072 - 1) + 'ßRED' + 'y' * 220000 + 'blue' + 'z' * 400000 + 'green'
+        (self.root / 'wide.gz').write_bytes(gzip.compress(text.encode()))
+        out = self.invoke('54', '-iW2', 'ssred,blue,green', 'wide.gz')
+        self.assertEqual(out, 'ssred=1 blue=1 green=1\n1:…xxßREDyy…yybluezz…zzgreen\n')
+
     def test_late_error_preserves_save_target(self):
         (self.root / 'dest').write_bytes(b'existing')
         (self.root / 'bad.gz').write_bytes(gzip.compress(b'red\n' * 20000)[:-4])

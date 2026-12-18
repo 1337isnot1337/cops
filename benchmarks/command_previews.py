@@ -130,6 +130,36 @@ def inputs(encoders):
     return results
 
 
+def keyword_windows(encoders):
+    # First, middle and last case label in every pinned JSONL ledger of timings.
+    report = {}
+    for path in FILES[:4]:
+        lines = (HERE / path).read_text(encoding='utf-8').splitlines()
+        keys = [json.loads(lines[i])['case'] for i in (0, len(lines) // 2, -1)]
+        hits = [[i for i, line in enumerate(lines, 1) if key in line] for key in keys]
+        page = sorted({rows[0] for rows in hits})
+        label = ' '.join(f'{key}={len(rows)}' for key, rows in zip(keys, hits))
+
+        def expected(i, n):
+            text = lines[i - 1]
+            if n:
+                keep = [False] * len(text)
+                for term in keys:
+                    j = text.find(term)
+                    if j >= 0:
+                        for k in range(max(0, j - n), min(len(text), j + len(term) + n)):
+                            keep[k] = True
+                text = ''.join(c if keep[j] else '…' if not j or keep[j - 1] else ''
+                               for j, c in enumerate(text))
+            return f'{i}:{text}\n'
+
+        args = ','.join(keys) + ' ' + path
+        report[path] = {name: run('54 ' + flags + args, encoders, label + '\n'
+                                  + ''.join(expected(i, width) for i in page))[0]
+                        for name, flags, width in [('rows', '', 0), ('windows', '-W24 ', 24)]}
+    return report
+
+
 def sampling(encoders):
     """Charge the recovery filename consistently across machines and temporary directories."""
     path = '/home/user/.local/state/cops/output/verify-abcdefgh.log.gz'
@@ -204,7 +234,8 @@ def selection(encoders):
 
 def check_costs(report, encoders):
     for encoding in encoders:
-        for group, before, after in [('diffs', 'bodies', 'diff'), ('widths', 'bare', 'width')]:
+        for group, before, after in [('diffs', 'bodies', 'diff'), ('widths', 'bare', 'width'),
+                                     ('keywords', 'rows', 'windows')]:
             rows = report[group].values()
             baseline = sum(row[before][encoding]['total'] for row in rows)
             current = sum(row[after][encoding]['total'] for row in rows)
@@ -226,7 +257,8 @@ def main():
     diffs = {name: definition(rev, name, path, encoders) for rev, name, path in tasks}
     single = definition('049f5b3', 'task_context', 'src/cops_brief.py', encoders, control=True)
     report = dict(diffs=diffs, single=single, widths=previews(encoders),
-                  inputs=inputs(encoders), sampling=sampling(encoders), selection=selection(encoders))
+                  inputs=inputs(encoders), sampling=sampling(encoders), selection=selection(encoders),
+                  keywords=keyword_windows(encoders))
     check_costs(report, encoders)
     print(json.dumps(report, indent=2))
 
