@@ -72,12 +72,13 @@ static int mail_membership(json_t *message, json_t *identity, const char *agent,
                              "project_key", json_object_get(identity, "project_key"),
                              "agent_name", agent, "limit", 64, "unread_only", 0,
                              "mark_read", 0, "include_bodies", 0);
-    /* Avoid transferring unrelated headers. since_ts is exclusive, so round
-       fractional UTC timestamps down and omit the bound on whole seconds. */
+    /* since_ts is exclusive. Sub-microsecond digits alone don't move a
+       stored delivery past the start of its second. */
     const char *topic = mail_string(message, "topic"), *created = mail_string(message, "created_ts");
     if (peek && topic && *topic) json_object_set(peek, "topic", json_object_get(message, "topic"));
     size_t length = created ? strlen(created) : 0;
-    if (peek && mail_fractional_utc(created, length) && strspn(created + 20, "0") < length - 21) {
+    if (peek && mail_fractional_utc(created, length) &&
+        strspn(created + 20, "0") < (length < 27 ? length - 21 : 6)) {
         char since[21];
         snprintf(since, sizeof since, "%.19sZ", created);
         json_object_set_new(peek, "since_ts", json_string(since));

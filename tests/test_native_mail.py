@@ -255,6 +255,9 @@ class NativeMailTests(unittest.TestCase):
     def test_broadcast_filter_preserves_inclusive_boundary(self):
         for stamp, bound in [('2026-12-17T09:00:00.000001Z', '2026-12-17T09:00:00Z'),
                              ('2026-12-17T09:00:00.1Z', '2026-12-17T09:00:00Z'),
+                             ('2024-02-29T09:00:00.1Z', '2024-02-29T09:00:00Z'),
+                             ('2026-02-29T09:00:00.1Z', None), ('2026-12-17T24:00:00.123456Z', None),
+                             ('2026-12-17T09:00:00.0000001Z', None),
                              ('2026-02-31T09:00:00.123456Z', None), ('invalid.123Z', None),
                              ('2026-12-17T09:00:00.000000Z', None), ('2026-12-17T09:00:00Z', None)]:
             broadcast = self.resource(recipients=['project:fixture'])
