@@ -39,12 +39,14 @@ The two ripgrep calls printed fewer tokens than the labeled search. The loop too
 
 On [four JSON Lines timing logs](results/short-reads.json), we looked for the case labels of the first, middle and last record in each. `54 -W24` showed 24 characters on both sides of each first occurrence and kept the same counts. That cost 317 tokens against 1,740 for the full example lines in both encodings. If you need a field outside that window, use `116` to read the field or save the full matches.
 
-On Linux, the 24 searches took 77 ms with native `54`, compared with 194 ms for the loop over `10 -cn1`. The commands used 69 and 176 ms of CPU time, respectively. Maximum resident memory was about 3.7 MiB for both.
+On Linux, the 24 searches took 57 ms with native `54`, compared with 143 ms for the loop over `10 -cn1`. The commands used 53 and 136 ms of CPU time, respectively. Maximum resident memory was about 3.7 MiB for both.
 
 | 300,000-line log | Loop over `10` | `54` | Loop over paired ripgrep calls |
 | --- | ---: | ---: | ---: |
-| Count four rare terms and show their first hits | 22.3 ms | 8.6 ms | 37.1 ms |
-| Include `INFO`, present on nearly every row | 32.0 ms | 18.4 ms | 53.7 ms |
+| Count four rare terms and show their first hits | 22.8 ms | 10.8 ms | 40.3 ms |
+| Include `INFO`, present on nearly every row | 30.7 ms | 18.3 ms | 54.6 ms |
+
+For a JSON Lines log with 16 MiB of text in its first record, a single `10 -cn1 -W24` was faster than `54 -W24` (4.8 vs 8.1 ms). With three literals near the start of the record, looping over `10` took 14.9 ms. One `54` took 6.8 ms and merged the overlapping excerpts. The portable Python `54` took 48.3 ms for the same three literals. Peak memory was 3.6 MiB for native and 13.8 MiB for Python. Both kept the full match counts without writing a copy of the long row.
 
 [Timings and memory](results/keyword-resources.json) are medians of seven runs after one warmup, alternating order. The [script](keyword_resources.py) starts one Bash process per file and method and checks the output against a separate scan. For the module set it sums elapsed and CPU time across all files and takes the largest per-call peak RSS. The log is 17,096,598 bytes. Run `make` then `python3 benchmarks/keyword_resources.py` in a full checkout. These times include shell startup. They depend on the machine and filesystem cache.
 

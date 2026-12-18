@@ -12,7 +12,104 @@ static int hit_order(const void *ap, const void *bp) {
     return (a->number > b->number) - (a->number < b->number);
 }
 
-enum { HIT_SAMPLES = 4 };
+enum { HIT_SAMPLES = 4, MAX_TERMS = 16, HIT_SPAN = 1024 };
+
+struct hit_span {
+    size_t start, end;
+    char text[HIT_SPAN];
+};
+
+/* The next chunk only needs the longest possible window of the current
+ * line. Keep each complete first hit even if the line runs for gigabytes.
+ * Byte offsets are character offsets here. Python handles Unicode. */
+static bool hit_windows(FILE *stream, const struct search_options *o, size_t file,
+                        struct hit_term *terms, size_t count) {
+    char block[65537], row[MAX_TERMS * (HIT_SPAN + 3) + 3];
+    struct hit_span spans[MAX_TERMS] = {0}, *ordered[MAX_TERMS];
+    size_t width[MAX_TERMS], radius = o->limit ? (size_t)o->window : 0;
+    size_t overlap = 0, pending = 0;
+    for (size_t j = 0; j < count; ++j) {
+        width[j] = strlen(terms[j].name);
+        if (radius > HIT_SPAN / 2 || 2 * radius + width[j] > HIT_SPAN) return false;
+        if (2 * radius + width[j] > overlap) overlap = 2 * radius + width[j];
+        if (o->tail || terms[j].count < o->limit) ++pending;
+    }
+    size_t carry = 0, base = 0, found = 0;
+    long number = 0;
+    while (!feof(stream)) {
+        size_t n = fread(block + carry, 1, sizeof(block) - 1 - carry, stream);
+        if (ferror(stream) || memchr(block + carry, 0, n) || !ascii_bytes(block + carry, n)) return false;
+        char *end = block + carry + n;
+        *end = 0;
+        carry = 0;
+        for (char *p = block; p < end;) {
+            char *lf = strchr(p, '\n');
+            bool complete = lf || feof(stream);
+            size_t size = (size_t)((lf ? lf : end) - p);
+            if (complete && size && p[size - 1] == '\r') --size;
+            p[size] = 0;
+            for (size_t j = 0; j < count && found < count; ++j) {
+                struct hit_span *s = &spans[j];
+                if (s->end) continue;
+                const char *hit = strstr(p, terms[j].name);
+                if (!hit) continue;
+                if (!pending) {  /* Counts only, or every sample page is full. */
+                    s->end = 1;
+                    ordered[found++] = s;
+                    continue;
+                }
+                size_t pos = (size_t)(hit - p), right = pos + width[j] + radius;
+                if (!complete && right >= size) continue;  /* More context or a final CR. */
+                size_t left = pos > radius ? pos - radius : 0;
+                if (right > size) right = size;
+                s->start = base + left;
+                s->end = base + right;
+                memcpy(s->text, p + left, right - left);
+                size_t k = found++;
+                while (k && ordered[k - 1]->start > s->start) {
+                    ordered[k] = ordered[k - 1];
+                    --k;
+                }
+                ordered[k] = s;
+            }
+            if (!complete) {
+                carry = size < overlap ? size : overlap;
+                base += size - carry;
+                memmove(block, end - carry, carry);
+                break;
+            }
+            ++number;
+            size_t stop = 0, used = 0;
+            for (size_t k = 0; pending && k < found; ++k) {
+                struct hit_span *s = ordered[k];
+                if (s->end <= stop) continue;
+                if (s->start > stop) {
+                    memcpy(row + used, "…", 3);
+                    used += 3;
+                    stop = s->start;
+                }
+                memcpy(row + used, s->text + (stop - s->start), s->end - stop);
+                used += s->end - stop;
+                stop = s->end;
+            }
+            if (used && stop < base + size) {
+                memcpy(row + used, "…", 3);
+                used += 3;
+            }
+            for (size_t k = 0; k < found; ++k) {
+                struct hit_term *t = &terms[ordered[k] - spans];
+                ordered[k]->end = 0;
+                ++t->count;
+                if (!o->tail && t->count == o->limit) --pending;
+                if (o->limit && (o->tail || t->count <= o->limit) &&
+                    !recent_add(&t->page, o->paths[file], number, true, row, used, file, 0)) return false;
+            }
+            base = found = 0;
+            p = lf ? lf + 1 : end;
+        }
+    }
+    return true;
+}
 
 static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
                      struct hit_term *terms, size_t count) {
@@ -76,11 +173,10 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
         if (*arg != '-' || !strcmp(arg, "--tail") || !strcmp(arg, "--locations") ||
-            !strcmp(arg, "--bare") || !strncmp(arg, "--limit", 7)) continue;
+            !strcmp(arg, "--bare") || !strncmp(arg, "--limit", 7) || !strncmp(arg, "--window", 8)) continue;
         const char *p = arg + 1 + strspn(arg + 1, "tlb");
-        if (*p != 'n' && (*p || p == arg + 1)) return DEFER;
+        if (*p != 'n' && *p != 'W' && (*p || p == arg + 1)) return DEFER;
     }
-    enum { MAX_TERMS = 16 };
     if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count || o.limit > HIT_SAMPLES ||
         !valid_utf8(o.pattern) || strpbrk(o.pattern, "\r\n") || strlen(o.pattern) > TEXT_LIMIT) return DEFER;
     char words[TEXT_LIMIT + 1], *next = strcpy(words, o.pattern);
@@ -117,13 +213,14 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         if (j != i) continue;
         FILE *stream = open_regular(path);
         if (!stream) goto done;
-        bool ok = hit_file(stream, &o, i, terms, count);
+        bool ok = o.window ? hit_windows(stream, &o, i, terms, count) : hit_file(stream, &o, i, terms, count);
         fclose(stream);
         if (!ok) goto done;
     }
     struct recent_row *rows[MAX_TERMS * HIT_SAMPLES];
     size_t n = 0;
     status = 1;
+    out->capacity = 8192;
     for (size_t i = 0; i < labels; ++i) {
         struct hit_term *t = order[i];
         if (i) append(out, " ");

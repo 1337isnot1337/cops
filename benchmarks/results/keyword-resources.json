@@ -3,53 +3,85 @@
   "rounds": 7,
   "source": {
     "match": {
-      "wall_us": 193847,
-      "cpu_us": 175870,
-      "max_rss_kib": 3760
+      "wall_us": 143325,
+      "cpu_us": 136105,
+      "max_rss_kib": 3784
     },
     "hits": {
-      "wall_us": 77032,
-      "cpu_us": 68863,
-      "max_rss_kib": 3768
+      "wall_us": 57392,
+      "cpu_us": 53427,
+      "max_rss_kib": 3772
     },
     "rg_pair": {
-      "wall_us": 506888,
-      "cpu_us": 499775,
-      "max_rss_kib": 7816
+      "wall_us": 423114,
+      "cpu_us": 419430,
+      "max_rss_kib": 7876
     }
   },
   "sparse": {
     "match": {
-      "wall_us": 22331,
-      "cpu_us": 22231,
-      "max_rss_kib": 3660
-    },
-    "hits": {
-      "wall_us": 8649,
-      "cpu_us": 8525,
+      "wall_us": 22839,
+      "cpu_us": 22301,
       "max_rss_kib": 3624
     },
+    "hits": {
+      "wall_us": 10802,
+      "cpu_us": 10075,
+      "max_rss_kib": 3628
+    },
     "rg_pair": {
-      "wall_us": 37131,
-      "cpu_us": 36679,
-      "max_rss_kib": 22676
+      "wall_us": 40254,
+      "cpu_us": 39656,
+      "max_rss_kib": 20656
     }
   },
   "dense": {
     "match": {
-      "wall_us": 32013,
-      "cpu_us": 31638,
-      "max_rss_kib": 3600
+      "wall_us": 30656,
+      "cpu_us": 30149,
+      "max_rss_kib": 3684
     },
     "hits": {
-      "wall_us": 18360,
-      "cpu_us": 17731,
-      "max_rss_kib": 3664
+      "wall_us": 18287,
+      "cpu_us": 17918,
+      "max_rss_kib": 3672
     },
     "rg_pair": {
-      "wall_us": 53686,
-      "cpu_us": 53486,
-      "max_rss_kib": 20716
+      "wall_us": 54578,
+      "cpu_us": 54196,
+      "max_rss_kib": 20656
+    }
+  },
+  "wide": {
+    "one_match": {
+      "wall_us": 4764,
+      "cpu_us": 4561,
+      "max_rss_kib": 3660
+    },
+    "one_hits": {
+      "wall_us": 8087,
+      "cpu_us": 7859,
+      "max_rss_kib": 3572
+    },
+    "one_python": {
+      "wall_us": 60589,
+      "cpu_us": 59686,
+      "max_rss_kib": 14092
+    },
+    "three_match": {
+      "wall_us": 14870,
+      "cpu_us": 14468,
+      "max_rss_kib": 3688
+    },
+    "three_hits": {
+      "wall_us": 6798,
+      "cpu_us": 6399,
+      "max_rss_kib": 3676
+    },
+    "three_python": {
+      "wall_us": 48348,
+      "cpu_us": 47617,
+      "max_rss_kib": 14172
     }
   }
 }

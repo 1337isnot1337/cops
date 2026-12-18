@@ -47,8 +47,40 @@ class NativeHitsTests(unittest.TestCase):
     def test_bare_is_only_a_hits_option(self):
         self.compare('10', '-b', 'red', 'a', fallback=True)
         self.compare('21', '--bare', 'red', 'a', fallback=True)
-        self.compare('54', '-bW2', 'red', 'a', fallback=True)
-        self.compare('54', '--window=2', 'red', 'a', fallback=True)
+        self.compare('54', '-bW2', 'red', 'a')
+        self.compare('54', '--window=2', 'red', 'a')
+
+    def test_windows_merge_first_hits_across_blocks_without_python(self):
+        block = 65536
+        data = (b'red' + b'x' * (block - 5) + b'green' +
+                b'q' * (block - 8) + b'blue\r\n' +
+                b'red green  blue\n' + b'y' * (block - 20) + b'red')
+        self.assertEqual(len(data), 3 * block)
+        (self.root / 'cross').write_bytes(data)
+        for opts in (['-W3'], ['-btW2', '-n2'], ['--window', '1', '-n4']):
+            self.compare('54', *opts, 'blue,gre,green,red,blue,missing', 'cross')
+        self.compare('54', '-W1', 'green,red,blue', 'cross', 'a')
+        self.compare('54', '-W2', 'qbl,ue,red', 'cross')
+        self.compare('54', '-W2', 'red,blue', 'a', 'cross', '-t')
+        self.compare('54', '-W9000', '-n0', 'red,blue', 'a', 'cross')
+
+    def test_large_window_samples_recover_without_rescanning_in_python(self):
+        terms = [f'k{i:02d}v' for i in range(16)]
+        row = ('x' * 1200).join(terms)
+        (self.root / 'long').write_text(row)
+        env = dict(os.environ, PATH='', XDG_STATE_HOME=str(self.root / 'state'), COPS_TEXT_GZIP='0')
+        run = subprocess.run([BINARY, '54', '-W510', ','.join(terms), 'long'],
+                             cwd=self.root, capture_output=True, env=env)
+        self.assertEqual((run.returncode, run.stderr), (0, b''))
+        archive, = self.root.glob('state/cops/output/*.txt')
+        sample = ('x' * 510 + '…' + 'x' * 510).join(terms)
+        self.assertEqual(archive.read_text(), ' '.join(t + '=1' for t in terms) + '\n1:' + sample)
+
+    def test_windows_defer_to_character_offsets_and_large_radii(self):
+        (self.root / 'utf8').write_bytes(('é' * 70000 + 'red💬').encode())
+        for args in (['-W1', 'red,💬', 'utf8'], ['-W1', 'red', 'a', 'utf8'],
+                     ['-W10000', 'red', 'a'], ['-W0', 'red', 'a'], ['-lW1', 'red', 'a']):
+            self.compare('54', *args, fallback=True)
 
     def test_block_boundary_and_quoted_labels(self):
         data = b'x\n' * 32766 + 'a="é\r\na b\n[ok] é'.encode()
