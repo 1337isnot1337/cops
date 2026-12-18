@@ -14,7 +14,26 @@
 
 Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
-## 24.1% less uncached input, 2.5% fewer tokens overall
+## 67.4% fewer tokens across ten paired coding runs
+
+We gave Codex the same issue twice on each of five projects, including Click and python-dotenv. In each pair, one agent found the code and edited files with shell tools. The other got [source selected by cops](docs/checked-tasks.md) and returned a patch. We ran the tests for both. All 20 submissions passed independent checks.
+
+| GPT-6.3 Astra on Linux | Shell | cops |
+| :--- | ---: | ---: |
+| Total tokens, including retries | 2,611,353 | 850,412 |
+| Tokens excluding cache hits | 394,937 | 353,932 |
+| Tool calls | 78 | 16 |
+
+Fewer calls meant less code sent back to the model. Most of those tokens would have been cache hits. Excluding them, cops saved **10.4%**. The runs took **17.3% longer**.
+
+[See all the results](benchmarks/workloads.md#complete-workflow-comparison), including the original 18-pair study. One shell run failed because we left a file out of the test environment. We fixed it and recorded the ten-pair comparison before those ten pairs started.
+
+For a new task, [preview the code before sending it](docs/checked-tasks.md#preview-first). If your agent already has the task, [`52 -x`](docs/checked-tasks.md#when-the-agent-already-has-the-task) reads the relevant code without repeating the instructions.
+
+<details>
+<summary>Earlier comparisons with shell shortcuts and compact pytest</summary>
+
+### 24.1% less uncached input, 2.5% fewer tokens overall
 
 Codex ran each task with and without cops on Linux using GPT-6.2 Sol. Token use fell in [6 of 9 pairs](benchmarks/sustained-results.md#nine-paired-comparisons).
 
@@ -60,6 +79,8 @@ The totals above already include these steps. Each task links to the prompt Code
 In [six paired Astra runs](benchmarks/workloads.md#returning-the-edit-in-one-response), both agents returned a patch and the caller ran the tests. Supplying indexed source up front avoided 13 tool calls and saved **54.2% of total tokens**. Cached input accounted for all the savings. Uncached input plus output rose **20.3%**, and the runs took **16.5% longer**.
 
 Extra context can cost more when the agent reads the same files again. In [a separate comparison](benchmarks/workloads.md#matched-comparisons-on-three-projects) with equal call counts, cops used **2.9% more tokens**. For a fresh task, [preview a checked patch request](docs/checked-tasks.md) and include only the missing source. The [portable Python CLI](docs/portable.md) runs without a compiler.
+
+</details>
 
 <a name="agent-setup"></a>
 ## Set it up once

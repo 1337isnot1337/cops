@@ -4,7 +4,7 @@ A short command can still add a model request. A request can include the task, e
 
 ## Live comparisons
 
-The biggest change came from avoiding repeated requests. Giving both workers a patch interface isolated the effect of supplying indexed context. Across six pairs that saved **54.2% of total tokens** but raised uncached input plus output **20.3%**. The [complete workflow comparison](#complete-workflow-comparison) measures prepared patches against an ordinary shell editor. The [study design](#study-design) accounts for interrupted starts.
+The [complete workflow comparison](#complete-workflow-comparison) measured 67.4% fewer tokens across ten pairs. Most of the difference came from sending the same context fewer times. The earlier trials below show how the result changed as we moved work out of the conversation. The [study design](#study-design) accounts for interrupted starts.
 
 | Trial | Shell tokens | Cops tokens | Change | Completed exec calls, shell → cops | Correct attempts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -26,6 +26,27 @@ The [18-pair plan](long-workflows.md) fixes enrollment, order, controls and the 
 | [Three Python projects with hints](results/astra-deployed.json) | 6 | 1,202,922 | 176,898 | 85.3% | 194,108 → 133,122 | 41 → 0 | 6/6 each |
 | [Click with selected definitions](results/astra-click.json) | 2 | 612,932 | 120,710 | 80.3% | 105,006 → 51,004 | 21 → 3 | Shell 1/2, COPS 2/2 |
 | [Automatic selection without path hints](results/astra-auto.json) | 8 | 1,522,010 | 458,459 | 69.9% | 268,059 → 249,589 | 53 → 6 | 8/8 each |
+| [Directory totals in C and Python](results/astra-count.json) | 2 | 1,089,343 | 391,953 | 64.0% | 126,878 → 104,343 | 25 → 10 | 2/2 each |
+| [Original study](results/long-workflows.csv) | 18 | 4,427,207 | 1,148,020 | 74.1% | 694,051 → 538,058 | 140 → 19 | Shell 17/18, COPS 18/18 |
+| [Verification](results/verification-gate.json) | 10 | 2,611,353 | 850,412 | 67.4% | 394,937 → 353,932 | 78 → 16 | 10/10 each |
+
+The last two rows overlap. The original study failed its clean-exit rule in Click. Before starting the remaining ten pairs, we [fixed the test environment and recorded a separate plan](long-workflows.md#fixture-correction-and-separate-verification) for those pairs. They cover automatic selection and directory totals. Every submission in that group passed both the caller's checks and independent grading.
+
+Across these ten pairs the median saving was 75.7%. COPS used fewer tokens in all ten and saved at least 40% in nine. Leaving out any one project gives pooled savings between 62.6% and 73.0%. The five projects each appear twice, in opposite run orders. Repeating the same issue on a project does not test a second feature.
+
+| Verification cost | Ordinary shell | COPS | Change |
+| --- | ---: | ---: | ---: |
+| Cached input | 2,216,416 | 496,480 | −77.6% |
+| Uncached input | 309,474 | 240,129 | −22.4% |
+| Output | 85,463 | 113,803 | +33.2% |
+| Uncached input and output | 394,937 | 353,932 | −10.4% |
+| Elapsed seconds including caller checks | 2,258.2 | 2,648.9 | +17.3% |
+
+Cached input accounts for 1,719,936 of the 1,760,941 tokens saved. Excluding cache hits, eight pairs improved. The two COPS retries cost 165,274 tokens and are included. Prompt preparation added 1.2 seconds for shell and 1.8 seconds for COPS. These times exclude the independent grader. Across the original 18 pairs, output rose 23.2% and elapsed time rose 5.9%.
+
+The [per-run CSV](results/long-workflows.csv) includes model launches, retries, time and tokens. `ok` requires a clean exit and a passing grade. `other` adds uncached input and output. Run `python -m unittest discover -s tests -p test_paired_attempts.py` to reconcile every row against the published task and launch counts and check the 40% calculation.
+
+#### What happened in each study?
 
 In the first six pairs each saving exceeded 40%. The [launch counts](results/attempts-deployed.json) include all 12 starts, with no repairs. Cached input fell from 1,008,814 to 43,776 tokens and uncached input from 144,284 to 75,642. Output rose from 49,824 to 57,480 tokens. Excluding cached input, the combined saving was 31.4%. Elapsed time including local checks fell from 1,277.9 to 1,255.9 seconds. Prompt preparation added under a second per group.
 
@@ -36,6 +57,8 @@ Each side passed 228 independent cases and 15,354 upstream tests in aggregate. T
 **Without path hints**, COPS saved total tokens in all eight pairs. Seven cleared 40% individually. The other pair, Click's second run, saved 39.99% including the [99,409-token retry](results/attempts-auto.json). The median saving was 79.4%. All six COPS tool calls were in Click, a Python library for building command-line tools.
 
 Cached input accounted for 1,045,081 of the 1,063,551 tokens saved. Uncached input fell 21.4% and output rose 40.7%. Combined, these two categories fell 6.9% across the eight pairs and increased in two of them. Elapsed time rose from 1,600 to 1,912 seconds (19.5%). The shell worker finished sooner in seven pairs.
+
+The [directory totals task](directory_totals/README.md) required matching changes in C and Python. All four submissions passed the 42 upstream tests and all 17 independent cases per engine. The two transfer checks measured 169 to 189 bytes per ripgrep response. In the second COPS run, a new test hid Python from the native command's fallback path. The [repair](results/attempts-count.json) cost 65,865 tokens. Both pairs saved over 57% including that retry. Total time rose from 658 to 737 seconds.
 
 ### What changed in the prepared workflow?
 

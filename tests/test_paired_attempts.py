@@ -1,3 +1,4 @@
+import csv
 import json
 from pathlib import Path
 import subprocess
@@ -129,3 +130,59 @@ class PairedAttemptsTests(unittest.TestCase):
         result = run()
         self.assertEqual(result.returncode, 2)
         self.assertNotIn(b'private', result.stderr + result.stdout)
+
+    def test_published_totals_include_every_planned_arm_and_retry(self):
+        results = BENCH / 'results'
+        plan = json.loads((BENCH / 'long-workflows.json').read_bytes())
+        with (results / 'long-workflows.csv').open(newline='', encoding='utf-8') as source:
+            rows = list(csv.DictReader(source))
+        keyed = {(r['study'], r['task'], r['arm']): r for r in rows}
+        planned = {(entry['study'], task, arm) for entry in plan
+                   for task in entry['tasks'] for arm in ('shell', 'cops')}
+        self.assertEqual(len(rows), len(planned))
+        self.assertEqual(set(keyed), planned)
+        for entry in plan:
+            study = entry['study']
+            usage = json.loads((results / f'astra-{study}.json').read_bytes())
+            self.assertEqual(set(usage['tasks']), set(entry['tasks']))
+            starts = json.loads((results / f'attempts-{study}.json').read_bytes())['attempts']
+            self.assertEqual(len(starts), sum(int(r['launches']) for r in rows if r['study'] == study))
+            for index, name in enumerate(sorted(entry['tasks']), 1):
+                for arm in ('shell', 'cops'):
+                    counts = usage['tasks'][name][arm]
+                    row = keyed[study, name, arm]
+                    runs = [r for r in starts if r['arm'] == arm and r['pair'] == index]
+                    self.assertEqual([r['attempt'] for r in runs], list(range(1, int(row['launches']) + 1)))
+                    self.assertEqual(sum(r['total_tokens'] for r in runs[1:]), int(row['retry_tokens']))
+                    self.assertEqual(int(row['ok']), counts['correct'])
+                    for key, raw in (('cached', 'cached_input_tokens'), ('output', 'output_tokens'),
+                                     ('calls', 'exec_tool_calls'), ('total', 'total_tokens')):
+                        self.assertEqual(int(row[key]), counts[raw])
+                        self.assertEqual(sum(r[raw] for r in runs), counts[raw])
+                    self.assertEqual(int(row['uncached']), counts['uncached_input_tokens'])
+                    self.assertEqual(int(row['other']), int(row['total']) - int(row['cached']))
+
+        verification = json.loads((BENCH / 'verification-workflows.json').read_bytes())
+        selected = {(entry['study'], task, arm) for entry in verification
+                    for task in entry['tasks'] for arm in ('shell', 'cops')}
+        self.assertEqual(selected, {key for key in keyed if key[0] in ('auto', 'count')})
+        self.assertEqual(len(selected), 20)
+        self.assertTrue(all(int(keyed[key]['ok']) for key in selected))
+        gate = json.loads((results / 'verification-gate.json').read_bytes())
+        self.assertEqual(set(gate['studies']), {'auto', 'count'})
+        for name, group in [(None, gate), *gate['studies'].items()]:
+            subset = [keyed[key] for key in selected if name is None or key[0] == name]
+            shell, cops = (sum(int(r['total']) for r in subset if r['arm'] == arm)
+                           for arm in ('shell', 'cops'))
+            self.assertEqual(group['tasks'] * 2, len(subset))
+            self.assertEqual((group['shell_tokens'], group['cops_tokens']), (shell, cops))
+            self.assertEqual(group['target_pct'], 40)
+            self.assertEqual(group['passed'], 5 * cops <= 3 * shell)
+            self.assertEqual(group['saved_tokens'], shell - cops)
+            self.assertAlmostEqual(group['savings_pct'], 100 * (shell - cops) / shell)
+            for field, column in (('cached_input_delta', 'cached'), ('exec_tool_call_delta', 'calls')):
+                delta = sum(int(r[column]) * (1 if r['arm'] == 'cops' else -1) for r in subset)
+                self.assertEqual(group[field], delta)
+        failed = [key for key in keyed if not int(keyed[key]['ok'])]
+        self.assertEqual(failed, [('click', 'click1', 'shell')])
+        self.assertEqual(keyed[failed[0]]['launches'], '2')

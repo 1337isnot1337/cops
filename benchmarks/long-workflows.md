@@ -1,5 +1,7 @@
 # Measuring the cost of a complete edit
 
+[Results and limitations](workloads.md#complete-workflow-comparison) · [All 36 runs](results/long-workflows.csv) · [Ten-pair verification](results/verification-gate.json)
+
 The [schedule](long-workflows.json) fixes 18 pairs before any of these
 workers start. The earlier [development trials](workloads.md) informed the
 design. They used different instructions and are reported separately.

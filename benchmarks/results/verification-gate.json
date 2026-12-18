@@ -1,0 +1,35 @@
+{
+  "tasks": 10,
+  "target_pct": 40,
+  "passed": true,
+  "shell_tokens": 2611353,
+  "cops_tokens": 850412,
+  "saved_tokens": 1760941,
+  "savings_pct": 67.43404664172175,
+  "cached_input_delta": -1719936,
+  "exec_tool_call_delta": -62,
+  "studies": {
+    "auto": {
+      "tasks": 8,
+      "target_pct": 40,
+      "passed": true,
+      "shell_tokens": 1522010,
+      "cops_tokens": 458459,
+      "saved_tokens": 1063551,
+      "savings_pct": 69.87805599174776,
+      "cached_input_delta": -1045081,
+      "exec_tool_call_delta": -47
+    },
+    "count": {
+      "tasks": 2,
+      "target_pct": 40,
+      "passed": true,
+      "shell_tokens": 1089343,
+      "cops_tokens": 391953,
+      "saved_tokens": 697390,
+      "savings_pct": 64.01932173796499,
+      "cached_input_delta": -674855,
+      "exec_tool_call_delta": -15
+    }
+  }
+}
