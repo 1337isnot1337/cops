@@ -40,8 +40,8 @@ def add_source(commands):
                                 help='show signatures instead of bodies, keeping reference lines')
             detail.add_argument('-d', '--diff', action='store_true',
                                 help='compare one definition in OLD NEW (up to 4096 lines each), no references')
-            detail.add_argument('-e', '--grep', metavar='PATTERN',
-                                help='show numbered lines matching a Python regex in each definition, no references')
+            p.add_argument('-e', '--grep', metavar='PATTERN',
+                           help='numbered lines matching a Python regex in each definition (-le for numbers only)')
             p.add_argument('names', metavar='NAME[,NAME...]', help='exact name or qualified name, e.g. Client.fetch')
             refs = p.add_mutually_exclusive_group()
             refs.add_argument('-r', '--refs', type=int,
@@ -608,6 +608,8 @@ def render(rows, refs, single):
                 yield span + ' [above]'
             else:
                 yield span + '\n' + row['source']
+        elif 'lines' in row:
+            yield span + ' ' + row['name'] + ':' + ','.join(map(str, row['lines']))
         else:
             yield span + ' ' + row.get('signature', row['name'])
             for hit in row.get('matches', ()):
@@ -721,6 +723,8 @@ def focus_diff(args, rows):
 
 
 def source_read(args, *, plain_budget=0, candidates=None):
+    if getattr(args, 'grep', None) is not None and (args.diff or args.signatures or args.count):
+        raise ValueError('--grep does not accept --diff, --signatures or --count')
     if getattr(args, 'diff', False):
         if (',' in args.names or len(args.paths) != 2 or args.paths[0] == args.paths[1]
                 or args.glob or args.hidden or (not args.git and any(map(os.path.isdir, args.paths)))):
@@ -846,8 +850,11 @@ def read_sources(args, plain_budget, candidates, git=None):
             if locations:
                 item = {k: v for k, v in item.items() if k in ('name', 'start', 'end', 'incomplete')}
             if grep is not None:
-                item['matches'] = [dict(line=n, text=lines[n - 1]) for n in range(item['start'], item['end'] + 1)
-                                   if grep.search(lines[n - 1])]
+                matches = (n for n in range(item['start'], item['end'] + 1) if grep.search(lines[n - 1]))
+                if args.locations:
+                    item['lines'] = list(matches)
+                else:
+                    item['matches'] = [dict(line=n, text=lines[n - 1]) for n in matches]
             rows.append(dict(path=path, **item))
         if focus and args.refs:
             expr = dollar if language(path) in ('javascript', 'typescript', 'tsx', 'java') else pattern

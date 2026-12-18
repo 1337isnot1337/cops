@@ -39,6 +39,14 @@ class FocusGrepTests(unittest.TestCase):
         result = self.invoke('29', '-e', 'n', 'read,unknown', 'app.py', status=1)
         self.assertEqual(result.stdout, '3-5 A.read\n4:    def read(n):\n5:        return n + n\nmissing: unknown\n')
 
+    def test_locations_keep_each_definition_even_without_hits(self):
+        args = ['-le', 'return|static', 'A.read,other', 'app.py']
+        self.assertEqual(self.invoke('29', *args).stdout, '3-5 A.read:3,5\n6 other:\n')
+        page = json.loads(self.invoke('529', *args).stdout)
+        self.assertEqual([d['lines'] for d in page['definitions']], [[3, 5], []])
+        self.assertNotIn('matches', page['definitions'][0])
+        self.assertEqual(page['references'], [])
+
     def test_page_and_save_keep_matching_lines_only(self):
         result = self.invoke('529', '-n1', '-e', 'return', 'read,other', 'app.py', '--save-gz', 'all.gz')
         page = json.loads(result.stdout)
@@ -62,7 +70,7 @@ class FocusGrepTests(unittest.TestCase):
             error = self.invoke('29', '-e', pattern, 'read', 'app.py', '--save', 'unused', status=2)
             self.assertIn('--grep', error.stderr)
             self.assertFalse((self.root / 'unused').exists())
-        for option in ('-a', '-r0', '-l', '-s', '-c', '-d'):
+        for option in ('-a', '-r0', '-s', '-c', '-d'):
             self.invoke('29', '-e', 'return', option, 'read', 'app.py', status=2)
 
     @unittest.skipUnless(shutil.which('git'), 'needs Git')
