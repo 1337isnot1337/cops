@@ -137,6 +137,11 @@ class TextGzipTests(unittest.TestCase):
     def test_only_opted_in_recovery_files_expire(self):
         self.check_expiry(PYTHON)
 
+    def test_cleanup_errors_do_not_hide_a_successful_capture(self):
+        with patch.dict(os.environ, self.env, COPS_OUTPUT_DAYS='7'), patch('os.scandir', side_effect=OSError):
+            capture = Path(cops.output_artifact('recovered'))
+        self.assertEqual(gzip.decompress(capture.read_bytes()), b'recovered')
+
     @unittest.skipUnless(NATIVE.is_file() and shutil.which('pkg-config'), 'requires native CLI')
     def test_native_recovery_without_python(self):
         if subprocess.call(['pkg-config', '--atleast-version=1.2.9', 'zlib']):

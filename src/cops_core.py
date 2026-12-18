@@ -233,7 +233,10 @@ def new_artifact(prefix='text-', *, suffix=None):
         Path(name).unlink(missing_ok=True)
         raise
     if days:
-        expire_artifacts(directory, days)
+        try:
+            expire_artifacts(directory, days)
+        except OSError:
+            pass  # A failed directory scan must not hide the new capture.
 
 
 def output_artifact(text, prefix='text-'):
