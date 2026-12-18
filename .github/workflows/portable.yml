@@ -1,5 +1,9 @@
 name: Portable CLI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -21,6 +25,18 @@ jobs:
       - run: python -m unittest discover -s tests -p "test_portable*.py"
       - run: python -m unittest discover -s tests -p test_task_context.py
       - run: python -m unittest discover -s tests -p test_late_lines.py
+      - run: python -m unittest discover -s tests -p test_paired_attempts.py
+      - name: Build the native JSON reader
+        if: runner.os == 'Linux' && matrix.python == '3.14'
+        run: |
+          if ! pkg-config --atleast-version=2.14 jansson; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libjansson-dev
+          fi
+          make build/cops
+          build/cops --native-ids | tr ' ' '\n' | grep -x 116
+      - run: python -m unittest discover -s tests -p test_tables.py
+      - run: python -m unittest discover -s tests -p test_tally.py
       - name: Check token accounting and new-file review
         if: runner.os == 'Linux' && matrix.python == '3.14'
         run: |

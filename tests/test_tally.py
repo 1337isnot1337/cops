@@ -71,10 +71,11 @@ class TallyTests(unittest.TestCase):
         result = self.call('617', 'long', 'v', '-n1', '--chars', '8', '--save', 'all', direct=False)
         self.assertEqual(result['more'], 2)
         self.assertTrue(result['groups'][0]['value']['truncated'])
-        saved = json.loads(Path('all').read_text())
+        saved = json.loads(Path('all').read_bytes())
         self.assertEqual(saved['more'], 0)
         self.assertEqual([item['value'] for item in saved['groups']], [value, 'b', 'c'])
-        self.assertEqual(Path('all').stat().st_mode & 0o777, 0o600)
+        if os.name == 'posix':
+            self.assertEqual(Path('all').stat().st_mode & 0o777, 0o600)
         self.call('117', 'long', 'v', '--save', 'long', status=2, direct=False)
 
     def test_zero_results_and_no_partial_counts_on_error(self):

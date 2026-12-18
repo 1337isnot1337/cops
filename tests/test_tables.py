@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -79,11 +80,12 @@ class TableTests(unittest.TestCase):
                          'a\tb\tc\td\tz\nnull\t"null"\t"s\\tt\\n"\tfalse\t?\n')
         data = json.loads(self.run_cli('616', 'cells.json', 'e', '--chars', '8', '--save', 'out'))
         self.assertEqual(data['rows'][0]['e']['total_chars'], 302)
-        self.assertEqual(json.loads(Path('out').read_text())['rows'][0]['e'], '🎹'*300)
-        self.assertEqual(Path('out').stat().st_mode & 0o777, 0o600)
-        Path('link').symlink_to('cells.json')
-        self.run_cli('116', 'cells.json', 'a', '--save', 'link', status=2)
-        self.assertTrue(Path('link').is_symlink())
+        self.assertEqual(json.loads(Path('out').read_bytes())['rows'][0]['e'], '🎹'*300)
+        if os.name == 'posix':
+            self.assertEqual(Path('out').stat().st_mode & 0o777, 0o600)
+            Path('link').symlink_to('cells.json')
+            self.run_cli('116', 'cells.json', 'a', '--save', 'link', status=2)
+            self.assertTrue(Path('link').is_symlink())
 
     def test_wide_jsonl_pages_quote_before_clipping_and_save_full_values(self):
         prefix = 'ab🎹cdefg' + 'x' * 65536
@@ -262,10 +264,13 @@ class TableTests(unittest.TestCase):
         Path('deep.json').write_text('[' * 100000 + '0' + ']' * 100000)
         self.run_cli('115', 'deep.json', status=2)
         self.run_cli('116', 'deep.json', 'item', status=2)
-        os.mkfifo('stream.jsonl')
+        if not hasattr(os, 'mkfifo'):
+            Path('stream.jsonl').mkdir()
+        else:
+            os.mkfifo('stream.jsonl')
         for name in ('115', '116'):
             args = ['stream.jsonl'] + (['field'] if name == '116' else [])
-            p = subprocess.run([BINARY.parent.parent / 'cops.py', name, *args],
+            p = subprocess.run([sys.executable, BINARY.parent.parent / 'cops.py', name, *args],
                                capture_output=True, timeout=5)
             self.assertEqual(p.returncode, 2)
             self.assertIn(b'regular file', p.stderr)
