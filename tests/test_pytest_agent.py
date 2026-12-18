@@ -451,6 +451,20 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
         self.assertEqual(marker.read_text(), 'True:True')
 
+    def test_long_messages_group_before_truncation(self):
+        self.test.write_text(
+            'import pytest\n'
+            '@pytest.mark.parametrize("reason", ["TIMEOUT", "TIMEOUT", "DENIED"], ids=["a", "b", "c"])\n'
+            'def test_long(reason):\n'
+            '    raise ValueError("x" * 400 + reason)\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        lines = p.stdout.splitlines()
+        self.assertTrue(lines[0].startswith('2x test_example.py::test_long[a]'), p.stdout)
+        self.assertTrue(lines[0].endswith('TIMEOUT'), p.stdout)
+        self.assertIn('test_long[c]', lines[1])
+        self.assertTrue(lines[1].endswith('DENIED'), p.stdout)
+
     def test_shared_helper_callers_stay_grouped_and_distinct_failures_visible(self):
         self.test.write_text(
             'def check(x):\n    assert x == 0, "nonzero"\n'
