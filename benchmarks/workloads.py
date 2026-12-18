@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
+import re
 from statistics import median
 import sys
 import tempfile
@@ -63,14 +64,30 @@ def invoke(argv, server, env):
     wall, cpu, rss = map(int, receipt.split())
     output = proc.stdout
     stored = 0
-    if argv[-1] in ('whole.log', 'last-huge.log'):
+    if argv[-1] in ('whole.log', 'last-huge.log', 'recovery.log'):
         preview, separator, name = output.rpartition(b'\nFull text: ')
         path = Path(os.fsdecode(name.rstrip(b'\n')))
         if not separator or path.parent != Path.cwd() / 'cops/output':
             raise ValueError('expected an output artifact')
         stored = path.stat().st_size
-        with path.open('rb') as f:
-            output = preview + hashlib.file_digest(f, 'sha256').digest()
+        compressed = env.get('COPS_TEXT_GZIP') == '1'
+        if path.name.endswith('.gz') != compressed:
+            raise ValueError('unexpected recovery format')
+        with (gzip.open(path, 'rb') if compressed else path.open('rb')) as f:
+            if argv[-1] == 'recovery.log':
+                # The recovery command changes the available preview length.
+                head, sep, footer = preview.rpartition(b'\n[Rendered output: ')
+                offset = re.search(rb'tail -c\+([0-9]{5})', footer)
+                if not sep or not offset or int(offset[1]) != len(head) + 1 or f.read(len(head)) != head:
+                    raise ValueError('misaligned recovery')
+                digest = hashlib.sha256(head)
+                for block in iter(lambda: f.read(65536), b''):
+                    digest.update(block)
+                output = digest.digest()
+                if output != hashlib.sha256(Path(argv[-1]).read_bytes().removesuffix(b'\n')).digest():
+                    raise ValueError('incomplete recovery')
+            else:
+                output = preview + hashlib.file_digest(f, 'sha256').digest()
         path.unlink()
     if '--save' in argv or '--save-gz' in argv:
         compressed = '--save-gz' in argv
@@ -189,7 +206,23 @@ def portable_saves():
     yield 'portable_regex', False, '510 -cn3 ^WARN sample.log --save-gz results'
 
 
-def bench(roots, rounds, server, *, scale=False, stress=False, portable=False):
+def render_cases():
+    """Recover actual source, varying errors and a repetitive build log in both implementations."""
+    path = Path('recovery.log')
+    for name in ('source', 'warnings', 'repeated'):
+        if name == 'source':
+            path.write_bytes((Path(__file__).resolve().parents[1] / 'src/cops_brief.py').read_bytes())
+        elif name == 'warnings':
+            with path.open('wb') as stream:
+                for i in range(100000):
+                    stream.write(f'WARN request {i} stalled, will retry after {1 << (i % 5)} seconds\n'.encode())
+        else:
+            path.write_bytes(b'worker 03: completed check in 22ms\n' * 393216)
+        for native in (False, True):
+            yield name + ('_native' if native else '_python'), native, '11 recovery.log'
+
+
+def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False):
     env = dict(os.environ, XDG_CONFIG_HOME=os.getcwd(), XDG_STATE_HOME=os.getcwd(),
                COPS_MAIL_URL=f'http://127.0.0.1:{server.server_port}/mcp', COPS_MAIL_PROJECT='/example',
                COPS_MAIL_AGENT='bench', COPS_MAIL_TOKEN='', NO_COLOR='1')
@@ -198,7 +231,9 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False):
                         kind='project', read_ts='2026-12-17T12:00:00.123456Z', **{'from': 'tester'})
                    for i in range(64, 0, -1)]
     server.transfers = []
-    if portable:
+    if render:
+        jobs = render_cases()
+    elif portable:
         jobs = portable_saves()
     elif stress:
         jobs = stress_cases()
@@ -214,6 +249,7 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False):
         for i in range(rounds + 1):
             for side in (i % 2, 1 - i % 2):
                 root = roots[side]
+                env['COPS_TEXT_GZIP'] = '1' if render and side else '0'
                 prefix = [str(root / 'build/cops')] if native else [sys.executable, str(root / 'cops.py')]
                 words = (command if side else before).split()
                 output, record = invoke([*prefix, *words], server, env)
@@ -229,6 +265,8 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False):
                    before=summary(runs[0]), after=summary(runs[1]))
         if before != command:
             row['before_command'] = before
+        if render:
+            row.update(before_mode='plain', after_mode='COPS_TEXT_GZIP=1', recovered_sha256=expected.hex())
         print(json.dumps(row), flush=True)
 
 
@@ -240,6 +278,7 @@ if __name__ == '__main__':
     group.add_argument('--scale', action='store_true', help='compare large lines, dense searches and Git workloads')
     group.add_argument('--stress', action='store_true', help='compare million-row logs (allow 1 GiB of memory)')
     group.add_argument('--portable', action='store_true', help='compare Python streaming saves (both need --save-gz)')
+    group.add_argument('--render', action='store_true', help='compare plain and compressed recovery files')
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error('positive --rounds required')
@@ -250,7 +289,8 @@ if __name__ == '__main__':
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            bench(roots, args.rounds, server, scale=args.scale, stress=args.stress, portable=args.portable)
+            bench(roots, args.rounds, server, scale=args.scale, stress=args.stress,
+                  portable=args.portable, render=args.render)
         finally:
             server.shutdown()
             thread.join()
