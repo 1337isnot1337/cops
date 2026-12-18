@@ -17,6 +17,8 @@ The default limit is ten paths and 18,000 source characters. Each included excer
 
 ## Preview first
 
+Use `52 --summary -r - < task.txt` to check the files and size of a compact `52 --prompt` request without sending source to the conversation. `52 --summary --excerpt src/io.py Writer.close` checks just one definition. The editing helper below adds instructions of its own. Use its `--summary` for the exact size of that request.
+
 Extract the [portable ZIP](portable.md) or use a source checkout. From the Git project being edited, supply the task on standard input or use `--task-file` with a UTF-8 file. The shell examples assume `COPSDIR` holds the absolute path to COPS. [PowerShell examples](#powershell) use the file directly.
 
 To check the selection without repeating the task or source in a conversation, add `--summary` to a preview.
@@ -67,6 +69,16 @@ The next command sends the request to Codex, applies its patch and runs pytest. 
 $Codex = (Get-Command codex.exe -CommandType Application -ErrorAction Stop).Source
 py -3 "$Tools\checked_task.py" @Request --check py -3 -m pytest -q tests --agent py -3 "$Tools\codex_reply.py" $Codex exec --json --sandbox read-only -
 ```
+
+## Check a patch you already have
+
+When the current agent can produce the [patch format](#a-patch-in-the-final-answer) directly, it can apply the edit, run the checks and review the result in one call. Run from a clean repository root with a trusted check command.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --apply-stdin --check python3 -m pytest -q < ../edit.patch
+```
+
+The helper reads up to 256 KiB of UTF-8 patch text from stdin. It starts no second agent. A rejected patch stops before the checks. After an edit, the helper checks the changed files again after the test and Git review. A failed check leaves the edit available for inspection. Add `--precheck` or `--log-gz ../checks.gz` before `--check` when needed. This mode takes a single proposal and has no task, prompt or retry options.
 
 ## Run an editing command
 

@@ -20,12 +20,15 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Get all reference lines in one lookup | `29 -a NAME[,NAME...] DIR` |
 | Read several Python bodies in a known file | `27 NAME,NAME FILE` |
 | Compare a function in HEAD, the index and the working tree | `29 -Gr0 NAME HEAD:FILE :FILE FILE` |
+| Read just the changes to one definition | `29 -Gd NAME HEAD:FILE FILE` or `29 -d NAME OLD NEW` |
 | List declarations in a Git revision | `28 -Gl REV:FILE` |
 | Map declarations and their line ranges | `28 FILE` or `28 -m TERM DIR` |
 | Find files containing text | `10 -f PATTERN DIR` or `10 -fc` for the total and first page |
 | Read the last five matching log lines | `10 -itn5 ERROR FILE` or `10 -ictn5 ERROR FILE` for the total too |
 | Read the last five lines of a file | `11 -t5 FILE` or `11 -nt5 FILE` with original line numbers |
 | Read both ends of files, merging overlaps | `114 -b FILE:1-3,-5 OTHER:1,-1` or `114 -C0 FILE:1-3,-5` for line numbers |
+| Clip long lines in a range, keeping complete JSON | `114 -bW160 FILE:1-3,-5` |
+| Preview a log or finite stream | `119 LOG.gz` or `COMMAND \| 119` |
 | Merge consecutive matching line numbers | `10 -L PATTERN FILE`. Use `114 -b FILE:2-7,19` to read the lines. |
 | Sample the first hit in each file | `10 -p1 PATTERN DIR` or `10 -lp1` for locations |
 | Preview a hit on a long line | `10 -W24 PATTERN FILE` for its byte column and nearby text |
@@ -45,6 +48,8 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Get changed line ranges without patch text | `51 -L` or `551 -L` for JSON |
 | Check tracked and new files in one call | `51 -u` includes sizes, added lines and whitespace checks for nonignored new files. |
 | Find source, tests and docs named in a task | `52 package.module` or `52 - < task.txt` searches the Git index. |
+| Preview the compact prompt size without showing the code | `52 --summary -r - < task.txt` |
+| Run a quiet check, keeping a gzip log on failure | `53 python3 -m unittest`. Place `-k` before the program to keep a success log too. |
 | Get related indexed code in the current conversation | `52 -xr package.module` or `52 -x --excerpt src/io.py Writer.close` |
 | Find which functions changed, including renamed or deleted ones | `51 -S` or `551 -S` for JSON |
 | Review only the paths you worked on | `51 -p -l2 -g PATH -g OTHER` |
@@ -56,6 +61,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Rank records by status | `117 FILE status` |
 | Check disk space without a directory walk | `7 -f DIR` |
 | See issue status, title, labels and assignees | `68 issue 42` |
+| Check subjects without sender addresses, grouping adjacent matches | `170 -q` keeps all IDs and ACK flags. |
 | Preview three unread messages and keep them unread | `170 -b 3` |
 | Get a count for each file in order | `125 FILE...` |
 
@@ -63,7 +69,7 @@ Text previews over 6,000 characters give the first unread byte. Use the printed 
 
 ## Agent Mail
 
-`170 [-b] [@ID] [N]` peek (`-b` includes the first 320 characters of each body, `@ID` filters the recent page to higher IDs), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 PATH...` reserve, `176 ID...` release, `177` agents, `178 [N]` take unread. `179` positions at the delivery tail. `179 CURSOR [N]` pages deliveries, ending in `NEXT` or `NEXT+` when more follow. Pass either final line back to `179`. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](docs/reference.md#agent-mail). With `175 -i`, an exact ordered grant prints only the IDs. Partial or conflicting responses retain their paths.
+`170 [-b or -q] [@ID] [N]` peek (`-b` includes the first 320 characters of each body, `@ID` filters the recent page to higher IDs), `171 ID` read, `172 ID BODY` reply, `173 TO SUBJECT BODY` send, `174 ID` ack, `175 PATH...` reserve, `176 ID...` release, `177` agents, `178 [N]` take unread. `179` positions at the delivery tail. `179 CURSOR [N]` pages deliveries, ending in `NEXT` or `NEXT+` when more follow. Pass either final line back to `179`. Quote multiword operands. Use a returned `171 ID` to recover a truncated body. Add 500 for JSON. [Configuration and examples](docs/reference.md#agent-mail). With `175 -i`, an exact ordered grant prints only the IDs. Partial or conflicting responses retain their paths.
 
 ## Start with the smallest answer
 
@@ -139,6 +145,8 @@ Run these from the checkout. Paths in results containing control characters are 
 | `52 --prompt --excerpt src/io.c 3-9,48-55 -` | Attach exact line ranges from any indexed UTF-8 text file. Ranges are inclusive and overlapping lines appear once. |
 | `52 --prompt --related -` | Follow local Python imports and consider tests, metadata and guides. Without named modules, search small indexed trees for matching code. Review before sharing. |
 
+`53 COMMAND ARG...` runs a check with no stdin. It returns the child status. `-n N` shows up to N final lines within 4,096 bytes. `553` includes the log path when retained. See [quiet checks](docs/reference.md#run-a-quiet-local-check).
+
 ## Source and filesystem
 
 For newline-separated filenames use `| g ---`. For repeated diagnostic lines use `g ---- CMD`. Both accept stdin or run a child with its exit status. `g --unpack` restores the stream. [Filename costs](benchmarks/rg_file_lists/matching.md) · [Compiler costs](benchmarks/diagnostic_blocks/README.md).
@@ -159,6 +167,8 @@ The three source searches use ripgrep’s file and ignore rules and return the f
 | `115 FILE [FIELD]` | Type, lengths, keys and one array sample, with no scalar values. `-t` samples the last item. |
 | `116 FILE COLUMN...` | Tab-separated fields from JSON arrays or JSON Lines. `-p FIELD` selects a nested array. `-w KEY=VALUE` repeats for multiple conditions. `-t` selects the last page. `-c` adds the total. `?` means absent and `null` is a JSON null. |
 | `117 FILE [FIELD]` | Count matching records. With a field, show the top 12 groups by frequency. `-n N` changes that limit. `-w KEY=VALUE` filters and `-p FIELD` selects an array. `--save FILE` retains all groups. |
+| `118 FILE FIELD...` | Numeric count, sum, min and max. Repeat `-f OTHER` to include other files. `-g KEY` groups rows and `-s` prints sums only. `-w` and `-p` work as in `117`. JSON and JSON Lines readers support `.gz`. |
+| `119 [FILE ...]` | Preview three lines at each end of files, gzip logs or stdin. `-n N` selects the head, `-t N` the tail and `-W N` the text width (default 160). JSON keeps complete selected lines. |
 | `7 -f [PATH]` | Free, used and total bytes without running `du`. |
 | `120 [DIR]` | Number of files that `rg --files` would list, including correct counts for names containing newlines. |
 | `121 [DIR] [N]` | Names of the newest non-hidden entries, in GNU `ls -t` order. Defaults to five. `-a` includes hidden names. `-l` adds modification time in ns, size, mode and type. |

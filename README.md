@@ -10,7 +10,7 @@
   <a href="docs/portable.md"><img src="https://img.shields.io/badge/Python-3.11%2B-2878d7?style=flat-square" alt="Python 3.11 or newer"></a>
 </p>
 
-**cops** gives your agent [131 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
+**cops** gives your agent [134 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
 Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
@@ -28,7 +28,7 @@ Fewer calls meant less code sent back to the model. Most of those tokens would h
 
 [See all the results](benchmarks/workloads.md#complete-workflow-comparison), including the original 18-pair study. One shell run failed because we left a file out of the test environment. We fixed it and recorded the ten-pair comparison before those ten pairs started.
 
-For a new task, [preview the code before sending it](docs/checked-tasks.md#preview-first). If your agent already has the task, [`52 -x`](docs/checked-tasks.md#when-the-agent-already-has-the-task) reads the relevant code without repeating the instructions.
+For a new task, [preview the selection](docs/checked-tasks.md#preview-first) with `52 --summary` before sending code. If your agent already has the task, [`52 -x`](docs/checked-tasks.md#when-the-agent-already-has-the-task) reads the relevant code without repeating the instructions.
 
 <details>
 <summary>Earlier comparisons with shell shortcuts and compact pytest</summary>
@@ -98,14 +98,17 @@ Save that preference in your global instructions.
   <sub>
     <a name="one-token-commands-for-agents" href="docs/reference.md#one-token-commands-for-agents">Command reference</a> ·
     <a name="agent-mail" href="docs/reference.md#agent-mail">Agent Mail</a> ·
-    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
-    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops_pytest_agent-0.13.0-py3-none-any.whl">pytest wheel</a> (v0.13.0)
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops-portable.zip">Portable Python ZIP</a> ·
+    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops_pytest_agent-0.14.0-py3-none-any.whl">pytest wheel</a> (v0.14.0)
   </sub>
 </p>
 
 ## Recorded terminal calls
 
 Each replay counts the command and the text the agent gets back.
+
+The [command comparisons](benchmarks/command-previews.md) cover function changes, log previews and test output. They include cases where a short shell command costs less.
 
 <div align="center">
 

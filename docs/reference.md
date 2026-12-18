@@ -35,8 +35,9 @@ Save the following rule once in the active agent’s user instructions. Preserve
 
 ```text
 Batch related reads and edits. Run tests and review together when practical.
-Use cops for compact results. Try 29 NAME for definitions, 51 -u for Git review,
-26 for pytest and 8 WORDS if you need a command.
+Use cops when shorter. Try 119 LOG for a preview, 114 -b FILE:5-9,20 for ranges,
+29 NAME for definitions, 51 -u for Git review, 26 for pytest, 53 CMD for a quiet
+check and 8 WORDS to find a command.
 ```
 
 - [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md` in `$CODEX_HOME` (default `~/.codex`). An existing nonempty `AGENTS.override.md` there takes precedence.
@@ -149,6 +150,9 @@ Per-field truncation still applies. `--save` is the route to full fetched data. 
 | Read the final exception, innermost location and its first displayed source line | `25 build.log` |
 | Read several ranges together and fold consecutive identical lines | `24 build.log 1-30 90-120` |
 | Recover original lines from the same file | `11 build.log 90 120` |
+| Preview both ends of a long file | `119 build.log.gz` |
+| Check the size and Git state of selected context | `52 --summary -r - < task.txt` |
+| Run a local check once and keep failure output | `53 python3 -m unittest` |
 
 `25` reads only the log. An absent recorded source line returns status 1 with the known frame and exception.
 
@@ -218,6 +222,9 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 ### Line ranges
 
+- `119 FILE...` reads the first and last three lines of each file, once per line. Short files are fine. `-n N` and `-t N` change the two counts independently. A gap shows how many lines were omitted. `-W N` changes the 160-character text limit per line. The `…` marker means there is more text. `619` and `--save` preserve the full selected lines, their total and the gap count. Plain and gzip files can be mixed. With no file, `119` reads piped text through EOF. A pipeline normally reports the last command’s status. Use `53` when the producer’s exit code matters.
+- `114 -bW160 FILE:1-3,-5` applies the same text limit to specific ranges. `-W` also works with Git reads, context and `-p` previews. It leaves labels, JSON and saved lines intact. Omit `-W` for unabridged lines or enclosing declarations.
+
 - `11 -t20 FILE` reads the last 20 physical lines. Use `11 -nt20 FILE` to include absolute line numbers or `511 -t20 FILE` for the first line number and a JSON array. Plain text without line numbers can skip the prefix of a large log. Numbered output, JSON and saves also count earlier lines.
 - `114 -b FILE:1-3,-5` reads the first three and last five lines, merging any overlap. `-5` selects up to five lines at the end. Use `-C0` for labels or `614 -C0` for JSON. The usual two lines of context also apply to suffixes when you omit `-b` and `-C`. Git examples include `114 -Gb HEAD:FILE:-3 :FILE:-3 FILE:-3`. Enclosing declaration queries (`-s` and `-l`) require explicit line numbers.
 - `10 -lc WORD PATH...` counts matching lines and groups a page of locations by path. `21 -cn20 '' DIR` counts files and returns the first 20 paths. For either search, `-s N` skips N results in path order and implies `-c`. With counting enabled, `--save FILE` keeps the entire result. An empty page returns 1.
@@ -228,6 +235,8 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 - When you have a line number from a test or search, `114 -s FILE:42,50-51` reads the smallest named declaration enclosing each request, including decorators in Python. Multiple hits in the same declaration return one copy. `114 -l` gives just the ranges and names. Both use the languages and 4 MiB per-file limit of `28`. At module level or across declarations, you get the exact requested range labeled `<module>` (a null name in `614`). If several declarations occupy the same lines the last one in parser order wins. A `?` after the range marks a partial parse.
 
 ### Declarations and references
+
+- `29 -d NAME OLD NEW` compares a single definition. For a staged edit use `29 -Gd Client.read HEAD:src/io.py :src/io.py`. Text shows file coordinates and up to six changed hunks. `-n` changes the hunk limit, `529` returns structured changes and `--save` keeps every hunk. An unchanged definition succeeds. Missing definitions return 1. Ambiguous or incomplete matches and definitions over 4,096 lines return 2.
 
 - `28 [PATH ...]` lists signatures and ranges. Use `28 -l` for names and coordinates only. `-m TEXT` filters qualified names, ignoring case. Use `-s N` for the next page of 60 declarations or change the page size with `-n`.
 - `29 NAME[,NAME...] [PATH ...]` accepts a short name or a qualified suffix such as `Client.read` or `Client::read`. It shows up to six bodies and eight reference lines outside matching bodies. Use `-n N` for more bodies, `-r0` to skip references or `-a` for all reference lines. `29 -l` groups reference locations by scope and omits source text. `29 -s` prints signatures and reference lines. `529` includes paths and enclosing names. References match the final identifier lexically, so comments, strings and unrelated uses can appear. Use `27` for a known Python file when only the definition matters.
@@ -265,6 +274,9 @@ For large Python modules, COPS can parse one section at a time and release funct
 - `115 FILE [FIELD]` inspects JSON keys, types and lengths without printing scalar values. Arrays include a description of one item. `116 FILE COLUMN...` projects tab-separated fields. Use dot paths, `-p FIELD` for nested arrays and repeated `-w KEY=VALUE` for exact scalar matches. `?` denotes a missing column. `616` preserves JSON types and omits missing fields. Both readers detect `.jsonl` and `.ndjson` or accept `--jsonl`. `-n N` changes the default of 12 and `-t` selects from the end, keeping the original order. `--save FILE` on `116` keeps the selected rows with complete cells.
 - `116 -ctn5 -wstate=failed FILE id message` gives the exact number of matching rows and the last five examples. `117 FILE` counts rows. `117 FILE state` ranks groups by frequency, breaking ties in first-seen order. `617` distinguishes missing fields, nulls, numbers, strings, arrays and objects. Use the same `-p` and `-w` as for `116`. `117 --save FILE` saves every group.
 
+- `118 FILE tokens elapsed` shows count, sum, minimum and maximum per numeric column. Add `-g arm` to group records by arm, or use `118 -sg arm FILE tokens` for just the sums. `-w` filters rows before aggregation. A missing or nonnumeric value in a selected column fails the entire read. Integer sums are exact. Repeat `-f OTHER` to pool more files before grouping. Each input is counted once per argument. The default page includes the 12 most frequent groups. `618` retains the statistics even with `-s` and `--save` keeps all groups.
+- `3` and `115` through `118` accept gzip files ending in `.gz`. `.jsonl.gz` and `.ndjson.gz` select JSON Lines automatically. Use `--jsonl` on a differently named log with `115` through `118`. Limits and error offsets refer to decompressed bytes. A tail read scans compressed data once. A head preview can finish before detecting damage later in the stream.
+
 ### File metadata
 
 - `7 -f DIR` prints free, used and total bytes, in that order, without walking the directory. `121 -la DIR 5` includes hidden names and prints modification time in nanoseconds, size, octal mode, type and name.
@@ -291,7 +303,7 @@ For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` fo
 
 Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](../benchmarks/source-ranges.md).
 
-Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -324,9 +336,15 @@ Use it for a final display and run `g --unpack` to recover the uncolored newline
 
 For a filename list already produced by a pipeline, append `| g ---`. For repeated compiler diagnostics, `g ---- COMMAND ARG...` folds identical blocks of stdout and preserves the child’s exit status. `g --unpack` restores either stream. [Compiler replay and recovery costs](../benchmarks/diagnostic_blocks/README.md)
 
+## Run a quiet local check
+
+`53 COMMAND ARG...` runs a noninteractive program once with closed input and merges stdout and stderr. Put cops flags before the program. Pass a program and its arguments directly. Shell operators belong to the calling shell.
+
+Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail, and, for nonempty output, a private `.log.gz` file containing the exact merged bytes. `-n N` shows up to N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
+
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.13.0/cops_pytest_agent-0.13.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops_pytest_agent-0.14.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
 With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 
@@ -368,13 +386,15 @@ This hook is opt-in. [Receipts, commands, time and correctness](../benchmarks/ed
 
 `170` peeks at unread headers without changing their read status. `170 -b 3` includes up to 320 characters of each of three bodies in the same request and leaves them unread. `670 -b` includes a `truncated` flag.
 
+Use `170 -q` for subjects without sender addresses. Adjacent messages with the same subject and acknowledgment requirement share one row. Comma-separated IDs preserve arrival order on the page. `ACK` applies to every ID on that row. Omit `-q` for senders or use `670` for complete structured headers. Choose `-q` or `-b`, never both.
+
 Repeat peeks can use `170 @ID [N]` to show only higher message IDs. An unchanged page produces zero bytes. On a page overflow, keep the cutoff and raise N. Plain `170` also shows older unread messages. A server can silently cap either page.
 
 In a replay of 34 repeat checks, the ID filter saved 907 command-plus-output tokens. Three other checks needed previously unseen older headers. [Historical polling replay](../benchmarks/mail-peek-history.md) `174` acknowledges a message explicitly.
 
 | Agent command | Operation |
 | --- | --- |
-| `170 [-b] [@ID] [N]` · `178 [N]` | Peek at unread messages (default 20) or take them (default 1). `-b` adds body previews to a peek. |
+| `170 [-b or -q] [@ID] [N]` · `178 [N]` | Peek at unread messages (default 20) or take them (default 1). `-b` adds body previews to a peek. |
 | `179` · `179 CURSOR [N]` | Position at the delivery tail, or fetch the following delivery headers (default 20, maximum 1000). |
 | `171 ID` · `172 ID BODY` | Read a delivered message in full, or reply in its thread. |
 | `173 TO SUBJECT BODY` | Send a message. Add `--thread` or `--topic` when needed. Send and reply accept `--key` for server idempotency. |

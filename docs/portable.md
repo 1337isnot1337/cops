@@ -2,16 +2,16 @@
 
 Use Python 3.11 or newer. The file, JSON and Python source examples below work offline with the standard library. From a source checkout you can run `python cops.py` directly. On systems where Python is named `python3` or `py -3`, use that command in the examples.
 
-## Build a small copy
+## Download or build a small copy
 
-Run these commands at the root of a trusted checkout.
+Download [cops-portable.zip for 0.14.0](https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
 
 ```sh
-python tools/portable.py cops-portable.zip
 python -m zipfile -e cops-portable.zip cops-cli
 python cops-cli/cops.py 28 -l cops-cli/src/cops_brief.py
 python cops-cli/cops.py 114 -p2 cops-cli/src/cops_brief.py:1-40
 python cops-cli/cops.py 126 -lH cops-cli/cops.py
+python cops-cli/cops.py 119 cops-cli/src/cops_brief.py
 ```
 
 The archive contains the Python entry point, its modules, the [checked task helper](checked-tasks.md) and a source index for smaller SSH requests. The CLI verifies the indexed source before use. Extract the archive and keep the files together. Run the script by path from the project you want to inspect. A build from the same bytes with the same Python and zlib produces identical ZIP contents and metadata.
@@ -53,6 +53,12 @@ From the project to inspect, use `invoke_cops 52 --prompt - < task.txt` in Bash 
 The CLI prints a prompt locally with selected files from the Git index. Review it for sensitive data and check whether the working files have changed. You can omit `--prompt` to see only the paths. The [workflow comparison](../benchmarks/workloads.md) covers the tradeoff between sending source up front and paying for more requests.
 
 Try `52 --prompt --compact` to include shorter Python outlines and documentation excerpts. Add `--include src/example.py` to keep an indexed file whole. If you know the exact files to send, give one `--include` for each and set `-n` to the number of files.
+
+## Logs and checks
+
+`python cops-cli/cops.py 119 build.log.gz` previews the first and last three lines. `python cops-cli/cops.py 118 -sg arm runs.jsonl.gz tokens` sums tokens by arm. These reads decompress the files in memory as they go.
+
+For a noninteractive check, run `python cops-cli/cops.py 53 python -m unittest` in the project under test. Success prints `ok`. On failure the command returns the test status and prints the end of the output. If the child wrote anything, cops gives you the path to its complete gzip log.
 
 ## Compressed output
 
