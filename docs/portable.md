@@ -4,7 +4,7 @@ Use Python 3.11 or newer. The file, JSON and Python source examples below work o
 
 ## Download or build a small copy
 
-Download [cops-portable.zip for 0.14.0](https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
+Download [cops-portable.zip for 0.14.1](https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
 
 ```sh
 python -m zipfile -e cops-portable.zip cops-cli
@@ -59,6 +59,8 @@ Try `52 --prompt --compact` to include shorter Python outlines and documentation
 `python cops-cli/cops.py 119 build.log.gz` previews the first and last three lines. `python cops-cli/cops.py 118 -sg arm runs.jsonl.gz tokens` sums tokens by arm. These reads decompress the files in memory as they go.
 
 For a noninteractive check, run `python cops-cli/cops.py 53 python -m unittest` in the project under test. Success prints `ok`. On failure the command returns the test status and prints the end of the output. If the child wrote anything, cops gives you the path to its complete gzip log.
+
+Use `python cops-cli/cops.py 53 -p COMMAND` to preview both ends even on success. If the command prints more than six lines, read the first omitted one with `python cops-cli/cops.py 114 -b LOG.gz:4`. Replace `LOG.gz` with the printed path. For a Python error, `python cops-cli/cops.py 25 LOG.gz` shows the last traceback location, exception and failing statement when present.
 
 ## Compressed output
 

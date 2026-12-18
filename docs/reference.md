@@ -304,7 +304,7 @@ For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` fo
 
 Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](../benchmarks/source-ranges.md).
 
-Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -345,9 +345,11 @@ Success prints `ok`. On failure you get the exit status, the last eight lines wi
 
 Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. If it shortens the output, it also prints the log path on success. Read a missing range with `114 -b LOG.gz:4-10`. Use either `-p` or `-n`. A short command like `git rev-parse HEAD` costs less on its own.
 
+Local `.gz` logs work with `11` (lines), `19` (anchor), `20` and `25` (Python tracebacks), `24` (fold repeated lines), `114` (text ranges) and `119` (preview). Line numbers refer to the decompressed content. A tail scans the entire compressed stream. A short range can finish before the reader reaches a damaged trailer, so use `gzip -t LOG.gz` to check integrity.
+
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.14.0/cops_pytest_agent-0.14.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops_pytest_agent-0.14.1-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
 With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 

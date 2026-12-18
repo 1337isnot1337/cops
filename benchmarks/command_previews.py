@@ -161,6 +161,11 @@ def sampling(encoders):
                     log = Path(lines.pop())
                     if log.parent != Path(state) / 'cops/output' or subprocess.check_output(['gzip', '-dc', log]) != raw:
                         raise ValueError(f'{name}: failed to recover exact output')
+                    if option == '-p':
+                        reply = subprocess.check_output([*cli, '114', '-b', f'{log}:4'], cwd=HERE, timeout=15).decode()
+                        if reply != rows[3] + '\n':
+                            raise ValueError(f'{name}: failed to recover first omitted line')
+                        group['one_line'] = cost(f'114 -b {path}:4', reply)
                 tail = ['...', *rows[-6:]] if len(rows) > 6 else rows
                 if lines != ['ok', *(expected if option == '-p' else tail)]:
                     raise ValueError(f'{name}: {option} mismatch')

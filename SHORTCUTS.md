@@ -50,6 +50,8 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Find source, tests and docs named in a task | `52 package.module` or `52 - < task.txt` searches the Git index. |
 | Preview the compact prompt size without showing the code | `52 --summary -r - < task.txt` |
 | Run a quiet check, keeping a gzip log on failure | `53 python3 -m unittest`. Place `-k` before the program to keep a success log too. |
+| Preview a command and read the first skipped line | `53 -p COMMAND` then `114 -b LOG.gz:4` using the saved path |
+| Find a failure in a compressed log | `19 LOG.gz ERROR` for a literal or `25 LOG.gz` for the last Python traceback |
 | Get related indexed code in the current conversation | `52 -xr package.module` or `52 -x --excerpt src/io.py Writer.close` |
 | Find which functions changed, including renamed or deleted ones | `51 -S` or `551 -S` for JSON |
 | Review only the paths you worked on | `51 -p -l2 -g PATH -g OTHER` |

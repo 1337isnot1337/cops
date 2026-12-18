@@ -33,6 +33,8 @@ These measurements count the command and its visible reply. They exclude model r
 
 These are o200k_base counts. `53 -kn6` keeps the log and shows only the last six lines. The replay checks the displayed lines and decompresses each saved log to verify every byte. It substitutes a fixed absolute path for the random filename when counting tokens. The last column includes the second command and its reply.
 
+If you need just the first omitted line, `114 -b LOG.gz:4` adds 29 tokens for the search and 36 for the history. Including that second read, the two tasks cost 273 tokens combined. Printing both full results up front cost 599.
+
 ## Reproduce
 
 Use a full checkout on Linux with Python 3.14, Git, Bash, GNU sed, cut, jq, ripgrep and gzip. The [replay](command_previews.py) uses tiktoken with both rank files already cached. The measurements above used tiktoken 0.14.0. Command, stdout and stderr are encoded separately. The replay runs the Python CLI and charges the installed numeric spellings.
