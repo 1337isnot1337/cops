@@ -25,12 +25,17 @@ The [18-pair plan](long-workflows.md) fixes enrollment, order, controls and the 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Three Python projects with hints](results/astra-deployed.json) | 6 | 1,202,922 | 176,898 | 85.3% | 194,108 → 133,122 | 41 → 0 | 6/6 each |
 | [Click with selected definitions](results/astra-click.json) | 2 | 612,932 | 120,710 | 80.3% | 105,006 → 51,004 | 21 → 3 | Shell 1/2, COPS 2/2 |
+| [Automatic selection without path hints](results/astra-auto.json) | 8 | 1,522,010 | 458,459 | 69.9% | 268,059 → 249,589 | 53 → 6 | 8/8 each |
 
 In the first six pairs each saving exceeded 40%. The [launch counts](results/attempts-deployed.json) include all 12 starts, with no repairs. Cached input fell from 1,008,814 to 43,776 tokens and uncached input from 144,284 to 75,642. Output rose from 49,824 to 57,480 tokens. Excluding cached input, the combined saving was 31.4%. Elapsed time including local checks fell from 1,277.9 to 1,255.9 seconds. Prompt preparation added under a second per group.
 
 Each side passed 228 independent cases and 15,354 upstream tests in aggregate. The new tests passed too, 159 for shell and 210 for COPS. Against the unchanged releases, every submission had a collection error because the new API was missing. Some also had assertion failures. The documentation check looks for requested examples without executing them.
 
 **One Click control failed the caller check.** A [missing fixture](long-workflows.md#fixture-correction-and-separate-verification) caused an unnecessary [123,184-token retry](results/attempts-click.json). It remains in the totals. All four submissions passed independent grading, but the first shell process exited 1. This prevents a clean pass for the full study. In the second pair, where both sides had the fixture, gross tokens fell from 259,987 to 71,477 (72.5%). COPS still used two calls for imports, cleanup logic and existing tests.
+
+**Without path hints**, COPS saved total tokens in all eight pairs. Seven cleared 40% individually. The other pair, Click's second run, saved 39.99% including the [99,409-token retry](results/attempts-auto.json). The median saving was 79.4%. All six COPS tool calls were in Click, a Python library for building command-line tools.
+
+Cached input accounted for 1,045,081 of the 1,063,551 tokens saved. Uncached input fell 21.4% and output rose 40.7%. Combined, these two categories fell 6.9% across the eight pairs and increased in two of them. Elapsed time rose from 1,600 to 1,912 seconds (19.5%). The shell worker finished sooner in seven pairs.
 
 ### What changed in the prepared workflow?
 

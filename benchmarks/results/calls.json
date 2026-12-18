@@ -310,5 +310,31 @@
       "other_empty": 0,
       "other_ambiguous": 0
     }
+  },
+  "auto": {
+    "shell": {
+      "attempts": 8,
+      "without_exit": 0,
+      "edit_only": 28,
+      "shell_only": 24,
+      "other": 1,
+      "exec_tool_calls": 53,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 1,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 8,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 6,
+      "other": 0,
+      "exec_tool_calls": 6,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
   }
 }
