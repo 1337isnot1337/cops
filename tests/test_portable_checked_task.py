@@ -12,6 +12,7 @@ import unittest
 SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'checked_task.py'
 EDIT = r"Path('answer.txt').write_bytes(b'42\n')"
 CHECK = r"assert Path('answer.txt').read_bytes() == b'42\n'; print('checked')"
+PATCH = b'*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch\n'
 
 
 @unittest.skipUnless(shutil.which('git'), 'needs Git')
@@ -28,8 +29,8 @@ class CheckedTaskTests(unittest.TestCase):
         self.cmd('git', 'add', 'example.txt')
         self.cmd('git', '-c', 'user.name=Tester', '-c', 'user.email=tests@example.org', 'commit', '-qm', 'start')
 
-    def cmd(self, *args, status=0):
-        result = subprocess.run(args, input='Implement café'.encode(), cwd=self.root, env=self.env,
+    def cmd(self, *args, status=0, stdin='Implement café'.encode(), cwd=None):
+        result = subprocess.run(args, input=stdin, cwd=cwd or self.root, env=self.env,
                                 capture_output=True, timeout=30)
         self.assertEqual(result.returncode, status, (result.stdout[-1000:], result.stderr))
         return result.stdout.decode()
@@ -111,6 +112,56 @@ class CheckedTaskTests(unittest.TestCase):
         self.assertNotIn('unpublished', self.cmd(sys.executable, SCRIPT, '--include', 'example.txt'))
         self.workflow(EDIT, status=2)
         self.assertFalse((self.root / 'answer.txt').exists())
+
+    def test_apply_stdin_runs_only_the_callers_check_and_review(self):
+        log = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'verify.gz'
+        check = 'import sys; from pathlib import Path; assert sys.stdin.buffer.read() == b""; ' + CHECK
+        out = self.cmd(sys.executable, SCRIPT, '--apply-stdin', '--log-gz', log,
+                       '--check', sys.executable, '-c', check, stdin=PATCH)
+        self.assertIn('Attempt 1  check exit 0  review exit 0', out)
+        self.assertNotIn('checked\n', out)
+        saved = gzip.decompress(log.read_bytes())
+        self.assertIn(b'checked', saved)
+        self.assertIn(b'answer.txt', saved)
+
+    def test_apply_stdin_preserves_check_exit_and_detects_mutation(self):
+        args = (sys.executable, SCRIPT, '--apply-stdin')
+        failure = ('--check', sys.executable, '-c', 'raise SystemExit(7)')
+        self.cmd(*args, '--precheck', *failure, stdin=PATCH, status=7)
+        self.assertFalse((self.root / 'answer.txt').exists())
+        out = self.cmd(*args, *failure, stdin=PATCH, status=7)
+        self.assertIn('Attempt 1  check exit 7  review exit 0', out)
+        self.assertIn('answer.txt', out)
+        (self.root / 'answer.txt').unlink()
+        change = r"from pathlib import Path; Path('answer.txt').write_bytes(b'43\n')"
+        self.cmd(*args, '--check', sys.executable, '-c', change, stdin=PATCH, status=2)
+
+    def test_apply_stdin_requires_only_a_check_and_clean_root(self):
+        args = (sys.executable, SCRIPT, '--apply-stdin')
+        check = ('--check', sys.executable, '-c', "from pathlib import Path; Path('ran').touch()")
+        for invalid in [(), ('--check',), ('--check', '--summary'), (*check, '--agent', sys.executable),
+                        ('--attempts', '2', *check),
+                        ('--summary', *check), ('--task-file', 'example.txt', *check), ('--proposal', *check),
+                        ('--no-context', *check), ('--include', 'example.txt', *check), ('-n', '10', *check),
+                        ('--related', *check), ('-c', '18000', *check), ('--excerpt', 'example.txt', '1', *check)]:
+            with self.subTest(invalid=invalid):
+                self.cmd(*args, *invalid, stdin=PATCH, status=2)
+                self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
+        sub = self.root / 'sub'
+        sub.mkdir()
+        self.cmd(*args, *check, cwd=sub, stdin=PATCH, status=2)
+        self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
+        (self.root / 'example.txt').write_bytes(b'pending')
+        self.cmd(*args, *check, stdin=PATCH, status=2)
+        self.assertEqual(self.cmd('git', 'status', '--porcelain').strip(), 'M example.txt')
+
+    def test_apply_stdin_rejects_invalid_and_oversized_proposals_before_check(self):
+        args = (sys.executable, SCRIPT, '--apply-stdin', '--check', sys.executable, '-c',
+                "from pathlib import Path; Path('ran').touch()")
+        oversized = PATCH.replace(b'+42', b'+' + b'x' * (262145 - len(PATCH) + 2))
+        for data in (b'', PATCH + b'--check something\n', PATCH.replace(b'42', b'\xff'), oversized):
+            self.cmd(*args, stdin=data, status=2)
+            self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
 
     def test_agent_failure_or_no_changes_skips_checks(self):
         for program, status in [('sys.exit(7)', 7), ('pass', 2)]:

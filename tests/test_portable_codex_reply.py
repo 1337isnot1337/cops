@@ -11,6 +11,7 @@ import sys
 assert sys.stdin.buffer.read() == b'\xfftask\r\n\x00'
 assert sys.argv[1] == 'one arg & $literal'
 sys.stderr.buffer.write(b'child stderr\n')
+sys.stderr.buffer.flush()
 sys.stdout.buffer.write(sys.argv[2].encode())
 sys.exit(int(sys.argv[3]))
 """
