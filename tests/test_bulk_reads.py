@@ -193,7 +193,13 @@ class BulkReads(unittest.TestCase):
         pages = '\n'.join(json.dumps(page) for page in [['a\tb', 'c'], ['d\ne']])
         with patch.object(github, 'run', return_value=subprocess.CompletedProcess([], 0, pages, '')) as call:
             self.assertEqual(self.data('pr', 'files', 7, '-R', 'owner/repo')['paths'], ['a\tb', 'c', 'd\ne'])
-            self.assertIn('--paginate', call.call_args.args[0])
+            request = call.call_args.args[0]
+            self.assertEqual(request[:4], ['gh', 'api', '--paginate', 'graphql'])
+            self.assertIn('files(first:100,after:$endCursor){nodes{path} pageInfo{hasNextPage endCursor}}',
+                          request[5])
+            self.assertEqual(request[6:-2], ['-f', 'owner=owner', '-f', 'repo=repo', '-F', 'number=7'])
+            self.assertEqual(self.data('pr', 'files', 7, '-R', 'owner/repo', '--use-rest')['paths'],
+                             ['a\tb', 'c', 'd\ne'])
             self.assertIn('repos/owner/repo/pulls/7/files?per_page=100', call.call_args.args[0])
 
     def test_grouped_rows_preserve_order_states_and_pending_exit(self):

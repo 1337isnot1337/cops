@@ -8,7 +8,20 @@ from urllib.parse import quote, urlencode
 
 from cops import CopsError, emit, positive_int, run
 from cops_brief import brief_paths, check_lines, step_lines
-from cops_github import compact_parser, emit_rows, gh_json, read_issue, tsv_cell
+from cops_github import compact_parser, emit_rows, gh_json, graphql_location, read_issue, tsv_cell
+
+
+PR_PATHS_QUERY = (
+    'query($owner:String!,$repo:String!,$number:Int!,$endCursor:String){'
+    'repository(owner:$owner,name:$repo){pullRequest(number:$number){'
+    'files(first:100,after:$endCursor){nodes{path} pageInfo{hasNextPage endCursor}}}}}'
+)
+PR_PATHS_FILTER = '.data.repository.pullRequest.files.nodes | map(.path) | @json'
+PR_COUNT_QUERY = (
+    'query($owner:String!,$repo:String!,$number:Int!){'
+    'repository(owner:$owner,name:$repo){pullRequest(number:$number){changedFiles}}}'
+)
+PR_COUNT_FILTER = '.data.repository.pullRequest.changedFiles'
 
 # name, gh field, optional projection within the field
 FIELDS = {
@@ -62,7 +75,10 @@ def add_github_reads(sub, domain):
             ('reviews', 'reviewers, states and submission times', pr_reviews),
             ('checks', 'check names, buckets and states', pr_checks),
         ]:
-            parser(name, description, handler).add_argument('number', type=positive_int)
+            p = parser(name, description, handler)
+            p.add_argument('number', type=positive_int)
+            if name == 'files':
+                p.add_argument('--use-rest', action='store_true', help='use REST for hosts without GraphQL')
         p = parser('find-head', 'PR numbers, states and titles for an exact head branch', pr_find_head)
         p.add_argument('branch')
         p.add_argument('-n', '--limit', type=positive_int, default=30)
@@ -215,8 +231,20 @@ def api_repo(args):
 
 
 def pr_files(args):
-    endpoint = f'{api_repo(args)}/pulls/{args.number}/files?per_page=100'
-    return api_paths(args, endpoint, '[.[].filename] | @json')
+    repo = api_repo(args)
+    if args.use_rest or args.number > 2**31 - 1:
+        return api_paths(args, f'{repo}/pulls/{args.number}/files?per_page=100', '[.[].filename] | @json')
+    variables = [*graphql_location(args), '-F', f'number={args.number}']
+    # A local --jq filter on REST still downloads every patch. Select only
+    # the requested fields at GitHub, and keep saves and matches exhaustive.
+    if args.command == 'paths' and args.limit == 0 and not args.match and not getattr(args, 'save', None):
+        result = run(['gh', 'api', 'graphql', '-f', 'query=' + PR_COUNT_QUERY, *variables, '--jq', PR_COUNT_FILTER])
+        count = json.loads(result.stdout)
+        if type(count) is not int or count < 0:
+            raise CopsError('expected a GitHub changed file count')
+        emit(args, dict(paths=[], total=count), [f"{count} {'path' if count == 1 else 'paths'}"])
+        return 0
+    return api_paths(args, 'graphql', PR_PATHS_FILTER, '-f', 'query=' + PR_PATHS_QUERY, *variables)
 
 
 def commit_files(args):
@@ -226,14 +254,23 @@ def commit_files(args):
     return api_paths(args, endpoint, '[.files[].filename] | @json')
 
 
-def api_paths(args, endpoint, projection):
-    result = run(['gh', 'api', '--paginate', endpoint, '--jq', projection])
-    paths = [path for page in result.stdout.split('\n') if page for path in json.loads(page)]
+def api_paths(args, endpoint, projection, *fields):
+    result = run(['gh', 'api', '--paginate', endpoint, *fields, '--jq', projection])
+    if not result.stdout or result.stdout.isspace():
+        raise CopsError('expected a GitHub file list')
+    paths = []
+    for line in result.stdout.split('\n'):
+        if not line:
+            continue
+        page = json.loads(line)
+        if not isinstance(page, list) or not all(isinstance(p, str) and p and '\0' not in p for p in page):
+            raise CopsError('expected a GitHub file list')
+        paths.extend(page)
     if args.command == 'paths':
         return brief_paths(args, paths, limited=len(paths) >= 3000)
     if paths or getattr(args, 'json', False) or getattr(args, 'save', None):
         summary = {'paths': paths}
-        lines = [tsv_cell(path) for path in paths]
+        lines = [] if getattr(args, 'json', False) else [tsv_cell(path) for path in paths]
         if len(paths) >= 3000:
             summary['possibly_incomplete'] = True
             lines.append('[GitHub file limit reached]')

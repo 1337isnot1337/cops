@@ -301,16 +301,18 @@ static int view_error(int fd, const char *const cmd[]) {
 static json_t *view_pages(const char *p, size_t size) {
     json_auto_t *result = json_array();
     const char *end = p + size;
+    bool seen = false;
     while (p < end) {
         const char *line = memchr(p, '\n', (size_t)(end - p));
         if (!line) line = end;
         if (line != p) {
             json_auto_t *page = json_loadb(p, (size_t)(line - p), JSON_ALLOW_NUL, NULL);
             if (!json_is_array(page) || json_array_extend(result, page)) return NULL;
+            seen = true;
         }
         p = line + (line < end);
     }
-    return json_incref(result);
+    return seen ? json_incref(result) : NULL;
 }
 
 /* json_loadfd can issue one read per byte. The private capture is already
@@ -319,7 +321,7 @@ static json_t *view_document(int fd, bool pages) {
     const int flags = JSON_DECODE_ANY | JSON_ALLOW_NUL;
     struct stat st;
     if (fstat(fd, &st) || st.st_size < 0 || st.st_size > 32 * 1024 * 1024) return NULL;
-    if (!st.st_size) return pages ? json_array() : NULL;
+    if (!st.st_size) return NULL;
     size_t size = (size_t)st.st_size;
     char local[4096];
     if (size <= sizeof(local)) {

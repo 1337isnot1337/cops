@@ -324,6 +324,7 @@ def add_brief_reads(commands):
             p.add_argument('-s', '--skip', type=page_number, help='skip N matches, show 40 unless -n is set')
         if name == 'paths':
             p.add_argument('source', type=path_source, metavar='PR|@REF')
+            p.add_argument('--use-rest', action='store_true', help='use REST for PRs on hosts without GraphQL')
         elif name == 'tree':
             p.add_argument('rev', nargs='?', default='HEAD', metavar='REV')
             p.set_defaults(read='tree-files')

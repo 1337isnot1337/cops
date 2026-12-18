@@ -91,7 +91,7 @@ class BriefReads(unittest.TestCase):
         ) as call:
             for source, endpoint in [('12', 'pulls/12/files'), ('@42', 'commits/42')]:
                 with self.subTest(source=source):
-                    code, out, err = self.cli('paths', source, '/2999', '-R', 'a/b', '--json')
+                    code, out, err = self.cli('paths', source, '/2999', '-R', 'a/b', '--json', '--use-rest')
                     self.assertEqual(code, 0, err)
                     self.assertEqual(json.loads(out), {'paths': ['dir/2999'], 'possibly_incomplete': True})
                     self.assertIn('repos/a/b/' + endpoint + '?per_page=100', call.call_args.args[0])

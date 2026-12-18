@@ -84,7 +84,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `24 FILE [RANGE ...]` | Consecutive identical log lines with source coordinates. Combine ranges; `+N` gives the first unread selected line. |
 | `27 NAME[,NAME...] FILE...` | Python definitions with exact line ranges and decorators. A bare name finds all matches; use `Class.method` to select one. Text previews long bodies. `527` returns full source. For already-known ranges, `sed` or `11` avoids parsing. |
 | `25 LOG` | Innermost recorded location, exception headline and first displayed source line. Use `20 LOG` for the headline and location alone. |
-| `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. Add `-n20` for a total and the first 20 matches. The file limit warning applies to the original list. |
+| `12 1192 [TEXT]` | Paths changed by a PR, optionally containing a literal substring. Add `-n20` for the total and first 20 matches. `12 1192 -n0` requests only the count. Use `--use-rest` if GraphQL is unavailable. |
 | `12 @main [TEXT]` | Paths changed by a remote commit, tag or branch tip. Use `@` before the ref, including a SHA. |
 | `13 [REV] [TEXT]` | File paths in a local Git tree. `13 HEAD .lean -s10 -n5` shows matches 11–15. On both `12` and `13`, `-n0` gives just the count and `--save FILE` retains all matches. |
 | `14 1192 [BUCKET]` | Check names and states. Select `fail`, `pending`, `cancel`, `pass` or `skipping`. A numeric prefix gives the number of consecutive identical checks. The command preserves the native check exit status. |
@@ -199,7 +199,7 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 | `76 NUMBER -cu -n2 -m160` | Total, permalinks and two recent comment previews of up to 160 characters. `--save FILE` keeps the complete fetched comments. |
 | `79 OWNER/REPO NUMBER [-n N] [-m N]` | Issue details and recent comments with a configurable body preview. |
 | `90 NUMBER` | Full pull request body. |
-| `93 NUMBER` | Changed paths across the pages returned by GitHub’s pull request files endpoint. |
+| `93 NUMBER` | Changed PR paths across every page. Requests only names by default. Use `--use-rest` if GraphQL is unavailable. |
 | `94 NUMBER` | Reviewer, state and submission time per review returned by `gh pr view`. |
 | `92 NUMBER` | Base and head branch names. |
 | `91 NUMBER` | Full head commit ID. |

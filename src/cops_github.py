@@ -73,14 +73,18 @@ def add_github_parsers(commands):
         p.set_defaults(handler=actions_run, watch=watch)
 
 
-def read_issue(args, query, *variables):
+def graphql_location(args):
     location = ['-F', 'owner={owner}', '-F', 'repo={repo}']
     if args.repo is not None:
         owner, sep, name = args.repo.partition('/')
         if not sep or not owner or not name or '/' in name:
             raise CopsError('repository must be OWNER/REPO')
         location = ['-f', 'owner=' + owner, '-f', 'repo=' + name]
-    reply = json.loads(run(['gh', 'api', 'graphql', '-f', 'query=' + query, *location,
+    return location
+
+
+def read_issue(args, query, *variables):
+    reply = json.loads(run(['gh', 'api', 'graphql', '-f', 'query=' + query, *graphql_location(args),
                             '-F', f'number={args.number}', *variables]).stdout)
     if not isinstance(reply, dict):
         raise CopsError('expected a GitHub issue response')

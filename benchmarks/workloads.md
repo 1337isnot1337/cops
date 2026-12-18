@@ -119,6 +119,21 @@ Using `52 --prompt --compact` instead of `52 --prompt` for the three release tas
 
 The [Python-only archive](../docs/portable.md) at `3eedecd` is 125,274 bytes with the measured compression settings. A full ZIP of the public tree at `abed89c` is 1,323,105 bytes. Transferring only the portable distribution saves 90.5% against that reference if the recipient does not need the other files. The ZIP includes the checked task helper and a worker index. It excludes tests, benchmarks and native code. It does not change the size of a Git clone.
 
+## GitHub response sizes
+
+The previous PR paths command filtered the response in `gh` after downloading the full file records, including patches. Commands `12` and `93` now ask for filenames with [GraphQL pagination](https://cli.github.com/manual/gh_api). A count with no filter or save can request only `changedFiles`. `--use-rest` selects the previous endpoint.
+
+| PR | Paths | Full records (bytes) | Paths (bytes) | Count (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| [COPS #1](https://github.com/1337isnot1337/cops/pull/1) | 5 | 41,001 | 280 | 58 |
+| [COPS #2](https://github.com/1337isnot1337/cops/pull/2) | 2 | 2,562 | 173 | 58 |
+| [COPS #3](https://github.com/1337isnot1337/cops/pull/3) at `7664f9d` | 95 | 613,789 | 3,532 | 59 |
+| [python-dotenv #154](https://github.com/theskumar/python-dotenv/pull/154) | 15 | 11,660 | 503 | 59 |
+
+All four lists matched in order, including six renames in python-dotenv. Across these snapshots, the path reads reduced decoded JSON from 669,012 to 4,488 bytes (99.3%). Actual network usage depends on compression, requests and headers. A count is less informative than a list. The sizes above exclude HTTP overhead and the benchmark’s extra checks for changes to each PR.
+
+Run `python benchmarks/github_paths.py --live` with authenticated `gh` to query the current PRs. The [recorded revisions and path digests](results/github-paths.json) identify the snapshots. Later pushes and base branch updates can change the results.
+
 ## Process and transport measurements
 
 [Raw medians](results/workloads.jsonl) compare public source `abed89c` with the optimized checkout on a shared Linux x86-64 host running Python 3.14. Each case runs one warm-up per checkout and seven timed repetitions per side with alternating order. Every command must return zero with empty stderr and matching output. For the whole-file case the harness compares the visible prefix, footer and the SHA-256 of the full artifact, ignoring the random filename. Results include process launch. The small C launcher records elapsed time, user plus system CPU time and peak resident memory for each child with `wait4`. Server work and interpreter-independent shell setup are outside these counters.
