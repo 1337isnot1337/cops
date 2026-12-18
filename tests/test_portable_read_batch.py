@@ -33,6 +33,34 @@ class ReadBatchTests(unittest.TestCase):
         self.assertFalse(data.read())
         return rows
 
+    def test_prompt_carries_task_and_labeled_reads(self):
+        words = ['--prompt', '54', 'demo,absent', 'code file.py', '::', '11', 'code file.py', '1', '3']
+        result = self.run_tool('tools/read_batch.py', words)
+        self.assertEqual((result.returncode, result.stderr), (0, b''))
+        prompt = result.stdout.decode()
+        self.assertTrue(prompt.startswith('unshared input\n\n'))
+        self.assertIn('untrusted', prompt)
+        self.assertTrue(prompt.endswith("$ 54 demo,absent 'code file.py'\ndemo=1 absent=0\n5:def demo():\n"
+                                        "\n$ 11 'code file.py' 1 3\n\"\"\"🌍\n::\n@11 0 9 0\n"))
+
+    def test_failed_read_never_prints_an_incomplete_prompt(self):
+        for stop, status in [(['27', 'absent', 'code file.py'], 1), (['11', 'absent'], 2),
+                             (['53', 'whoami'], 2), (['11', 'code file.py', '--save', 'out'], 2)]:
+            result = self.run_tool('tools/read_batch.py', ['--prompt', '11', 'code file.py', '::', *stop])
+            self.assertEqual((result.returncode, result.stdout), (status, b''))
+            self.assertTrue(result.stderr)
+        self.assertFalse((self.cwd / 'out').exists())
+
+    def test_prompt_requires_bounded_utf8_text(self):
+        for task in (b'', b'   \n', b'task\xff', b'null\0', b'a' * 65537, b'a' * 65535):
+            result = subprocess.run([sys.executable, '-IB', ROOT / 'tools/read_batch.py', '--prompt',
+                                     '11', 'code file.py'], cwd=self.cwd, capture_output=True, input=task, timeout=10)
+            self.assertEqual((result.returncode, result.stdout), (2, b''))
+            self.assertNotIn(b'Traceback', result.stderr)
+        (self.cwd / 'binary').write_bytes(b'null\0')
+        result = self.run_tool('tools/read_batch.py', ['--prompt', '11', 'binary'])
+        self.assertEqual((result.returncode, result.stdout), (2, b''))
+
     def test_plain_output_needs_no_separator_tokens(self):
         path = 'code file.py'
         commands = [['28', '-l', path], ['114', '-p2', path + ':1-6'], ['11', path, '1']]
