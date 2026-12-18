@@ -105,6 +105,23 @@ class ExtensionTests(unittest.TestCase):
         self.assertIn('hostname', data['remote'])
         self.assertEqual(json.loads(saved.read_text())['values']['text'], 'x' * 4000)
         self.assertFalse((self.root / '.local/lib/cops').exists())
+        log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
+        wire = log.read_bytes()
+        self.assertIn('cops_zlib', json.loads(wire))
+        self.assertEqual(cops_remote.worker_packet(wire)['raw'], json.loads(saved.read_bytes()))
+
+    def test_worker_keeps_incompressible_response_plain(self):
+        import random
+        alphabet = ''.join(c for c in map(chr, range(32, 127)) if c not in '"\\')
+        text = ''.join(random.Random(71).choices(alphabet, k=4000))
+        source = self.root / 'random.json'
+        source.write_text(json.dumps({'text': text}))
+        result = self.invoke('503', source, 'text', '--host', 'fixture', '--chars', '5000')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log, = (self.root / 'state/cops/ssh').glob('*/stdout.log')
+        wire = log.read_bytes()
+        self.assertNotIn('cops_zlib', json.loads(wire))
+        self.assertEqual(cops_remote.worker_packet(wire)['result']['values']['text'], text)
 
     def test_worker_large_fields_are_not_limited_by_one_exec_argument(self):
         import random
@@ -115,7 +132,7 @@ class ExtensionTests(unittest.TestCase):
         script = cops_remote.worker_script(args)
         result = subprocess.run(['bash', '-s'], input=script, capture_output=True, env=self.env, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr[:200])
-        packet = json.loads(result.stdout)
+        packet = cops_remote.worker_packet(result.stdout)
         self.assertEqual(packet['result']['values'], {key: 42})
         self.assertEqual(packet['lines'], [])
 
@@ -248,7 +265,7 @@ esac""",
                 result = subprocess.run(['/bin/bash', '-s'], input=script, capture_output=True,
                                         env={**self.env, 'PATH': str(self.bin)}, timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr[:200])
-                self.assertEqual(json.loads(result.stdout)['result'][key], expected)
+                self.assertEqual(cops_remote.worker_packet(result.stdout)['result'][key], expected)
 
     def test_remote_job_exit_and_read_errors(self):
         source = self.root / 'result.json'; source.write_text('{"status":"cancelled"}')

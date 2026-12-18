@@ -265,7 +265,7 @@ def send(result,lines,raw):
         packet['raw']={**raw,'remote':identity}
     text=json.dumps(packet,ensure_ascii=False,allow_nan=False,separators=(',',':'))
     data=text.encode('utf-8','backslashreplace')
-    if len(data)>=8192:
+    if len(data)>=768:
         blob=zlib.compress(data,1)
         if 4*((len(blob)+2)//3)+16<len(data):
             data=b'{"cops_zlib":"'+base64.b64encode(blob)+b'"}'

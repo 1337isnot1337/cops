@@ -1,0 +1,35 @@
+{
+  "threshold_bytes": [
+    8192,
+    768
+  ],
+  "trials": 20,
+  "python": "3.14.10",
+  "zlib": "1.4",
+  "cases": [
+    {
+      "command": "job watch run.json --save snapshot.json --json",
+      "records": 60,
+      "reply_bytes": [
+        63339,
+        26196
+      ],
+      "median_cpu_ms": [
+        4.4784,
+        9.1416
+      ]
+    },
+    {
+      "command": "service log worker -n50",
+      "records": 1,
+      "reply_bytes": [
+        4465,
+        973
+      ],
+      "median_cpu_ms": [
+        0.0985,
+        0.2022
+      ]
+    }
+  ]
+}

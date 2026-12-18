@@ -74,7 +74,7 @@ build/hash.so: native/hash.c native/lines.inc Makefile
 
 # Every Python edit regenerates the CLI table. If its contents are unchanged
 # and all native inputs and the executable still match, skip compilation.
-build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | $(MAIL_PLUGIN) $(HASH_PLUGIN)
+build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | build/worker-index.json $(MAIL_PLUGIN) $(HASH_PLUGIN)
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp" "$$tmp.sha256"' EXIT; \
 	if test "$?" = build/commands.inc && test -x "$@" && test -f "$@.sha256" && \
 	   sha256sum $^ "$@" | cmp -s "$@.sha256" -; then touch "$@"; exit 0; fi; \
