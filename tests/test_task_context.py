@@ -156,6 +156,85 @@ class BriefTests(unittest.TestCase):
         self.assertIn('legacy = 1', prompt)
         self.assertNotIn('# omit', prompt)
 
+    def test_related_follows_names_used_by_large_module_excerpts(self):
+        source = self.root / 'src/project'
+        (source / '__init__.py').write_bytes(
+            b'from .dispatch import publish\nfrom .other import independent\n' + b'# unused export\n' * 40)
+        (source / 'dispatch.py').write_bytes(
+            b'from ._writer import open_data as start\nfrom .other import independent\n'
+            b'def publish():\n    return start()\n' + b'# large\n' * 2200)
+        (source / '_writer.py').write_bytes(
+            b'class Writer:\n    def commit(self):\n        return "indexed writer"\n'
+            b'def open_data():\n    return Writer()\n' + b'# large\n' * 200)
+        (source / 'other.py').write_bytes(b'def independent():\n    return "unrelated"\n')
+        self.cmd('git', 'add', 'src/project')
+        (source / '_writer.py').write_bytes(b'PRIVATE_UNSTAGED_OVERRIDE')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.dispatch.publish')
+        prompt = self.cmd(*args)
+        for part in ('from .dispatch import publish', 'return start()', 'return Writer()', 'indexed writer'):
+            self.assertIn(part, prompt)
+        for part in ('unused export', 'unrelated', 'PRIVATE_UNSTAGED_OVERRIDE'):
+            self.assertNotIn(part, prompt)
+        self.assertIn('unrelated', self.cmd(*args, '--include', 'src/project/other.py'))
+
+    def test_inferred_project_file_includes_runtime_and_test_constraints(self):
+        config = ('[project]\nname = "tool"\nrequires-python = ">=3.10"\n'
+                  '[tool.packaging]\n' + '# packaging details\n' * 60 +
+                  '[tool.pytest.ini_options]\naddopts = "-ra"\n')
+        (self.root / 'pyproject.toml').write_bytes(config.replace('\n', '\r\n').encode())
+        self.cmd('git', 'add', 'pyproject.toml')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.foo')
+        prompt = self.cmd(*args)
+        self.assertIn('@@ pyproject.toml (selected lines, partial)', prompt)
+        self.assertIn('requires-python = ">=3.10"', prompt)
+        self.assertIn('addopts = "-ra"', prompt)
+        self.assertNotIn('packaging details', prompt)
+        self.assertIn('packaging details', self.cmd(*args, '--include', 'pyproject.toml'))
+        example = ('[project]\nname = "tool"\ndescription = """\n[tool.pytest.ini_options]\n'
+                   'addopts = "example"\n' + 'filler ' * 160 + '\n"""\n')
+        (self.root / 'pyproject.toml').write_bytes(example.encode())
+        self.cmd('git', 'add', 'pyproject.toml')
+        self.assertNotIn('addopts = "example"', self.cmd(*args))
+
+    def test_inferred_imports_preserve_module_bindings_and_ignore_unrelated_methods(self):
+        source = self.root / 'src/project'
+        (source / 'dispatch.py').write_bytes(
+            b'from . import backend as mod\nfrom .backend import helper\nfrom ._io import emit\n'
+            b'def publish():\n    return mod.flush(), emit()\n' + b'# large\n' * 2200)
+        (source / 'backend.py').write_bytes(b'def flush(): return 1\ndef helper(): pass\n')
+        (source / '_io.py').write_bytes(
+            b'def emit(): return 123\nclass Another:\n    def emit(self): return 999\n' + b'# large\n' * 200)
+        self.cmd('git', 'add', 'src/project')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related',
+                          'project.dispatch.publish')
+        self.assertIn('def flush(): return 1', prompt)
+        self.assertIn('def emit(): return 123', prompt)
+        self.assertNotIn('return 999', prompt)
+
+    def test_whole_module_keeps_a_dependency_unused_by_an_excerpt(self):
+        source = self.root / 'src/project'
+        (source / 'dispatch.py').write_bytes(
+            b'from .other import skip\nfrom ._io import emit\n'
+            b'def publish(): return emit()\n' + b'# large\n' * 2200)
+        (source / 'view.py').write_bytes(b'from .other import skip\ndef render(): return skip()\n')
+        (source / 'other.py').write_bytes(b'def skip(): return "retained"\n')
+        (source / '_io.py').write_bytes(b'def emit(): return 123\n' + b'# large\n' * 200)
+        self.cmd('git', 'add', 'src/project')
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related',
+                          'project.dispatch.publish project.view')
+        self.assertIn('def skip(): return "retained"', prompt)
+
+    def test_related_guide_keeps_headings_and_nearby_insertion_points(self):
+        guide = ('start\n' * 20 + 'before\n## Running\nafter\n' + 'more\n' * 500 +
+                 'Examples\n~~~~~~~~\nnew example\n' + 'end\n' * 20)
+        (self.root / 'docs/foo.md').write_bytes(guide.encode())
+        self.cmd('git', 'add', 'docs/foo.md')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.foo')
+        text = self.cmd(*args)
+        self.assertIn('before\n## Running\nafter', text)
+        self.assertIn('Examples\n~~~~~~~~\nnew example', text)
+        self.assertNotIn('more\n' * 10, text)
+
     def test_excerpt_prefers_named_declarations_and_keeps_decorators(self):
         name = 'src/project/stream.py'
         source = ('class Writer:\n'

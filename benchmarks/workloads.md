@@ -108,14 +108,21 @@ Each group passed 228 independent checks and 15,354 upstream tests across both r
 
 The [automatic selection replay](related.py) removes the list of paths and symbols from the initial task, uses `--related -c40000` and measures the entire prompt. The [file lists](results/related.json) include all 26 paths from the manually prepared requests. A selected path can contribute only an outline or an excerpt. The selector was developed on these fixtures. Matching a path does not establish that the agent has enough information to edit it.
 
-| Initial request in `o200k_base` | Hand-picked | Automatic |
-| --- | ---: | ---: |
-| wheel | 8,678 | 8,213 |
-| packaging | 4,900 | 5,939 |
-| python-dotenv | 9,200 | 9,753 |
-| Click | 5,403 | 8,325 |
+| Initial request in `o200k_base` | Hand-picked | Automatic, frozen for live trials | [Revised automatic](results/related-scoped.json) |
+| --- | ---: | ---: | ---: |
+| wheel | 8,678 | 8,213 | 7,647 |
+| packaging | 4,900 | 5,939 | 5,413 |
+| python-dotenv | 9,200 | 9,753 | 9,753 |
+| Click | 5,403 | 8,325 | 6,566 |
+| Total | 28,181 | 32,230 | 29,379 |
 
-The automatic prompts cost 14.4% more in total, before any model calls. The manual measurement assumes a caller already knows the targets and charges for the hints. It excludes any cost of finding them. To reproduce the comparison, run `python benchmarks/related.py FIXTURES` with all four clean indexed source trees and both tokenizer ranks cached.
+The revised selector cut the first request by 8.8% across the four projects. It costs 4.3% more than manual selection, down from 14.4%. The manual measurement charges for supplied hints and excludes the cost of finding them. Both automatic versions retained all 26 target paths. In Click, following names used inside Python excerpts and their local dependencies raised coverage from 3 to 11 of the 11 [selected definition bodies](selected_context.py).
+
+We also replayed the edits from 22 independently graded shell submissions across wheel, packaging and python-dotenv. These were all six submissions from each of the matched, compact and checked comparisons, then the first four shell submissions from the patch comparison. We required the original text in the same file plus two adjacent lines on each side where available. For insertions we used the lines either side of the insertion and their neighbors. We excluded 45 new files.
+
+Both selectors included all 280 source edits. The frozen version covered 55 of 80 documentation edits. Showing short guides in full and including nearby lines at headings recovered the remaining 25. These edits guided the change. Coverage on them measures how much existing source is available for editing. It cannot establish the cost or correctness of future model runs.
+
+To reproduce the prompt comparison, run `python benchmarks/related.py FIXTURES` with all four clean indexed source trees and both tokenizer ranks cached. The [live study](long-workflows.md) retains the original version for every automatic pair.
 
 ### A caller reading the verification log
 

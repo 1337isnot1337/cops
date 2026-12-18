@@ -55,18 +55,18 @@ def parse_python(body):
         return ast.parse(body)
 
 
-def python_definitions(body):
+def python_definitions(body, parse=parse_python):
     from cops_symbol import definition_nodes
-    return sorted(definition_nodes(parse_python(body)), key=lambda item: item[1].lineno)
+    return sorted(definition_nodes(parse(body)), key=lambda item: item[1].lineno)
 
 
-def definition_spans(path, body, lines, terms, inferred):
+def definition_spans(path, body, lines, terms, inferred, parse):
     """Prefer declarations. For a concept without a declaration, find its containing functions."""
     import ast
     import re
     from cops import CopsError
     try:
-        nodes = python_definitions(body)
+        nodes = python_definitions(body, parse)
     except (SyntaxError, ValueError, RecursionError, OverflowError):
         if inferred:
             return []
@@ -79,7 +79,6 @@ def definition_spans(path, body, lines, terms, inferred):
     words = {term: re.compile(r'\b' + re.escape(term) + r'\b') for term in terms - exact}
     found = set()
     parts = []
-    last = 0
     for name, node in nodes:
         start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
         end = node.end_lineno
@@ -91,24 +90,28 @@ def definition_spans(path, body, lines, terms, inferred):
             hits.update(term for term, pattern in words.items() if pattern.search(source))
         if hits:
             found.update(hits)
-            if start <= last:
-                continue
             parts.append((start, end, name))
-            last = end
     if found != terms:
         missing = ', '.join(sorted(terms - found))
         raise CopsError(f'no matching Python definitions in {path!r} for {missing}')
     return parts
 
 
-def indexed_excerpt(path, body, terms, *, inferred=False):
-    """Combine explicit line ranges and declarations in original file order."""
-    from cops import CopsError
+def source_lines(body):
     lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
     if not lines[-1]:
         lines.pop()
-    names = terms if inferred else {t for t in terms if t[0].isidentifier()}
-    spans = definition_spans(path, body, lines, names, inferred) if names else []
+    return lines
+
+
+def indexed_excerpt(path, body, terms, *, inferred=None, parse=parse_python):
+    """Combine explicit line ranges and declarations in original file order."""
+    from cops import CopsError
+    lines = source_lines(body)
+    names = terms if inferred is not None else {t for t in terms if t[0].isidentifier()}
+    spans = definition_spans(path, body, lines, names, inferred is not None, parse) if names else []
+    if inferred is not None:
+        inferred.update(name for _, _, name in spans)
     label = 'Python definitions'
     if names != terms:
         from cops_lookup import location
@@ -130,14 +133,22 @@ def indexed_excerpt(path, body, terms, *, inferred=False):
                 start, end = first, max(last, end)
             merged.append((start, end, ''))
         spans = merged
+    return render_spans(lines, spans), label
+
+
+def render_spans(lines, spans):
     parts = []
+    last = 0
     for start, end, name in spans:
+        if start <= last:
+            continue
+        last = end
         header = (name + ' ' if name else '') + f'L{start}-{end}'
         parts.append('\n'.join([header, *lines[start - 1:end]]))
-    return '\n\n'.join(parts), label
+    return '\n\n'.join(parts)
 
 
-def python_outline(body, limit):
+def python_outline(body, limit, parse=parse_python):
     """Read declarations and short test fixtures without importing project code."""
     import ast
     from cops_source import python_symbols
@@ -145,7 +156,7 @@ def python_outline(body, limit):
     rows = []
     lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
     try:
-        for name, node in python_definitions(body):
+        for name, node in python_definitions(body, parse):
             start, end = node.lineno, node.end_lineno
             symbol = next(python_symbols([(name, start, end, node)], None, ''))
             signature = symbol['signature']
@@ -243,13 +254,9 @@ def index_entries(paths=()):
             raise CopsError(f'git ls-files: {reason or "incomplete index listing"}')
 
 
-def local_imports(path, data, keywords):
-    """Follow static imports inside a source tree without running project code."""
+def local_imports(path, tree):
+    """Yield local module paths, bound names and their original import statements."""
     import ast
-    try:
-        tree = parse_python(data.decode())
-    except (SyntaxError, ValueError, RecursionError, OverflowError):
-        return
     folder = path.split('/')[:-1]
     for node in tree.body:
         if isinstance(node, ast.Import):
@@ -257,7 +264,7 @@ def local_imports(path, data, keywords):
                 parts = alias.name.split('.')
                 if len(parts) > 1 and parts[0] in folder:
                     prefix = folder[:folder.index(parts[0])]
-                    yield '/'.join(prefix + parts), parts[-1].casefold() in keywords
+                    yield '/'.join(prefix + parts), parts[-1], None, node
         if not isinstance(node, ast.ImportFrom):
             continue
         if node.level:
@@ -274,11 +281,10 @@ def local_imports(path, data, keywords):
             if module == '*':
                 continue
             stem = '/'.join([*prefix, *module.split('.')])
-            named = (alias.asname or alias.name).casefold() in keywords
-            yield stem, named
+            yield stem, alias.asname or alias.name, alias.name if node.module else None, node
 
 
-def related_files(selected, blobs, keywords, limit, blob_limit):
+def related_files(selected, blobs, keywords, limit, blob_limit, parse):
     """Prefer likely edit targets and shared dependencies to test bodies."""
     from collections import Counter
     from cops_review import review_blobs
@@ -308,8 +314,12 @@ def related_files(selected, blobs, keywords, limit, blob_limit):
         for path, oid in sources:
             if oid in blobs:
                 modules = {}
-                for stem, named in local_imports(path, blobs[oid], keywords):
-                    modules[stem] = named or modules.get(stem, False)
+                try:
+                    tree = parse(blobs[oid].decode())
+                except (SyntaxError, ValueError, RecursionError, OverflowError):
+                    continue
+                for stem, name, _, _ in local_imports(path, tree):
+                    modules[stem] = name.casefold() in keywords or modules.get(stem, False)
                 for stem, named in modules.items():
                     # Count each distinct importer once. A shared dependency
                     # outranks a name mentioned by only one module.
@@ -342,6 +352,152 @@ def related_files(selected, blobs, keywords, limit, blob_limit):
         if not sources:
             break
     return selected
+
+
+def python_neighbors(nodes, names):
+    """Include constructed classes and methods working on the same instance state."""
+    import ast
+    from collections import defaultdict
+
+    def reads(node):
+        return {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name) and n.value.id == 'self' and isinstance(n.ctx, ast.Load)}
+
+    extra, methods = set(), set()
+    shared = defaultdict(set)
+    for name in names:
+        node = nodes[name]
+        calls = (n.func.id for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name))
+        extra.update(key for key in calls if isinstance(nodes.get(key), ast.ClassDef))
+        parent, dot, _ = name.rpartition('.')
+        if dot:
+            used = reads(node)
+            called = {parent + '.' + attr for attr in used} & nodes.keys()
+            if called:
+                shared[parent].update(used)
+                methods.update(called)
+    for key in methods:
+        shared[key.rpartition('.')[0]].update(reads(nodes[key]))
+    if shared:
+        for key, other in nodes.items():
+            fields = shared.get(key.rpartition('.')[0])
+            if fields and not fields.isdisjoint(reads(other)):
+                extra.add(key)
+    return names | extra | methods
+
+
+def scope_imports(files, data, dependencies, inferred, parse):
+    """Trade unused dependencies for definitions actually referenced from inferred excerpts."""
+    import ast
+    from cops import CopsError
+    from cops_symbol import definition_nodes
+    imports = {}
+    keep = {path: names.copy() for path, names in inferred.items()}
+    try:
+        for path, names in inferred.items():
+            tree = parse(data[path].decode())
+            used = {n.id for key, node in definition_nodes(tree) if key in names
+                    for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+            for stem, binding, original, _ in local_imports(path, tree):
+                target = stem + '.py'
+                if target not in dependencies and target not in inferred:
+                    continue
+                names = imports.setdefault(target, set())
+                # A module or star import can reference arbitrary members.
+                if not original or binding in used or original == '*':
+                    names.add(original or '*')
+        if not any(imports.values()):
+            return files
+
+        # A whole module can need names unused by a neighboring excerpt.
+        whole = {item['path'] for item in files if 'partial' not in item}
+        for item in files:
+            path = item['path']
+            if path in whole and path.endswith('.py') and not path.endswith('/__init__.py'):
+                for stem, _, _, _ in local_imports(path, parse(item['text'])):
+                    target = stem + '.py'
+                    if target in whole or not imports.get(target):
+                        imports.pop(target, None)
+
+        out = []
+        for item in files:
+            path = item['path']
+            if path in imports or path in keep:
+                names = imports.get(path, set()) | keep.get(path, set())
+                if not names:
+                    continue
+                body = data[path].decode()
+                definitions = python_definitions(body, parse)
+                nodes = dict(definitions)
+                if names <= nodes.keys():
+                    keep[path] = names
+                    # Importing "write" must not select every class's write method.
+                    wanted = python_neighbors(nodes, names)
+                    spans = ((node.decorator_list[0].lineno if node.decorator_list else node.lineno,
+                              node.end_lineno, name) for name, node in definitions if name in wanted)
+                    text = render_spans(source_lines(body), spans)
+                    item = dict(path=path, text=text, partial='Python definitions')
+            out.append(item)
+        # When the package re-exports these definitions, retain their public bindings.
+        exports = {path: {name.partition('.')[0] for name in names} for path, names in keep.items()}
+        for i, item in enumerate(out):
+            path = item['path']
+            if path.endswith('/__init__.py') and path not in keep:
+                body = data[path].decode()
+                lines = {f'{node.lineno}-{node.end_lineno}' for stem, _, name, node in
+                         local_imports(path, parse(body)) if name in exports.get(stem + '.py', ())}
+                if lines:
+                    text, label = indexed_excerpt(path, body, lines)
+                    out[i] = dict(path=path, text=text, partial=label)
+    except (SyntaxError, ValueError, RecursionError, OverflowError, CopsError):
+        return files
+    def sizes(items):
+        return sum(len(item['text']) for item in items), sum(len(item['text'].encode()) for item in items)
+
+    if any(new > old for new, old in zip(sizes(out), sizes(files))):
+        return files
+    return out
+
+
+def project_lines(body):
+    """Keep compatibility, entry points and test settings from an inferred pyproject."""
+    lines = set()
+    section = ''
+    for i, raw in enumerate(source_lines(body), 1):
+        if '"""' in raw or "'''" in raw:
+            break  # An apparent section inside a multiline string can be example text.
+        line = raw.strip()
+        if line.startswith('['):
+            section = line.partition('#')[0].rstrip()
+        if section in ('[project.scripts]', '[tool.pytest.ini_options]', '[tool.pytest]'):
+            lines.add(str(i))
+        elif section == '[project]' and line.partition('=')[0].rstrip() in ('name', 'version', 'requires-python'):
+            lines.add(str(i))
+        if len(lines) > 100:
+            return set()
+    return lines
+
+
+def guide_excerpt(path, body, limit, related):
+    """Include nearby insertion points from Markdown and reStructuredText headings."""
+    import re
+    lines = source_lines(body)
+    if len(lines) <= 12:
+        return '', ''
+    if related:
+        ranges = {'1-6', '-6'}
+        for i, line in enumerate(lines, 1):
+            if re.match(r'#{1,6}\s', line) or (
+                    line and i < len(lines) and re.fullmatch(r'([=~^-])\1{2,}\s*', lines[i])):
+                ranges.add(f'{max(1, i - 3)}-{min(len(lines), i + 2)}')
+                if len(ranges) > 100:
+                    break
+        if 2 < len(ranges) <= 100:
+            text, label = indexed_excerpt(path, body, ranges)
+            if len(text) <= limit:
+                return text, label
+    text = '\n'.join([*lines[:6], '…', *lines[-6:]])
+    return (text if len(text) <= limit else ''), 'first and last six lines'
 
 
 def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False):
@@ -435,9 +591,25 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))
     blob_limit = 400000 if selectors or related else left * 4
     blobs = dict(review_blobs('.', {row[-1] for row in selected}, blob_limit, require_all=True)) if left else {}
+    inferred, dependencies = {}, set()
     if related and len(pinned) < limit:
-        selected = related_files(selected, blobs, keywords, limit, blob_limit)
+        # Share syntax between import selection, outlines and exact excerpts.
+        # Bound the retained source across all trees and discard it after this request.
+        cache = {}
+
+        def parse(body):
+            if body in cache:
+                return cache[body]
+            tree = parse_python(body)
+            if len(tree.body) < 1000 and sum(map(len, cache)) + len(body) <= 240000:
+                cache[body] = tree
+            return tree
+
+        selected = related_files(selected, blobs, keywords, limit, blob_limit, parse)
+        dependencies = {row[-2] for row in selected} - set(paths)
         paths = [row[-2] for row in selected]
+    else:
+        parse = parse_python
     for vendor, score, test, _, path, oid in selected:
         if related and (vendor or test or score > 3):
             continue
@@ -462,31 +634,40 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                 raise CopsError('selected excerpts exceed the source budget')
             files.append(dict(path=path, text=excerpt_text, partial=label))
             left -= len(excerpt_text)
+        elif (path == 'pyproject.toml' and path in dependencies and 'pyproject' not in names
+              and len(body) > 1000 and (ranges := project_lines(body))):
+            section, label = indexed_excerpt(path, body, ranges)
+            if len(section) <= left:
+                files.append(dict(path=path, text=section, partial=label))
+                left -= len(section)
         elif shorten and path.casefold().endswith('.py') and len(body) > min(left, python_limit):
             if related and not test and qualified:
-                section, label = indexed_excerpt(path, body, qualified, inferred=True)
+                matches = set()
+                section, label = indexed_excerpt(path, body, qualified, inferred=matches, parse=parse)
                 if section and len(section) <= left:
+                    inferred[path] = matches
                     files.append(dict(path=path, text=section, partial=label))
                     left -= len(section)
                     continue
-            outline = python_outline(body, min(left, 900 if related else 2400))
+            outline = python_outline(body, min(left, 900 if related else 2400), parse)
             if outline:
                 files.append(dict(path=path, text=outline, partial='Python outline'))
                 left -= len(outline)
         elif (shorten and path.casefold().endswith(('.md', '.rst'))
-              and len(body) > (min(left, 8000) if related and score == 0 else 1000)):
-            lines = body.rstrip().split('\n')
-            if len(lines) > 12:
-                excerpt = '\n'.join([*lines[:6], '…', *lines[-6:]])
-                if len(excerpt) <= min(left, 1000):
-                    files.append(dict(path=path, text=excerpt, partial='first and last six lines'))
-                    left -= len(excerpt)
+              and len(body) > (min(left, 8000 if score == 0 else 2000) if related else 1000)):
+            section, label = guide_excerpt(path, body, min(left, 1000), related)
+            if section:
+                files.append(dict(path=path, text=section, partial=label))
+                left -= len(section)
         elif len(body) <= left:
             files.append(dict(path=path, text=body))
             left -= len(body)
 
     if pinned and chars and not pinned.issubset(item['path'] for item in files):
         raise CopsError('requested paths must be UTF-8 text files within the size and character limits')
+    if inferred and not pinned:
+        data = {path: blobs[oid] for *_, path, oid in selected if oid in blobs}
+        files = scope_imports(files, data, dependencies, inferred, parse)
     return paths, files, more
 
 
