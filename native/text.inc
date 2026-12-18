@@ -100,7 +100,7 @@ static bool scope_path(const struct search_options *o, const char *path) {
  * Its header includes the last line and all selected matching line numbers. */
 struct text_window {
     char path[TEXT_LIMIT + 1];
-    json_int_t first, last, range;
+    json_int_t first, last, range, omit_through;
     struct output lines, matches;
     bool emitted, numbered;
     struct recent_page *recent;
@@ -123,13 +123,18 @@ static void text_flush(struct text_window *w, struct output *out) {
         append(out, ",\"first\":%" JSON_INTEGER_FORMAT ",\"last\":%" JSON_INTEGER_FORMAT,
                w->first, w->last);
         if (w->matches.size) append(out, ",\"matches\":[%s]", numbers);
-        append(out, ",\"lines\":[%s]}", lines);
+        append(out, ",\"lines\":[%s]", lines);
+        if (w->omit_through) append(out, ",\"omitted\":[%" JSON_INTEGER_FORMAT ",%" JSON_INTEGER_FORMAT "]",
+                                    w->last + 1, w->omit_through);
+        append(out, "}");
     } else {
         append(out, "@@%" JSON_INTEGER_FORMAT "-%" JSON_INTEGER_FORMAT, w->first, w->last);
         if (w->matches.size) append(out, ":%s", numbers);
         append(out, "\n%s", lines);
+        if (w->omit_through) append(out, "... %" JSON_INTEGER_FORMAT "-%" JSON_INTEGER_FORMAT "\n",
+                                    w->last + 1, w->omit_through);
     }
-    w->first = 0;
+    w->first = w->omit_through = 0;
     w->emitted = true;
     w->lines.size = w->matches.size = 0;
 }

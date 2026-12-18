@@ -17,6 +17,8 @@ These measurements count the command and its visible reply. They exclude model r
 
 **Long lines.** The sample covers two long JSONL files, two files with overlapping ends, one interval and a narrow CSV control. Shell prefixes without clipping marks cost 2,363 o200k_base tokens. With the same ellipses they cost 2,396. On the narrow control, adding `-W160` cost two extra tokens and saved nothing. For values beyond the prefix, use a JSON field projection or an unabridged read.
 
+On Linux, `114 -W12 -p1 long:1-4` took a median of 6.7 ms with native previews, down from 46.0 ms at `30d1976`. Median peak resident memory fell from 16,392 to 2,604 KiB. The replies were identical. We alternated builds for 16 runs each after warming both and recorded child usage with [resource_run.c](resource_run.c). The file contained 32 MiB of ASCII `x` followed by `\r\nsecond\nthird\nlast`, with no final newline.
+
 **Prompt size.** The replay selects `task_context` from the indexed `src/cops_brief.py` at `6e15872`. It verifies that the summary reports the exact UTF-8 size of the prompt. The summary identifies what was selected. Read the source too when you need to assess the code.
 
 **Checks.** Printing the formatted JSON cost 293 tokens in each encoding. Both quiet commands cost 13 on success. `53` returns a short failure preview and preserves the complete failure output in a gzip log.

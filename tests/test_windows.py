@@ -41,11 +41,11 @@ class WindowTests(unittest.TestCase):
 
     def test_preview_merges_before_splitting_and_keeps_full_save(self):
         args = ('-p2', 'a:b:1-4,4-6,9-10', 'other:1-5')
-        code, out, err = self.run_cli('114', *args, fast=False)
+        code, out, err = self.run_cli('114', *args)
         self.assertEqual((code, err), (0, b''))
         self.assertEqual(out.decode(), 'a:b\n@@1-2\nfirst\n🌐\n... 3-4\n@@5-6\n5\r\n6\n@@9-10\n9\nlast\n'
                                        'other\n@@1-2\ntest\n2\n... 3-3\n@@4-5\n4\n5\n')
-        blocks = json.loads(self.run_cli('614', *args, fast=False)[1])['blocks']
+        blocks = json.loads(self.run_cli('614', *args)[1])['blocks']
         self.assertEqual(blocks[0]['omitted'], [3, 4])
         saved = self.run_cli('614', *args, '--save', 'full.json', fast=False)
         self.assertEqual(json.loads(saved[1])['blocks'], blocks)
@@ -53,7 +53,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(full, json.loads(self.run_cli('614', '-C0', *args[1:], fast=False)[1]))
 
     def test_preview_tail_overlap_and_eof(self):
-        got = self.run_cli('114', '-p1', 'other:1-3,-3', fast=False)
+        got = self.run_cli('114', '-p1', 'other:1-3,-3')
         self.assertEqual(got, (0, b'@@1-1\ntest\n... 2-4\n@@5-5\n5\n', b''))
         code, out, err = self.run_cli('614', '-p2', 'other:1-20', fast=False)
         self.assertEqual(code, 2)
@@ -123,12 +123,38 @@ class WindowTests(unittest.TestCase):
 
     def test_preview_git_tail_preserves_next_blob(self):
         self.revisions()
+        (self.base / 'git').symlink_to(shutil.which('git'))
         args = ('614', '-G', '-p1', 'HEAD:a:b:1-6,-5', 'HEAD:file name.py:1-3')
-        code, out, err = self.run_cli(*args, fast=False)
+        code, out, err = self.run_cli(*args)
         self.assertEqual((code, err), (0, b''))
         blocks = json.loads(out)['blocks']
         self.assertEqual([r['lines'] for r in blocks], [['first'], ['last'], ['class C:'], ['        return 1']])
         self.assertEqual(blocks[0]['omitted'], [2, 9])
+        got = self.run_cli('114', '-Gp1', '-W4', 'HEAD:a:b:1-6,-5', ':file name.py:1-3')
+        self.assertEqual((got[0], got[2]), (0, b''))
+        self.assertIn('firs…\n... 2-9\n@@10-10\nlast\n', got[1].decode())
+
+    def test_preview_skips_an_oversized_middle_row_before_the_next_git_blob(self):
+        self.revisions()
+        (self.base / 'git').symlink_to(shutil.which('git'))
+        (self.base / 'wide').write_bytes(b'first\n' + b'x' * (5 * 1024 * 1024) + b'\nlast')
+        subprocess.run(['git', 'add', 'wide'], cwd=self.base, env=self.env, check=True)
+        result = self.run_cli('114', '-Gp1', ':wide:1-3', 'HEAD:file name.py:1-3')
+        self.assertEqual((result[0], result[2]), (0, b''))
+        self.assertIn(b'@@1-1\nfirst\n... 2-2\n@@3-3\nlast\n', result[1])
+        self.assertTrue(result[1].endswith(b'@@3-3\n        return 1\n'))
+
+    def test_bounded_windows_across_multibyte_and_unterminated_lines(self):
+        with (self.base / 'wide').open('wb') as log:
+            log.write('🫧βγ\r\nδβγδε\n'.encode() + b'x' * 8000000 + b'\nshort\nend\r')
+        got = self.run_cli('114', '-bW3', 'wide:1-3,-2')
+        self.assertEqual(got, (0, '🫧βγ\r\nδβγ…\nxxx…\nsho…\nend\r\n'.encode(), b''))
+        got = self.run_cli('114', '--width=3', '--preview', '1', 'wide:1-3,-2')
+        self.assertEqual(got, (0, '@@1-1\n🫧βγ\r\n... 2-4\n@@5-5\nend\r\n'.encode(), b''))
+        got = self.run_cli('114', 'wide:3-4', '-W', '4', '-C0')
+        self.assertEqual(got, (0, '@@3-4\nxxxx…\nshor…\n'.encode(), b''))
+        saved = self.run_cli('614', '-W1', '-p1', 'wide:1-5')
+        self.assertEqual(json.loads(saved[1])['blocks'][0]['lines'], ['🫧βγ\r'])
 
     def revisions(self):
         self.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS='0')

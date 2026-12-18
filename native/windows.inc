@@ -5,6 +5,7 @@ struct window_file {
     char *path, *blob;
     size_t count, length;
     long tail;
+    uint64_t gaps;
     struct range spans[64];
 };
 
@@ -370,7 +371,53 @@ static bool prepare_windows(struct window_file *file, long context) {
     return true;
 }
 
-static bool read_windows(struct window_file *file, long context, bool bare, struct text_window *w,
+/* Split only after overlapping requests have merged. For non-tail Git reads
+ * this also lets window_slices discard the omitted bytes as they arrive. */
+static bool preview_windows(struct window_file *file, long edge) {
+    if (!edge) return true;
+    struct range selected[COUNT(file->spans)];
+    size_t count = 0;
+    for (size_t i = 0; i < file->count; ++i) {
+        struct range r = file->spans[i];
+        if (count == COUNT(selected)) return false;
+        selected[count++] = r;
+        if ((r.last - r.first) / 2 < edge) continue;
+        if (count == COUNT(selected)) return false;
+        file->gaps |= UINT64_C(1) << (count - 1);
+        selected[count - 1].last = r.first + edge - 1;
+        selected[count++] = (struct range){r.last - edge + 1, r.last};
+    }
+    memcpy(file->spans, selected, count * sizeof(*selected));
+    file->count = count;
+    return true;
+}
+
+/* Read only the requested UTF-8 prefix. A CR immediately before LF (or EOF)
+ * stays visible at the width boundary. Skip a long suffix in blocks. */
+static ssize_t window_prefix(FILE *stream, char *line, size_t width) {
+    size_t bytes = 0, chars = 0;
+    int c;
+    while ((c = getc_unlocked(stream)) != EOF && c != '\n') {
+        if ((c & 0xc0) != 0x80 && ++chars > width) {
+            if (c == '\r' && ((c = getc_unlocked(stream)) == '\n' || c == EOF)) {
+                line[bytes++] = '\r';
+            } else {
+                long skipped = 0;
+                if (!skip_lines(stream, &skipped, 1)) return -2;
+                memcpy(line + bytes, "…", 3);
+                bytes += 3;
+            }
+            break;
+        }
+        if (bytes == 4 * width) return -2;
+        line[bytes++] = (char)c;
+    }
+    line[bytes] = 0;
+    if (ferror(stream)) return -2;
+    return !bytes && c == EOF ? -1 : (ssize_t)bytes;
+}
+
+static bool read_windows(struct window_file *file, long context, bool bare, long width, long edge, struct text_window *w,
                          struct output *out) {
     FILE *stream = file->blob ? fmemopen(file->blob, file->length, "r") : open_regular(file->path);
     if (!stream) return false;
@@ -380,6 +427,7 @@ static bool read_windows(struct window_file *file, long context, bool bare, stru
     bool ok = false;
     struct range suffix = {0};
     off_t offset = 0;
+    if (width && !(line = malloc(4 * (size_t)width + 4))) goto done;
     if (file->tail) {
         if (file->blob) {
             suffix.last = block_newlines(file->blob, file->length);
@@ -392,6 +440,7 @@ static bool read_windows(struct window_file *file, long context, bool bare, stru
         if (!suffix.last) goto done;
         file->spans[file->count++] = suffix;
         file->count = merge_ranges(file->spans, file->count);
+        if (!preview_windows(file, edge)) goto done;
     }
     for (size_t i = 0; i < file->count; ++i) {
         struct range r = file->spans[i];
@@ -401,7 +450,8 @@ static bool read_windows(struct window_file *file, long context, bool bare, stru
             number = r.first - 1;
         } else if (!skip_lines(stream, &number, r.first - 1)) goto done;
         while (number < r.last) {
-            ssize_t length = getline(&line, &capacity, stream);
+            ssize_t length = width ? window_prefix(stream, line, (size_t)width) : getline(&line, &capacity, stream);
+            if (length == -2) goto done;
             if (length < 0) {
                 /* Only trailing context may extend past the last line.
                  * Defer partial results and diagnostics to the reference. */
@@ -415,6 +465,7 @@ static bool read_windows(struct window_file *file, long context, bool bare, stru
             else text_add_line(w, out, number, line, false);
             if (out->overflow) goto done;
         }
+        if (file->gaps & (UINT64_C(1) << i)) w->omit_through = file->spans[i + 1].first - 1;
         text_flush(w, out);
         if (out->overflow) goto done;
     }
@@ -429,7 +480,7 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
     (void)id;
     struct window_file files[32] = {0};
     size_t count = 0;
-    long context = 2;
+    long context = 2, width = 0, edge = 0;
     enum window_scope scope = NO_SCOPE;
     bool trailing = false, explicit_context = false, git = false, captured = false, bare = false;
 #ifdef COPS_CRYPTO
@@ -446,11 +497,34 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
             continue;
         }
         bool git_bare = !strcmp(arg, "-Gb") || !strcmp(arg, "-bG");
-        if (git_bare || !strcmp(arg, "-b") || !strcmp(arg, "--bare")) {
-            if (explicit_context || scope) goto done;
+        bool bare_width = !strncmp(arg, "-bW", 3) && arg[3];
+        if (bare_width || git_bare || !strcmp(arg, "-b") || !strcmp(arg, "--bare")) {
+            if (explicit_context || scope || edge) goto done;
             if (count) trailing = true;
             git |= git_bare;
             bare = true;
+            context = 0;
+            if (bare_width && !positive(arg + 3, &width)) goto done;
+            continue;
+        }
+        const char *columns = numeric_option(argc, argv, &i, 'W', "--width");
+        if (!strncmp(arg, "-GW", 3) && arg[3]) {
+            git = true;
+            columns = arg + 3;
+        }
+        if (columns) {
+            if (count) trailing = true;
+            if (scope || !positive(columns, &width)) goto done;
+            continue;
+        }
+        const char *preview = numeric_option(argc, argv, &i, 'p', "--preview");
+        if (!strncmp(arg, "-Gp", 3) && arg[3]) {
+            git = true;
+            preview = arg + 3;
+        }
+        if (preview) {
+            if (count) trailing = true;
+            if (bare || explicit_context || scope || !positive(preview, &edge)) goto done;
             context = 0;
             continue;
         }
@@ -466,10 +540,10 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
         if (value || body || locations || !strcmp(arg, "--json")) {
             if (count) trailing = true;
             if (value) {
-                if (bare || scope || !context_size(value, &context)) goto done;
+                if (bare || edge || scope || !context_size(value, &context)) goto done;
                 explicit_context = true;
             } else if (body || locations) {
-                if (scope || bare || explicit_context) goto done;
+                if (scope || bare || explicit_context || width || edge) goto done;
                 scope = body ? SCOPE_BODY : SCOPE_LOCATION;
             } else json = true;
             continue;
@@ -502,14 +576,16 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
             p += len + 1;
         }
     }
-    if (!count) goto done;
+    if (json) width = 0;
+    if (!count || width > TEXT_LIMIT) goto done;
     if (scope) {
         for (size_t i = 0; i < count; ++i)
             if (files[i].tail) goto done;
         status = SOURCE_READ;
     } else {
         for (size_t i = 0; i < count; ++i)
-            if (!prepare_windows(&files[i], context)) goto done;
+            if (!prepare_windows(&files[i], context) ||
+                (!files[i].tail && !preview_windows(&files[i], edge))) goto done;
     }
     if (git) {
         if (!window_blobs(files, count, scope)) goto done;
@@ -536,7 +612,7 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
             continue;
         }
 #endif
-        if (!read_windows(&files[i], context, bare, &w, out)) goto done;
+        if (!read_windows(&files[i], context, bare, width, edge, &w, out)) goto done;
     }
     if (json) append(out, "]}\n");
     status = 0;

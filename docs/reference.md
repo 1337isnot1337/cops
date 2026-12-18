@@ -237,6 +237,8 @@ Use `51 -u` to check new files alongside tracked changes. It includes nonignored
 
 Use `114 -p3 FILE:10-900` for the first and last three lines of each merged range. There is no added context. The text marks each skipped interval and `614` records it in `omitted`. Pass the gap to `114 -C0` to retrieve it. `--save` includes the full requested lines in the saved JSON. A range beyond EOF still returns a partial result and exit 2 when lines are available. Preview endpoints refer to the requested range.
 
+For wide logs, `114 -p1 -W160 FILE:1-500` shows just the first and last rows and clips each after 160 characters. An ellipsis marks a shortened line. Use `114 -bW160 FILE:1-4` for four rows without labels. Width limits apply only to text. `614` keeps complete selected lines and `--save` also includes the skipped rows.
+
 In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree changes, whitespace checks and recent commits. `51 -p` includes patch hunks. For a name in an unfamiliar project, `29 NAME` finds the definitions and nearby uses across source files.
 
 `8 -o git review` finds the review command and its flags. `8 10 28 29 51 113 115 116 125` returns all eight argument lists in one call.
