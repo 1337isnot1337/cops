@@ -279,6 +279,23 @@ print('Return the result.\n*** Begin Patch\n*** Add File: answer.txt\n+42\n*** E
                 self.assertNotIn('check exit', out)
                 self.assertFalse((self.root / 'answer.txt').exists())
 
+    def test_retry_reuses_only_explicit_edits_from_the_rejected_patch(self):
+        agent = r"""
+if 'Proposal rejected' in task:
+    assert '*** Reuse Edit: PATH' in task and not Path('answer.txt').exists()
+    assert '42\n' in task
+    old = 'original' if 'still_missing' in task else 'still_missing'
+    print('*** Begin Patch\n*** Reuse Edit: answer.txt\n*** Update File: example.txt\n@@\n-' + old + '\n+fixed\n*** End Patch')
+else:
+    assert '*** Reuse Edit' not in task
+    print('*** Begin Patch\n*** New File: answer.txt\n42\n*** End File\n*** Add File: extra\n+unused')
+    print('*** Update File: example.txt\n@@\n-missing\n+fixed\n*** End Patch')
+"""
+        out = self.workflow(agent, CHECK, '--proposal', '--attempts', '3')
+        self.assertIn('Attempt 3  check exit 0  review exit 0', out)
+        self.assertEqual((self.root / 'example.txt').read_bytes(), b'fixed\n')
+        self.assertFalse((self.root / 'extra').exists())
+
     def test_retry_bounds_a_large_error_and_keeps_the_end_of_a_rejected_patch(self):
         agent = r"""
 if 'Proposal rejected' in task:

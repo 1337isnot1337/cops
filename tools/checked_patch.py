@@ -18,7 +18,22 @@ def _git(*args, data=b'', statuses=(0,), umask=-1):
     return process.stdout
 
 
-def _sections(reply):
+def retry_proposal(reply, previous):
+    """Show all retained edits on a further retry, without a chain of references."""
+    try:
+        summary, sections = _sections(reply, previous)
+    except ValueError:
+        return reply, False
+    if previous and b'\n*** Reuse Edit: ' in reply:
+        lines = [summary, '*** Begin Patch'] if summary else ['*** Begin Patch']
+        for name, (adding, body) in sections.items():
+            lines.append(('*** Add File: ' if adding else '*** Update File: ') + name)
+            lines.extend(body)
+        reply = '\n'.join([*lines, '*** End Patch']).encode()
+    return reply, len(reply) <= 65536 and len(sections) > 1
+
+
+def _sections(reply, previous=b''):
     lines = reply.decode().replace('\r\n', '\n').removesuffix('\n').split('\n')
     if any(ord(c) < 32 and c != '\t' for line in lines for c in line):
         raise ValueError('expected UTF-8 text with LF or CRLF line endings')
@@ -32,6 +47,7 @@ def _sections(reply):
     if len(lines) < 3 or lines[0] != '*** Begin Patch' or lines[-1] != '*** End Patch':
         raise ValueError('require a complete *** Begin Patch through *** End Patch with no suffix')
     sections = {}
+    reusable = None
     body = None
     literal = False
     for line in lines[1:-1]:
@@ -46,10 +62,20 @@ def _sections(reply):
                 body.append('+' + line)
         elif line.startswith('*** '):
             operation, _, name = line.partition(': ')
-            if operation not in ('*** Update File', '*** Add File', '*** New File') or not name:
-                raise ValueError(f'invalid file header: {line[:120]}')
             if name in sections:
                 raise ValueError(f'{name}: group all hunks under one file header')
+            if operation == '*** Reuse Edit':
+                if not previous or len(previous) > 65536 or len(reply) + len(previous) > 262144:
+                    raise ValueError(f'{name}: cannot reuse this edit, return a complete proposal')
+                if reusable is None:
+                    _, reusable = _sections(previous)
+                if name not in reusable:
+                    raise ValueError(f'{name}: no matching previous edit')
+                sections[name] = reusable[name]
+                body = None
+                continue
+            if operation not in ('*** Update File', '*** Add File', '*** New File') or not name:
+                raise ValueError(f'invalid file header: {line[:120]}')
             body = []
             literal = operation == '*** New File'
             sections[name] = operation != '*** Update File', body
@@ -128,8 +154,8 @@ def _expect_checkout_bytes(paths, expected, modes):
             expected[path] = content.replace(b'\n', b'\r\n')
 
 
-def _apply(reply):
-    summary, sections = _sections(reply)
+def _apply(reply, previous):
+    summary, sections = _sections(reply, previous)
     if _git('rev-parse', '--show-prefix') != b'\n':
         raise ValueError('run from the checkout root')
     targets = {normalize('NFC', name).casefold() for name in sections}
@@ -203,9 +229,9 @@ def _apply(reply):
     return summary
 
 
-def apply_proposal(reply: bytes) -> str:
+def apply_proposal(reply: bytes, *, previous: bytes = b'') -> str:
     """Return the optional one-line summary. Raise ValueError for a failed proposal."""
     try:
-        return _apply(reply)
+        return _apply(reply, previous)
     except OSError as exc:
         raise ValueError(str(exc)) from exc

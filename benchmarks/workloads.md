@@ -229,6 +229,12 @@ That saves 98.1% of the preview output. The `cl100k_base` counts were 22,943 and
 
 The difference from 23,089 above comes from removing blank padding between source blocks. In the second automatic Click pair, the worker used a blank line after the last paragraph as patch context. That line appeared in the prompt but was absent from the file. COPS correctly rejected the patch. The second attempt used 99,409 tokens, which remain in the study. Prompts now put the next label directly after the last source line and preserve actual blank lines. We have not measured how often this avoids retries.
 
+### Cost of repeating a rejected edit
+
+The second Click response changed the guide and tests, but repeated the same four implementation sections. We replaced those four sections with [explicit reuse instructions](../docs/checked-tasks.md#reuse-a-file-edit-on-a-retry) and applied the proposal to the original files. All six resulting files matched the graded submission byte for byte. The retry response fell from 5,574 to 3,194 `o200k_base` tokens (42.7%) and from 5,545 to 3,178 `cl100k_base` tokens. The additional retry instruction used 20 tokens in isolation on each tokenizer. The first request is unchanged. This replay measures the response text. It cannot predict whether a worker will choose reuse or what its reasoning and tool calls will cost.
+
+To repeat the [token count](results/retry-tokens.json) on saved UTF-8 replies, run `python benchmarks/patch_tokens.py --retry-of rejected.txt corrected.txt`. The script verifies that expansion reproduces exactly the same decoded proposal. It does not apply the edits.
+
 ### A caller reading the verification log
 
 When a parent agent reads the checked helper’s stdout, it can receive the entire test log again. We [replayed](check_log.py) a successful 782-case verbose Linux test log from `2810370` through a local one-file editing stub. This is an output measurement with no model calls. The 11 optional skips were exercised in separate runs, outside the replay.

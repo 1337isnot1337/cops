@@ -46,6 +46,21 @@ class ProposalTests(unittest.TestCase):
         self.assertTrue(new.read_bytes().endswith(b'# ok\n'))
         self.assertEqual(self.git('ls-files', '--stage'), index)
 
+    def test_reuse_requires_complete_previous_sections_and_rechecks_each_edit(self):
+        update = '*** Update File: src\n@@\n-missing\n+first'
+        new = '*** Add File: other\n+contents'
+        prior = proposal(new + '\n' + update)
+        reuse = '*** Reuse Edit: other'
+        for old, body in [(b'', reuse), (prior, reuse + '\n+extra'), (prior, reuse + '\n' + new),
+                          (prior, reuse + '\n*** Reuse Edit: src'), (prior, '*** Reuse Edit: absent'),
+                          (prior[:-2], reuse), (proposal(reuse + '\n' + update), reuse),
+                          (proposal(new + 'x' * 65536 + '\n' + update), reuse),
+                          (prior, reuse + '\n*** Add File: x\n+' + 'y' * 262100)]:
+            with self.subTest(lengths=(len(old), len(body))), self.assertRaises(ValueError):
+                apply_proposal(proposal(body), previous=old)
+            self.assertFalse(Path('other').exists())
+            self.assertEqual(self.src.read_bytes(), self.original)
+
     def test_literal_file_preserves_indentation_plus_blank_lines_and_directives(self):
         text = '+value\n\n\tindent\n@@\n---\n🎹\n'
         literal = '*** New File: example.txt\n' + text + '*** End File'

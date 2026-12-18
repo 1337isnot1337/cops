@@ -116,6 +116,22 @@ COPS generates Git line numbers locally, checks the complete diff before applyin
 
 An invalid proposal skips tests. With `--attempts 2` the next agent can receive the prior prompt, up to 1 KiB of the rejection reason and up to 64 KiB of the rejected response. For oversized messages it sees the beginning and end with an omission marker. After a successful application with failing checks, the next agent receives the task and bounded diagnostics. It can read the working tree and return a correction. A write or post-application verification error always stops the helper. Inspect the checkout, because changes may remain.
 
+### Reuse a file edit on a retry
+
+When the rejection includes a complete, parseable proposal with several files, the caller may offer `*** Reuse Edit: PATH`. This single line stands for the previous edit to that exact path. Include it once for each section you want to keep. Supply corrected sections in full. Omitted files receive no edit.
+
+```text
+*** Begin Patch
+*** Reuse Edit: src/example.py
+*** Update File: README.md
+@@
+-Previous example
++Updated example
+*** End Patch
+```
+
+The same checks apply to the combined patch. The previous proposal must fit in 64 KiB, and the two replies together must fit in 256 KiB to use this shortcut. A further rejection shows retained sections expanded, subject to the same feedback limit. A successful application clears them. For a test failure, edit the resulting working tree directly in the next proposal.
+
 ## Count tokens during a Codex task
 
 For a clean, disposable checkout with a trusted local test command, preview the evidence before sending anything. Adjust the paths, budget and checks for the project. The second command sends the prepared prompt to the configured provider. It can modify the checkout and execute new code during testing.
