@@ -956,10 +956,11 @@ class _ValidationFormatter(argparse.HelpFormatter):
 
 
 class CliParser(argparse.ArgumentParser):
-    if sys.version_info < (3, 12):
+    if sys.version_info < (3, 14):
         def _match_arguments_partial(self, actions, pattern):
-            # Python 3.11 consumes empty optional positionals before flags,
-            # leaving no slot for the column in "117 FILE -p items COLUMN".
+            # Older argparse releases, including 3.12.3, consume empty slots
+            # before flags in "117 FILE -p items COLUMN". On patched versions
+            # argparse already removes these trailing zeros.
             counts = super()._match_arguments_partial(actions, pattern)
             if pattern.startswith('O', sum(counts)):
                 while counts and not counts[-1]:

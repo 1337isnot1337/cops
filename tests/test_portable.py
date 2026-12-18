@@ -60,6 +60,13 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(log.parent.resolve(), self.root.resolve())
         self.assertIn(b'failure marker', log.read_bytes())
 
+    def test_optional_positional_after_flags(self):
+        (self.root / 'data').write_text('{"items":[{"name":"a"},{"name":"b"}]}')
+        self.assertEqual(self.cli(117, 'data', '-p', 'items', 'name'),
+                         self.cli(117, 'data', 'name', '-p', 'items'))
+        self.assertEqual(json.loads(self.cli('fs', 'latest', '.', '--json', '1'))['names'], ['data'])
+        self.cli(117, 'data', '-p', 'items', 'name', 'extra', status=2)
+
     def test_binary_metadata_and_directory(self):
         data = b'\x00\x1a\r\n\xff'
         (self.root / 'a file').write_bytes(data)
