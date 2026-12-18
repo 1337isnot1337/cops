@@ -216,13 +216,17 @@ def rows(args):
     path = input_path(args)
     source, filters = table_input(args, path, args.tail)
     columns = list(dict.fromkeys(args.fields))
-    selected, more, total = [], False, 0
+    # A log page can span many very large records. Only a full export needs
+    # the unabridged values. SSH workers receive the export flag separately.
+    full = [] if getattr(args, 'save', None) or getattr(args, '_full_output', False) else None
+    as_json = getattr(args, 'json', False)
+    selected, lines, more, total = [], [], False, 0
     try:
         for item in source:
             if not matches(item, filters):
                 continue
             total += 1
-            if len(selected) == args.limit:
+            if total > args.limit:
                 more = True
                 if args.count:
                     continue
@@ -233,28 +237,35 @@ def rows(args):
                     row[field] = select(item, field)
                 except (KeyError, IndexError):
                     pass
-            selected.append(row)
+            if full is not None:
+                full.append(row)
+            if as_json:
+                selected.append({k: bounded(v, args.chars) for k, v in row.items()})
+            else:
+                cells = []
+                for column in columns:
+                    text = cell(row[column]) if column in row else '?'
+                    cells.append(text if len(text) <= args.chars else text[:args.chars] + '…')
+                lines.append('\t'.join(cells))
     finally:
         if is_log(args):
             source.close()
     if args.tail:
         selected.reverse()
-    result = dict(file=str(path), columns=columns, rows=[], more=more)
-    lines = ['\t'.join(map(cell, columns))] if selected else []
-    for row in selected:
-        result['rows'].append({k: bounded(v, args.chars) for k, v in row.items()})
-        cells = []
-        for column in columns:
-            text = cell(row[column]) if column in row else '?'
-            cells.append(text if len(text) <= args.chars else text[:args.chars] + '…')
-        lines.append('\t'.join(cells))
-    if more:
+        lines.reverse()
+        if full is not None:
+            full.reverse()
+    result = dict(file=str(path), columns=columns, rows=selected, more=more)
+    if lines:
+        lines.insert(0, '\t'.join(map(cell, columns)))
+    if more and not as_json:
         lines.insert(1 if args.tail else len(lines), '...')
     if args.count:
         result['total'] = total
         lines.insert(0, f"{total} {'row' if total == 1 else 'rows'}")
-    emit(args, result, lines, raw=dict(result, rows=selected), end='\n' if lines else '')
-    return 0 if selected else 1
+    raw = dict(result, rows=full) if full is not None else None
+    emit(args, result, lines, raw=raw, end='\n' if lines else '')
+    return 0 if total else 1
 
 
 def group_key(item, field):

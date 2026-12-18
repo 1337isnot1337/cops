@@ -253,8 +253,21 @@ def render_cases():
             yield name + ('_native' if native else '_python'), native, '11 recovery.log'
 
 
+def json_previews():
+    """Small projections from large command results, in both output formats."""
+    with open('commands.jsonl', 'wb') as f:
+        payload = b'compile ok: ' + b'xy' * 262144
+        for i in range(258):
+            f.write(b'{"id":%d,"item":{"output":"' % i + payload + b'"}}\n')
+    for native in (False, True):
+        engine = 'native' if native else 'python'
+        yield 'rows_' + engine, native, '116 -n256 --chars 12 commands.jsonl id item.output'
+        yield 'rows_tail_' + engine, native, '616 -tn256 --chars 48 commands.jsonl id item.output'
+        yield 'ids_' + engine, native, '116 -n256 commands.jsonl id'
+
+
 def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False, ranges=False,
-          tail=False):
+          tail=False, previews=False):
     env = dict(os.environ, XDG_CONFIG_HOME=os.getcwd(), XDG_STATE_HOME=os.getcwd(),
                COPS_MAIL_URL=f'http://127.0.0.1:{server.server_port}/mcp', COPS_MAIL_PROJECT='/example',
                COPS_MAIL_AGENT='bench', COPS_MAIL_TOKEN='', NO_COLOR='1')
@@ -263,7 +276,9 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, r
                         kind='project', read_ts='2026-12-17T12:00:00.123456Z', **{'from': 'tester'})
                    for i in range(64, 0, -1)]
     server.transfers = []
-    if tail:
+    if previews:
+        jobs = json_previews()
+    elif tail:
         jobs = tail_saves()
     elif ranges:
         jobs = range_counts()
@@ -317,6 +332,7 @@ if __name__ == '__main__':
     group.add_argument('--render', action='store_true', help='compare plain and compressed recovery files')
     group.add_argument('--ranges', action='store_true', help='compare directory counts and mixed ranges')
     group.add_argument('--tail', action='store_true', help='compare counted tail pages with full exports')
+    group.add_argument('--previews', action='store_true', help='compare bounded cells on large JSONL pages')
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error('positive --rounds required')
@@ -328,7 +344,7 @@ if __name__ == '__main__':
         thread.start()
         try:
             bench(roots, args.rounds, server, scale=args.scale, stress=args.stress,
-                  portable=args.portable, render=args.render, ranges=args.ranges, tail=args.tail)
+                  portable=args.portable, render=args.render, ranges=args.ranges, tail=args.tail, previews=args.previews)
         finally:
             server.shutdown()
             thread.join()

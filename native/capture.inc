@@ -84,8 +84,10 @@ static void render_ascii_json(struct output *out, const char *text) {
 
 static inline bool py_printable(const char *text) {
     const unsigned char *s = (const unsigned char *)text;
-    while (*s)
-        if (!py_printable_point(path_point(&s))) return false;
+    while (*s) {
+        if (*s >= 32 && *s < 127) ++s;
+        else if (!py_printable_point(path_point(&s))) return false;
+    }
     return true;
 }
 

@@ -1,4 +1,6 @@
 import contextlib
+import gc
+import gzip
 import io
 import json
 import os
@@ -8,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+import weakref
 
 import cops
 import cops_tables
@@ -81,6 +84,61 @@ class TableTests(unittest.TestCase):
         Path('link').symlink_to('cells.json')
         self.run_cli('116', 'cells.json', 'a', '--save', 'link', status=2)
         self.assertTrue(Path('link').is_symlink())
+
+    def test_wide_jsonl_pages_quote_before_clipping_and_save_full_values(self):
+        prefix = 'ab🎹cdefg' + 'x' * 65536
+        endings = ('', ' ', '\u2009', '\u200b!', '\t!')
+        rows = [{'id': i, 'body': prefix + endings[i % 5], 'tag': ('?', 'null', None, '', 'ok')[i % 5]}
+                for i in range(20)]
+        with Path('wide.jsonl').open('w', encoding='utf-8') as f:
+            for row in rows:
+                print('{"keep":false,"body":"skip"}', file=f)
+                print(json.dumps(dict(row, keep=True), ensure_ascii=False), file=f)
+        args = ('--chars', '8', 'wide.jsonl', 'id', 'body', 'tag')
+        self.assertEqual(self.run_cli('116', '-n2', *args, fast=True),
+                         'id\tbody\ttag\n?\tskip\t?\n0\tab🎹cdefg…\t"?"\n...\n')
+        args = ('-n5', '-w', 'keep=true', *args)
+        header = '20 rows\nid\tbody\ttag\n'
+        for flag, start in (('-c', 0), ('-tc', 15)):
+            page = (f'{start}\tab🎹cdefg…\t"?"\n{start+1}\t"ab🎹cdef…\t"null"\n'
+                    f'{start+2}\t"ab🎹cdef…\tnull\n{start+3}\t"ab🎹cdef…\t""\n{start+4}\t"ab🎹cdef…\tok\n')
+            text = header + ('...\n' + page if start else page + '...\n')
+            self.assertEqual(self.run_cli('116', flag, *args, fast=True), text)
+            data = json.loads(self.run_cli('616', flag, *args, fast=True))
+            self.assertEqual((data['total'], data['more']), (20, True))
+            selected = rows[start:start + 5]
+            self.assertEqual(data['rows'], [
+                dict(row, body={'truncated': True, 'preview': '"ab🎹cdef', 'total_chars': len(prefix) + extra})
+                for row, extra in zip(selected, (2, 3, 3, 4, 5))])
+            dest = Path('saved')
+            if start:
+                out = json.loads(self.run_cli('616', flag, *args, '--save-gz', str(dest)))
+                self.assertEqual(out, dict(data, saved_to=str(dest.resolve())))
+                raw = gzip.decompress(dest.read_bytes())
+            else:
+                out = self.run_cli('116', flag, *args, '--save', str(dest))
+                self.assertEqual(out, text + f'Saved: {dest.resolve()}\n')
+                raw = dest.read_bytes()
+            self.assertEqual(json.loads(raw), dict(data, rows=selected))
+
+    def test_wide_jsonl_previews_release_earlier_values_during_scan(self):
+        class Body(str):
+            pass
+
+        def records(path, tail):
+            refs = []
+            for _ in range(16):
+                body = Body('x' * 65536)
+                refs.append(weakref.ref(body))
+                yield {'body': body}
+            gc.collect()
+            self.assertFalse(any(ref() is not None for ref in refs[:-2]))
+
+        Path('wide.jsonl').touch()
+        for mode in ('116', '616'):
+            with self.subTest(mode=mode), patch.object(cops_tables, 'records', records):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cops.main([mode, '-cn16', '--chars', '8', 'wide.jsonl', 'body']), 0)
 
     def test_ndjson_recovers_split_utf8_records_and_tail_skips_earlier_data(self):
         rows = list(self.rows)

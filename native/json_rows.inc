@@ -6,7 +6,7 @@ struct table_options {
     struct { char key[256]; const char *value; } where[16];
     size_t count, filters;
     long limit, chars;
-    bool shape, tail, log, json, count_all;
+    bool shape, tail, log, json, count_all, preview_rows;
     uint64_t total;
     struct tally *tally;
     struct local_save *save;
@@ -212,6 +212,8 @@ static bool keep_match(struct table_options *o) {
     return !o->count_all || ++o->total <= (uint64_t)o->limit + 1;
 }
 
+static bool store_table_row(const struct table_options *o, json_t *rows, json_t *row, bool projected);
+
 static bool table_collect(struct table_options *o, json_t *rows, json_t *row) {
     for (size_t i = 0; i < o->filters; ++i) {
         json_t *v = select_value(row, o->where[i].key);
@@ -227,7 +229,7 @@ static bool table_collect(struct table_options *o, json_t *rows, json_t *row) {
         }
     }
     if (!keep_match(o)) return true;
-    return o->tally ? tally_item(o, row) : json_array_append(rows, row) == 0;
+    return o->tally ? tally_item(o, row) : store_table_row(o, rows, row, false);
 }
 
 #ifdef COPS_YYJSON
@@ -303,11 +305,12 @@ static int projected_match(const struct table_options *o, yyjson_val *item) {
 static bool projected_row(const struct table_options *o, yyjson_val *item, json_t *rows) {
     if (o->tally) return tally_projected(o, item);
     json_auto_t *row = json_object();
+    size_t preview = o->preview_rows && o->json ? (size_t)o->chars : 0;
     for (size_t i = 0; i < o->count; ++i) {
         yyjson_val *v = projected_path(item, o->columns[i]);
-        if (v && json_object_set_new(row, o->columns[i], projected_value(v))) return false;
+        if (v && json_object_set_new(row, o->columns[i], projected_field(v, preview))) return false;
     }
-    return json_array_append(rows, row) == 0;
+    return store_table_row(o, rows, row, true);
 }
 
 static bool projected_rows(struct table_options *o, yyjson_val *array, json_t *rows) {
@@ -453,14 +456,18 @@ static bool array_projection(struct document_input input, struct table_options *
 
 static bool table_record(struct table_options *o, json_t *rows, char *data, size_t len, bool projected) {
 #ifdef COPS_YYJSON
-    if (projected) {
+    /* A short preview usually needs no extra library. On oversized records
+     * materialize only requested columns. A rendered row can use either parser. */
+    if (projected || (o->preview_rows && !o->count_all && len >= 16384 && projection_load())) {
         yyjson_doc *doc = projection_read(data, len, YYJSON_READ_BIGNUM_AS_RAW, NULL, NULL);
-        if (!doc) return false;
-        yyjson_val *item = yyjson_doc_get_root(doc);
-        int match = projection_supported(item, 0) ? projected_match(o, item) : -1;
-        bool ok = match == 0 || (match == 1 && (!keep_match(o) || projected_row(o, item, rows)));
-        yyjson_doc_free(doc);
-        return ok;
+        if (doc) {
+            yyjson_val *item = yyjson_doc_get_root(doc);
+            int match = projection_supported(item, 0) ? projected_match(o, item) : -1;
+            bool ok = match == 0 || (match == 1 && (!keep_match(o) || projected_row(o, item, rows)));
+            yyjson_doc_free(doc);
+            if (ok) return true;
+        }
+        if (projected) return false;
     }
 #else
     (void)projected;
@@ -554,6 +561,42 @@ static bool render_cell(struct output *out, json_t *value, size_t limit) {
     return !out->overflow;
 }
 
+static bool render_table_row(const struct table_options *o, json_t *row, bool projected, struct output *out) {
+    if (o->json) append(out, "{");
+    /* projected_field has already bounded JSON previews. */
+    size_t limit = projected && o->preview_rows && o->json ? 0 : (size_t)o->chars;
+    size_t present = 0;
+    for (size_t j = 0; j < o->count; ++j) {
+        const char *column = o->columns[j];
+        json_t *v = projected ? json_object_get(row, column) : select_value(row, column);
+        if (!o->json && j) append(out, "\t");
+        if (!v) {
+            if (!o->json) append(out, "?");
+            continue;
+        }
+        if (o->json) {
+            if (present++) append(out, ",");
+            write_json_string(out, column);
+            append(out, ":");
+        }
+        if (!render_cell(out, v, limit)) return false;
+    }
+    append(out, o->json ? "}" : "\n");
+    return !out->overflow;
+}
+
+/* JSONL records expire after each parse. Keep only their displayed bytes
+ * for previews, and a placeholder for the extra match that sets "more". */
+static bool store_table_row(const struct table_options *o, json_t *rows, json_t *row, bool projected) {
+    if (!o->preview_rows) return json_array_append(rows, row) == 0;
+    if (!row) return false;
+    if (json_array_size(rows) == (size_t)o->limit) return json_array_append(rows, json_null()) == 0;
+    OUTPUT_BUFFER(line);
+    line.json = o->json;
+    if (!render_table_row(o, row, projected, &line)) return false;
+    return json_array_append_new(rows, json_stringn_nocheck(output_text(&line), line.size)) == 0;
+}
+
 static int row_result(const struct table_options *o, json_t *rows, bool projected, struct output *out) {
     if (o->tally) return render_tally(o, out);
     size_t count = json_array_size(rows);
@@ -571,24 +614,9 @@ static int row_result(const struct table_options *o, json_t *rows, bool projecte
     else append(out, more && o->tail ? "\n...\n" : "\n");
     for (size_t i = 0; i < count && !out->overflow; ++i) {
         json_t *row = json_array_get(rows, o->tail ? count - i - 1 : i);
-        if (o->json) append(out, i ? ",{" : "{");
-        size_t present = 0;
-        for (size_t j = 0; j < o->count; ++j) {
-            const char *column = o->columns[j];
-            json_t *v = projected ? json_object_get(row, column) : select_value(row, column);
-            if (!o->json && j) append(out, "\t");
-            if (!v) {
-                if (!o->json) append(out, "?");
-                continue;
-            }
-            if (o->json) {
-                if (present++) append(out, ",");
-                write_json_string(out, column);
-                append(out, ":");
-            }
-            if (!render_cell(out, v, (size_t)o->chars)) return DEFER;
-        }
-        append(out, o->json ? "}" : "\n");
+        if (o->json && i) append(out, ",");
+        if (o->preview_rows) append_bytes(out, json_string_value(row), json_string_length(row));
+        else if (!render_table_row(o, row, projected, out)) return DEFER;
     }
     if (o->json) {
         append(out, "],\"more\":%s", more ? "true" : "false");
@@ -618,6 +646,7 @@ static int table_query(int id, int argc, char **argv, bool json, struct output *
     struct table_options o = {.shape = id == 115, .limit = 12, .chars = 200, .json = json,
                               .tally = id == 117 ? &tally : NULL, .save = save};
     if (!table_options(argc, argv, &o)) return DEFER;
+    o.preview_rows = o.log && id == 116 && !save;
     json_auto_t *counts = NULL;
     if (o.tally && o.count) {
         counts = json_object();
