@@ -13,6 +13,7 @@ The prepared workflow used **49.1% fewer total tokens** across six completed pai
 | [Both groups asked to group their edits](results/astra-grouped.json) | 1,273,129 | 1,453,029 | +14.13% | 45 → 53 | 6/6 each |
 | [Prepared context and combined review](results/astra-brief.json) | 2,398,615 | 1,220,630 | −49.11% | 81 → 39 | 6/6 each |
 | [Matched batching instructions on three projects](results/astra-matched.json) | 1,293,993 | 1,331,066 | +2.87% | 40 → 40 | 6/6 each |
+| [Compact context and scoped review](results/astra-compact.json) | 2,550,615 | 3,007,615 | +17.92% | 81 → 95 | 6/6 each |
 
 ### What changed in the prepared workflow?
 
@@ -45,6 +46,10 @@ Shorter tool results alone did little here. Under `o200k_base`, the command outp
 | Combined, `cl100k_base` | 451,958 | 455,813 |
 
 This [diagnostic](results/context-cost.json) omits edits, fixed instructions, hidden state, truncation and compaction. Use the provider’s receipts for actual usage. Run `python benchmarks/context_cost.py "$trial" --tokens` on complete single-turn pairs with `prompt.txt`, the original events and both encodings cached. Omit `--tokens` to count characters alone.
+
+Shortening the prepared prompt in a fresh [compact run](results/context-compact.json) still cost more than shell. Command results fell from 91,612 to 67,196 `o200k_base` tokens. Initial prompts grew from 5,468 to 21,974 and the workers made 14 more calls, including five more edit-only calls. The repeated-input estimate rose from 994,467 to 1,081,368. Actual extra usage was 446,287 cached input, 6,327 uncached input and 4,386 output tokens. Worker time was 1,336 seconds for shell and 1,523 for cops, plus 0.56 seconds of prompt preparation. Comparing the compact and matched rows to each other would confound changes in the instructions and the behavior of both groups.
+
+For a known API, try sending complete definitions by name. On [Click 8.2.1](agent_click_task.py), the same task and guide with eleven named definitions took [5,057 versus 44,319](results/selected-context.json) `o200k_base` tokens and 5,036 versus 44,095 `cl100k_base` tokens with the four Python files in full. The whole-file version is reconstructed locally because it exceeds the CLI budget. Run `python benchmarks/selected_context.py` with the pinned archive and tokenizer ranks cached. The script checks every source range independently. This comparison omits discovery time, follow-up reads and model usage. It does not establish that the smaller prompt is sufficient.
 
 ### Use in practice
 
@@ -87,6 +92,8 @@ The follow-up schedule uses two pairs each on wheel 0.45.1, packaging 24.2 and [
 The matched run used the publicly available `52 --prompt` implementation at `05a17b3`, available on PATH as `cops`, and compact pytest. Shell received the same grouping advice with ordinary Git commands in place of `51 -u`. Both were asked to include new files, though ordinary `git diff --check` alone omits untracked files. We charged the entire initial prompt to each arm. All 114 independent cases failed on the starting trees. All 12 submissions passed the relevant 15, 27 or 72 cases and included code, tests and docs. In separate isolated checks, each arm passed 15,354 upstream tests across all six attempts. All 148 new shell tests and 149 new cops tests passed. We checked documentation for the requested examples using text patterns. That check does not execute the examples.
 
 The fixed matched plan has SHA-256 `8a8879b235467540c7852467159b4e0ca2a6518d53b451fa6419f364dbbaa8ac`. An earlier launch of the schedule stopped after a shell receipt of 202,084 tokens and one interrupted cops worker without a receipt. Ten assignments never started. That incomplete launch cannot be scored. The full schedule restarted from clean worktrees, keeping all 12 assignments and their original prompt hashes.
+
+The compact plan at `8418161` used `52 --prompt --compact` and `51 -uS`. Both arms received the same instructions to batch edits, wait for tests and inspect uncertain hunks. Shell received a Git recipe for untracked whitespace. The plan SHA-256 was `c75a11ddab8df24e0db1a638269eaf9c4ce545a4147abd67a835caed9871d3c5`. All twelve starts returned one receipt each. All submissions passed the independent cases and documentation checks. Each arm passed 15,354 upstream cases. All 153 shell and 176 cops authored cases passed, and each submission’s new test suite caught the original code.
 
 ### Audit a run
 

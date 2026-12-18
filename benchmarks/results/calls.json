@@ -154,5 +154,57 @@
       "other_empty": 6,
       "other_ambiguous": 0
     }
+  },
+  "matched": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 2,
+      "shell_only": 30,
+      "other": 8,
+      "exec_tool_calls": 40,
+      "other_mixed": 2,
+      "other_pending": 0,
+      "other_empty": 6,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 6,
+      "shell_only": 22,
+      "other": 12,
+      "exec_tool_calls": 40,
+      "other_mixed": 5,
+      "other_pending": 0,
+      "other_empty": 7,
+      "other_ambiguous": 0
+    }
+  },
+  "compact": {
+    "shell": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 14,
+      "shell_only": 57,
+      "other": 10,
+      "exec_tool_calls": 81,
+      "other_mixed": 0,
+      "other_pending": 3,
+      "other_empty": 7,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 6,
+      "without_exit": 0,
+      "edit_only": 19,
+      "shell_only": 63,
+      "other": 13,
+      "exec_tool_calls": 95,
+      "other_mixed": 0,
+      "other_pending": 3,
+      "other_empty": 10,
+      "other_ambiguous": 0
+    }
   }
 }
