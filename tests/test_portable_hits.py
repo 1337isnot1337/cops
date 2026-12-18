@@ -131,6 +131,9 @@ class HitsTests(unittest.TestCase):
         (self.root / 'wide.gz').write_bytes(gzip.compress(text.encode()))
         out = self.invoke('54', '-iW2', 'ssred,blue,green', 'wide.gz')
         self.assertEqual(out, 'ssred=1 blue=1 green=1\n1:…xxßREDyy…yybluezz…zzgreen\n')
+        saved = self.invoke('54', '-iW2', 'ssred,blue,green', 'wide.gz', '--save', 'all')
+        self.assertTrue(saved.startswith(out))
+        self.assertEqual(json.loads((self.root / 'all').read_bytes())['matches'][0]['text'], text)
 
     def test_late_error_preserves_save_target(self):
         (self.root / 'dest').write_bytes(b'existing')

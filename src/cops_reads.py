@@ -548,7 +548,7 @@ def hit_line_parts(stream, raw):
 
 def hit_windows(parts, needles, args):
     """Count a term once per line. Keep just its first complete window when requested."""
-    radius = args.window or 0
+    radius = args.window if args.limit and args.window else 0
     overlap = max(len(needle) for _, needle in needles) + 2 * radius
     found, spans = set(), []
     carry, length = '', 0
@@ -624,7 +624,11 @@ def collect_hits(stream, index, args, needles, counts, pages, discovered):
                 for n in hits[-args.limit:] if args.tail else hits[:left]:
                     if args.window:
                         if n not in previews:
-                            previews[n] = hit_windows([(lines[n], True)], needles, args)[1]
+                            line = lines[n]
+                            # Saved rows can be arbitrarily long. Map fold expansions one chunk at a time.
+                            pieces = ((line[i:i + 65536], i + 65536 >= len(line))
+                                      for i in range(0, len(line), 65536))
+                            previews[n] = hit_windows(pieces, needles, args)[1]
                         text = previews[n]
                     else:
                         text = '' if args.locations else lines[n].removesuffix('\r')
