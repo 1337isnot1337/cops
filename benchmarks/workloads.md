@@ -181,7 +181,7 @@ The [history replay](behavior_context.py) uses each commit's parent index. It sc
 | 23 earlier messages | 29,348 | 13,117 | 2 → 4 | 7 → 7 of 115 |
 | **99 total** | **228,629** | **93,523** | **7 → 30** | **123 → 159 of 1,424** |
 
-A window is the previous text of a diff hunk with two surrounding lines on each side, counted when that text occurs in the excerpt of the same file. The revision uses 59.1% fewer prompt tokens overall, yet 69 of 99 requests still show no such window. An agent may need another read. Supply known paths or definitions when possible.
+A window is the previous text of a diff hunk with up to two surrounding lines on each side. We count it only when the excerpt contains those lines at the original position in the same file. We exclude outlines and excerpt labels. The revision uses 59.1% fewer prompt tokens overall, yet 69 of 99 requests still show no such window. An agent may need another read. Supply known paths or definitions when possible.
 
 For long descriptions with a strong match inside a large file and no matching declaration, the selector now returns the scored passage with up to 16 lines of preceding context. Dropping the extra 48 lines reduced the ten longer prompts from 30,967 tokens to 26,441 (14.6%) with the same 109 edit windows. A change just beyond a passage can require another read.
 
@@ -197,12 +197,12 @@ A word like `format` can match a Python filename even when the task concerns ano
 
 | Requests from upstream commits | Tasks | Earlier `o200k_base` | Revised | Tasks with an edit window | Same windows shown |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| wheel, packaging, python-dotenv, Click | 143 | 142,551 | 108,108 | 31 | 107 |
+| wheel, packaging, python-dotenv, Click | 143 | 142,551 | 108,108 | 30 | 106 |
 | Commander.js, fd, jq | 63 | 49,655 | 49,655 | 9 | 25 |
 | Five additional projects after selection was fixed | 146 | 108,243 | 106,341 | 25 | 83 |
-| **Total** | **352** | **300,449** | **264,104** | **65** | **215** |
+| **Total** | **352** | **300,449** | **264,104** | **64** | **214** |
 
-The reduction was **12.1%** overall and **1.8%** in the last group (Requests, Flask, bat, htop and Chalk). The total number of file bodies fell from 446 to 362. We verified identical edit windows by hashing their commit IDs, paths, positions and contents. These messages often omit key details. Only 215 of 2,788 windows appeared and 287 tasks showed none. The replay measures prompt cost and overlap with edits, without running an agent.
+The reduction was **12.1%** overall and **1.8%** in the last group (Requests, Flask, bat, htop and Chalk). Only packaging, python-dotenv and Flask used fewer tokens. The total number of file bodies fell from 446 to 362. We verified identical edit windows by hashing their commit IDs, paths, starting lines and contents. Only 214 of 2,788 windows appeared and 288 tasks showed none. A previous text-only comparison counted one extra window in packaging because the newline after an excerpt label matched an omitted blank line. The replay measures prompt cost and overlap with edits, without running an agent.
 
 Another candidate applied the short-query scorer when a 17–64 word request produced no ranked passages. It exposed 32 more windows on 14 additional tasks but took 13,694 more tokens. On the last five projects it spent 809 additional tokens with no new windows. We retained the smaller default.
 

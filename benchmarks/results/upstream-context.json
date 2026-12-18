@@ -21,7 +21,7 @@
         "o200k_base": 27706,
         "cl100k_base": 27431
       },
-      "windows_sha256": "cd32e7596f967bd5213f4566daad598e1f983c6467fecb0155fac927b03eb7e2",
+      "windows_sha256": "2a22576337ce9b2c8508f21234d5429ddaafc268d2058571387cf7873f29113c",
       "lean": {
         "bodies": 54,
         "changed_files_shown": 12,
@@ -51,25 +51,25 @@
       "original": {
         "bodies": 114,
         "changed_files_shown": 21,
-        "windows_shown": 33,
-        "tasks_with_window": 10,
+        "windows_shown": 32,
+        "tasks_with_window": 9,
         "o200k_base": 52459,
         "cl100k_base": 52338
       },
-      "windows_sha256": "ec11f5f8e9ce303a241964e4c954431527e5951604035192244bca13d8425988",
+      "windows_sha256": "645a55e9a246c33b88afa732c49b3db57c264a692ff5af06851594724eee800d",
       "lean": {
         "bodies": 74,
         "changed_files_shown": 21,
-        "windows_shown": 33,
-        "tasks_with_window": 10,
+        "windows_shown": 32,
+        "tasks_with_window": 9,
         "o200k_base": 40726,
         "cl100k_base": 40629
       },
       "candidate": {
         "bodies": 78,
         "changed_files_shown": 26,
-        "windows_shown": 40,
-        "tasks_with_window": 15,
+        "windows_shown": 39,
+        "tasks_with_window": 14,
         "o200k_base": 42983,
         "cl100k_base": 42880
       },
@@ -91,7 +91,7 @@
         "o200k_base": 57111,
         "cl100k_base": 56847
       },
-      "windows_sha256": "80ef86645a3fee084d012a00fe552051a5114d59b95296211858a573f8434e27",
+      "windows_sha256": "4058896513b7d82841d7258e2e0232317eb046b5724197e468fe7222da641036",
       "lean": {
         "bodies": 53,
         "changed_files_shown": 19,
@@ -161,7 +161,7 @@
         "o200k_base": 9027,
         "cl100k_base": 9027
       },
-      "windows_sha256": "c2a9e599c1b0d93d3b5757345a4572127a2ddf31ff6198a0fe492640690b673f",
+      "windows_sha256": "cd6be96422cbdb9c3391ecd644393dbdf9f4d3f96eab70631d56ddbe9e529d0b",
       "lean": {
         "bodies": 7,
         "changed_files_shown": 5,
@@ -196,7 +196,7 @@
         "o200k_base": 3988,
         "cl100k_base": 3989
       },
-      "windows_sha256": "4eac9e687a0b1b30237aae48643fbcad7c8aa187d044167d5508573e601d00aa",
+      "windows_sha256": "51b4a2967e3b88bad33d85aad5e15ccfd54218174d13d894fac7e936386aff64",
       "lean": {
         "bodies": 3,
         "changed_files_shown": 3,
@@ -231,7 +231,7 @@
         "o200k_base": 36640,
         "cl100k_base": 36349
       },
-      "windows_sha256": "a71578261f360fb0bead9124289a43150839f7f76ad2bd7b7aa8c695c8a8ff98",
+      "windows_sha256": "18943526c39a3982009b6ef0093e21a9dbcc8d15c65c96ebe14dd62d99e538d4",
       "lean": {
         "bodies": 35,
         "changed_files_shown": 7,
@@ -266,7 +266,7 @@
         "o200k_base": 25757,
         "cl100k_base": 25635
       },
-      "windows_sha256": "e2bb9f45a7aca47c9ae8ab537477f25e620846ead4290dceac9b65b860e76e87",
+      "windows_sha256": "36bb0ea0b5e68faf318181828d6ad5fce515c8c063ac2c3e44f05134c5a56750",
       "lean": {
         "bodies": 44,
         "changed_files_shown": 12,
@@ -301,7 +301,7 @@
         "o200k_base": 6665,
         "cl100k_base": 6654
       },
-      "windows_sha256": "a9a9e4c7ffdcf95c589b41335f20fd5213066270e379d60395adf5cebf79f3e1",
+      "windows_sha256": "63311f2f9daa2dad8108f725828f72a3d7f0bd33ecd1303aae483367bcf237b0",
       "lean": {
         "bodies": 4,
         "changed_files_shown": 2,
@@ -336,7 +336,7 @@
         "o200k_base": 5651,
         "cl100k_base": 5641
       },
-      "windows_sha256": "505e19df5fcaa56b39f42768a6d43e698a87be9b927ac4259b8d0954381c18e0",
+      "windows_sha256": "eb1219fa442b8262752c26b1c3c600f8db19fe99bcd4cfb928f221afcce9e1b6",
       "lean": {
         "bodies": 7,
         "changed_files_shown": 5,
@@ -371,7 +371,7 @@
         "o200k_base": 64803,
         "cl100k_base": 64668
       },
-      "windows_sha256": "54f52b495263c4c0c2663c36adcf23f3760599b299915bd23772f9b9b538db88",
+      "windows_sha256": "e3ba98c040800b8d1413bb057d750f4f9acb3c84f126087241ae868d2e9fda22",
       "lean": {
         "bodies": 70,
         "changed_files_shown": 13,
@@ -406,7 +406,7 @@
         "o200k_base": 5367,
         "cl100k_base": 5367
       },
-      "windows_sha256": "df5d9de1e021a2a40ad9f1b672b4ac01e61a51e2d48de045984e8a244cc59f82",
+      "windows_sha256": "6e40c05a8feb27701dbebb4e08ace026f79489903c6659e386e035aa2d38a82c",
       "lean": {
         "bodies": 2,
         "changed_files_shown": 1,

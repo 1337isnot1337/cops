@@ -47,6 +47,33 @@ def cases(upstream=None):
         yield 'earlier' if index >= 220 else group, 40000, task, parent, rev
 
 
+def source_blocks(item):
+    """Use the declared original lines. A header or outline is never source."""
+    lines = item['text'].replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    if 'partial' not in item:
+        if not lines[-1]:
+            lines.pop()
+        yield 1, lines
+    elif item['partial'] in ('selected lines', 'Python definitions'):
+        cursor = 0
+        while cursor < len(lines):
+            header = re.fullmatch(r'(?:\S+ )?L(\d+)-(\d+)', lines[cursor])
+            if not header:
+                raise ValueError('unexpected excerpt header')
+            start, end = map(int, header.groups())
+            cursor += 1
+            stop = cursor + end - start + 1
+            if start < 1 or end < start or stop > len(lines) or (stop < len(lines) and lines[stop]):
+                raise ValueError('invalid excerpt length')
+            yield start, lines[cursor:stop]
+            cursor = stop + 1
+
+
+def contains(blocks, first, rows):
+    return any(first >= start and lines[first - start:first - start + len(rows)] == rows
+               for start, lines in blocks)
+
+
 def windows(parent, rev, upstream=False):
     """Previous text of each zero-context hunk plus two surrounding lines."""
     paths = ('*.py', '*.inc', '*.c', '*.h')
@@ -65,15 +92,18 @@ def windows(parent, rev, upstream=False):
             from cops_source import LANGUAGES
             if not implementation(path, LANGUAGES):
                 continue
-        lines = git('show', parent + ':' + path).splitlines()
+        lines = git('show', parent + ':' + path).replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        if not lines[-1]:
+            lines.pop()
         for hunk in re.finditer(r'(?m)^@@ -(\d+)(?:,(\d+))? ', block):
             start, size = int(hunk[1]), int(hunk[2] or 1)
             first = start - int(size > 0)
             if anchor is None:
                 anchor = (path, f'{max(1, first - 9)}-{min(len(lines), first + size + 10)}')
-            text = '\n'.join(lines[max(0, first - 2):first + size + 2])
-            if not upstream or text.strip():
-                result[path].append(text)
+            lower = max(0, first - 2)
+            rows = lines[lower:first + size + 2]
+            if not upstream or any(row.strip() for row in rows):
+                result[path].append((lower + 1, rows))
     return result, anchor
 
 
@@ -97,16 +127,17 @@ def replay(encoders, known=False, upstream=None):
         paths, files, _ = task_context(task, 10, budget, compact=True, related=not known,
                                        excerpt=[anchor] if known else ())
         prompt = compact_prompt(task, paths, files, guidance=PROPOSAL, clean=True) + '\n'
-        shown = {item['path']: item['text'] for item in files}
+        shown = {item['path']: item for item in files}
         if known:
-            requested.update(json.dumps([rev, anchor, shown[anchor[0]]]).encode())
+            requested.update(json.dumps([rev, anchor, shown[anchor[0]]['text']]).encode())
         hits = 0
         for path, chunks in expected.items():
-            for i, text in enumerate(chunks):
-                if text.strip() and text in shown.get(path, ''):
+            blocks = list(source_blocks(shown[path])) if path in shown else []
+            for first, rows in chunks:
+                if any(row.strip() for row in rows) and contains(blocks, first, rows):
                     hits += 1
                     if upstream:
-                        shown_windows.update(json.dumps([rev, path, i, text]).encode())
+                        shown_windows.update(json.dumps([rev, path, first, rows]).encode())
         totals[group].update(tasks=1, changed_files=len(expected), bodies=len(shown),
                              changed_files_shown=len(shown.keys() & expected.keys()),
                              hunks=sum(map(len, expected.values())), windows_shown=hits,
