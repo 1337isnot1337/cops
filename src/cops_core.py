@@ -21,13 +21,8 @@ if __name__ == '__main__':
         if code is not None:
             sys.exit(code)
 
-import argparse
 from contextlib import contextmanager
-import json
-from pathlib import Path
-import re
-import shlex
-import subprocess
+from itertools import islice
 import time
 
 if __name__ == '__main__':
@@ -217,6 +212,95 @@ def render_output(args, result, lines, end='\n'):
             end = '\n'
             text = artifact_preview(text, len(text), output_artifact(text))
         print(text, end=end, flush=True)
+
+
+def skip_line_blocks(stream, count):
+    """Skip up to count physical lines, leaving nonseekable gaps to the caller."""
+    if count <= 0 or not hasattr(stream, 'seekable') or not stream.seekable():
+        return 0
+    if count < 4096:
+        # Stop at nearby boundaries and cap allocations even for one huge line.
+        for skipped in range(count):
+            chunk = stream.readline(65536)
+            if not chunk:
+                return skipped
+            while len(chunk) == 65536 and not chunk.endswith(b'\n'):
+                chunk = stream.readline(65536)
+        return count
+    skipped = 0
+    partial = False
+    while chunk := stream.read(65536):
+        lines = chunk.count(b'\n')
+        if skipped + lines >= count:
+            # Only the block containing the boundary needs to be split.
+            unread = len(chunk.split(b'\n', count - skipped)[-1])
+            if unread:
+                stream.seek(-unread, os.SEEK_CUR)
+            return count
+        skipped += lines
+        partial = not chunk.endswith(b'\n')
+    return skipped + partial
+
+
+def slice_lines(args, source):
+    skipped = skip_line_blocks(source, args.first - 1)
+    return [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape')
+            for s in islice(source, args.first - 1 - skipped, args.last_line - skipped)]
+
+
+def close_pipe():
+    # A downstream reader such as head can finish before us. Prevent a second
+    # broken-pipe exception when Python flushes stdout during shutdown.
+    with open(os.devnull, 'w') as sink:
+        os.dup2(sink.fileno(), sys.stdout.fileno())
+    return 0
+
+
+def plain_lines(words):
+    # Only the unambiguous positive positional form. Let argparse diagnose everything else.
+    if (len(words) not in (3, 4) or words[0] not in ('11', 'lines')
+            or words[1].startswith('-') or '~' in words[1]):
+        return None
+    try:
+        first, last = int(words[2]), int(words[-1])
+    except ValueError:
+        return None
+    if not 1 <= first <= last <= sys.maxsize:
+        return None
+    from types import SimpleNamespace
+    args = SimpleNamespace(first=first, last_line=last)
+    try:
+        try:
+            stream = open(words[1], 'rb')
+        except OSError:
+            return None  # Preserve normal path handling and suggestions on errors.
+        with stream:
+            rows = slice_lines(args, stream)
+        if rows:
+            render_output(args, {}, rows)
+        return 0
+    except BrokenPipeError:
+        return close_pipe()
+    except (CopsError, OSError, ValueError) as exc:
+        print(f'cops: {exc}', file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == '__main__':
+    code = plain_lines(words)
+    if code is not None:
+        sys.exit(code)
+
+
+# Plain line reads finish before loading the general CLI and its dependencies.
+import argparse
+import json
+from pathlib import Path
+import re
+import shlex
+import subprocess
 
 
 def check_search_output(args, sources, error, found):
@@ -1153,11 +1237,7 @@ def execute(args):
             return remote_dispatch(args)
         return args.handler(args)
     except BrokenPipeError:
-        # A downstream reader such as head can finish before us. Prevent a second
-        # broken-pipe exception when Python flushes stdout during shutdown.
-        with open(os.devnull, 'w') as sink:
-            os.dup2(sink.fileno(), sys.stdout.fileno())
-        return 0
+        return close_pipe()
     except subprocess.TimeoutExpired as exc:
         print(f'cops: {exc}', file=sys.stderr)
         return 124

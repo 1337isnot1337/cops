@@ -11,7 +11,8 @@ import signal
 import subprocess
 import sys
 
-from cops import CopsError, emit, emit_search, output_flags, page_number, positive_float, positive_int, run
+from cops import (CopsError, emit, emit_search, output_flags, page_number, positive_float, positive_int, run,
+                  skip_line_blocks, slice_lines)
 from cops_inspect import path_preview, search_scope_args, search_scope_options
 
 
@@ -100,40 +101,6 @@ def add_repo_reads(sub):
     p.add_argument('--filter', metavar='STATUS', help='Git diff-filter letters, e.g. U for unmerged')
     output_flags(p)
     p.set_defaults(handler=changed_paths)
-
-
-def skip_line_blocks(stream, count):
-    """Skip up to count physical lines, leaving nonseekable gaps to the caller."""
-    if count <= 0 or not hasattr(stream, 'seekable') or not stream.seekable():
-        return 0
-    if count < 4096:
-        # Stop at nearby boundaries and cap allocations even for one huge line.
-        for skipped in range(count):
-            chunk = stream.readline(65536)
-            if not chunk:
-                return skipped
-            while len(chunk) == 65536 and not chunk.endswith(b'\n'):
-                chunk = stream.readline(65536)
-        return count
-    skipped = 0
-    partial = False
-    while chunk := stream.read(65536):
-        lines = chunk.count(b'\n')
-        if skipped + lines >= count:
-            # Only the block containing the boundary needs to be split.
-            unread = len(chunk.split(b'\n', count - skipped)[-1])
-            if unread:
-                stream.seek(-unread, os.SEEK_CUR)
-            return count
-        skipped += lines
-        partial = not chunk.endswith(b'\n')
-    return skipped + partial
-
-
-def slice_lines(args, source):
-    skipped = skip_line_blocks(source, args.first - 1)
-    return [s.removesuffix(b'\n').decode('utf-8', 'surrogateescape')
-            for s in islice(source, args.first - 1 - skipped, args.last_line - skipped)]
 
 
 def emit_lines(args, lines, *, raw=None, **source):
