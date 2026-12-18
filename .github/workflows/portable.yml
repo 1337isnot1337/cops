@@ -50,6 +50,7 @@ jobs:
           fi
           make build/cops build/cops-context
           build/cops --native-ids | tr ' ' '\n' | grep -x 116
+          python -m unittest discover -s tests -p test_portable_text_gzip.py -k native
           python -m unittest discover -s tests -p test_native_hits.py
           python -m unittest discover -s tests -p test_match_context.py
           python -m unittest discover -s tests -p 'test_context*.py'

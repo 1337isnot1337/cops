@@ -1,4 +1,6 @@
+#include <dirent.h>
 #include <sys/random.h>
+#include <time.h>
 
 /* Match emit(): count Unicode characters, omit just the final print newline
  * in the artifact, and include the recovery footer inside the display budget. */
@@ -23,9 +25,40 @@ static int render_directory(const char *path) {
 struct render_file {
     char directory[PATH_MAX], name[40];
     int dir, fd;
+    unsigned days;
     size_t chars, kept;
     struct gzip_writer gzip;
 };
+
+/* Only names created with COPS_OUTPUT_DAYS enabled are eligible. Keep this
+ * filter in sync with the portable writer, which uses eight random characters. */
+static void render_expire(int dir, unsigned days) {
+    time_t now = time(NULL);
+    if (now == (time_t)-1) return;
+    int fd = dup(dir);
+    if (fd < 0) return;
+    DIR *entries = fdopendir(fd);
+    if (!entries) {
+        close(fd);
+        return;
+    }
+    regex_t names;
+    if (!regcomp(&names, "^expiring-(text-([a-z0-9_]{8}|[0-9a-f]{16})[.]txt([.]gz)?|"
+                         "qa-[a-z0-9_]{8}[.]txt|verify-[a-z0-9_]{8}[.]log[.]gz)$", REG_EXTENDED | REG_NOSUB)) {
+        struct dirent *entry;
+        while ((entry = readdir(entries))) {
+            const char *name = entry->d_name;
+            struct stat st;
+            if (regexec(&names, name, 0, NULL, 0) ||
+                fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) ||
+                st.st_uid != getuid() || st.st_nlink != 1 || difftime(now, st.st_mtime) <= 86400 * days)
+                continue;
+            unlinkat(dir, name, 0);
+        }
+        regfree(&names);
+    }
+    closedir(entries);
+}
 
 /* The first command in a fresh profile may need to create the state home.
  * Leave all existing ancestor permissions alone. */
@@ -54,10 +87,14 @@ static bool render_open(struct render_file *file) {
     if (dir < 0) return false;
     const char *gzip = getenv("COPS_TEXT_GZIP");
     file->gzip.enabled = gzip && !strcmp(gzip, "1");
+    const char *days = getenv("COPS_OUTPUT_DAYS");
+    if (days && *days && *days != '0' && strlen(days) <= 4 && !days[strspn(days, "0123456789")])
+        file->days = (unsigned)atoi(days);
     uint64_t id;
     int fd = -1;
     if (getrandom(&id, sizeof(id), 0) == sizeof(id)) {
-        snprintf(file->name, sizeof(file->name), "text-%016" PRIx64 ".txt%s", id, file->gzip.enabled ? ".gz" : "");
+        snprintf(file->name, sizeof(file->name), "%stext-%016" PRIx64 ".txt%s",
+                 file->days ? "expiring-" : "", id, file->gzip.enabled ? ".gz" : "");
         fd = openat(dir, file->name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         if (fd >= 0 && !gzip_begin(&file->gzip, fd)) {
             close(fd);
@@ -100,6 +137,7 @@ static bool render_close(struct render_file *file, struct output *out, bool ok) 
     ok = gzip_finish(&file->gzip) && ok;
     ok = !close(file->fd) && ok && render_footer(out, file);
     if (!ok) unlinkat(file->dir, file->name, 0);
+    else if (file->days) render_expire(file->dir, file->days);
     close(file->dir);
     return ok;
 }

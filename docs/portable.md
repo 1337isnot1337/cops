@@ -70,6 +70,8 @@ Use `python cops-cli/cops.py 53 -p COMMAND` to preview both ends even on success
 
 ## Compressed output
 
+The source checkout supports [optional log expiry](reference.md#output-and-saved-files). Set `COPS_OUTPUT_DAYS=7` to mark new recovery files for removal after a week. The next successful capture with expiry enabled removes old marked files. Leave it unset to keep everything.
+
 Use `--save-gz results.json.gz` in place of `--save results.json` where supported. Both save the full selected JSON. To compress long text previews' recovery files too, set `COPS_TEXT_GZIP=1` in the process environment. The reported position counts bytes in the decompressed text starting at one. With Python, substitute the printed position for `N` and the actual path for `FILE`.
 
 ```python

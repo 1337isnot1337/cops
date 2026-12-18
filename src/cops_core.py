@@ -175,6 +175,32 @@ def save_json(path, value, *, compressed=False):
     return destination
 
 
+def expire_artifacts(directory, days):
+    import re
+    import stat
+    # Match only opted-in temporary names from mkstemp and native/render.inc.
+    names = re.compile(r'expiring-(?:text-(?:[a-z0-9_]{8}|[0-9a-f]{16})\.txt(?:\.gz)?|'
+                       r'qa-[a-z0-9_]{8}\.txt|verify-[a-z0-9_]{8}\.log\.gz)')
+    cutoff = int(time.time()) - days * 86400
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if not names.fullmatch(entry.name):
+                continue
+            try:
+                # DirEntry.stat can report zero links on Windows.
+                info = os.stat(entry.path, follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mtime >= cutoff:
+                    continue
+                if os.name == 'nt':
+                    if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        continue
+                elif info.st_uid != os.getuid():
+                    continue
+                os.unlink(entry.path)
+            except OSError:
+                continue  # Locked or already removed by a concurrent writer.
+
+
 @contextmanager
 def new_artifact(prefix='text-', *, suffix=None):
     if not ALLOW_ARTIFACTS:
@@ -190,6 +216,11 @@ def new_artifact(prefix='text-', *, suffix=None):
             raise CopsError('COPS_TEXT_GZIP requires Python with zlib') from None
     directory = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'cops/output'
     private_dir(directory)
+    value = os.environ.get('COPS_OUTPUT_DAYS', '')
+    days = int(value) if (value and len(value) <= 4 and value[0] != '0'
+                          and value.isascii() and value.isdecimal()) else 0
+    if days:
+        prefix = 'expiring-' + prefix
     fd, name = tempfile.mkstemp(prefix=prefix, suffix=suffix or ('.txt.gz' if compressed else '.txt'), dir=directory)
     try:
         with os.fdopen(fd, 'wb') as raw:
@@ -201,6 +232,8 @@ def new_artifact(prefix='text-', *, suffix=None):
     except BaseException:
         Path(name).unlink(missing_ok=True)
         raise
+    if days:
+        expire_artifacts(directory, days)
 
 
 def output_artifact(text, prefix='text-'):

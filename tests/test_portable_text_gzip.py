@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -23,7 +24,8 @@ class TextGzipTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='cops space ')))
         self.src = self.root / 'src'
         self.output = self.root / 'cops/output'
-        self.env = dict(os.environ, PATH='', XDG_STATE_HOME=str(self.root), COPS_TEXT_GZIP='1')
+        self.env = dict(os.environ, PATH='', XDG_STATE_HOME=str(self.root), COPS_TEXT_GZIP='1',
+                        COPS_OUTPUT_DAYS='')
 
     def invoke(self, command, *args, **options):
         return subprocess.run([*command, *args], cwd=self.root, env=self.env,
@@ -81,11 +83,66 @@ class TextGzipTests(unittest.TestCase):
     def test_python_recovery_without_external_tools(self):
         self.check_cli(PYTHON)
 
+    def check_expiry(self, command):
+        self.src.write_bytes(b'x' * 8000 + b'\n')
+
+        def capture(days, writer=command):
+            self.env['COPS_OUTPUT_DAYS'] = days
+            run = self.invoke(writer, '11', 'src')
+            self.assertEqual((run.returncode, run.stderr), (0, b''))
+            path = Path(run.stdout.decode().split('Full text: ')[-1].strip())
+            self.assertEqual(gzip.decompress(path.read_bytes()), b'x' * 8000)
+            return path
+
+        original = capture('')
+        old = capture('7')
+        recent = capture('7')
+        saved = self.output / 'report.json.gz'
+        with patch.dict(os.environ, self.env):
+            qa = Path(cops.output_artifact('qa', 'qa-'))
+            with cops.new_artifact('verify-', suffix='.log.gz') as (out, name):
+                out.write(gzip.compress(b'log'))
+            cops.save_json(saved, [1], compressed=True)
+        expired = [old, qa, Path(name)]
+        if command == [NATIVE]:
+            expired.append(capture('7', PYTHON))
+        protected = [original, saved, self.output / 'expiring-text-not-a-log.txt']
+        protected[-1].write_text('mine')
+        if os.name == 'posix':
+            link = self.output / 'expiring-text-abcdefgh.txt'
+            link.symlink_to(saved)
+            protected.append(link)
+            second = self.output / 'expiring-qa-abcdefgh.txt'
+            os.link(original, second)
+            protected.append(second)
+        past = time.time() - 8 * 86400
+        for path in expired + protected:
+            os.utime(path, (past, past), follow_symlinks=not path.is_symlink())
+        with patch.dict(os.environ, self.env), self.assertRaises(OSError):
+            with cops.new_artifact():
+                raise OSError('interrupted write')
+        self.assertTrue(all(p.exists() for p in expired))
+        for days in ('', '0', '-1', '1.5', '7days', '07', '30'):
+            capture(days)
+            self.assertTrue(all(p.exists() for p in expired + protected), days)
+        capture('7')
+        self.assertFalse(any(p.exists() for p in expired))
+        self.assertTrue(all(p.exists() for p in [recent, *protected]))
+        self.assertEqual(json.loads(gzip.decompress(saved.read_bytes())), [1])
+        if command == [NATIVE]:
+            os.utime(recent, (past, past))
+            capture('7', PYTHON)
+            self.assertFalse(recent.exists())
+
+    def test_only_opted_in_recovery_files_expire(self):
+        self.check_expiry(PYTHON)
+
     @unittest.skipUnless(NATIVE.is_file() and shutil.which('pkg-config'), 'requires native CLI')
     def test_native_recovery_without_python(self):
         if subprocess.call(['pkg-config', '--atleast-version=1.2.9', 'zlib']):
             self.skipTest('requires native zlib')
         self.check_cli([NATIVE])
+        self.check_expiry([NATIVE])
 
     def test_qa_is_always_plain_and_text_requires_opt_in(self):
         with patch.dict(os.environ, self.env):

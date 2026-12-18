@@ -133,6 +133,10 @@ Large selected values, comment bodies, file lists, and context passages are boun
 
 Default text is capped at 6,000 characters. When the rendered text exceeds that budget, cops saves the complete rendered text under `$XDG_STATE_HOME/cops/output` and prints its path with the preview. On Unix these files use mode 0600. Set `COPS_TEXT_GZIP=1` to compress recovery files for long text. This leaves QA logs alone. The reported offset is one-based in the decompressed bytes. Follow the printed recovery command or use [Python](portable.md#compressed-output).
 
+By default, recovery files stay on disk. To limit retention, set `COPS_OUTPUT_DAYS=7` in the agent’s environment. COPS marks new text, QA and verification logs in this directory with `expiring-`. After a successful capture it removes marked files last modified more than seven days ago. The current setting applies to all marked files. Use 1 to 9999 whole days without leading zeros. Unset, zero or invalid values disable both marking and removal.
+
+Existing unmarked logs, links and ordinary `--save` destinations stay in place. Reserve the generated `expiring-text-`, `expiring-qa-` and `expiring-verify-` names for COPS. For a permanent copy, save elsewhere. This setting leaves SSH and pytest logs in their own directories alone.
+
 When the command lists `--save-gz FILE`, you can use it in place of `--save FILE` for the same JSON with gzip compression. The option controls the format regardless of the file name. It requires zlib. For example, `510 -cn3 WARN service.log --save-gz warnings.json.gz` displays a page of three hits and saves every matching line. On ordinary explicit files this streams matches to disk, so memory use depends mostly on the current match and visible page.
 
 Per-field truncation still applies. `--save` is the route to full fetched data. JSON schemas and existing list/field limits are unchanged. Prefer default text for reading and `--json` when a caller needs to process fields.
