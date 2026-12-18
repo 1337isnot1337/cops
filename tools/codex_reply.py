@@ -31,7 +31,8 @@ def read_reply(stream):
             item = event['item']
             name = item['type']
             # Codex can report a startup warning before the actual turn.
-            if state == 'ready' and kind == 'item.completed' and name == 'error':
+            if (state == 'ready' and kind == 'item.completed' and name == 'error'
+                    and item.get('severity') == 'warning'):
                 continue
             if state != 'active' or not isinstance(name, str) or name == 'error':
                 raise ValueError

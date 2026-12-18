@@ -15,7 +15,7 @@ sys.stdout.buffer.write(sys.argv[2].encode())
 sys.exit(int(sys.argv[3]))
 """
 START = {'type': 'turn.started'}
-WARNING = {'type': 'item.completed', 'item': {'type': 'error', 'message': 'private'}}
+WARNING = {'type': 'item.completed', 'item': {'type': 'error', 'severity': 'warning', 'message': 'private'}}
 ANSWER = '  ```diff\r\n+café 🎹\n```'
 FINAL = {'type': 'item.completed', 'item': {'type': 'agent_message', 'phase': 'final_answer', 'text': ANSWER}}
 USAGE = dict(input_tokens=101, cached_input_tokens=80, output_tokens=11)
@@ -46,7 +46,10 @@ class CodexReplyTests(unittest.TestCase):
         no_phase = dict(FINAL, item={'type': 'agent_message', 'text': 'private'})
         duplicate = '{"type":"turn.failed","type":"turn.started"}'
         comment = dict(FINAL, item=dict(FINAL['item'], phase='commentary'))
+        error = dict(WARNING, item=dict(WARNING['item'], severity='error'))
         for events in ([FINAL, DONE], [START, no_phase, no_phase, DONE], [START, comment, no_phase, DONE],
+                       [{'type': 'thread.started'}, error, *done],
+                       [{'type': 'thread.started'}, dict(error, item={'type': 'error'}), *done],
                        [START, no_phase, FINAL, DONE], [START, FINAL], [START, FINAL, FINAL, DONE],
                        [duplicate, FINAL, DONE], [START, FINAL, dict(DONE, status='failed')],
                        [START, FINAL, WARNING, DONE], [START, FINAL, {'type': 'turn.failed'}],
