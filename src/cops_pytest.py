@@ -51,6 +51,21 @@ def child_traceback(value):
     return diagnosis
 
 
+def child_status_message(message):
+    """Recover stderr from an explicit assertion message before clipping it."""
+    if len(message) > 65536 or not message.startswith('AssertionError: ' + TRACE_HEADER + '\n'):
+        return message
+    # For "assert p.returncode == 0, p.stderr" pytest indents continuation
+    # lines by two spaces, then appends the failed comparison.
+    trace, _, rest = message.partition('\nassert ')
+    status = rest.partition('\n')[0]
+    if re.fullmatch(r'-?[0-9]+ == -?[0-9]+', status):
+        child = child_traceback(trace.removeprefix('AssertionError: ').replace('\n  ', '\n'))
+        if child:
+            return f'assert {status} | {child}'
+    return message
+
+
 def child_trace_plugin(pytest):
     # Keep pytest optional when importing the main CLI and generating its index.
     class ChildTracePlugin:
@@ -147,7 +162,7 @@ class Reports:
             if os.path.isabs(path):
                 path = os.path.relpath(path)
             location = f'{path}:{crash.lineno}'
-            message = crash.message
+            message = child_status_message(crash.message) if self.groups is not None else crash.message
         else:
             location = report.nodeid.split('::', 1)[0]
             message = str(report.longrepr)

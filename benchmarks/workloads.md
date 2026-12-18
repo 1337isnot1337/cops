@@ -205,6 +205,12 @@ When a parent agent reads the checked helper’s stdout, it can receive the enti
 
 With `--log-gz`, [caller-visible output](results/check-log.json) fell from 24,425 to 39 tokens under `o200k_base` and 24,064 to 39 under `cl100k_base`. The count includes a normalized recovery path, stub handoff, review or summary and exit codes. The 23,389-byte archive restored all 112,059 bytes of check and Git review output. A short test summary may cost less than the archive notice. Run `python benchmarks/check_log.py LOG` on a local successful UTF-8 transcript with both tokenizer ranks cached. This saving is separate from the worker comparisons.
 
+### A subprocess failure in pytest
+
+The [wheel check](wheel_tuple/oracle.py) uses `assert p.returncode == 0, p.stderr.decode()`. On a long traceback, clipping the beginning can hide the exception. For this form of integer comparison, the compact reporter now keeps the comparison, last frame and exception. [The regression test](../tests/test_pytest_agent.py) checks the summary, original log and two messages that should be left alone.
+
+We replayed four synthetic failures with 1, 4, 8 and 16 frames on pytest 9.2.0. Against [the previous reporter](https://github.com/1337isnot1337/cops/tree/66f22aee4672affc193a146692a5330386d3a5fa), the four diagnostic lines including newlines fell from 362 to 136 `o200k_base` tokens (62.4%). Visible exception messages rose from one to four. Both automatic reporting and `26` showed the same lines. All runs exited 1 with four failures. Full logs and `526` JSON matched after normalizing durations and temporary paths. This measures diagnostic text only. We did not measure a model repairing these four failures.
+
 ### Audit a run
 
 Each trial root contains one directory per assigned task. Enroll every planned task before running workers. For each task save the shell and cops arms in separate subdirectories named `shell` and `cops`. Each arm needs the CLI's `events.jsonl`, the process status in `exit.txt` and an independent grade in `ok.txt` (1 for pass, 0 for fail). Keep raw transcripts private.

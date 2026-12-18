@@ -84,6 +84,25 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertIn('recover-7-' + 'a' * 20000, log.read_text())
         self.assertIn('test_error[7]', log.read_text())
 
+    def test_explicit_status_message_keeps_the_child_exception(self):
+        trace = (b'Traceback (most recent call last):\n' +
+                 b'  File "launch.py", line 1, in run\n    invoke()\n' * 8 +
+                 b'  File "child.py", line 9, in send\nValueError: bad field\n')
+        self.test.write_text(
+            'from subprocess import CompletedProcess\n'
+            f'p = CompletedProcess([], 1, stderr={trace!r})\n'
+            'def test_exit(): assert p.returncode == 0, p.stderr.decode()\n'
+            'def test_other(): assert p.returncode != 1, p.stderr.decode()\n'
+            'def test_incomplete(): assert 1 == 0, "Traceback (most recent call last):\\nValueError: no frame"\n'
+        )
+        result = self.invoke('-q')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('assert 1 == 0 | child.py:9 in send ValueError: bad field', result.stdout)
+        self.assertEqual(result.stdout.count('AssertionError: Traceback'), 2)
+        self.assertIn('3 failed', result.stdout)
+        log = Path(result.stdout.splitlines()[-1].removeprefix('log '))
+        self.assertIn('File "launch.py"', log.read_text())
+
     def test_disabled_logging_plugin_preserves_success(self):
         (self.root / 'test_example.py').write_text('def test_one(): pass\n')
         result = self.invoke('-q', '-p', 'no:logging')
