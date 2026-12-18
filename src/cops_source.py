@@ -711,10 +711,12 @@ def read_sources(args, plain_budget, candidates, git=None):
         paths = source_paths(args, terms, candidates)
         if save:
             from pathlib import Path
+            from cops import overwrites_input
             dest = Path(save).expanduser().resolve()
             # A file without a match was still an input to the search.
-            inputs = source_paths(args, set()) if terms and dest.is_file() and language(dest) else paths
-            if any(Path(p).resolve() == dest for p in [*inputs, *args.paths]):
+            aliases = terms and dest.is_file() and (language(dest) or dest.stat().st_nlink > 1)
+            inputs = source_paths(args, set()) if aliases else paths
+            if overwrites_input(dest, [*inputs, *args.paths]):
                 raise ValueError('--save must not overwrite an input file')
     except TimeoutError as exc:
         print(f'cops: {exc}', file=sys.stderr)

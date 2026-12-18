@@ -5,7 +5,7 @@ import re
 import stat
 
 from cops import (CopsError, diff_files, diff_paths, diff_scopes, emit, output_flags, parse_status, positive_float,
-                  positive_int, read_diff, run, show_pathspecs)
+                  positive_int, read_diff, run, show_pathspecs, overwrites_input)
 
 
 def add_review(sub):
@@ -458,7 +458,7 @@ def review(args):
     lines.insert(0, label)
     if getattr(args, 'save', None):
         dest = Path(args.save).expanduser().resolve()
-        if any((Path(root) / p).resolve() == dest for p in inputs) or (
+        if overwrites_input(dest, (Path(root) / p for p in inputs)) or (
             dest.exists() and any(p.endswith('/') and (Path(root) / p).resolve() in dest.parents for p in untracked)
         ):
             raise CopsError('--save must not overwrite an input file')

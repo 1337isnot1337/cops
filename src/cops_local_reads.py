@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 
-from cops import CopsError, emit, run
+from cops import CopsError, emit, overwrites_input, run
 from cops import output_flags, positive_int, remote_flags
 
 
@@ -259,7 +259,7 @@ def add_file_shortcuts(commands):
 def check_file_output(args):
     if getattr(args, 'save', None):
         dest = Path(args.save).expanduser().resolve()
-        if any(dest == Path(name).expanduser().resolve() for name in args.files):
+        if overwrites_input(dest, (Path(name).expanduser() for name in args.files)):
             raise CopsError('--save must not overwrite an input file')
 
 

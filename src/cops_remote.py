@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 
-from cops import CopsError, emit
+from cops import CopsError, emit, overwrites_input
 
 RECORD_LIMIT = 64 * 1024 * 1024
 
@@ -177,7 +177,7 @@ def ssh_run(args):
         raise CopsError('provide --script FILE (or - for stdin), or -- COMMAND ARG...')
     if args.script:
         if args.script != '-' and getattr(args, 'save', None):
-            if Path(args.script).expanduser().resolve() == Path(args.save).expanduser().resolve():
+            if overwrites_input(Path(args.save).expanduser().resolve(), [Path(args.script).expanduser()]):
                 raise CopsError('--save must not overwrite the input script')
         if args.script == '-':
             body = sys.stdin.buffer.read(32 * 1024 * 1024 + 1)

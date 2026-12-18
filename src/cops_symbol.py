@@ -376,8 +376,9 @@ def read_symbols(args, plain, git=None):
         result['errors'] = errors
     if getattr(args, 'save', None):
         from pathlib import Path
+        from cops import overwrites_input
         target = Path(args.save).expanduser().resolve()
-        if any(Path(p).resolve() == target for p in args.files):
+        if overwrites_input(target, args.files):
             raise ValueError('--save must not overwrite an input file')
 
     if plain and args.json:

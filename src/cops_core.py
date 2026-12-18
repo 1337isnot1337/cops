@@ -175,6 +175,30 @@ def artifact_preview(text, length, path):
     return preview + footer.replace('+00000', f'+{len(preview.encode()) + 1:05d}', 1)
 
 
+def overwrites_input(destination, sources):
+    """Match existing inputs by identity, including hard links and case aliases.
+
+    The destination is already resolved. Keep the name check for inputs that
+    may not exist yet, such as an expected job result.
+    """
+    try:
+        target = destination.stat()
+    except FileNotFoundError:
+        target = None
+    for name in sources:
+        path = Path(name)
+        if target is not None:
+            try:
+                if os.path.samestat(target, path.stat()):
+                    return True
+                continue
+            except (FileNotFoundError, NotADirectoryError):
+                pass
+        if destination == path.resolve():
+            return True
+    return False
+
+
 def emit(args, result, lines, *, raw=None, end='\n'):
     if REMOTE_CHANNEL is not None:
         REMOTE_CHANNEL(result, lines, raw)
@@ -191,7 +215,7 @@ def emit(args, result, lines, *, raw=None, end='\n'):
             # The saved check can include renames and files beyond the displayed page.
             sources = (Path(raw['root']) / change[key] for group in raw['diffs']
                        for change in group['files'] for key in ('path', 'old_path') if key in change)
-        if same_machine and any(destination == Path(source).resolve() for source in sources):
+        if same_machine and overwrites_input(destination, sources):
             raise CopsError('--save must not overwrite an input file')
         result['saved_to'] = save_json(args.save, raw if raw is not None else result,
                                        compressed=hasattr(args, 'save_gz'))
@@ -308,7 +332,7 @@ def check_search_output(args, sources, error, found):
         raise CopsError(error)
     if getattr(args, 'save', None):
         dest = Path(args.save).expanduser().resolve()
-        if any(dest == Path(source).resolve() for source in sources):
+        if overwrites_input(dest, sources):
             raise CopsError('--save must not overwrite an input file')
 
 
@@ -432,7 +456,7 @@ def validate_job_save(args):
     source = Path(args.path).expanduser()
     if getattr(args, 'save', None) and source.is_dir():
         destination = Path(args.save).expanduser().resolve()
-        if any(destination == (source / name).resolve() for name in JOB_FILES):
+        if overwrites_input(destination, (source / name for name in JOB_FILES)):
             raise CopsError('--save must not replace or create a job input file')
 
 

@@ -3,6 +3,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,26 @@ class PortableSaveTests(unittest.TestCase):
         for options in [('--save', 'plain', '--save-gz', 'data'), ('--save-gz', 'data', '--save', 'plain')]:
             self.cli('511', self.log, *options, status=2)
         self.assertEqual(list(self.root.iterdir()), [self.log])
+
+    def test_save_rejects_a_different_name_for_the_same_input(self):
+        original = self.log.read_bytes()
+        alias = self.root / 'DATA FILE.JSON'
+        if not alias.exists():
+            try:
+                alias.hardlink_to(self.log)
+            except OSError:
+                self.skipTest('filesystem has neither case aliases nor hard links')
+        commands = [('511', self.log, '1'), ('503', self.log, 'rows'), ('626', self.log)]
+        if shutil.which('rg'):
+            commands.append(('510', '-cn1', 'warning', self.log))
+        for args in commands:
+            for option in ['--save', '--save-gz']:
+                with self.subTest(args=args[0], option=option):
+                    output, err = self.cli(*args, option, alias, status=2)
+                    self.assertIn(b'overwrite', err)
+                    self.assertEqual(output, b'')
+                    self.assertTrue(alias.samefile(self.log))
+                    self.assertEqual(self.log.read_bytes(), original)
 
     def test_failed_serialization_preserves_destination_and_removes_temporary_file(self):
         import cops
