@@ -157,14 +157,18 @@ The four requests now take 23,089 `o200k_base` tokens in total, down 28.4% from 
 
 Matching `text` or `check` to a filename sent thousands of tokens of irrelevant source. When no specific implementation matches, `--related` can now look for clusters of words in indexed source. It keeps weak matches to large files as paths. A quoted command can locate an example in a long reference guide.
 
-The [history replay](behavior_context.py) uses the previous Git index for each request. It takes the last 220 first-parent commits through `422e313`, skips merges and keeps changes to existing Python, C, header or `.inc` files outside tests, docs and benchmarks. The commit message without attribution trailers stands in for a request. We used this replay to tune the search. It measures the initial request, including proposal instructions, at a ten-file, 40,000-character source budget.
+The [history replay](behavior_context.py) uses each commit's parent index. It scans the first-parent history through `422e313`, skips merges and keeps changes to existing Python, C, header or `.inc` files outside tests, docs and benchmarks. The commit message without attribution trailers stands in for a request. We tuned on the most recent 220 commits, then checked the earlier history separately. This measures the initial request, including proposal instructions, at a ten-file, 40,000-character source budget.
 
 | [Replay](results/behavior-context.json) | Earlier `o200k_base` | Revised | Tasks showing at least one edit window | Windows shown |
 | --- | ---: | ---: | ---: | ---: |
-| 66 messages under 180 characters | 145,391 | 58,444 | 3 → 6 | 11 → 15 of 560 |
+| 66 messages under 180 characters | 145,391 | 53,965 | 3 → 19 | 11 → 43 of 560 |
 | 10 longer messages | 53,890 | 30,967 | 2 → 7 | 105 → 109 of 749 |
+| 23 earlier messages | 29,348 | 13,117 | 2 → 4 | 7 → 7 of 115 |
+| **99 total** | **228,629** | **98,049** | **7 → 30** | **123 → 159 of 1,424** |
 
-A window is the previous text of a diff hunk with two surrounding lines on each side, counted when that text occurs in the excerpt of the same file. The revision uses 55.1% fewer prompt tokens overall, yet 63 of 76 requests still show no such window. An agent may need another read. Supply known paths or definitions when possible.
+A window is the previous text of a diff hunk with two surrounding lines on each side, counted when that text occurs in the excerpt of the same file. The revision uses 57.1% fewer prompt tokens overall, yet 69 of 99 requests still show no such window. An agent may need another read. Supply known paths or definitions when possible.
+
+For requests up to 16 words, the selector gives more weight to terms occurring in fewer files. It limits the influence of repeated text and includes one match of up to 48 lines. On the 66 shorter messages the [previous selector](https://github.com/1337isnot1337/cops/blob/f8c77772aaa846176d97671330698f654aa15dee/benchmarks/results/behavior-context.json) used 58,444 tokens and found an edit window six times.
 
 On the [directory task](directory_totals/brief.txt) alone, without hints, the request went from 7,002 to 4,918 tokens and from zero to all 13 implementation windows. At the default 18,000-character budget it rose from 4,409 to 4,918 tokens with the same coverage gain. These figures are separate from the live comparison, which supplies hints.
 

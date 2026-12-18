@@ -269,6 +269,21 @@ class BriefTests(unittest.TestCase):
         self.assertIn('L3001-3001\n- `tool count --all` includes all files.', text)
         self.assertNotIn('start\n' * 5, text)
 
+    def test_short_request_favors_distinctive_terms_over_repeated_boilerplate(self):
+        boilerplate = '# support records and preserve field values\n'
+        names = [f'src/item{n}.py' for n in range(8)]
+        for name in names:
+            (self.root / name).write_bytes((boilerplate * 36).encode())
+        target = ('# other code\n' * 90 + 'def read_delimited_archive(archive):\n'
+                  '    return archive.delimited_records()\n' + '# unrelated\n' * 100)
+        (self.root / 'src/store.py').write_bytes(target.encode())
+        self.cmd('git', 'add', 'src/store.py', *names)
+        task = 'Support delimited archive records and preserve field values'
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        self.assertIn('return archive.delimited_records()', prompt)
+        self.assertNotIn(boilerplate, prompt)
+        self.assertNotIn('# unrelated\n' * 50, prompt)
+
     def test_related_skips_incidental_benchmark_names_but_accepts_explicit_paths(self):
         (self.root / 'benchmarks').mkdir()
         (self.root / 'benchmarks/check.py').write_bytes(b'benchmark_marker = 17\n')

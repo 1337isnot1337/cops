@@ -28,14 +28,15 @@ def cases():
     task = (ROOT / 'benchmarks/directory_totals/brief.txt').read_text(encoding='utf-8').strip()
     for budget in (18000, 40000):
         yield f'directory_{budget}', budget, task, *COUNT
-    history = git('rev-list', '--first-parent', '--max-count=220', '--parents', START)
-    for row in history.splitlines():
+    history = git('rev-list', '--first-parent', '--parents', START)
+    for index, row in enumerate(history.splitlines()):
         if len(row.split()) != 2:
             continue
         rev, parent = row.split()
         task = re.split(r'(?im)^(?:co-authored-by|signed-off-by|reviewed-by):',
                         git('show', '-s', '--format=%B', rev))[0].strip()
-        yield 'long' if len(task) >= 180 else 'short', 40000, task, parent, rev
+        group = 'long' if len(task) >= 180 else 'short'
+        yield 'earlier' if index >= 220 else group, 40000, task, parent, rev
 
 
 def windows(parent, rev):

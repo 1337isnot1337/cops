@@ -43,6 +43,17 @@
       "tasks_with_window": 2,
       "o200k_base": 53890,
       "cl100k_base": 53516
+    },
+    "earlier": {
+      "tasks": 23,
+      "changed_files": 44,
+      "bodies": 18,
+      "changed_files_shown": 2,
+      "hunks": 115,
+      "windows_shown": 7,
+      "tasks_with_window": 2,
+      "o200k_base": 29348,
+      "cl100k_base": 29179
     }
   },
   "ranked": {
@@ -71,13 +82,13 @@
     "short": {
       "tasks": 66,
       "changed_files": 123,
-      "bodies": 37,
-      "changed_files_shown": 6,
+      "bodies": 66,
+      "changed_files_shown": 32,
       "hunks": 560,
-      "windows_shown": 15,
-      "tasks_with_window": 6,
-      "o200k_base": 58444,
-      "cl100k_base": 58195
+      "windows_shown": 43,
+      "tasks_with_window": 19,
+      "o200k_base": 53965,
+      "cl100k_base": 53720
     },
     "long": {
       "tasks": 10,
@@ -89,6 +100,17 @@
       "tasks_with_window": 7,
       "o200k_base": 30967,
       "cl100k_base": 30808
+    },
+    "earlier": {
+      "tasks": 23,
+      "changed_files": 44,
+      "bodies": 16,
+      "changed_files_shown": 7,
+      "hunks": 115,
+      "windows_shown": 7,
+      "tasks_with_window": 4,
+      "o200k_base": 13117,
+      "cl100k_base": 13066
     }
   }
 }
