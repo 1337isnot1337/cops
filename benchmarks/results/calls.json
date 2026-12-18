@@ -284,5 +284,31 @@
       "other_empty": 0,
       "other_ambiguous": 0
     }
+  },
+  "click": {
+    "shell": {
+      "attempts": 2,
+      "without_exit": 0,
+      "edit_only": 10,
+      "shell_only": 11,
+      "other": 0,
+      "exec_tool_calls": 21,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    },
+    "cops": {
+      "attempts": 2,
+      "without_exit": 0,
+      "edit_only": 0,
+      "shell_only": 3,
+      "other": 0,
+      "exec_tool_calls": 3,
+      "other_mixed": 0,
+      "other_pending": 0,
+      "other_empty": 0,
+      "other_ambiguous": 0
+    }
   }
 }
