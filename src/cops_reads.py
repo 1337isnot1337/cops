@@ -59,7 +59,7 @@ def add_reads(commands):
                    help='maximum matching lines (default 20, 0 for count only)')
     output_flags(p)
     p.set_defaults(handler=text_match)
-    p = commands.add_parser('hits', help='counts and examples for each literal')
+    p = commands.add_parser('hits', help='literal counts and samples')
     p.add_argument('terms', metavar='TERM[,TERM...]', help='comma-separated literal strings')
     p.add_argument('paths', nargs='*', metavar='PATH', help='files (.gz accepted), - for stdin or directories (default .)')
     p.add_argument('-n', '--limit', type=page_number, default=1, metavar='N',

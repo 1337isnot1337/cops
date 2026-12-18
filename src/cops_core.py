@@ -1000,7 +1000,7 @@ def parser(command=None):
     if command == 'q' or command not in {route[0] for route in COMMANDS.values()} | {'id', 'link'}:
         command = None
     p = CliParser(formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='''cops GROUP lists commands. Add 500 to an ID for JSON.
+        epilog='''cops GROUP lists commands. ID+500 for JSON.
 cops ssh HOST -- COMMAND ARG...''')
     output_flags(p)
     commands = p.add_subparsers(dest='command', metavar='COMMAND', required=True)

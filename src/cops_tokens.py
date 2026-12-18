@@ -9,7 +9,7 @@ from cops import CopsError, MAX_JSON_BYTES, check_search_output, emit, open_inpu
 
 
 def add_tokens(commands):
-    p = commands.add_parser('tokens', help='compare recorded Codex or Claude Code token usage',
+    p = commands.add_parser('tokens', help='Codex/Claude totals',
                             usage='%(prog)s [-m PERCENT] FILE... [:: FILE...]')
     p.add_argument('-m', '--min-saved', type=page_number, metavar='PERCENT',
                    help='exit 1 below this total token saving (whole percent, 0 to 100)')
