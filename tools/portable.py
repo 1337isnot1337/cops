@@ -16,7 +16,7 @@ MODULES = (
     'src/cops_local_reads.py', 'src/cops_lookup.py', 'src/cops_mail.py', 'src/cops_pytest.py',
     'src/cops_reads.py', 'src/cops_remote.py', 'src/cops_review.py', 'src/cops_sections.py',
     'src/cops_source.py', 'src/cops_symbol.py', 'src/cops_tables.py', 'src/cops_trees.py',
-    'tools/checked_task.py',
+    'tools/checked_task.py', 'tools/checked_patch.py',
 )
 
 

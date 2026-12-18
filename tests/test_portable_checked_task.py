@@ -104,3 +104,49 @@ if Path('answer.txt').read_bytes() != b'42\n':
     def test_checks_cannot_change_pending_files_silently(self):
         self.workflow(EDIT, r"Path('answer.txt').write_bytes(b'24\n')", status=2)
         self.assertEqual((self.root / 'answer.txt').read_bytes(), b'24\n')
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX mode bits')
+    def test_permission_change_on_an_untracked_file_during_verification(self):
+        self.workflow(EDIT + "; Path('answer.txt').chmod(0o600)", "Path('answer.txt').chmod(0o700)", status=2)
+
+    def test_proposal_handoff_then_check(self):
+        agent = r"""
+assert '*** Begin Patch' in task and 'original' in task
+print('Return the result.\n*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch')
+"""
+        out = self.workflow(agent, CHECK, '--proposal')
+        self.assertEqual(out.splitlines()[:2], ['Return the result.', 'checked'])
+        self.assertIn('Attempt 1  check exit 0  review exit 0', out)
+        self.assertEqual(self.cmd('git', 'status', '--porcelain'), '?? answer.txt\n')
+
+    def test_malformed_proposal_and_unexpected_writes_skip_checks(self):
+        for program in [r"print('*** Begin Patch\n*** Add File: answer.txt\n+42')",
+                        r"print('*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch'); sys.exit(7)",
+                        r"print('x'*262145)",
+                        r"Path('other').touch(); print('*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch')"]:
+            with self.subTest(program=program):
+                out = self.workflow(program, EDIT, '--proposal', status=7 if 'exit(7)' in program else 2)
+                self.assertNotIn('check exit', out)
+                self.assertFalse((self.root / 'answer.txt').exists())
+
+    def test_rejected_proposal_retry_then_repair_applied_changes(self):
+        agent = r"""
+if 'Check exit 4' in task:
+    assert 'expected 42' in task
+    assert Path('answer.txt').read_bytes() == b'41\n'
+    print('*** Begin Patch\n*** Update File: answer.txt\n@@\n-41\n+42\n*** End Patch')
+elif 'Proposal rejected' in task:
+    assert 'bad proposal' in task and 'original' in task and not Path('answer.txt').exists()
+    print('*** Begin Patch\n*** Add File: answer.txt\n+41\n*** End Patch')
+else:
+    print('bad proposal')
+"""
+        check = r"""
+if Path('answer.txt').read_bytes() != b'42\n':
+    print('expected 42')
+    sys.exit(4)
+"""
+        out = self.workflow(agent, check, '--proposal', '--attempts', '3')
+        self.assertNotIn('Attempt 1  check', out)
+        self.assertIn('Attempt 2  check exit 4', out)
+        self.assertIn('Attempt 3  check exit 0  review exit 0', out)

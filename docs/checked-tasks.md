@@ -29,3 +29,36 @@ python3 "$COPSDIR/tools/checked_task.py" --include src/example.py \
 * To permit one repair, place `--attempts 2` before `--check`. That authorizes sending the original task, repair instructions and up to the final 4 KiB each of test and review output to the agent on a failed check. These logs may contain sensitive data. The fresh process can inspect the pending changes. Both checks run again after it finishes.
 
 Verification outside the conversation helps when the checks can determine success. Tasks requiring judgment about a design, a screen or an ambiguous failure still need review. Compare full request costs for your workflow using the [benchmark method](../benchmarks/workloads.md).
+
+## A patch in the final answer
+
+When the agent has enough context to implement a change, a separate tool request to edit files can repeat that context. `--proposal` lets it answer with a patch. COPS validates the response, applies it in a disposable checkout and performs the same checks. This option is for small text changes in a trusted repository where you can give the helper exclusive access. Review the diff before accepting it.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --proposal --include src/example.py < ../task.txt
+python3 "$COPSDIR/tools/checked_task.py" --proposal --include src/example.py \
+  --check python3 -m pytest -q tests --agent my-read-only-agent < ../task.txt
+```
+
+Run from the repository root. Supply a trusted read-only command whose stdout contains only the final answer in UTF-8, up to 256 KiB. Put its progress messages on stderr. Enforce read-only access in your agent or sandbox. The helper checks for changes visible to Git before and after the agent runs, but cannot restrict what a subprocess reads, writes or executes.
+
+The first command previews the exact instructions. A valid reply can include one optional summary line, then a complete block like this one.
+
+```diff
+*** Begin Patch
+*** Update File: src/example.py
+@@
+ def value():
+-    return 41
++    return 42
+*** Add File: tests/test_example.py
++from example import value
++
++def test_value():
++    assert value() == 42
+*** End Patch
+```
+
+Each path has one section. Use a bare `@@` before each update hunk. Context and removed lines must match exactly once in the original file. Order hunks by position without overlap. Use `+` lines for new files. COPS generates Git line numbers locally, checks the complete diff before applying it and reads back each file. Supported files are regular UTF-8 text with consistent line endings. New files use LF. The helper does not delete or rename files, edit links or stage changes.
+
+An invalid proposal skips tests. With `--attempts 2` the next agent can receive the prior prompt, a rejection reason and up to 64 KiB of the rejected response. After a successful application with failing checks, the next agent receives the task and bounded diagnostics. It can read the working tree and return a correction. A write or post-application verification error always stops the helper. Inspect the checkout, because changes may remain.
