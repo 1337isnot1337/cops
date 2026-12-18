@@ -35,7 +35,16 @@ Giving **both** groups a concrete plan for batching edits and checks cut both to
 
 In the three-project matched comparison, cops started 27 shell commands against 32 for shell. It also spent six calls on file edits alone against two for shell. Both groups still made 40 completed exec calls. Cops spent 22,070 more cached input tokens, 13,496 more uncached input tokens and 1,507 more output tokens. It saved tokens on three pairs and increased them on three. The second wheel pair alone added 50,138 tokens. Total elapsed worker time was 1,250 seconds for shell and 1,304 seconds for cops, plus 0.81 seconds to prepare the six prompts.
 
-Shorter tool results alone did little here. Across the same pairs, command output fell from 325,140 to 206,544 characters, but the initial prompts grew from 28,306 to 127,858. A prompt is present from the first request. A late result appears only in later requests. Counting the prompt once per completed exec plus the final answer, and each result once per subsequent step, gives almost identical totals of 1,866,093 and 1,863,843 characters. This [diagnostic](results/context-cost.json) omits edits, instructions, hidden state, truncation and compaction. It cannot replace the provider’s token receipts. Run `python benchmarks/context_cost.py "$trial"` on complete single-turn pairs with `prompt.txt` and the original events.
+Shorter tool results alone did little here. Under `o200k_base`, the command output fell from 81,087 to 54,100 tokens, while initial prompts grew from 5,570 to 29,682. A prompt is present from the first request. A late result appears only in later requests. Count the prompt once per completed exec plus the final answer and each result once per subsequent step, and the apparent advantage disappears.
+
+| Estimated repeated input | Shell | Cops |
+| --- | ---: | ---: |
+| Initial prompts, `o200k_base` | 44,074 | 226,510 |
+| Command results, `o200k_base` | 410,878 | 232,103 |
+| Combined, `o200k_base` | 454,952 | 458,613 |
+| Combined, `cl100k_base` | 451,958 | 455,813 |
+
+This [diagnostic](results/context-cost.json) omits edits, fixed instructions, hidden state, truncation and compaction. Use the provider’s receipts for actual usage. Run `python benchmarks/context_cost.py "$trial" --tokens` on complete single-turn pairs with `prompt.txt`, the original events and both encodings cached. Omit `--tokens` to count characters alone.
 
 ### Use in practice
 
