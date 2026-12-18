@@ -29,7 +29,7 @@ def snapshot(*counts):
 
 
 def assistant(key, generated=4):
-    return dict(type='assistant', message=dict(id=key, content='private', usage=dict(
+    return dict(type='assistant', message=dict(id=key, content='TRANSCRIPT_CANARY_72a4', usage=dict(
         input_tokens=7, cache_read_input_tokens=30, cache_creation_input_tokens=9, output_tokens=generated)))
 
 
@@ -40,7 +40,7 @@ class TokenTotalsTests(unittest.TestCase):
     def invoke(self, *args, data=b'', error=False, status=0):
         proc = subprocess.run([sys.executable, '-IS', CLI, *args], input=data, cwd=self.path, timeout=10,
                               capture_output=True, env=dict(os.environ, PATH=''))
-        self.assertNotIn(b'private', proc.stdout + proc.stderr)
+        self.assertNotIn(b'TRANSCRIPT_CANARY_72a4', proc.stdout + proc.stderr)
         self.assertNotIn(b'Traceback', proc.stderr)
         self.assertEqual(proc.returncode, 2 if error else status, proc.stderr)
         if error:
@@ -67,7 +67,7 @@ class TokenTotalsTests(unittest.TestCase):
         data = events(dict(type='session_meta', payload=dict(id='thread')),
                       dict(type='event_msg', payload=dict(type='token_count', info=None)),
                       snapshot(60, 45), snapshot(60, 45), snapshot(100, 80, 12),
-                      dict(type='response_item', payload=dict(text='private')))
+                      dict(type='response_item', payload=dict(text='TRANSCRIPT_CANARY_72a4')))
         self.assertEqual(self.invoke('56', '-', data=data),
                          ['100 in 80 cached 12 out 112 total 32 without cache'])
         self.invoke('56', '-', data=events(snapshot(), snapshot(100, 49, 12)), error=True)
@@ -110,13 +110,13 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertLess(result['saved_percent']['total_tokens'], 0)
 
     def test_errors_never_leak_log_lines_or_report_partial_totals(self):
-        for data in (b'', b'private', b'[]', turn() + b'{"private":',
+        for data in (b'', b'TRANSCRIPT_CANARY_72a4', b'[]', turn() + b'{"TRANSCRIPT_CANARY_72a4":',
                      turn() + events(dict(type='turn.started')), events(dict(type='turn.failed')),
                      turn() + events(dict(type='thread.started')),
                      events(dict(type='turn.completed', usage=usage())), turn() + events(snapshot()),
                      turn(10, 11), turn(10, False), turn(1, 0, -1), turn(0, 0, 0),
-                     events(dict(type='assistant', message=dict(id='private'))),
-                     events(dict(type='response_item', payload='private')),
+                     events(dict(type='assistant', message=dict(id='TRANSCRIPT_CANARY_72a4'))),
+                     events(dict(type='response_item', payload='TRANSCRIPT_CANARY_72a4')),
                      turn().replace(b'"input_tokens":', b'"input_tokens":2,"input_tokens":')):
             self.invoke('56', '-', data=data, error=True)
 
