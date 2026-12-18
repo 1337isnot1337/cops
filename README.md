@@ -83,7 +83,7 @@ Extra context can cost more when the agent reads the same files again. In [a sep
 <a name="agent-setup"></a>
 ## Set up
 
-Paste this into Claude Code, Codex, or Antigravity CLI (`agy`).
+Paste this into Claude Code, Codex, or Antigravity CLI.
 
 ```text
 Install https://github.com/1337isnot1337/cops using llms.txt.
