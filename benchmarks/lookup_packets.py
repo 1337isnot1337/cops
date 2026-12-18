@@ -1,5 +1,6 @@
 """Attach the requested reads before treatment runs of agent_lookup_task.py."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -30,8 +31,8 @@ def launch(arm, directory, private_directory, prompt, model, effort):
     if arm == 'treatment':
         start = time.perf_counter()
         args = queries(prompt)
-        reader = Path(__file__).resolve().parents[1] / 'tools/read_batch.py'
-        data = subprocess.check_output([sys.executable, '-IBS', reader, '--prompt', *args],
+        root = Path(os.environ.get('COPS_BENCH_SOURCE', Path(__file__).resolve().parents[1])).resolve(strict=True)
+        data = subprocess.check_output([sys.executable, '-IBS', root / 'cops.py', '55', '-p', *args],
                                        input=prompt.encode(), cwd=directory, timeout=20)
         prompt = data.decode()
         info = dict(seconds=time.perf_counter() - start, commands=args, prompt_bytes=len(data))

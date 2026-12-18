@@ -32,6 +32,7 @@ REMOTE_CHANNEL = None
 CAPTURED_VIEW = None
 OP_DEADLINE = None
 HUMAN_OUTPUT_CHARS = 6000
+ALLOW_ARTIFACTS = True
 
 MAX_JSON_BYTES = 32 * 1024 * 1024
 SUCCESS = {'complete', 'completed', 'done', 'success', 'succeeded', 'finished'}
@@ -173,6 +174,8 @@ def save_json(path, value, *, compressed=False):
 
 @contextmanager
 def new_artifact(prefix='text-', *, suffix=None):
+    if not ALLOW_ARTIFACTS:
+        raise CopsError('output exceeds the prompt limit, select fewer lines')
     from pathlib import Path
     import tempfile
     from cops_remote import private_dir
@@ -1046,6 +1049,9 @@ cops ssh HOST -- COMMAND ARG...''')
         q = commands.add_parser('pytest', help='compact pytest report')
         q.add_argument('pytest_args', nargs=argparse.REMAINDER, metavar='PYTEST_ARG')
         q.set_defaults(handler=pytest_command)
+    if command in (None, 'batch'):
+        from cops_batch import add_batch
+        add_batch(commands)
     if command in (None, 'verify'):
         from cops_verify import add_verify
         add_verify(commands)
@@ -1274,7 +1280,7 @@ def main(argv=None):
     p = parser(first[0] if first else None)
     # On 3.11 even the root parser looks for ambiguous options in the child's
     # literal argv. A global --save can also precede the named command.
-    if first == ['verify'] or (first and first[0].startswith('--save') and 'verify' in argv):
+    if first in (['verify'], ['batch']) or (first and first[0].startswith('--save') and 'verify' in argv):
         p.allow_abbrev = False
     if command_index(p, argv):
         return 0

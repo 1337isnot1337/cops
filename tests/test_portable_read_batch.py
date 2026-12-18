@@ -1,5 +1,6 @@
 """Local batch boundaries, status reporting and unsupported operations."""
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -60,6 +61,35 @@ class ReadBatchTests(unittest.TestCase):
         (self.cwd / 'binary').write_bytes(b'null\0')
         result = self.run_tool('tools/read_batch.py', ['--prompt', '11', 'binary'])
         self.assertEqual((result.returncode, result.stdout), (2, b''))
+
+    def test_prompt_avoids_recovery_files_and_terminal_escapes(self):
+        target = self.cwd / 'long'
+        for words in (['11', 'long'], ['54', 'x', 'long']):
+            target.write_bytes(b'x' * 7200 + b'the end\n')
+            result = self.run_tool('tools/read_batch.py', ['--prompt', *words])
+            self.assertEqual((result.returncode, result.stderr), (0, b''))
+            self.assertTrue(result.stdout.endswith(b'x' * 7200 + b'the end\n'))
+            for data in (b'x' * 70000, b'x\x1b]52;c;copy\x07', b'x\rhide'):
+                target.write_bytes(data)
+                result = self.run_tool('tools/read_batch.py', ['--prompt', *words])
+                self.assertEqual((result.returncode, result.stdout), (2, b''))
+                self.assertNotIn(b'Traceback', result.stderr)
+        self.assertFalse((self.cwd / 'cops' / 'output').exists())
+
+    def test_installed_batch_prompt_and_machine_output(self):
+        words = ['54', 'demo', 'code file.py', '::', '11', 'code file.py', '6']
+        prepared = self.run_tool('cops.py', ['55', '-p', *words])
+        self.assertEqual((prepared.returncode, prepared.stderr), (0, b''))
+        self.assertEqual(prepared.stdout, self.run_tool('tools/read_batch.py', ['--prompt', *words]).stdout)
+        p = self.run_tool('cops.py', ['555', '27', 'missing', 'code file.py', '::', *words])
+        self.assertEqual((p.returncode, p.stderr), (1, b''))
+        rows = json.loads(p.stdout)['reads']
+        self.assertEqual([(r['id'], r['status']) for r in rows], [(27, 1), (54, 0), (11, 0)])
+        self.assertEqual(rows[-1]['stdout'], '    pass\n')
+        self.assertEqual(rows[-1]['stderr'], '')
+        for args in (['55', '55', *words], ['555', '-p', *words], ['55', '--save', 'out', *words]):
+            self.assertEqual(self.run_tool('cops.py', args).returncode, 2)
+        self.assertFalse((self.cwd / 'out').exists())
 
     def test_plain_output_needs_no_separator_tokens(self):
         path = 'code file.py'

@@ -115,6 +115,8 @@ class PortableArchiveTests(unittest.TestCase):
         self.assertEqual(self.invoke('cops.py', '27', 'square', source.name), f'1-2\n{body}\n')
         self.assertEqual(self.invoke('tools/read_batch.py', '27', 'square', source.name,
                                      '::', '11', source.name, '4'), f'1-2\n{body}\nvalue = square(3)\n')
+        self.assertEqual(self.invoke('cops.py', '55', '54', 'square', source.name, '::', '11', source.name, '4'),
+                         'square=2\n1:def square(x):\nvalue = square(3)\n')
         result = json.loads(self.invoke('cops.py', '529', 'square', source.name))
         self.assertEqual(result['definitions'][0]['source'], body)
         self.assertEqual(result['references'][0]['line'], 4)
