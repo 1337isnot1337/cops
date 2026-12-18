@@ -114,7 +114,7 @@ Write a new file literally between `*** New File: PATH` and `*** End File`. COPS
 
 COPS generates Git line numbers locally, checks the complete diff before applying it and reads back each file. Supported files are regular UTF-8 text with consistent line endings. New files use LF unless Git attributes explicitly require CRLF. COPS rejects non-UTF-8 checkout encodings and edits that would convert an existing LF file to CRLF. The helper does not delete or rename files, edit links or stage changes.
 
-An invalid proposal skips tests. With `--attempts 2` the next agent can receive the prior prompt, a rejection reason and up to 64 KiB of the rejected response. After a successful application with failing checks, the next agent receives the task and bounded diagnostics. It can read the working tree and return a correction. A write or post-application verification error always stops the helper. Inspect the checkout, because changes may remain.
+An invalid proposal skips tests. With `--attempts 2` the next agent can receive the prior prompt, up to 1 KiB of the rejection reason and up to 64 KiB of the rejected response. For oversized messages it sees the beginning and end with an omission marker. After a successful application with failing checks, the next agent receives the task and bounded diagnostics. It can read the working tree and return a correction. A write or post-application verification error always stops the helper. Inspect the checkout, because changes may remain.
 
 ## Count tokens during a Codex task
 

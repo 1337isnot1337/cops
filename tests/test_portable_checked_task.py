@@ -279,6 +279,20 @@ print('Return the result.\n*** Begin Patch\n*** Add File: answer.txt\n+42\n*** E
                 self.assertNotIn('check exit', out)
                 self.assertFalse((self.root / 'answer.txt').exists())
 
+    def test_retry_bounds_a_large_error_and_keeps_the_end_of_a_rejected_patch(self):
+        agent = r"""
+if 'Proposal rejected' in task:
+    assert len(task.encode()) < 70000
+    assert '*** Begin Patch' in task and '+correction near end' in task
+    assert 'omitted' in task and not Path('answer.txt').exists()
+    print('*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch')
+else:
+    print('*** Begin Patch\n*** Add File: invalid:' + 'x' * 80000)
+    print('+correction near end\n*** End Patch')
+"""
+        out = self.workflow(agent, CHECK, '--proposal', '--attempts', '2')
+        self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+
     def test_rejected_proposal_retry_then_repair_applied_changes(self):
         agent = r"""
 if 'Check exit 4' in task:
