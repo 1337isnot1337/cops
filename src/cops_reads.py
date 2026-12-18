@@ -3,6 +3,7 @@
 import argparse
 import codecs
 from collections import deque
+from contextlib import contextmanager, ExitStack
 from itertools import chain, groupby, islice
 import json
 import os
@@ -11,8 +12,8 @@ import signal
 import subprocess
 import sys
 
-from cops import (CopsError, emit, emit_search, output_flags, page_number, positive_float, positive_int, run,
-                  skip_line_blocks, slice_lines)
+from cops import (CopsError, emit, emit_search, gzip_input, open_input, output_flags, page_number, positive_float,
+                  positive_int, run, skip_line_blocks, slice_lines)
 from cops_inspect import path_preview, search_scope_args, search_scope_options
 
 
@@ -165,7 +166,7 @@ def peek_file(args, path, source, *, errors='surrogateescape'):
 
 
 def peek(args):
-    from cops import check_search_output, open_input
+    from cops import check_search_output
     from cops_lookup import display
     paths = [Path(name).expanduser() for name in args.files]
     check_search_output(args, paths, '', True)
@@ -190,6 +191,8 @@ def peek(args):
 
 def seek_tail(source, count, numbered, *, fallback=0):
     """Return skipped lines, or fallback if the caller still needs to filter the tail."""
+    if gzip_input(source):
+        return fallback
     end = os.fstat(source.fileno()).st_size
     if end <= 65536 or not source.seekable():
         return fallback
@@ -269,18 +272,24 @@ def plain_file(stream, tail=None):
     return 0
 
 
+@contextmanager
+def open_log(path):
+    with ExitStack() as stack:
+        try:
+            source = stack.enter_context(open_input(path))
+        except FileNotFoundError:
+            from cops_lookup import missing_file
+            raise missing_file(path) from None
+        yield source
+
+
 def file_lines(args):
     path = Path(args.file).expanduser()
     if args.tail and args.first is not None:
         raise CopsError('--tail cannot be combined with a positional line range')
-    try:
-        if args.first is None and path.exists() and not path.is_file():
-            raise CopsError(f'{path}: expected a regular file')
-        stream = path.open('rb')
-    except FileNotFoundError:
-        from cops_lookup import missing_file
-        raise missing_file(path) from None
-    with stream as source:
+    if args.first is None and path.exists() and not path.is_file():
+        raise CopsError(f'{path}: expected a regular file')
+    with open_log(path) as source:
         numbered = args.number or getattr(args, 'json', False) or getattr(args, 'save', None)
         # A complete scan can legitimately select the whole file (zero skipped).
         skipped = seek_tail(source, args.tail, numbered, fallback=None) if args.tail else 0
@@ -331,13 +340,8 @@ def selected_lines(stream, ranges):
 
 def fold_lines(args):
     path = Path(args.file).expanduser()
-    try:
-        source = path.open('rb')
-    except FileNotFoundError:
-        from cops_lookup import missing_file
-        raise missing_file(path) from None
     runs, previous, resume = [], None, None
-    with source:
+    with open_log(path) as source:
         for num, raw in selected_lines(source, args.ranges):
             if raw == previous and runs[-1][1] == num - 1:
                 runs[-1][1] = num

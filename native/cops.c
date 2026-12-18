@@ -413,6 +413,12 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
     return n ? 0 : 1;
 }
 
+/* Let the Python readers decode gzip before applying line or record offsets. */
+static bool gzip_path(const char *path) {
+    const char *dot = strrchr(path, '.');
+    return dot && !strcasecmp(dot, ".gz");
+}
+
 static bool simple_path(const char *s) {
     size_t n = strlen(s);
     return n && valid_utf8(s) && *s != '-' && *s != '~' && strcmp(s, ".") &&
@@ -802,6 +808,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
         }
     }
     if (!path || !simple_path(path) || (tail && nr)) return DEFER;
+    if (gzip_path(path)) return DEFER;
     if (!fold) {
         if (nr > 2 || (nr == 2 && ranges[1].first < ranges[0].first)) return DEFER;
         if (nr == 2) {

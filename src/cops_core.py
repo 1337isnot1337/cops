@@ -277,12 +277,18 @@ def render_output(args, result, lines, end='\n'):
         print(text, end=end, flush=True)
 
 
+def gzip_input(stream):
+    # Avoid importing gzip and its optional zlib dependency for ordinary reads.
+    gzip = sys.modules.get('gzip')
+    return gzip is not None and isinstance(stream, gzip.GzipFile)
+
+
 def skip_line_blocks(stream, count):
     """Skip up to count physical lines, leaving nonseekable gaps to the caller."""
     if count <= 0 or not hasattr(stream, 'seekable') or not stream.seekable():
         return 0
-    if count < 4096:
-        # Stop at nearby boundaries and cap allocations even for one huge line.
+    if count < 4096 or gzip_input(stream):
+        # A backward seek on gzip restarts decompression. Bound even huge skipped lines.
         for skipped in range(count):
             chunk = stream.readline(65536)
             if not chunk:
@@ -322,7 +328,7 @@ def close_pipe():
 def plain_lines(words):
     # Only the unambiguous positive positional form. Let argparse diagnose everything else.
     if (len(words) not in (3, 4) or words[0] not in ('11', 'lines')
-            or words[1].startswith('-') or '~' in words[1]):
+            or words[1].startswith('-') or '~' in words[1] or words[1][-3:].lower() == '.gz'):
         return None
     try:
         first, last = int(words[2]), int(words[-1])

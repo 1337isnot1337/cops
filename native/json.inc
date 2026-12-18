@@ -237,8 +237,7 @@ static int json_get(int id, int argc, char **argv, bool json, struct output *out
             fields[count++] = argv[i];
     }
     if (!path || !simple_path(path) || !count) return DEFER;
-    const char *dot = strrchr(path, '.');
-    if (dot && !strcasecmp(dot, ".gz")) return DEFER;
+    if (gzip_path(path)) return DEFER;
     DOCUMENT_INPUT(input, path);
     if (input.fd < 0) return DEFER;
     LOCAL_SAVE(saved, dest, compressed);

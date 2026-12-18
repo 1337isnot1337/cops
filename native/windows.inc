@@ -479,6 +479,7 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
         if (trailing || *arg == '-' || !colon || colon == arg ||
             !lookup_path(path, arg, (size_t)(colon - arg)) || *path == '~' ||
             !py_printable(path)) goto done;
+        if (gzip_path(path)) goto done;
         size_t f = 0;
         while (f < count && strcmp(files[f].path, path)) ++f;
         if (f == count) {

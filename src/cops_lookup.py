@@ -143,6 +143,7 @@ def missing_file(path):
 
 
 def at(args):
+    from cops_reads import open_log, skip_line_blocks
     if args.context < 0:
         raise CopsError('context must be nonnegative')
     source = args.source
@@ -160,13 +161,8 @@ def at(args):
     previous = deque(maxlen=args.context)
     rows = {}
     hits = last = end = 0
-    try:
-        stream = path.open('rb')
-    except FileNotFoundError:
-        raise missing_file(path) from None
-    with stream:
+    with open_log(path) as stream:
         if target is not None and target > args.context + 1:
-            from cops_reads import skip_line_blocks
             last = skip_line_blocks(stream, target - args.context - 1)
         for last, raw in enumerate(stream, last + 1):
             line = raw.removesuffix(b'\n')
@@ -343,6 +339,8 @@ def preview_spans(spans, limit, gaps):
 
 
 def read_windows(args, grouped, git=None):
+    from contextlib import ExitStack
+    from cops import gzip_input, open_input
     from cops_reads import clip_line, line_prefix, seek_tail, skip_line_blocks
     if git:
         from cops_symbol import is_git_path
@@ -364,26 +362,28 @@ def read_windows(args, grouped, git=None):
                 spans[-1] = (spans[-1][0], max(spans[-1][1], end))
             else:
                 spans.append((start, end))
-        try:
-            stream = git.open(str(path)) if git and is_git_path(str(path)) else path.open('rb')
-        except OSError as error:
-            if git:
-                errors.append(f'{display(str(path))}: {error.strerror}')
-                continue
-            if isinstance(error, FileNotFoundError):
-                raise missing_file(path) from None
-            raise
-        except ValueError as error:
-            errors.append(f'{display(str(path))}: {error}')
-            continue
         gaps = {}
         selected = []
         number = truncated_end = 0
-        with stream:
+        with ExitStack() as stack:
+            try:
+                source = git.open(str(path)) if git and is_git_path(str(path)) else open_input(path)
+                stream = stack.enter_context(source)
+            except OSError as error:
+                if git:
+                    errors.append(f'{display(str(path))}: {error.strerror}')
+                    continue
+                if isinstance(error, FileNotFoundError):
+                    raise missing_file(path) from None
+                raise
+            except ValueError as error:
+                errors.append(f'{display(str(path))}: {error}')
+                continue
             read = (lambda: line_prefix(stream, args.width)) if bounded else stream.readline
             # Resolve a local tail before splitting so even overlapping previews
-            # can skip the middle. Git and pipes need a single forward pass.
-            if args.preview and full is None and tail and stream is not git and stream.seekable():
+            # can skip the middle. Compressed offsets are not line offsets.
+            seek_tail_ok = tail and stream is not git and not gzip_input(stream) and stream.seekable()
+            if args.preview and full is None and seek_tail_ok:
                 total = skip_line_blocks(stream, sys.maxsize)
                 stream.seek(0)
                 while spans and spans[-1][0] > total:
@@ -419,7 +419,7 @@ def read_windows(args, grouped, git=None):
                         truncated_end = last
                     break
             if tail:
-                if stream is not git and stream.seekable():
+                if seek_tail_ok:
                     # Jump over a gap after the last range. An overlapping
                     # suffix already starts in recent, so resume where we left off.
                     start = stream.tell()
@@ -484,15 +484,14 @@ ANSI_COLOR = re.compile(r'\x1b\[[;\d]*m')
 
 
 def traceback_location(args):
+    from io import TextIOWrapper
+    from cops_reads import open_log
     path = Path(args.log).expanduser()
-    try:
-        source = path.open(encoding='utf-8', errors='surrogateescape')
-    except FileNotFoundError:
-        raise missing_file(path) from None
 
     state, frame, exception = 'absent', None, None
     after_frame, statement = False, None
-    with source:
+    with open_log(path) as stream:
+        source = TextIOWrapper(stream, encoding='utf-8', errors='surrogateescape')
         for raw in source:
             line = ANSI_COLOR.sub('', raw.rstrip('\r\n'))
             if after_frame and line.startswith('    '):

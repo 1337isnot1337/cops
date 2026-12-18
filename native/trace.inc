@@ -10,7 +10,7 @@ static int traceback(int id, int argc, char **argv, bool json, struct output *ou
         else
             path = argv[i];
     }
-    if (!path) return DEFER;
+    if (!path || gzip_path(path)) return DEFER;
     FILE *f = open_regular(path);
     if (!f) return DEFER;
     regex_t frame_re, error_re;

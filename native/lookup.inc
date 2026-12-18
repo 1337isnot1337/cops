@@ -39,7 +39,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         limit = 1;
     }
     char path[PATH_MAX];
-    if (!lookup_path(path, source, path_len) || *path == '~') return DEFER;
+    if (!lookup_path(path, source, path_len) || *path == '~' || gzip_path(path)) return DEFER;
     out->capacity = 8192;
     out->json = json;
     if (json) {

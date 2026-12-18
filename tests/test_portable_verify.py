@@ -59,6 +59,19 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(gzip.decompress(Path(lines[-1]).read_bytes()),
                          b'a\r\nb\nc\n' + b'gap\n' * 90000 + b'x\ny\nz')
 
+    def test_peek_recovers_exact_omitted_range(self):
+        missing = 'four\n五\nsix\n'.encode()
+        data = b'a\nb\nc\n' + missing + b'x\ny\nz'
+        script = f'import sys; sys.stdout.buffer.write({data!r})'
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            with self.subTest(native=native):
+                child = self.invoke('53', '-p', sys.executable, '-c', script, native=native)
+                *preview, log = child.stdout.decode().splitlines()
+                self.assertEqual(preview, ['ok', 'a', 'b', 'c', '... 3 more', 'x', 'y', 'z'])
+                self.assertIn(' ', log)
+                recovered = self.invoke('114', '-b', f'{log}:4-6', native=native)
+                self.assertEqual(recovered.stdout, missing)
+
     def test_peek_clips_by_character_even_without_a_gap(self):
         row = '字' * 150000
         (self.root / 'data').write_bytes(row.encode())
