@@ -129,10 +129,10 @@ The previous PR paths command filtered the response in `gh` after downloading th
 | --- | ---: | ---: | ---: | ---: |
 | [COPS #1](https://github.com/1337isnot1337/cops/pull/1) | 5 | 41,001 | 280 | 58 |
 | [COPS #2](https://github.com/1337isnot1337/cops/pull/2) | 2 | 2,562 | 173 | 58 |
-| [COPS #3](https://github.com/1337isnot1337/cops/pull/3) at `7664f9d` | 95 | 613,789 | 3,532 | 59 |
+| [COPS #3](https://github.com/1337isnot1337/cops/pull/3) at `c96b7b2` | 110 | 684,826 | 4,190 | 60 |
 | [python-dotenv #154](https://github.com/theskumar/python-dotenv/pull/154) | 15 | 11,660 | 503 | 59 |
 
-All four lists matched in order, including six renames in python-dotenv. Across these snapshots, the path reads reduced decoded JSON from 669,012 to 4,488 bytes (99.3%). Actual network usage depends on compression, requests and headers. A count is less informative than a list. The sizes above exclude HTTP overhead and the benchmark’s extra checks for changes to each PR.
+All four lists matched in order, including six renames in python-dotenv. The COPS #3 check crossed the 100-file page boundary. Across these snapshots, the path reads reduced decoded JSON from 740,049 to 5,146 bytes (99.3%). Actual network usage depends on compression, requests and headers. A count is less informative than a list. The sizes above exclude HTTP overhead and the benchmark’s extra checks for changes to each PR.
 
 Run `python benchmarks/github_paths.py --live` with authenticated `gh` to query the current PRs. The [recorded revisions and path digests](results/github-paths.json) identify the snapshots. Later pushes and base branch updates can change the results.
 
