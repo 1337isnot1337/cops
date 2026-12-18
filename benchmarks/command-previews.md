@@ -21,6 +21,36 @@ These measurements count the command and its visible reply. They exclude model r
 
 **Checks.** Printing the formatted JSON cost 293 tokens in each encoding. Both quiet commands cost 13 on success. `53` returns a short failure preview and preserves the complete failure output in a gzip log.
 
+## Several literals
+
+Suppose a build prints 300 retries before its first timeout. The first 20 lines of a combined search can miss that timeout. `54 retry,timeout build.log` counts both and includes the first example of each. Use `-t` for the last examples or `-n0` for counts only.
+
+We took the first four distinct top-level function names from every Python module under `src` in v0.14.2 that defined any. That gave [88 literals across 24 modules](results/keyword-samples.json). We checked case-sensitive substring matches, including longer names and comments. Both loops share one shell call per file. A row that answers multiple queries appears once in the output of `54`.
+
+| Command and visible reply | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| `rg -n` with one alternation, count by reading every hit | 5,294 | 5,257 |
+| Loop over `10 -cn1` | 2,145 | 2,132 |
+| Loop over `rg -c` and `rg -nm1` | 1,933 | 1,919 |
+| `54` with names and counts | 1,584 | 1,567 |
+| `54 -b` with only the counts above the examples | 1,423 | 1,409 |
+
+The two ripgrep calls printed fewer tokens than the labeled search. The loop took more tokens to write. For the single name `pytest_configure` with one occurrence, plain `rg -n` won, 21 vs 25 o200k_base tokens. Run `python3 benchmarks/keyword_samples.py` to repeat the comparison.
+
+On [four JSON Lines timing logs](results/short-reads.json), we looked for the case labels of the first, middle and last record in each. `54 -W24` showed 24 characters on both sides of each first occurrence and kept the same counts. That cost 317 tokens against 1,740 for the full example lines in both encodings. If you need a field outside that window, use `116` to read the field or save the full matches.
+
+## Search inside definitions
+
+On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_base tokens. Looking up the definition ranges, finding all matching line numbers and reading the selected rows cost 596. A tailored awk command took 387. It assumes undecorated top-level Python functions and does not identify functions without hits. With headers the awk version took 440. On the shortest query a file search with `10` already gave the one desired line and cost 29 tokens against 37 for the scoped answer.
+
+`29 -le` returned the line numbers for each declaration for 137 tokens. Adding a line of context on each side with `29 -C1 -e` raised the cost to 748. Pick the form that answers the question. Run `python3 benchmarks/scoped_queries.py` to verify the selections against Python's syntax tree. Both replay scripts accept `--check` without tiktoken.
+
+## How much of a command to show
+
+We [sampled two commands](results/short-reads.json), a search in a results ledger and a 30-entry commit history. Keeping only the first and last line with `53 -e1` cost 120 o200k_base tokens, against 208 for three lines at each end with `53 -p` and 599 for full output. Piping to `119 -n1 -t1` cost 94 and left no recovery log. The replay uses a fixed path length for both saved logs.
+
+Reading line four from each archive added 65 tokens. Reopening both in full after `53 -e1` brought the cost to 733. For a one-line commit hash, the command by itself cost 32, against 38 with `53 -e1`. The [preview replay](command_previews.py) verifies the archived bytes and the recovered lines.
+
 ## Bundling different questions
 
 We put the Git check, search and file reads in one shell call so each answer stays visible. In the [three replays](results/mixed-reads.json) the default COPS commands cost one token more than shell overall. Two flags cut the total from 470 to 452 tokens. They remove details already given in the command.

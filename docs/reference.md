@@ -151,6 +151,9 @@ Per-field truncation still applies. `--save` is the route to full fetched data. 
 | Read several ranges together and fold consecutive identical lines | `24 build.log 1-30 90-120` |
 | Recover original lines from the same file | `11 build.log 90 120` |
 | Preview both ends of a long file | `119 build.log.gz` |
+| Get independent counts for several strings and an example of each | `54 timeout,retry,ERROR build.log.gz` |
+| Read just the matching lines inside two functions | `29 -e return read,write src/io.py` |
+| Send the task and two local reads to stdout | `55 -p 28 -l src/io.py :: 11 src/io.py 1 10 < task.txt` |
 | Check the size and Git state of selected context | `52 --summary -r - < task.txt` |
 | Run a local check once and keep failure output | `53 python3 -m unittest` |
 | Sample command output and keep the rest | `53 -p git log -30 --oneline` |
@@ -162,6 +165,18 @@ Per-field truncation still applies. `--save` is the route to full fetched data. 
 A final `+N` gives the first unread selected line. Resume at that line and retain any later range boundaries. `524` gives JSON triples of first line, last line and text, plus the continuation. For a known command, call its ID directly.
 
 [Whole-interaction token counts and C latency measurements](../benchmarks/RESULTS.md) include the lookup cost, recovery calls and cases where a native shell command wins.
+
+### Find examples of several terms
+
+`54 timeout,retry,ERROR build.log.gz` counts lines containing each case-sensitive literal, including substrings. It shows the first line for each term even if one common term fills the beginning of the log. A line containing two terms counts for both and appears once. A line with two copies of one term counts once.
+
+- Use `-t` for the last examples and `-n N` for up to N examples per term. Across several files, the sample covers the whole input in order. `-n0` gives counts only. `-b` prints counts without names in argument order, including repeated terms.
+- `-W24` keeps 24 characters on either side of each term’s first occurrence on the selected line. Overlapping windows merge. An ellipsis marks a gap. Use `-l` instead to get the union of sampled locations for `114`.
+- `-i` uses Unicode case folding. Separate literals with commas. Quote the entire list if it contains spaces. For a literal containing a comma, use `10 -F`.
+- Named files, including gzip files, need no external search program. Use `-` alone for plain stdin. For directories, or with no paths, cops uses `rg --files` in path order with ignore rules. `-g` and `--hidden` control discovery. Discovered gzip files and files with a NUL in the first 64 KiB are skipped. Name a gzip file explicitly to search it.
+- `554` returns counts and sampled matches or locations. `--save FILE` and `--save-gz FILE` store all matching rows, without clipping, or all matching line numbers with `-l`. Exit 0 means at least one term matched, 1 means none matched, and 2 indicates an error.
+
+For a single term with a short answer, a [single ripgrep call](../benchmarks/command-previews.md#several-literals) can cost less.
 
 ## Source navigation and review shortcuts
 
@@ -237,6 +252,7 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 ### Declarations and references
 
+- `29 -e 'raise|return' read,write src/io.py` matches a Python regular expression against each physical line of the named definitions. Text keeps the original line numbers. A header with no rows means the definition was found with no hits. Use `-le PATTERN` for line numbers only or `-C2 -e PATTERN` to merge nearby matches with context inside the declaration. `529` reports `matches`, `lines` or `blocks` respectively. Explicit reference flags, counts, signatures and diffs cannot be combined with this search.
 - `29 -d NAME OLD NEW` compares a single definition. For a staged edit use `29 -Gd Client.read HEAD:src/io.py :src/io.py`. Text shows file coordinates and up to six changed hunks. `-n` changes the hunk limit, `529` returns structured changes and `--save` keeps every hunk. An unchanged definition succeeds. Missing definitions return 1. Ambiguous or incomplete matches and definitions over 4,096 lines return 2.
 
 - `28 [PATH ...]` lists signatures and ranges. Use `28 -l` for names and coordinates only. `-m TEXT` filters qualified names, ignoring case. Use `-s N` for the next page of 60 declarations or change the page size with `-n`.
@@ -306,7 +322,7 @@ For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` fo
 
 Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](../benchmarks/source-ranges.md).
 
-Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -345,7 +361,7 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 
 Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail, and, for nonempty output, a private `.log.gz` file containing the exact merged bytes. `-n N` shows up to N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
 
-Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. Even on success, it keeps a log if it shortens the output, replaces invalid UTF-8 or removes a bare final carriage return. Read a missing range with `114 -b LOG.gz:4-10`. Use either `-p` or `-n`. A short command like `git rev-parse HEAD` costs less on its own.
+Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. Even on success, it keeps a log if it shortens the output, replaces invalid UTF-8 or removes a bare final carriage return. Read a missing range with `114 -b LOG.gz:4-10`. Use `53 -e1 COMMAND` for just the first and last lines, or `-e N` for any positive count. Choose one of `-e`, `-p` and `-n`. A short command like `git rev-parse HEAD` costs less on its own.
 
 For several questions in one shell call, preview only the noisy operation. For example, `51 -q -l2 -g src; 53 -p git log -30 --oneline; 116 -b checks.json id status` keeps all three answers visible. A shell normally returns only the last command's status. Check each status when it matters.
 
@@ -353,7 +369,7 @@ Local `.gz` logs work with `11` (lines), `19` (anchor), `20` and `25` (Python tr
 
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops_pytest_agent-0.14.2-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops_pytest_agent-0.15.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
 With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 

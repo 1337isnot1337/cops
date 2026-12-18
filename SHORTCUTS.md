@@ -36,6 +36,9 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | See neighboring lines once per match group | `10 -wC3 WORD PATH...` |
 | Find a paragraph containing several words | `4 -f FILE -f OTHER build failed` |
 | Get matching paragraph ranges for `114` | `4 -l -f FILE build failed` |
+| Count lines for each literal and see the first example of each | `54 retry,timeout,ERROR LOG.gz`. Add `-t` for the last examples, `-n0` for counts alone or `-W24` to show nearby text. |
+| Search inside named functions | `29 -e PATTERN read,write FILE`. Use `-le` for line numbers or add `-C1` for neighbors. |
+| Combine local reads | `55 28 -l FILE :: 11 FILE 1 6`. Put `-p` before the first ID to attach results to a task on stdin. |
 | Count matching lines or paths without a preview | `10 -n0 PATTERN DIR` or `21 -n0 PATTERN DIR` |
 | Count matching lines and get locations | `10 -lc WORD DIR` |
 | Read several locations, merging overlap | `114 FILE:3,7-12 OTHER:26` |
@@ -91,6 +94,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `11 FILE [FIRST [LAST]]` | Whole file, one line or an inclusive range. `-n` adds original line numbers. |
 | `21 -c PATTERN [DIR ...]` | Total matching paths and an ordered page. `-s N` skips N paths. Use `-n0` for the count only. With `-c`, `-s` or `-n0`, `--save FILE` retains all matching paths. |
 | `28 [PATH ...]` | Class and function signatures with ranges. `-l` omits signatures. Filter by name with `-m TEXT`. The final `+ -s N` gives the next offset. |
+| `29 -e PATTERN NAME[,NAME...] FILE` | Match a Python regex inside each definition. Each header gives its range and name, even without hits. `-le PATTERN` lists just the numbers. `-C N` adds context within the definition. |
 | `29 NAME[,NAME...] [PATH ...]` | Up to six matching definitions and eight lexical references outside their bodies. `-s` gives signatures and references. `-l` gives locations only. `-n N` changes the definition limit. `-r0` skips references, `-r N` changes their limit, `-a` requests all references. Narrow by path, `-g GLOB` or a qualified name. |
 | `24 FILE [RANGE ...]` | Consecutive identical log lines with source coordinates. Combine ranges; `+N` gives the first unread selected line. |
 | `27 NAME[,NAME...] FILE...` | Python definitions with exact line ranges and decorators. A bare name finds all matches; use `Class.method` to select one. Text previews long bodies. `527` returns full source. For already-known ranges, `sed` or `11` avoids parsing. |
@@ -149,7 +153,11 @@ Run these from the checkout. Paths in results containing control characters are 
 | `52 --prompt --excerpt src/io.c 3-9,48-55 -` | Attach exact line ranges from any indexed UTF-8 text file. Ranges are inclusive and overlapping lines appear once. |
 | `52 --prompt --related -` | Follow local Python imports and consider tests, metadata and guides. Without named modules, search small indexed trees for matching code. Review before sharing. |
 
-`53 COMMAND ARG...` runs a check with no stdin. It returns the child status. `-n N` shows up to N final lines within 4,096 bytes. `553` includes the log path when retained. See [quiet checks](docs/reference.md#run-a-quiet-local-check).
+`53 COMMAND ARG...` runs a check with no stdin. It returns the child status. `-e N` previews N lines at each end and keeps a log if it shortens the output. `-n N` shows up to N final lines within 4,096 bytes. `553` includes the log path when retained. See [quiet checks](docs/reference.md#run-a-quiet-local-check).
+
+`54 TERM,TERM FILE...` counts matching lines per literal. It shows one example each, in file order, merging duplicates. Use `-n N` for more, `-t` for the end, `-i` to ignore case, `-l` for locations or `-b` for counts in argument order without labels. [Search files, directories and stdin](docs/reference.md#find-examples-of-several-terms).
+
+`55 ID ARGS :: ID ARGS` runs [local reads in order](docs/portable.md#run-several-reads-together). `555` reports each status and both text streams as JSON.
 
 ## Source and filesystem
 

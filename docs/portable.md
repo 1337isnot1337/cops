@@ -4,7 +4,7 @@ Use Python 3.11 or newer. The file, JSON and Python source examples below work o
 
 ## Download or build a small copy
 
-Download [cops-portable.zip for 0.14.2](https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
+Download [cops-portable.zip for 0.15.0](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
 
 ```sh
 python -m zipfile -e cops-portable.zip cops-cli
@@ -39,14 +39,20 @@ invoke_cops 11 -t5 README.md
 Use one Python process for a series of local text reads. Separate argument lists with `::`.
 
 ```sh
-python cops-cli/tools/read_batch.py 28 -l cops-cli/src/cops_brief.py :: 11 cops-cli/cops.py 1 4
+python cops-cli/cops.py 55 28 -l cops-cli/src/cops_brief.py :: 11 cops-cli/cops.py 1 4
 ```
 
 Plain mode writes the same text in request order and adds no separators. To identify individual results, put `--frame` before the first ID. Each header is `@ID STATUS OUT ERR` followed by LF, then exactly OUT bytes of standard output and ERR bytes of diagnostics. Read byte counts even when the content looks like a header. The process returns the first nonzero status after running all requests. Interrupts stop it.
 
-Run `python cops-cli/tools/read_batch.py --help` for supported IDs. Batch mode accepts local text reads only. It excludes SSH, Git revisions, JSON output, explicit saves and shared stdin. Normal previews can still write recovery files. For several ranges, a single `114` already accepts multiple paths.
+Use `python cops-cli/cops.py 55 -h` for supported IDs. `555` returns a JSON object with a `reads` array of IDs, statuses, stdout and stderr. The original `tools/read_batch.py` entry point also works.
+
+Batch mode accepts local text reads only. It excludes SSH, Git revisions, nested JSON commands, explicit saves and shared stdin. Normal previews can still write recovery files. For several ranges, a single `114` already accepts multiple paths.
 
 ## Prepare a task before an agent starts
+
+If you know the local reads, `55 -p` prints a task from stdin followed by labeled results. For example, in a shell with input redirection, run `python cops-cli/cops.py 55 -p 54 -t "retry,timeout" sync.log.gz < task.txt`. Review the text for private information before sharing. The command never calls an agent.
+
+The complete prompt must fit in 64 KiB of UTF-8. Tabs and line breaks are allowed. Other terminal controls, a failed read, diagnostics or an oversized result prevent the entire prompt from being printed. Read limits and requested clipping still apply. For a checked edit, [select reads with `-R`](checked-tasks.md#choose-local-reads).
 
 From the project to inspect, use `invoke_cops 52 --prompt - < task.txt` in Bash or Zsh. In PowerShell, use `Invoke-Cops 52 --prompt (Get-Content -Raw -Encoding utf8 .\task.txt)` for a short task. You can also pass a quoted task directly.
 
@@ -60,7 +66,7 @@ Try `52 --prompt --compact` to include shorter Python outlines and documentation
 
 For a noninteractive check, run `python cops-cli/cops.py 53 python -m unittest` in the project under test. Success prints `ok`. On failure the command returns the test status and prints the end of the output. If the child wrote anything, cops gives you the path to its complete gzip log.
 
-Use `python cops-cli/cops.py 53 -p COMMAND` to preview both ends even on success. If the command prints more than six lines, read the first omitted one with `python cops-cli/cops.py 114 -b LOG.gz:4`. Replace `LOG.gz` with the printed path. For a Python error, `python cops-cli/cops.py 25 LOG.gz` shows the last traceback location, exception and failing statement when present.
+Use `python cops-cli/cops.py 53 -p COMMAND` to preview both ends even on success. Replace `-p` with `-e1` for a single line at each end. With `-p` on more than six lines, read the first omitted one with `python cops-cli/cops.py 114 -b LOG.gz:4`. Replace `LOG.gz` with the printed path. For a Python error, `python cops-cli/cops.py 25 LOG.gz` shows the last traceback location, exception and failing statement when present.
 
 ## Compressed output
 

@@ -52,6 +52,20 @@ For a cross-language task, `--excerpt src/io.c 10-30,90-107 --excerpt docs/guide
 
 With `--include` or `--excerpt`, loose matches to individual words appear as paths only. Name an additional file or qualified module in the request to include its content when it fits. Use `--related` to follow imports too.
 
+## Choose local reads
+
+When the issue names a failing operation, you can select the working files and log evidence directly. This preview shows only matches inside `Writer.close` and the last examples of two log messages.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --proposal \
+  -R '29 -C1 -e "flush|except" Writer.close src/io.py' \
+  -R '54 -t "retry,timeout" run.log.gz' < ../task.txt
+```
+
+Use one numeric read per `-R` or `--read`. The tool splits each string using POSIX quoting rules. No shell expands it. Paths are relative to the current directory. The reads replace automatic index selection and can include ignored files. Check the output for private information before sharing it. Add `--summary` for just the complete byte count, number of reads and Git status.
+
+The same [limits as `55 -p`](portable.md#prepare-a-task-before-an-agent-starts) apply. A failed read stops the handoff. Once you have inspected the preview, you can use the same selection with `--check` and `--agent`. The caller still requires a clean checkout. A repeated source excerpt can cost tokens on every later request. Choose evidence that lets the agent finish a step without reading those files again.
+
 ## PowerShell
 
 Save the task as UTF-8 outside the project. A byte order mark is optional. From the project root, set `$Tools` to the extracted tools folder and preview the request. The example assumes the extracted copy and task are next to the project directory.

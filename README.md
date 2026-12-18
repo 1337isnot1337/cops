@@ -10,7 +10,7 @@
   <a href="docs/portable.md"><img src="https://img.shields.io/badge/Python-3.11%2B-2878d7?style=flat-square" alt="Python 3.11 or newer"></a>
 </p>
 
-**cops** gives your agent [134 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
+**cops** gives your agent [136 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
 Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
@@ -98,9 +98,9 @@ Save that preference in your global instructions.
   <sub>
     <a name="one-token-commands-for-agents" href="docs/reference.md#one-token-commands-for-agents">Command reference</a> ·
     <a name="agent-mail" href="docs/reference.md#agent-mail">Agent Mail</a> ·
-    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops-portable.zip">Portable Python ZIP</a> ·
-    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
-    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops_pytest_agent-0.14.2-py3-none-any.whl">pytest wheel</a> (v0.14.2)
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-portable.zip">Portable Python ZIP</a> ·
+    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops_pytest_agent-0.15.0-py3-none-any.whl">pytest wheel</a> (v0.15.0)
   </sub>
 </p>
 
@@ -108,7 +108,7 @@ Save that preference in your global instructions.
 
 Each replay counts the command and the text the agent gets back.
 
-The [command comparisons](benchmarks/command-previews.md) cover function changes, log previews and test output. They include cases where a short shell command costs less.
+The [command comparisons](benchmarks/command-previews.md) cover function changes, log previews and test output. Across 24 modules, [counting several terms and showing one example of each](benchmarks/command-previews.md#several-literals) used 18% fewer tokens than a shell loop with ripgrep. For one name with one hit, ripgrep cost less.
 
 <div align="center">
 
