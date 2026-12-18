@@ -147,6 +147,8 @@ COPS generates Git line numbers locally, checks the complete diff before applyin
 
 An invalid proposal skips tests. With `--attempts 2` the next agent can receive the prior prompt, up to 1 KiB of the rejection reason and up to 64 KiB of the rejected response. For oversized messages it sees the beginning and end with an omission marker. After a successful application with failing checks, the next agent receives the task and bounded diagnostics. It can read the working tree and return a correction. A write or post-application verification error always stops the helper. Inspect the checkout, because changes may remain.
 
+If a test fails in a file the proposal just created, COPS can send that file with the error. The task must name the file and the check output must identify it by line or test name. COPS quotes only one unambiguous match from the verified proposal. It never opens paths from error messages. The file must fit both the 8 KiB limit and `--chars`. Use `--no-context` to omit it.
+
 ### Reuse a file edit on a retry
 
 When the rejection includes a complete, parseable proposal with several files, the caller may offer `*** Reuse Edit: PATH`. This single line stands for the previous edit to that exact path. Include it once for each section you want to keep. Supply corrected sections in full. Omitted files receive no edit.

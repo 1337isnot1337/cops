@@ -154,7 +154,7 @@ def _expect_checkout_bytes(paths, expected, modes):
             expected[path] = content.replace(b'\n', b'\r\n')
 
 
-def _apply(reply, previous):
+def _apply(reply, previous, added):
     summary, sections = _sections(reply, previous)
     if _git('rev-parse', '--show-prefix') != b'\n':
         raise ValueError('run from the checkout root')
@@ -226,12 +226,14 @@ def _apply(reply, previous):
             _check_visible(paths + untracked.split(b'\0')[:-1])
     except (ValueError, OSError) as exc:
         raise ProposalWriteError(f'checkout may have changed: {exc}') from exc
+    if added is not None:
+        added.update((path.as_posix(), data) for path, data in expected.items() if path not in modes)
     return summary
 
 
-def apply_proposal(reply: bytes, *, previous: bytes = b'') -> str:
-    """Return the optional one-line summary. Raise ValueError for a failed proposal."""
+def apply_proposal(reply: bytes, *, previous: bytes = b'', added=None) -> str:
+    """Return the summary and optionally record verified new files after a successful write."""
     try:
-        return _apply(reply, previous)
+        return _apply(reply, previous, added)
     except OSError as exc:
         raise ValueError(str(exc)) from exc

@@ -327,6 +327,54 @@ else:
         out = self.workflow(agent, CHECK, '--proposal', '--attempts', '2')
         self.assertIn('Attempt 2  check exit 0  review exit 0', out)
 
+    def test_check_repair_carries_only_a_requested_new_file_named_in_the_failure(self):
+        agent = r"""
+if 'Check exit 1' in task:
+    assert 'other content' not in task
+    assert ('@@ tests/new.py\nfirst value\n' in task) == EXPECT
+    assert '*** Reuse Edit' not in task
+    print('*** Begin Patch\n*** Update File: tests/new.py\n@@\n-first value\n+correct\n*** End Patch')
+else:
+    print('*** Begin Patch\n*** New File: tests/new.py\nfirst value\n*** End File\n'
+          '*** Add File: other.py\n+other content\n*** End Patch')
+"""
+        check = r"""
+if Path('tests/new.py').read_bytes() != b'correct\n':
+    print(ERROR)
+    sys.exit(1)
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            task = Path(temp) / 'task.txt'
+            for brief, error, options, expect in [
+                ('Write tests/new.py.', '/work/tests/new.py:1: assertion failed', [], True),
+                ('Write tests/new.py', r'tests\new.py::case', [], True),
+                ('Write tests/new.py and other.py', 'tests/new.py:1 other.py:2', [], False),
+                ('Write mytests/new.py', 'tests/new.py:1', [], False),
+                ('Write tests/new.py', 'mytests/new.py:1', [], False),
+                ('Write tests/new.py', 'other/tests/new.py:1', [], False),
+                ('Write tests/new.py', r'C:\work\tests\new.py:1', [], True),
+                ('Write tests/new.py', 'tests/new.py:1', ['-c5'], False),
+                ('Write tests/new.py', 'tests/new.py:1', ['--no-context'], False),
+            ]:
+                with self.subTest(brief=brief, error=error, options=options):
+                    task.write_bytes(brief.encode())
+                    setup = 'import sys\nfrom pathlib import Path\n'
+                    out = self.cmd(sys.executable, SCRIPT, '--proposal', '--task-file', task,
+                                   '--attempts', '2', *options, '--check', sys.executable, '-c',
+                                   setup + check.replace('ERROR', repr(error)), '--agent', sys.executable,
+                                   '-c', setup + 'task = sys.stdin.buffer.read().decode()\n' +
+                                   agent.replace('EXPECT', str(expect)))
+                    self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+                (self.root / 'tests/new.py').unlink(missing_ok=True)
+                (self.root / 'other.py').unlink(missing_ok=True)
+
+    def test_repair_skips_stale_or_oversized_content(self):
+        import hashlib
+        from tools.checked_task import repair_source
+        for data, current in [(b'old\n', b'new\n'), (b'a' * 8193, b'a' * 8193)]:
+            verified = ('? test.py\0', [(0o100644, hashlib.sha256(current).digest())])
+            self.assertEqual(repair_source('test.py', 'test.py:3', {'test.py': data}, verified, 10000), '')
+
     def test_rejected_proposal_retry_then_repair_applied_changes(self):
         agent = r"""
 if 'Check exit 4' in task:
