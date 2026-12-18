@@ -36,7 +36,7 @@ def query(root, encoders, module, names, pattern):
     # All four patterns are unions of literal substrings. Check each line without a regex.
     hits = [i for i, line in enumerate(lines) if any(term in line for term in pattern.split('|'))]
     numbered = {i: f'{i}:{line}\n' for i, line in enumerate(lines)}
-    selected, headers, focused = [], [], []
+    selected, headers, focused, locations, context = [], [], [], [], []
     for node in nodes:
         header = f'{node.lineno}-{node.end_lineno} {node.name}\n'
         headers.append(header)
@@ -44,6 +44,17 @@ def query(root, encoders, module, names, pattern):
         group = [i for i in hits if node.lineno <= i <= node.end_lineno]
         selected.extend(group)
         focused.extend(numbered[i] for i in group)
+        locations.append(header.rstrip() + ':' + ','.join(map(str, group)) + '\n')
+        context.append(header)
+        # Scan the definition independently for consecutive runs of neighbors.
+        included = [i for i in range(node.lineno, node.end_lineno + 1) if any(abs(i - j) <= 1 for j in group)]
+        while included:
+            start = included[0]
+            size = next((n for n, pos in enumerate(included) if pos != start + n), len(included))
+            block, included = included[:size], included[size:]
+            label = ','.join(str(i) for i in block if i in group)
+            context.append(f'@@{start}-{block[-1]}:{label}\n')
+            context.extend(lines[i] + '\n' for i in block)
 
     def check(*calls):
         steps = []
@@ -69,7 +80,9 @@ def query(root, encoders, module, names, pattern):
         ranges=check((f'29 -lr0 {names} {path}', ''.join(headers)),
                      ('10 -ln999 ' + terms, path + ':' + ','.join(map(str, hits)) + '\n'),
                      (f"114 -b {path}:" + ','.join(map(str, selected)), ''.join(lines[i] + '\n' for i in selected))),
-        grep=check((f'29 -e {shlex.quote(pattern)} {names} {path}', ''.join(focused))))
+        grep=check((f'29 -e {shlex.quote(pattern)} {names} {path}', ''.join(focused))),
+        locations=check((f'29 -le {shlex.quote(pattern)} {names} {path}', ''.join(locations))),
+        context=check((f'29 -C1 -e {shlex.quote(pattern)} {names} {path}', ''.join(context))))
 
 
 def main():
@@ -87,6 +100,10 @@ def main():
         cases = {key: query(root, encoders, *args) for key, args in CASES.items()}
     totals = {unit: {method: sum(case[method][unit]['total'] for case in cases.values())
                      for method in cases['short']} for unit in ('utf8_bytes', *encoders)}
+    for unit in encoders:
+        cost = totals[unit]
+        if 100 * cost['grep'] > 65 * cost['ranges'] or cost['locations'] >= cost['grep']:
+            raise ValueError(f'{unit}: scoped matches exceeded the regression budget')
     print(json.dumps(dict(revision=REV, totals=totals, cases=cases), indent=2))
 
 

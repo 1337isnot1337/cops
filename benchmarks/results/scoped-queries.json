@@ -1,0 +1,789 @@
+{
+  "revision": "ed79a2c1c856d3e72dc494f63eff919c1c777c30",
+  "totals": {
+    "utf8_bytes": {
+      "awk": 1463,
+      "awk_headers": 1687,
+      "rg": 4785,
+      "match": 4785,
+      "ranges": 2015,
+      "grep": 1415,
+      "locations": 413,
+      "context": 3093
+    },
+    "o200k_base": {
+      "awk": 387,
+      "awk_headers": 440,
+      "rg": 1238,
+      "match": 1236,
+      "ranges": 596,
+      "grep": 344,
+      "locations": 137,
+      "context": 748
+    },
+    "cl100k_base": {
+      "awk": 385,
+      "awk_headers": 438,
+      "rg": 1231,
+      "match": 1229,
+      "ranges": 594,
+      "grep": 342,
+      "locations": 137,
+      "context": 745
+    }
+  },
+  "cases": {
+    "windows": {
+      "awk": {
+        "calls": [
+          "awk '/^def /{s=/^def (read_windows|windows)\\(/}s&&/limit|gaps|skip/{print NR\":\"$0}' src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 102,
+          "stdout": 686,
+          "stderr": 0,
+          "total": 788
+        },
+        "o200k_base": {
+          "command": 39,
+          "stdout": 149,
+          "stderr": 0,
+          "total": 188
+        },
+        "cl100k_base": {
+          "command": 39,
+          "stdout": 149,
+          "stderr": 0,
+          "total": 188
+        }
+      },
+      "awk_headers": {
+        "calls": [
+          "awk '/^def /{s=/^def (read_windows|windows)\\(/}s&&/^def |limit|gaps|skip/{print NR\":\"$0}' src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 108,
+          "stdout": 756,
+          "stderr": 0,
+          "total": 864
+        },
+        "o200k_base": {
+          "command": 41,
+          "stdout": 165,
+          "stderr": 0,
+          "total": 206
+        },
+        "cl100k_base": {
+          "command": 41,
+          "stdout": 165,
+          "stderr": 0,
+          "total": 206
+        }
+      },
+      "rg": {
+        "calls": [
+          "rg -n 'limit|gaps|skip' src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 42,
+          "stdout": 1886,
+          "stderr": 0,
+          "total": 1928
+        },
+        "o200k_base": {
+          "command": 16,
+          "stdout": 461,
+          "stderr": 0,
+          "total": 477
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 461,
+          "stderr": 0,
+          "total": 477
+        }
+      },
+      "match": {
+        "calls": [
+          "10 -n999 'limit|gaps|skip' src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 45,
+          "stdout": 1886,
+          "stderr": 0,
+          "total": 1931
+        },
+        "o200k_base": {
+          "command": 17,
+          "stdout": 461,
+          "stderr": 0,
+          "total": 478
+        },
+        "cl100k_base": {
+          "command": 17,
+          "stdout": 461,
+          "stderr": 0,
+          "total": 478
+        }
+      },
+      "ranges": {
+        "calls": [
+          "29 -lr0 read_windows,windows src/cops_lookup.py",
+          "10 -ln999 'limit|gaps|skip' src/cops_lookup.py",
+          "114 -b src/cops_lookup.py:344,365,384,387,400,404,427,431,455,467,468"
+        ],
+        "utf8_bytes": {
+          "command": 162,
+          "stdout": 816,
+          "stderr": 0,
+          "total": 978
+        },
+        "o200k_base": {
+          "command": 60,
+          "stdout": 204,
+          "stderr": 0,
+          "total": 264
+        },
+        "cl100k_base": {
+          "command": 60,
+          "stdout": 204,
+          "stderr": 0,
+          "total": 264
+        }
+      },
+      "grep": {
+        "calls": [
+          "29 -e 'limit|gaps|skip' read_windows,windows src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 63,
+          "stdout": 723,
+          "stderr": 0,
+          "total": 786
+        },
+        "o200k_base": {
+          "command": 20,
+          "stdout": 160,
+          "stderr": 0,
+          "total": 180
+        },
+        "cl100k_base": {
+          "command": 20,
+          "stdout": 160,
+          "stderr": 0,
+          "total": 180
+        }
+      },
+      "locations": {
+        "calls": [
+          "29 -le 'limit|gaps|skip' read_windows,windows src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 64,
+          "stdout": 82,
+          "stderr": 0,
+          "total": 146
+        },
+        "o200k_base": {
+          "command": 20,
+          "stdout": 33,
+          "stderr": 0,
+          "total": 53
+        },
+        "cl100k_base": {
+          "command": 20,
+          "stdout": 33,
+          "stderr": 0,
+          "total": 53
+        }
+      },
+      "context": {
+        "calls": [
+          "29 -C1 -e 'limit|gaps|skip' read_windows,windows src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 67,
+          "stdout": 1843,
+          "stderr": 0,
+          "total": 1910
+        },
+        "o200k_base": {
+          "command": 23,
+          "stdout": 407,
+          "stderr": 0,
+          "total": 430
+        },
+        "cl100k_base": {
+          "command": 23,
+          "stdout": 407,
+          "stderr": 0,
+          "total": 430
+        }
+      }
+    },
+    "review": {
+      "awk": {
+        "calls": [
+          "awk '/^def /{s=/^def review\\(/}s&&/errors|partial|return/{print NR\":\"$0}' src/cops_review.py"
+        ],
+        "utf8_bytes": {
+          "command": 92,
+          "stdout": 106,
+          "stderr": 0,
+          "total": 198
+        },
+        "o200k_base": {
+          "command": 34,
+          "stdout": 29,
+          "stderr": 0,
+          "total": 63
+        },
+        "cl100k_base": {
+          "command": 34,
+          "stdout": 29,
+          "stderr": 0,
+          "total": 63
+        }
+      },
+      "awk_headers": {
+        "calls": [
+          "awk '/^def /{s=/^def review\\(/}s&&/^def |errors|partial|return/{print NR\":\"$0}' src/cops_review.py"
+        ],
+        "utf8_bytes": {
+          "command": 98,
+          "stdout": 128,
+          "stderr": 0,
+          "total": 226
+        },
+        "o200k_base": {
+          "command": 36,
+          "stdout": 34,
+          "stderr": 0,
+          "total": 70
+        },
+        "cl100k_base": {
+          "command": 36,
+          "stdout": 34,
+          "stderr": 0,
+          "total": 70
+        }
+      },
+      "rg": {
+        "calls": [
+          "rg -n 'errors|partial|return' src/cops_review.py"
+        ],
+        "utf8_bytes": {
+          "command": 48,
+          "stdout": 1196,
+          "stderr": 0,
+          "total": 1244
+        },
+        "o200k_base": {
+          "command": 15,
+          "stdout": 309,
+          "stderr": 0,
+          "total": 324
+        },
+        "cl100k_base": {
+          "command": 15,
+          "stdout": 306,
+          "stderr": 0,
+          "total": 321
+        }
+      },
+      "match": {
+        "calls": [
+          "10 -n999 'errors|partial|return' src/cops_review.py"
+        ],
+        "utf8_bytes": {
+          "command": 51,
+          "stdout": 1196,
+          "stderr": 0,
+          "total": 1247
+        },
+        "o200k_base": {
+          "command": 16,
+          "stdout": 309,
+          "stderr": 0,
+          "total": 325
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 306,
+          "stderr": 0,
+          "total": 322
+        }
+      },
+      "ranges": {
+        "calls": [
+          "29 -lr0 review src/cops_review.py",
+          "10 -ln999 'errors|partial|return' src/cops_review.py",
+          "114 -b src/cops_review.py:385,483"
+        ],
+        "utf8_bytes": {
+          "command": 118,
+          "stdout": 224,
+          "stderr": 0,
+          "total": 342
+        },
+        "o200k_base": {
+          "command": 38,
+          "stdout": 86,
+          "stderr": 0,
+          "total": 124
+        },
+        "cl100k_base": {
+          "command": 38,
+          "stdout": 86,
+          "stderr": 0,
+          "total": 124
+        }
+      },
+      "grep": {
+        "calls": [
+          "29 -e 'errors|partial|return' review src/cops_review.py"
+        ],
+        "utf8_bytes": {
+          "command": 55,
+          "stdout": 121,
+          "stderr": 0,
+          "total": 176
+        },
+        "o200k_base": {
+          "command": 16,
+          "stdout": 34,
+          "stderr": 0,
+          "total": 50
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 34,
+          "stderr": 0,
+          "total": 50
+        }
+      },
+      "locations": {
+        "calls": [
+          "29 -le 'errors|partial|return' review src/cops_review.py"
+        ],
+        "utf8_bytes": {
+          "command": 56,
+          "stdout": 23,
+          "stderr": 0,
+          "total": 79
+        },
+        "o200k_base": {
+          "command": 16,
+          "stdout": 9,
+          "stderr": 0,
+          "total": 25
+        },
+        "cl100k_base": {
+          "command": 16,
+          "stdout": 9,
+          "stderr": 0,
+          "total": 25
+        }
+      },
+      "context": {
+        "calls": [
+          "29 -C1 -e 'errors|partial|return' review src/cops_review.py"
+        ],
+        "utf8_bytes": {
+          "command": 59,
+          "stdout": 279,
+          "stderr": 0,
+          "total": 338
+        },
+        "o200k_base": {
+          "command": 19,
+          "stdout": 77,
+          "stderr": 0,
+          "total": 96
+        },
+        "cl100k_base": {
+          "command": 19,
+          "stdout": 76,
+          "stderr": 0,
+          "total": 95
+        }
+      }
+    },
+    "paths": {
+      "awk": {
+        "calls": [
+          "awk '/^def /{s=/^def (repo_contents|api_paths)\\(/}s&&/limit|total|skip/{print NR\":\"$0}' src/cops_github_reads.py"
+        ],
+        "utf8_bytes": {
+          "command": 112,
+          "stdout": 197,
+          "stderr": 0,
+          "total": 309
+        },
+        "o200k_base": {
+          "command": 41,
+          "stdout": 43,
+          "stderr": 0,
+          "total": 84
+        },
+        "cl100k_base": {
+          "command": 41,
+          "stdout": 41,
+          "stderr": 0,
+          "total": 82
+        }
+      },
+      "awk_headers": {
+        "calls": [
+          "awk '/^def /{s=/^def (repo_contents|api_paths)\\(/}s&&/^def |limit|total|skip/{print NR\":\"$0}' src/cops_github_reads.py"
+        ],
+        "utf8_bytes": {
+          "command": 118,
+          "stdout": 282,
+          "stderr": 0,
+          "total": 400
+        },
+        "o200k_base": {
+          "command": 43,
+          "stdout": 62,
+          "stderr": 0,
+          "total": 105
+        },
+        "cl100k_base": {
+          "command": 43,
+          "stdout": 60,
+          "stderr": 0,
+          "total": 103
+        }
+      },
+      "rg": {
+        "calls": [
+          "rg -n 'limit|total|skip' src/cops_github_reads.py"
+        ],
+        "utf8_bytes": {
+          "command": 49,
+          "stdout": 1443,
+          "stderr": 0,
+          "total": 1492
+        },
+        "o200k_base": {
+          "command": 17,
+          "stdout": 389,
+          "stderr": 0,
+          "total": 406
+        },
+        "cl100k_base": {
+          "command": 17,
+          "stdout": 385,
+          "stderr": 0,
+          "total": 402
+        }
+      },
+      "match": {
+        "calls": [
+          "10 'limit|total|skip' src/cops_github_reads.py"
+        ],
+        "utf8_bytes": {
+          "command": 46,
+          "stdout": 1443,
+          "stderr": 0,
+          "total": 1489
+        },
+        "o200k_base": {
+          "command": 15,
+          "stdout": 389,
+          "stderr": 0,
+          "total": 404
+        },
+        "cl100k_base": {
+          "command": 15,
+          "stdout": 385,
+          "stderr": 0,
+          "total": 400
+        }
+      },
+      "ranges": {
+        "calls": [
+          "29 -lr0 repo_contents,api_paths src/cops_github_reads.py",
+          "10 -ln999 'limit|total|skip' src/cops_github_reads.py",
+          "114 -b src/cops_github_reads.py:270,276,309"
+        ],
+        "utf8_bytes": {
+          "command": 152,
+          "stdout": 323,
+          "stderr": 0,
+          "total": 475
+        },
+        "o200k_base": {
+          "command": 50,
+          "stdout": 95,
+          "stderr": 0,
+          "total": 145
+        },
+        "cl100k_base": {
+          "command": 50,
+          "stdout": 93,
+          "stderr": 0,
+          "total": 143
+        }
+      },
+      "grep": {
+        "calls": [
+          "29 -e 'limit|total|skip' repo_contents,api_paths src/cops_github_reads.py"
+        ],
+        "utf8_bytes": {
+          "command": 73,
+          "stdout": 237,
+          "stderr": 0,
+          "total": 310
+        },
+        "o200k_base": {
+          "command": 22,
+          "stdout": 55,
+          "stderr": 0,
+          "total": 77
+        },
+        "cl100k_base": {
+          "command": 22,
+          "stdout": 53,
+          "stderr": 0,
+          "total": 75
+        }
+      },
+      "locations": {
+        "calls": [
+          "29 -le 'limit|total|skip' repo_contents,api_paths src/cops_github_reads.py"
+        ],
+        "utf8_bytes": {
+          "command": 74,
+          "stdout": 52,
+          "stderr": 0,
+          "total": 126
+        },
+        "o200k_base": {
+          "command": 22,
+          "stdout": 18,
+          "stderr": 0,
+          "total": 40
+        },
+        "cl100k_base": {
+          "command": 22,
+          "stdout": 18,
+          "stderr": 0,
+          "total": 40
+        }
+      },
+      "context": {
+        "calls": [
+          "29 -C1 -e 'limit|total|skip' repo_contents,api_paths src/cops_github_reads.py"
+        ],
+        "utf8_bytes": {
+          "command": 77,
+          "stdout": 593,
+          "stderr": 0,
+          "total": 670
+        },
+        "o200k_base": {
+          "command": 25,
+          "stdout": 148,
+          "stderr": 0,
+          "total": 173
+        },
+        "cl100k_base": {
+          "command": 25,
+          "stdout": 146,
+          "stderr": 0,
+          "total": 171
+        }
+      }
+    },
+    "short": {
+      "awk": {
+        "calls": [
+          "awk '/^def /{s=/^def display\\(/}s&&/isprintable/{print NR\":\"$0}' src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 83,
+          "stdout": 85,
+          "stderr": 0,
+          "total": 168
+        },
+        "o200k_base": {
+          "command": 32,
+          "stdout": 20,
+          "stderr": 0,
+          "total": 52
+        },
+        "cl100k_base": {
+          "command": 32,
+          "stdout": 20,
+          "stderr": 0,
+          "total": 52
+        }
+      },
+      "awk_headers": {
+        "calls": [
+          "awk '/^def /{s=/^def display\\(/}s&&/^def |isprintable/{print NR\":\"$0}' src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 89,
+          "stdout": 108,
+          "stderr": 0,
+          "total": 197
+        },
+        "o200k_base": {
+          "command": 34,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 59
+        },
+        "cl100k_base": {
+          "command": 34,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 59
+        }
+      },
+      "rg": {
+        "calls": [
+          "rg -n isprintable src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 36,
+          "stdout": 85,
+          "stderr": 0,
+          "total": 121
+        },
+        "o200k_base": {
+          "command": 11,
+          "stdout": 20,
+          "stderr": 0,
+          "total": 31
+        },
+        "cl100k_base": {
+          "command": 11,
+          "stdout": 20,
+          "stderr": 0,
+          "total": 31
+        }
+      },
+      "match": {
+        "calls": [
+          "10 isprintable src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 33,
+          "stdout": 85,
+          "stderr": 0,
+          "total": 118
+        },
+        "o200k_base": {
+          "command": 9,
+          "stdout": 20,
+          "stderr": 0,
+          "total": 29
+        },
+        "cl100k_base": {
+          "command": 9,
+          "stdout": 20,
+          "stderr": 0,
+          "total": 29
+        }
+      },
+      "ranges": {
+        "calls": [
+          "29 -lr0 display src/cops_lookup.py",
+          "10 -ln999 isprintable src/cops_lookup.py",
+          "114 -b src/cops_lookup.py:61"
+        ],
+        "utf8_bytes": {
+          "command": 102,
+          "stdout": 118,
+          "stderr": 0,
+          "total": 220
+        },
+        "o200k_base": {
+          "command": 32,
+          "stdout": 31,
+          "stderr": 0,
+          "total": 63
+        },
+        "cl100k_base": {
+          "command": 32,
+          "stdout": 31,
+          "stderr": 0,
+          "total": 63
+        }
+      },
+      "grep": {
+        "calls": [
+          "29 -e isprintable display src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 44,
+          "stdout": 99,
+          "stderr": 0,
+          "total": 143
+        },
+        "o200k_base": {
+          "command": 12,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 37
+        },
+        "cl100k_base": {
+          "command": 12,
+          "stdout": 25,
+          "stderr": 0,
+          "total": 37
+        }
+      },
+      "locations": {
+        "calls": [
+          "29 -le isprintable display src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 45,
+          "stdout": 17,
+          "stderr": 0,
+          "total": 62
+        },
+        "o200k_base": {
+          "command": 12,
+          "stdout": 7,
+          "stderr": 0,
+          "total": 19
+        },
+        "cl100k_base": {
+          "command": 12,
+          "stdout": 7,
+          "stderr": 0,
+          "total": 19
+        }
+      },
+      "context": {
+        "calls": [
+          "29 -C1 -e isprintable display src/cops_lookup.py"
+        ],
+        "utf8_bytes": {
+          "command": 48,
+          "stdout": 127,
+          "stderr": 0,
+          "total": 175
+        },
+        "o200k_base": {
+          "command": 15,
+          "stdout": 34,
+          "stderr": 0,
+          "total": 49
+        },
+        "cl100k_base": {
+          "command": 15,
+          "stdout": 34,
+          "stderr": 0,
+          "total": 49
+        }
+      }
+    }
+  }
+}
