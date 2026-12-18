@@ -72,6 +72,26 @@ class VerifyTests(unittest.TestCase):
                 recovered = self.invoke('114', '-b', f'{log}:4-6', native=native)
                 self.assertEqual(recovered.stdout, missing)
 
+    def test_edges_preserve_exit_and_recover_skipped_lines(self):
+        script = "import os; os.write(1,b'a\\nb\\nc\\n'); os.write(2,b'd'); raise SystemExit(7)"
+        child = self.invoke('53', '-e1', '--', sys.executable, '-c', script, status=7)
+        *preview, log = child.stdout.decode().splitlines()
+        self.assertEqual(preview, ['exit 7', 'a', '... 2 more', 'd'])
+        self.assertEqual(gzip.decompress(Path(log).read_bytes()), b'a\nb\nc\nd')
+        self.assertEqual(self.invoke('114', '-b', f'{log}:2-3').stdout, b'b\nc\n')
+
+    def test_edges_merge_overlap_and_leave_child_options_literal(self):
+        script = "import sys; print(*sys.argv[1:], sep='\\n')"
+        child = self.invoke('553', '--edges', '2', sys.executable, '-c', script, '10', '-e1', '--peek')
+        result = json.loads(child.stdout)
+        self.assertEqual((result['head'], result['tail']), (['10', '-e1'], ['--peek']))
+        self.assertEqual((result['omitted'], result['truncated'], result['log']), (0, False, None))
+
+    def test_edges_require_positive_count_and_one_preview_mode(self):
+        for flags in [('-e0',), ('--edges', '-1'), ('-e1', '-n2'), ('-p', '-e2')]:
+            with self.subTest(flags=flags):
+                self.invoke('53', *flags, sys.executable, '-c', 'pass', status=2)
+
     def test_peek_clips_by_character_even_without_a_gap(self):
         row = '字' * 150000
         (self.root / 'data').write_bytes(row.encode())

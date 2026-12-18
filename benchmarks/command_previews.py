@@ -146,28 +146,32 @@ def sampling(encoders):
         raw = subprocess.check_output(args, cwd=HERE, timeout=15)
         full = raw.decode()
         rows = full.splitlines()
-        expected = rows if len(rows) <= 6 else [*rows[:3], f'... {len(rows) - 6} more', *rows[-3:]]
-        piped = subprocess.check_output([*cli, '119'], cwd=HERE, input=raw, timeout=15).decode()
-        if piped.splitlines() != expected:
-            raise ValueError(f'{name}: pipe mismatch')
-        group = dict(raw=cost(command, full), pipe=cost(command + '|119', piped))
-        for option in ('-p', '-kn6'):
+        group = dict(raw=cost(command, full))
+        views = {}
+        for option, n, key, pipe in [('-p', 3, 'pipe', '119'), ('-e1', 1, 'pipe1', '119 -n1 -t1')]:
+            gap = len(rows) - 2 * n
+            expected = rows if gap <= 0 else [*rows[:n], f'... {gap} more', *rows[-n:]]
+            piped = subprocess.check_output([*cli, *pipe.split()], cwd=HERE, input=raw, timeout=15).decode()
+            if piped.splitlines() != expected:
+                raise ValueError(f'{name}: {pipe} mismatch')
+            group[key] = cost(command + '|' + pipe, piped)
+            views[option] = expected, gap > 0
+        views['-kn6'] = (['...', *rows[-6:]] if len(rows) > 6 else rows), True
+        for option, (expected, saved) in views.items():
             with tempfile.TemporaryDirectory() as state:
                 env = dict(os.environ, XDG_STATE_HOME=state)
                 output = subprocess.check_output([*cli, '53', option, *args], cwd=HERE, env=env, timeout=15)
                 lines = output.decode().splitlines()
-                saved = option == '-kn6' or len(rows) > 6
                 if saved:
                     log = Path(lines.pop())
                     if log.parent != Path(state) / 'cops/output' or subprocess.check_output(['gzip', '-dc', log]) != raw:
                         raise ValueError(f'{name}: failed to recover exact output')
-                    if option == '-p':
+                    if option != '-kn6' and len(rows) > 6:
                         reply = subprocess.check_output([*cli, '114', '-b', f'{log}:4'], cwd=HERE, timeout=15).decode()
                         if reply != rows[3] + '\n':
-                            raise ValueError(f'{name}: failed to recover first omitted line')
+                            raise ValueError(f'{name}: {option} failed to recover line 4')
                         group['one_line'] = cost(f'114 -b {path}:4', reply)
-                tail = ['...', *rows[-6:]] if len(rows) > 6 else rows
-                if lines != ['ok', *(expected if option == '-p' else tail)]:
+                if lines != ['ok', *expected]:
                     raise ValueError(f'{name}: {option} mismatch')
                 if saved:
                     lines.append(path)

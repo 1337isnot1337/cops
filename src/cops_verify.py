@@ -4,7 +4,7 @@ import os
 import subprocess
 import tempfile
 
-from cops import CopsError, emit, new_artifact, output_flags, page_number
+from cops import CopsError, emit, new_artifact, output_flags, page_number, positive_int
 
 
 def add_verify(commands):
@@ -13,8 +13,10 @@ def add_verify(commands):
     view = parser.add_mutually_exclusive_group()
     view.add_argument('-n', '--tail', type=page_number, metavar='N',
                       help='last lines to show, up to 4096 bytes (default 8 on failure, 0 on success)')
-    view.add_argument('-p', '--peek', action='store_true',
+    view.add_argument('-p', '--peek', dest='edges', action='store_const', const=3,
                       help='show first and last 3 lines up to 160 characters, keep log if shortened or undecodable')
+    view.add_argument('-e', '--edges', type=positive_int, metavar='N',
+                      help='like -p with N lines from each end')
     output_flags(parser)
     parser.add_argument('argv', nargs=argparse.REMAINDER, metavar='COMMAND',
                         help='program and literal arguments, no shell or stdin. Put COPS flags first')
@@ -44,15 +46,15 @@ def verify(args):
             with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT) as child:
                 blocks = archive_blocks(child.stdout, archive)
-                if args.peek:
+                if args.edges:
                     from cops_reads import clip_line, stream_edges
-                    total, first, last = stream_edges(blocks, 3, 3, 160)
+                    total, first, last = stream_edges(blocks, args.edges, args.edges, 160)
                 else:
                     for block in blocks:
                         tail = (tail + block[-4096:])[-4096:]
                 size = archive.tell()
         status = child.returncode
-        if args.peek:
+        if args.edges:
             omitted = total - len(first) - len(last)
             clipped = bool(omitted)
             shown = []
@@ -66,13 +68,13 @@ def verify(args):
                 text = text.removesuffix('\r')
                 clipped |= len(text) > 160
                 shown.append(clip_line(text, 160))
-            head, preview = shown[:3], shown[3:]
+            head, preview = shown[:len(first)], shown[len(first):]
         else:
             limit = args.tail if args.tail is not None else (8 if status else 0)
             lines = tail.decode('utf-8', 'replace').splitlines()
             preview = lines[-limit:] if limit else []
             clipped = size > len(tail) or len(lines) > limit
-        if args.keep or (status and size) or (args.peek and clipped):
+        if args.keep or (status and size) or (args.edges and clipped):
             spool.seek(0)
             with new_artifact('verify-', suffix='.log.gz') as (output, path):
                 while block := spool.read(65536):
@@ -82,7 +84,7 @@ def verify(args):
     code = 128 - status if os.name == 'posix' and status < 0 else status
     result = dict(exit_code=code, bytes=size, tail=preview, truncated=clipped, log=path)
     text = ['ok' if not code else f'exit {code}']
-    if args.peek:
+    if args.edges:
         result.update(head=head, omitted=omitted)
         text.extend(head)
         if omitted:
