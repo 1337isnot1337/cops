@@ -115,11 +115,11 @@ class TableTests(unittest.TestCase):
             dest = Path('saved')
             if start:
                 out = json.loads(self.run_cli('616', flag, *args, '--save-gz', str(dest)))
-                self.assertEqual(out, dict(data, saved_to=str(dest.resolve())))
+                self.assertEqual(out, dict(data, saved_to=str(dest.absolute())))
                 raw = gzip.decompress(dest.read_bytes())
             else:
                 out = self.run_cli('116', flag, *args, '--save', str(dest))
-                self.assertEqual(out, text + f'Saved: {dest.resolve()}\n')
+                self.assertEqual(out, text + f'Saved: {dest.absolute()}\n')
                 raw = dest.read_bytes()
             self.assertEqual(json.loads(raw), dict(data, rows=selected))
 
@@ -261,7 +261,9 @@ class TableTests(unittest.TestCase):
         self.run_cli('116', '-p', 'data', 'empty.jsonl', 'x', status=2)
 
     def test_non_files_and_excessive_nesting_fail_cleanly(self):
-        Path('deep.json').write_text('[' * 100000 + '0' + ']' * 100000)
+        # CPython 3.14 can parse 100,000 levels on runners with larger stacks.
+        depth = 1_000_000
+        Path('deep.json').write_text('[' * depth + '0' + ']' * depth)
         self.run_cli('115', 'deep.json', status=2)
         self.run_cli('116', 'deep.json', 'item', status=2)
         if not hasattr(os, 'mkfifo'):
