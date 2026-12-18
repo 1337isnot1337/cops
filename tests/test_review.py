@@ -62,6 +62,18 @@ class ReviewTests(unittest.TestCase):
         if index.is_file():
             return (index.stat().st_mtime_ns, index.read_bytes())
 
+    def test_quiet_clean_scope_keeps_history_and_structured_output(self):
+        Path('a').write_text('before\n')
+        self.commit()
+        Path('b').touch()
+        scope = ('-g', 'a', '-l1')
+        sha = self.git('rev-parse', '--short', 'HEAD').decode().strip()
+        self.assertEqual(self.invoke('51', '-q', *scope), f'clean\n{sha} snapshot\n')
+        self.assertEqual(self.invoke('51', '--quiet', '--staged'), 'clean\n')
+        self.assertEqual(self.invoke('51', '-q'), self.invoke('51'))
+        self.assertEqual(self.invoke('51', '-q', '-f', *scope), self.invoke('51', '-f', *scope))
+        self.assertEqual(self.invoke('551', '-q', *scope), self.invoke('551', *scope))
+
     def test_empty_unborn_untracked_and_staged_only(self):
         self.assertEqual(self.invoke('51'), 'main@unborn clean\n')
         self.assertEqual(self.invoke('51', '-f'), 'main@unborn clean\n')
@@ -461,6 +473,7 @@ exec "{binary}" "$@"
         for name in ('a', 'b'):
             Path(name).write_text('bad   \n')
         text = self.invoke('51', '-n', '1', status=1)
+        self.assertEqual(self.invoke('51', '-q', '-n', '1', status=1), text)
         self.assertIn('check FAILED', text)
         self.assertIn('trailing whitespace', text)
         self.assertIn('+1 files', text)

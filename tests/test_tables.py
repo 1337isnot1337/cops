@@ -87,6 +87,20 @@ class TableTests(unittest.TestCase):
             self.run_cli('116', 'cells.json', 'a', '--save', 'link', status=2)
             self.assertTrue(Path('link').is_symlink())
 
+    def test_bare_rows_omit_only_text_headings(self):
+        Path('rows.jsonl').write_text('\n'.join(map(json.dumps, self.rows)))
+        args = ('rows.jsonl', 'id', 'status')
+        self.assertEqual(self.run_cli('116', '--bare', '-n1', *args, fast=True), '1\tdone\n...\n')
+        tail = '8 rows\n...\n7\tdone\n8\tpending\n'
+        self.assertEqual(self.run_cli('116', '-tcbn2', *args, fast=True), tail)
+        data = self.run_cli('616', '-tcn2', *args, fast=True)
+        self.assertEqual(self.run_cli('616', '-btcn2', *args, fast=True), data)
+        dest = Path('saved')
+        self.assertEqual(self.run_cli('116', '-btcn2', *args, '--save', str(dest)),
+                         tail + f'Saved: {dest.absolute()}\n')
+        self.assertEqual(json.loads(dest.read_text()), json.loads(data))
+        self.assertEqual(self.run_cli('116', '-bc', '-w', 'id=0', *args, status=1, fast=True), '0 rows\n')
+
     def test_wide_jsonl_pages_quote_before_clipping_and_save_full_values(self):
         prefix = 'ab🎹cdefg' + 'x' * 65536
         endings = ('', ' ', '\u2009', '\u200b!', '\t!')

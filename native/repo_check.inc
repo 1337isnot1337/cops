@@ -6,7 +6,7 @@ struct repo_options {
     const char *pathspecs[64];
     size_t npaths;
     long limit, log, context;
-    bool staged, full, patch_page, locations;
+    bool staged, full, quiet, patch_page, locations;
 };
 
 static bool repo_options(int id, int argc, char **argv, struct repo_options *opts) {
@@ -16,6 +16,8 @@ static bool repo_options(int id, int argc, char **argv, struct repo_options *opt
         const char *a = argv[i];
         if (id == 51 && (!strcmp(a, "--full") || !strcmp(a, "-f"))) {
             opts->full = true;
+        } else if (id == 51 && (!strcmp(a, "--quiet") || !strcmp(a, "-q"))) {
+            opts->quiet = true;
         } else if (id != 49 && !strcmp(a, "--staged")) {
             opts->staged = true;
         } else if (id != 49 && !strcmp(a, "--range")) {

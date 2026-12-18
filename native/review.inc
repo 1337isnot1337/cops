@@ -299,6 +299,9 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
         }
         if (!render_value(out, result, true, 0)) return DEFER;
         append(out, "\n");
+    } else if (opts.quiet && clean && passed && !opts.full) {
+        append(out, "clean\n");
+        if (opts.log) append_bytes(out, output_text(&log), log.size);
     } else {
         if (!review_codes(&status, diffs, tracked)) return DEFER;
         repo_clear(&status);

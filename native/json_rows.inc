@@ -6,7 +6,7 @@ struct table_options {
     struct { char key[256]; const char *value; } where[16];
     size_t count, filters;
     long limit, chars;
-    bool shape, tail, log, json, count_all, preview_rows;
+    bool shape, tail, log, json, count_all, bare, preview_rows;
     uint64_t total;
     struct tally *tally;
     struct local_save *save;
@@ -34,10 +34,12 @@ static bool table_options(int argc, char **argv, struct table_options *o) {
             ++s;
             if (!*s) return false;
             /* argparse accepts -ctn5, -pitems, -twk=v and -n=3. */
-            while (*s == 't' || *s == 'c') {
-                if (o->tally || (*s == 'c' && o->shape)) return false;
-                if (*s++ == 't') o->tail = true;
+            while (*s == 't' || *s == 'c' || *s == 'b') {
+                if (o->tally || (*s != 't' && o->shape)) return false;
+                if (*s == 't') o->tail = true;
+                else if (*s == 'b') o->bare = true;
                 else o->count_all = true;
+                ++s;
             }
             if (!*s) continue;
             flag = *s++;
@@ -47,6 +49,7 @@ static bool table_options(int argc, char **argv, struct table_options *o) {
         } else if (!strcmp(s, "--json")) { o->json = true; continue; }
         else if (!strcmp(s, "--jsonl")) { o->log = true; continue; }
         else if (!o->tally && !strcmp(s, "--tail")) { o->tail = true; continue; }
+        else if (!o->shape && !o->tally && !strcmp(s, "--bare")) { o->bare = true; continue; }
         else if (!o->shape && !o->tally && !strcmp(s, "--count")) { o->count_all = true; continue; }
         else if ((value = numeric_option(argc, argv, &i, 0, "--limit"))) flag = 'n';
         else if ((value = numeric_option(argc, argv, &i, 0, "--chars"))) flag = 'C';
@@ -605,14 +608,17 @@ static int row_result(const struct table_options *o, json_t *rows, bool projecte
     if (more) --count;
     if (o->count_all && !o->json) append(out, "%" PRIu64 " %s\n", o->total, o->total == 1 ? "row" : "rows");
     if (!count && !o->json) return 1;
-    if (o->json) append(out, ",\"columns\":[");
-    for (size_t i = 0; i < o->count; ++i) {
-        if (i) append(out, o->json ? "," : "\t");
-        if (o->json || !table_string(o->columns[i])) write_json_string(out, o->columns[i]);
-        else append(out, "%s", o->columns[i]);
+    if (o->json || !o->bare) {
+        if (o->json) append(out, ",\"columns\":[");
+        for (size_t i = 0; i < o->count; ++i) {
+            if (i) append(out, o->json ? "," : "\t");
+            if (o->json || !table_string(o->columns[i])) write_json_string(out, o->columns[i]);
+            else append(out, "%s", o->columns[i]);
+        }
+        if (o->json) append(out, "],\"rows\":[");
+        else append(out, "\n");
     }
-    if (o->json) append(out, "],\"rows\":[");
-    else append(out, more && o->tail ? "\n...\n" : "\n");
+    if (!o->json && more && o->tail) append(out, "...\n");
     for (size_t i = 0; i < count && !out->overflow; ++i) {
         json_t *row = json_array_get(rows, o->tail ? count - i - 1 : i);
         if (o->json && i) append(out, ",");

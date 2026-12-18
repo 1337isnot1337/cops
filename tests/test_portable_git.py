@@ -66,6 +66,7 @@ class PortableGitTests(unittest.TestCase):
             return output
 
         self.assertTrue(json.loads(review('-u', '--json'))['clean'])
+        self.assertEqual(review('-uq', '-l2').splitlines(), [b'clean'])
         tracked = 'pkg/λ source.py'
         source = root / tracked
         source.parent.mkdir()
@@ -77,6 +78,7 @@ class PortableGitTests(unittest.TestCase):
         (root / 'second file.txt').write_bytes(b'ok\n')
         diagnostic = f'{note}:2: trailing whitespace.'
         text = review('-u', status=1).decode()
+        self.assertEqual(review('-uq', status=1).decode(), text)
         self.assertIn(diagnostic, text)
         self.assertNotIn('private content', text)
         self.assertIn(diagnostic, review('-u', '-g', note, status=1).decode())

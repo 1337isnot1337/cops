@@ -24,6 +24,8 @@ def add_review(sub):
     p.add_argument('-n', '--limit', type=positive_int, default=20, help='rows per group (default 20)')
     p.add_argument('-l', '--log', type=positive_int, metavar='N',
                    help='newest N commits on the reviewed head, excluding the range base and its ancestors')
+    p.add_argument('-q', '--quiet', action='store_true',
+                   help='show only clean and requested history for a clean scope unless --full')
     p.add_argument('-f', '--full', action='store_true', help='show full commit IDs in the heading and history')
     p.add_argument('--timeout', type=positive_float, default=30)
     output_flags(p)
@@ -464,6 +466,9 @@ def review(args):
             raise CopsError('--save must not overwrite an input file')
     result = dict(root=root, branch=branch, clean=clean, passed=passed, revisions=revisions,
                   changes_total=len(changes), changes=changes[:args.limit], conflicts=conflicts, diffs=groups)
+    quiet = args.quiet and clean and passed and not args.full
+    if quiet:
+        lines = ['clean']
     if args.log:
         from cops_local_reads import history_rows
         ref = revisions['base'] + '..' + revisions['head'] if revisions else branch['oid']
@@ -473,6 +478,6 @@ def review(args):
         for row in rows:
             key = '@' if args.full and row['sha'] == reviewed else row['sha']
             lines.append(key + ' ' + row['subject'])
-    show_pathspecs(result, lines, args.pathspec)
+    show_pathspecs(result, [] if quiet else lines, args.pathspec)
     emit(args, result, lines, raw=dict(result, changes=changes, diffs=full))
     return 0 if passed else 1

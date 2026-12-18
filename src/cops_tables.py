@@ -29,6 +29,7 @@ def add_tables(sub):
                     p.add_argument('-g', '--group', metavar='FIELD', help='group by this dot path')
                     p.add_argument('-s', '--sum', action='store_true', help='show only sums in text output')
                 else:
+                    p.add_argument('-b', '--bare', action='store_true', help='omit column headings in text output')
                     p.add_argument('-c', '--count', action='store_true',
                                    help='scan all records and include the exact number matching the filters')
             p.add_argument('-p', '--path', dest='field', metavar='FIELD', help='dot path to array in JSON')
@@ -300,10 +301,10 @@ def rows(args):
     selected, lines = (display, []) if as_json else ([], display)
     more = total > args.limit
     result = dict(file=str(path), columns=columns, rows=selected, more=more)
-    if lines:
-        lines.insert(0, '\t'.join(map(cell, columns)))
     if more and not as_json:
-        lines.insert(1 if args.tail else len(lines), '...')
+        lines.insert(0 if args.tail else len(lines), '...')
+    if lines and not args.bare:
+        lines.insert(0, '\t'.join(map(cell, columns)))
     if args.count:
         result['total'] = total
         lines.insert(0, f"{total} {'row' if total == 1 else 'rows'}")
