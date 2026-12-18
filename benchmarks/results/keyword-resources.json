@@ -1,0 +1,55 @@
+{
+  "inputs": "ed79a2c1c856d3e72dc494f63eff919c1c777c30",
+  "rounds": 7,
+  "source": {
+    "match": {
+      "wall_us": 193847,
+      "cpu_us": 175870,
+      "max_rss_kib": 3760
+    },
+    "hits": {
+      "wall_us": 77032,
+      "cpu_us": 68863,
+      "max_rss_kib": 3768
+    },
+    "rg_pair": {
+      "wall_us": 506888,
+      "cpu_us": 499775,
+      "max_rss_kib": 7816
+    }
+  },
+  "sparse": {
+    "match": {
+      "wall_us": 22331,
+      "cpu_us": 22231,
+      "max_rss_kib": 3660
+    },
+    "hits": {
+      "wall_us": 8649,
+      "cpu_us": 8525,
+      "max_rss_kib": 3624
+    },
+    "rg_pair": {
+      "wall_us": 37131,
+      "cpu_us": 36679,
+      "max_rss_kib": 22676
+    }
+  },
+  "dense": {
+    "match": {
+      "wall_us": 32013,
+      "cpu_us": 31638,
+      "max_rss_kib": 3600
+    },
+    "hits": {
+      "wall_us": 18360,
+      "cpu_us": 17731,
+      "max_rss_kib": 3664
+    },
+    "rg_pair": {
+      "wall_us": 53686,
+      "cpu_us": 53486,
+      "max_rss_kib": 20716
+    }
+  }
+}

@@ -39,6 +39,15 @@ The two ripgrep calls printed fewer tokens than the labeled search. The loop too
 
 On [four JSON Lines timing logs](results/short-reads.json), we looked for the case labels of the first, middle and last record in each. `54 -W24` showed 24 characters on both sides of each first occurrence and kept the same counts. That cost 317 tokens against 1,740 for the full example lines in both encodings. If you need a field outside that window, use `116` to read the field or save the full matches.
 
+On Linux, the 24 searches took 77 ms with native `54`, compared with 194 ms for the loop over `10 -cn1`. The commands used 69 and 176 ms of CPU time, respectively. Maximum resident memory was about 3.7 MiB for both.
+
+| 300,000-line log | Loop over `10` | `54` | Loop over paired ripgrep calls |
+| --- | ---: | ---: | ---: |
+| Count four rare terms and show their first hits | 22.3 ms | 8.6 ms | 37.1 ms |
+| Include `INFO`, present on nearly every row | 32.0 ms | 18.4 ms | 53.7 ms |
+
+[Timings and memory](results/keyword-resources.json) are medians of seven runs after one warmup, alternating order. The [script](keyword_resources.py) starts one Bash process per file and method and checks the output against a separate scan. For the module set it sums elapsed and CPU time across all files and takes the largest per-call peak RSS. The log is 17,096,598 bytes. Run `make` then `python3 benchmarks/keyword_resources.py` in a full checkout. These times include shell startup. They depend on the machine and filesystem cache.
+
 ## Search inside definitions
 
 On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_base tokens. Looking up the definition ranges, finding all matching line numbers and reading the selected rows cost 596. A tailored awk command took 387. It assumes undecorated top-level Python functions and does not identify functions without hits. With headers the awk version took 440. On the shortest query a file search with `10` already gave the one desired line and cost 29 tokens against 37 for the scoped answer.
