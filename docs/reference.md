@@ -409,7 +409,11 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 
 `53 COMMAND ARG...` runs a noninteractive program once with closed input and merges stdout and stderr. Put cops flags before the program. Pass a program and its arguments directly. Shell operators belong to the calling shell.
 
-Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail, and, for nonempty output, a private `.log.gz` file containing the exact merged bytes. `-n N` shows up to N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
+Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail and a private `.log.gz` file containing the exact merged bytes if the command printed anything. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
+
+If the first compiler error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It removes terminal colors from that extra line and clips it at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
+
+`-n N` shows only the last N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. Its optional `first_error` field holds the extra diagnostic when present. On Linux with zlib the plain `53 COMMAND` runs in C. Options and JSON use the portable CLI.
 
 Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. Even on success, it keeps a log if it shortens the output, replaces invalid UTF-8 or removes a bare final carriage return. Read a missing range with `114 -b LOG.gz:4-10`. Use `53 -e1 COMMAND` for just the first and last lines, or `-e N` for any positive count. Choose one of `-e`, `-p` and `-n`. A short command like `git rev-parse HEAD` costs less on its own.
 

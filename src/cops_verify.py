@@ -7,6 +7,11 @@ import tempfile
 from cops import CopsError, emit, new_artifact, output_flags, page_number, positive_int
 
 
+# Shared with the native runner. Use the common subset of POSIX ERE and re.
+SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
+                r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]')
+
+
 def add_verify(commands):
     parser = commands.add_parser('verify', allow_abbrev=False, help='run a check, log failures')
     parser.add_argument('-k', '--keep', action='store_true', help='keep the log on success too')
@@ -29,6 +34,33 @@ def archive_blocks(stream, archive):
         yield block
 
 
+def hidden_diagnostic(stream, preview):
+    """Find the first source diagnostic without buffering an unbounded line."""
+    import re
+    location = re.compile(SOURCE_ERROR.encode())
+    color = re.compile(rb'\x1b\[[0-9;]*[mK]')
+    visible = {color.sub(b'', line.encode()) for line in preview}
+    while block := stream.read(65536):
+        # Finish the current line, then skip any excess before the next block.
+        if not block.endswith(b'\n'):
+            rest = stream.readline(4096)
+            block += rest
+            while rest and not rest.endswith(b'\n'):
+                rest = stream.readline(65536)
+        if b'error' not in block:
+            continue
+        for raw in block.split(b'\n'):
+            if b'error' not in raw:
+                continue
+            row = color.sub(b'', raw[:4096].rstrip(b'\r'))
+            match = location.search(row)
+            if match and match.start():
+                line = row.decode('utf-8', 'surrogateescape')
+                if line.expandtabs().isprintable():
+                    from cops_reads import clip_line
+                    return None if row in visible else clip_line(line, 240)
+
+
 def verify(args):
     command = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
     if not command:
@@ -40,7 +72,7 @@ def verify(args):
 
     # Only large compressed logs spill to disk. A successful check normally
     # leaves no file, and failures never require re-running a command.
-    tail, path = b'', None
+    tail, path, diagnostic = b'', None, None
     with tempfile.SpooledTemporaryFile(max_size=262144) as spool:
         with gzip.GzipFile(fileobj=spool, mode='wb', compresslevel=1, mtime=0) as archive:
             with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -74,6 +106,10 @@ def verify(args):
             lines = tail.decode('utf-8', 'replace').splitlines()
             preview = lines[-limit:] if limit else []
             clipped = size > len(tail) or len(lines) > limit
+            if status and clipped and args.tail is None:
+                spool.seek(0)
+                with gzip.GzipFile(fileobj=spool, mode='rb') as stream:
+                    diagnostic = hidden_diagnostic(stream, preview)
         if args.keep or (status and size) or (args.edges and clipped):
             spool.seek(0)
             with new_artifact('verify-', suffix='.log.gz') as (output, path):
@@ -84,6 +120,9 @@ def verify(args):
     code = 128 - status if os.name == 'posix' and status < 0 else status
     result = dict(exit_code=code, bytes=size, tail=preview, truncated=clipped, log=path)
     text = ['ok' if not code else f'exit {code}']
+    if diagnostic:
+        result['first_error'] = diagnostic
+        text.append(diagnostic)
     if args.edges:
         result.update(head=head, omitted=omitted)
         text.extend(head)

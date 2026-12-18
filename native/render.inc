@@ -74,7 +74,7 @@ static bool render_parents(char *path) {
     return !mkdir(path, 0700) || errno == EEXIST;
 }
 
-static bool render_open(struct render_file *file) {
+static bool render_open(struct render_file *file, bool verify) {
     const char *state = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
     if (!state && !home) return false;
     char parent[PATH_MAX];
@@ -86,15 +86,22 @@ static bool render_open(struct render_file *file) {
     int dir = render_directory(file->directory);
     if (dir < 0) return false;
     const char *gzip = getenv("COPS_TEXT_GZIP");
-    file->gzip.enabled = gzip && !strcmp(gzip, "1");
+    file->gzip.enabled = !verify && gzip && !strcmp(gzip, "1");
     const char *days = getenv("COPS_OUTPUT_DAYS");
     if (days && *days && *days != '0' && strlen(days) <= 4 && !days[strspn(days, "0123456789")])
         file->days = (unsigned)atoi(days);
     uint64_t id;
     int fd = -1;
     if (getrandom(&id, sizeof(id), 0) == sizeof(id)) {
-        snprintf(file->name, sizeof(file->name), "%stext-%016" PRIx64 ".txt%s",
-                 file->days ? "expiring-" : "", id, file->gzip.enabled ? ".gz" : "");
+        const char *prefix = file->days ? "expiring-" : "";
+        if (verify) {
+            char tag[9] = {0};
+            for (size_t i = 0; i < 8; ++i, id /= 36) tag[i] = "0123456789abcdefghijklmnopqrstuvwxyz"[id % 36];
+            snprintf(file->name, sizeof(file->name), "%sverify-%s.log.gz", prefix, tag);
+        } else {
+            snprintf(file->name, sizeof(file->name), "%stext-%016" PRIx64 ".txt%s",
+                     prefix, id, file->gzip.enabled ? ".gz" : "");
+        }
         fd = openat(dir, file->name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         if (fd >= 0 && !gzip_begin(&file->gzip, fd)) {
             close(fd);
@@ -151,7 +158,7 @@ static bool render_preview(struct output *out) {
     size_t length = plain ? out->size : render_chars(data);
     if (length <= TEXT_LIMIT) return true;
     struct render_file file = {.chars = length - trim};
-    if (!render_open(&file)) return false;
+    if (!render_open(&file, false)) return false;
     return render_close(&file, out, write_block(&file.gzip, file.fd, data, out->size - trim));
 }
 
@@ -159,7 +166,7 @@ static bool render_preview(struct output *out) {
  * The latter is written only if more text arrives. Each flush is made at
  * a complete UTF-8 character, even for lines spanning multiple buffers. */
 static bool render_flush(struct render_file *file, struct output *out) {
-    if (!file->kept && !render_open(file)) return false;
+    if (!file->kept && !render_open(file, false)) return false;
     bool lf = out->size > file->kept && out->large[out->size - 1] == '\n';
     size_t length = out->size - file->kept - lf;
     char *pending = out->large + file->kept;

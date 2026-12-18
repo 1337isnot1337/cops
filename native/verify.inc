@@ -1,0 +1,205 @@
+/* The plain 53 form can run without starting the portable CLI. Keep only a
+ * bounded tail, one candidate diagnostic and an anonymous compressed spool. */
+struct verify_check {
+    int fd;
+    struct gzip_writer gzip;
+    bool failed, clipped, found, compiled;
+    regex_t location;
+    char tail[4097], line[4097];
+    size_t kept, used;
+};
+
+static void verify_uncolor(char *row) {
+    char *dest = row;
+    while (*row) {
+        if (row[0] == '\033' && row[1] == '[') {
+            char *end = row + 2 + strspn(row + 2, "0123456789;");
+            if (*end == 'm' || *end == 'K') {
+                row = end + 1;
+                continue;
+            }
+        }
+        *dest++ = *row++;
+    }
+    *dest = 0;
+}
+
+static bool verify_diagnostic(struct verify_check *s) {
+    if (!memmem(s->line, s->used, "error", 5) || memchr(s->line, 0, s->used)) return false;
+    while (s->used && s->line[s->used - 1] == '\r') --s->used;
+    s->line[s->used] = 0;
+    verify_uncolor(s->line);
+    if (!s->compiled) {
+        if (regcomp(&s->location, SOURCE_ERROR, REG_EXTENDED)) return false;
+        s->compiled = true;
+    }
+    regmatch_t m;
+    if (regexec(&s->location, s->line, 1, &m, 0) || !m.rm_so) return false;
+    const unsigned char *p = (const unsigned char *)s->line;
+    while (*p) {
+        unsigned c = path_point(&p);
+        if (c != '\t' && !py_printable_point(c)) return false;
+    }
+    return true;
+}
+
+static void verify_chunk(void *context, const char *data, size_t size) {
+    struct verify_check *s = context;
+    if (!s->failed && !write_block(&s->gzip, s->fd, data, size)) s->failed = true;
+    size_t take = size < 4096 ? size : 4096;
+    size_t keep = s->kept < 4096 - take ? s->kept : 4096 - take;
+    if (keep < s->kept || take < size) s->clipped = true;
+    memmove(s->tail, s->tail + s->kept - keep, keep);
+    memcpy(s->tail + keep, data + size - take, take);
+    s->kept = keep + take;
+
+    /* Finish any split line. Skip whole runs of ordinary progress output. */
+    bool check_block = true;
+    while (size && !s->found) {
+        if (!s->used && check_block) {
+            if (!memmem(data, size, "error", 5)) {
+                const char *last = memrchr(data, '\n', size);
+                if (last) {
+                    size -= (size_t)(last + 1 - data);
+                    data = last + 1;
+                }
+            }
+            check_block = false;
+        }
+        const char *end = memchr(data, '\n', size);
+        size_t n = end ? (size_t)(end - data) : size;
+        size_t count = n < 4096 - s->used ? n : 4096 - s->used;
+        memcpy(s->line + s->used, data, count);
+        s->used += count;
+        if (!end) break;
+        if (s->used >= 5) s->found = verify_diagnostic(s);
+        s->used = 0;
+        size -= n + 1;
+        data = end + 1;
+    }
+}
+
+/* Match decode('utf-8', 'replace').splitlines(), including partial sequences
+ * at either edge of the 4096-byte window and embedded NULs. */
+static void verify_preview(struct verify_check *s, struct output *out) {
+    char rows[4096 * 3 + 1], *end = rows;
+    const unsigned char *p = (const unsigned char *)s->tail, *stop = p + s->kept;
+    while (p < stop) {
+        const unsigned char *start = p;
+        unsigned c = path_point(&p);
+        if (c >= 0xdc80 && c <= 0xdcff) {
+            unsigned a = *start;
+            if (a >= 0xe0 && a <= 0xf4 && (*p & 0xc0) == 0x80 &&
+                !(a == 0xe0 && *p < 0xa0) && !(a == 0xed && *p >= 0xa0) &&
+                !(a == 0xf0 && *p < 0x90) && !(a == 0xf4 && *p >= 0x90)) {
+                ++p;
+                if (a >= 0xf0 && (*p & 0xc0) == 0x80) ++p;
+            }
+            memcpy(end, "\xef\xbf\xbd", 3);
+            end += 3;
+        } else if ((c >= 10 && c <= 13) || (c >= 28 && c <= 30) || c == 0x85 || c == 0x2028 || c == 0x2029) {
+            if (c == '\r' && *p == '\n') ++p;
+            *end++ = '\n';
+        } else {
+            memcpy(end, start, (size_t)(p - start));
+            end += p - start;
+        }
+    }
+    if (end > rows && end[-1] != '\n') *end++ = '\n';
+    char *first = end;
+    for (int i = 0; i < 8 && first > rows; ++i) {
+        char *lf = memrchr(rows, '\n', (size_t)(first - rows - 1));
+        char *row = lf ? lf + 1 : rows;
+        if (s->found) {
+            size_t length = (size_t)(first - row - 1);
+            char visible[4097];
+            if (length < sizeof(visible) && !memchr(row, 0, length)) {
+                memcpy(visible, row, length);
+                visible[length] = 0;
+                verify_uncolor(visible);
+                if (!strcmp(s->line, visible)) s->found = false;
+            }
+        }
+        first = row;
+    }
+    if (s->clipped || first > rows) {
+        if (s->found) {
+            const unsigned char *cursor = (const unsigned char *)s->line;
+            for (int i = 0; *cursor && i < 240; ++i) path_point(&cursor);
+            append_bytes(out, s->line, (size_t)((const char *)cursor - s->line));
+            append(out, "%s\n", *cursor ? "…" : "");
+        }
+        append(out, "...\n");
+    }
+    append_bytes(out, first, (size_t)(end - first));
+}
+
+static bool verify_save(int spool, struct output *out) {
+    struct render_file file = {0};
+    if (lseek(spool, 0, SEEK_SET) < 0 || !render_open(&file, true)) return false;
+    char buffer[65536];
+    ssize_t n;
+    for (;;) {
+        n = read(spool, buffer, sizeof(buffer));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0 || !capture_block(file.fd, buffer, (size_t)n)) break;
+    }
+    bool ok = !close(file.fd) && !n;
+    if (!ok) unlinkat(file.dir, file.name, 0);
+    else {
+        if (file.days) render_expire(file.dir, file.days);
+        append(out, "%s/%s\n", file.directory, file.name);
+    }
+    close(file.dir);
+    return ok;
+}
+
+static int verify_run(int id, int argc, char **argv, bool json, struct output *out) {
+    (void)id;
+    if (json || !argc) return DEFER;
+    if (!strcmp(argv[0], "--")) {
+        if (argc == 1) return DEFER;
+        ++argv;
+    } else if (argv[0][0] == '-') return DEFER;
+    const char *state = getenv("XDG_STATE_HOME");
+    if (!state) state = getenv("HOME");
+    if (!state || *state != '/' || strlen(state) > PATH_MAX - 80 || !valid_utf8(state)) return DEFER;
+    int in = capture_fd(open("/dev/null", O_RDONLY | O_CLOEXEC));
+    if (in < 0) return DEFER;
+    struct verify_check s = {.fd = capture_file(), .gzip.enabled = true};
+    if (s.fd < 0 || !gzip_begin(&s.gzip, s.fd)) {
+        if (s.fd >= 0) close(s.fd);
+        close(in);
+        return DEFER;
+    }
+    /* Never hand off a command after it may have started, even if saving or
+     * rendering its output fails. Both child streams share the same pipe. */
+    out->no_retry = true;
+    out->capacity = 16384;
+    struct capture_sink sink = {.context = &s, .out = verify_chunk, .merged = true};
+    struct capture c;
+    int rc = capture_argv_input((const char *const *)argv, NULL, false, -1, in, &sink, &c);
+    close(in);
+    if (!s.found && s.used) s.found = verify_diagnostic(&s);
+    if (s.compiled) regfree(&s.location);
+    bool ok = gzip_finish(&s.gzip) && !s.failed;
+    int status = c.status < 0 ? 128 - c.status : c.status;
+    if (rc) {
+        fprintf(stderr, "cops: cannot run or capture %s\n", argv[0]);
+        status = rc == DEFER ? 2 : rc;
+    } else if (!status) {
+        if (ok) append(out, "ok\n");
+    } else {
+        append(out, "exit %d\n", status);
+        if (s.kept && ok) {
+            verify_preview(&s, out);
+            ok = verify_save(s.fd, out);
+        }
+    }
+    close(s.fd);
+    if (!ok) {
+        fputs("cops: cannot save check output\n", stderr);
+        return 2;
+    }
+    return status;
+}

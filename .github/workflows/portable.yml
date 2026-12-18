@@ -44,12 +44,14 @@ jobs:
       - name: Check native search windows and source history
         if: runner.os == 'Linux' && matrix.python == '3.14'
         run: |
-          if ! pkg-config --atleast-version=2.14 jansson || ! command -v rg || ! command -v jq; then
+          if ! pkg-config --atleast-version=2.14 jansson || ! pkg-config --atleast-version=1.2.9 zlib || ! command -v rg || ! command -v jq; then
             sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends libjansson-dev ripgrep jq
+            sudo apt-get install -y --no-install-recommends libjansson-dev zlib1g-dev ripgrep jq
           fi
           make build/cops build/cops-context
           build/cops --native-ids | tr ' ' '\n' | grep -x 116
+          build/cops --native-ids | tr ' ' '\n' | grep -x 53
+          python -m unittest discover -s tests -p test_native_verify.py
           python -m unittest discover -s tests -p test_portable_text_gzip.py -k native
           python -m unittest discover -s tests -p test_native_hits.py
           python -m unittest discover -s tests -p test_match_context.py

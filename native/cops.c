@@ -37,6 +37,7 @@ struct output {
     bool json;
     bool pretty;
     bool verbatim;
+    bool no_retry;
     FILE *spool;
 };
 
@@ -573,6 +574,9 @@ static char *small_text(const char *path, size_t limit) {
 #include "capture.inc"
 #include "gzip.inc"
 #include "render.inc"
+#ifdef COPS_ZLIB
+#include "verify.inc"
+#endif
 #include "save.inc"
 
 /* A trailing LF ends the last physical line. For a bare result we need
@@ -1032,6 +1036,10 @@ static handler implementation(int id) {
         return shell_frame;
     case 26:
         return pytest_run;
+#ifdef COPS_ZLIB
+    case 53:
+        return verify_run;
+#endif
     case 21:
         return search_read;
     case 54:
@@ -1177,7 +1185,7 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
     bool separator = false;
     for (int i = 0; i < argc; ++i)
         if (!strcmp(argv[i], "--")) separator = true;
-    if (entry->id != 26 && !separator && argc && !strcmp(argv[argc - 1], "--json")) {
+    if (entry->id != 26 && entry->id != 53 && !separator && argc && !strcmp(argv[argc - 1], "--json")) {
         json = true;
         --argc;
     }
@@ -1254,6 +1262,10 @@ int main(int argc, char **argv) {
     if (code == SOURCE_READ) return backend(argv, NULL, true);
     if (code == DEFER || out.overflow || (out.large && !out.json && !render_preview(&out))) {
         release_output(&out);
+        if (out.no_retry) {
+            fputs("cops: cannot render check result\n", stderr);
+            return 2;
+        }
         return backend(argv, NULL, false);
     }
     signal(SIGPIPE, SIG_IGN);

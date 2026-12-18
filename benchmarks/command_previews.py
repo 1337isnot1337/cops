@@ -4,6 +4,7 @@ Run with Python 3.14 on Linux in a full checkout with Git, Bash, sed, cut, jq, r
 Charge the command spelling and each output separately. --check skips tokenization.
 """
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -21,6 +22,7 @@ OBS = '../rg_file_lists/observations.jsonl'
 FILES = ['scale.jsonl', 'workloads.jsonl', 'json-previews.jsonl', 'quoted-previews.jsonl', 'long-workflows.csv', OBS]
 DIGEST = '724df0d01b14f60717299dd9620f5075877d4760115a6aef99437de58d893e1a'
 MARK = r"s/^(.{160}).+/\1…/"
+VERIFY_LOG = '/home/user/.local/state/cops/output/verify-abcdefgh.log.gz'
 
 
 def cases():
@@ -160,9 +162,65 @@ def keyword_windows(encoders):
     return report
 
 
+def builds(encoders):
+    """Find the location and cause of a compiler error buried under warnings."""
+    cli = ROOT / 'build/cops'
+    results = {}
+    for cc in ('gcc', 'g++', 'clang', 'clang++'):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = dict(os.environ, XDG_STATE_HOME=tmp, LC_ALL='C', GCC_COLORS='', COPS_OUTPUT_DAYS='')
+            source = 'demo.cpp' if cc.endswith('++') else 'demo.c'
+            (root / source).write_text('int fail_here(void) { return MISSING_CONSTANT; }\n'
+                                       + ''.join(f'#warning noisy-{n}\n' for n in range(25)))
+            (root / 'Makefile').write_text(f'all:\n\t$(CC) -Wall -pedantic -c {source}\n')
+            cmd = ['make', 'CC=' + cc]
+
+            def failed(*args):
+                p = subprocess.run([*args, *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   cwd=root, env=env, timeout=20)
+                if p.returncode != 2:
+                    raise ValueError(f'{cc} returned {p.returncode}')
+                return p.stdout
+
+            raw = failed()
+            error = next(row for row in raw.decode().splitlines() if ': error:' in row)
+            if 'MISSING_CONSTANT' not in error:
+                raise ValueError(error)
+
+            def preview(*options):
+                *rows, log = failed(cli, '53', *options).decode().splitlines()
+                if gzip.decompress(Path(log).read_bytes()) != raw:
+                    raise ValueError(f'{cc} archive mismatch')
+                return rows, log
+
+            old, path = preview('-n8')
+            new, _ = preview()
+            if new != (old if error in old else [old[0], error, *old[1:]]):
+                raise ValueError(f'{cc} did not yield the expected diagnostic and tail')
+
+            def step(command, reply):
+                return dict(command=command, stdout=reply, stderr='')
+
+            command = ' '.join(cmd)
+            first = step('53 ' + command, '\n'.join([*old, VERIFY_LOG, '']))
+            steps = [first]
+            if error not in old:
+                recovered = subprocess.check_output([cli, '19', '-C0', '-n1', path, 'error:'], env=env,
+                                                    cwd=root, timeout=20).decode()
+                if error not in recovered:
+                    raise ValueError(f'{cc} lookup failed to recover the error')
+                steps.append(step(f'19 -C0 -n1 {VERIFY_LOG} error:', recovered))
+            current = step('53 ' + command, '\n'.join([*new, VERIFY_LOG, '']))
+            results[cc] = dict(direct=measure([step(command, raw.decode())], encoders),
+                               calls=len(steps), tail=measure([first], encoders), recovered=measure(steps, encoders),
+                               current=measure([current], encoders))
+    return results
+
+
 def sampling(encoders):
     """Charge the recovery filename consistently across machines and temporary directories."""
-    path = '/home/user/.local/state/cops/output/verify-abcdefgh.log.gz'
+    path = VERIFY_LOG
     cli = [sys.executable, '-BS', ROOT / 'cops.py']
 
     def cost(command, reply):
@@ -246,10 +304,15 @@ def check_costs(report, encoders):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='validate answers without tiktoken')
-    check = parser.parse_args().check
+    parser.add_argument('--builds', action='store_true', help='only run the GCC and Clang check replay (make build/cops)')
+    args = parser.parse_args()
+    check = args.check
     encoders = {} if check else tokenizers()
     if not check and set(encoders) != set(ENCODINGS):
         sys.exit('cache both tiktoken rank files or run with --check')
+    if args.builds:
+        print(json.dumps(builds(encoders), indent=2))
+        return
     os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_NO_LAZY_FETCH='1',
                       GIT_OPTIONAL_LOCKS='0', COPS_SOURCE_CACHE='0', PYTHONUTF8='1')
     tasks = [('d12c2ad', 'render', 'src/cops_source.py'), ('ec84735', 'review_blobs', 'src/cops_review.py'),

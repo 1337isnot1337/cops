@@ -15,6 +15,7 @@ struct capture_sink {
     void *context;
     void (*out)(void *, const char *, size_t);
     void (*err)(void *, const char *, size_t);
+    bool merged;
 };
 
 static void capture_close(struct capture *c) {
@@ -290,17 +291,18 @@ static pid_t capture_launch(const char *const argv[], const char *cwd, bool git_
  * Drain both pipes to EOF under the same deadline, including inherited writer fds. */
 static int capture_argv_input(const char *const argv[], const char *cwd, bool git_no_locks,
                               int timeout_ms, int input_fd, const struct capture_sink *sink, struct capture *c) {
-    bool output = !sink || !sink->out, error = !sink || !sink->err;
+    bool merged = sink && sink->merged;
+    bool output = !sink || !sink->out, error = !merged && (!sink || !sink->err);
     *c = (struct capture){.out_fd = output ? capture_file() : -1, .err_fd = error ? capture_file() : -1};
     int pipes[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}};
     int result = DEFER, pidfd = -1, status = 0;
     pid_t child = -1;
     bool reaped = false;
     if ((output && c->out_fd < 0) || (error && c->err_fd < 0)) goto done;
-    if (!capture_pipe(pipes[0]) || !capture_pipe(pipes[1])) goto done;
+    if (!capture_pipe(pipes[0]) || (!merged && !capture_pipe(pipes[1]))) goto done;
 
     int64_t deadline = clock_ms() + timeout_ms;
-    child = capture_launch(argv, cwd, git_no_locks, input_fd, pipes[0][1], pipes[1][1], pipes[2]);
+    child = capture_launch(argv, cwd, git_no_locks, input_fd, pipes[0][1], pipes[merged ? 0 : 1][1], pipes[2]);
     if (child < 0) goto done;
     for (size_t i = 0; i < COUNT(pipes); ++i) {
         if (pipes[i][1] >= 0) close(pipes[i][1]);

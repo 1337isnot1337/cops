@@ -50,6 +50,50 @@ class VerifyTests(unittest.TestCase):
         if os.name != 'nt':
             self.assertEqual(log.stat().st_mode & 0o077, 0)
 
+    def test_hidden_compiler_error_precedes_the_unchanged_tail(self):
+        first = 'src/naïve file.cpp:28:3: fatal error: missing header'
+        colored = first.replace('fatal error:', '\x1b[01;31m\x1b[Kfatal error:\x1b[m\x1b[K')
+        prefix = b'x' * 65526 + b'\n'
+        data = (colored + '\r\nsecond.c:3: error: hidden\n' + 'note\n' * 10).encode()
+        script = (f"import os; open('once','x').close(); os.write(1,b'x'*65526+b'\\n'); "
+                  f"os.write(2,{data!r}); raise SystemExit(3)")
+        child = self.invoke('53', sys.executable, '-c', script, status=3)
+        *lines, path = child.stdout.decode().splitlines()
+        self.assertEqual(lines, ['exit 3', first, '...', *(['note'] * 8)])
+        self.assertEqual(gzip.decompress(Path(path).read_bytes()), prefix + data)
+
+    def test_structured_build_error_and_explicit_preview_controls(self):
+        for line in ('x.c:7: error: no such type', 'src/a.ts(12,5): error TS2304: unknown name',
+                     'src/lib.rs:28:3: error[E0425]: cannot find value',
+                     r'C:\src\demo.c(42): fatal error C1083: missing include'):
+            data = (line + '\n' + 'progress\n' * 10).encode()
+            script = f'import os; os.write(1,{data!r}); raise SystemExit(2)'
+            row = json.loads(self.invoke('553', sys.executable, '-c', script, status=2).stdout)
+            self.assertEqual(row['first_error'], line)
+            self.assertEqual(row['tail'], ['progress'] * 8)
+            self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
+        for flag in ('-p', '-n0', '-n8', '-e2'):
+            row = json.loads(self.invoke('553', flag, sys.executable, '-c', script, status=2).stdout)
+            self.assertNotIn('first_error', row)
+
+    def test_diagnostic_is_bounded_and_does_not_copy_terminal_controls(self):
+        first = 'foo.c:20: error: ' + '失' * 380
+        data = ('bad.c:8: error: \x1b[2J\n' + first + '\n' * 12).encode()
+        script = f'import os; os.write(1,{data!r}); raise SystemExit(1)'
+        row = json.loads(self.invoke('553', sys.executable, '-c', script, status=1).stdout)
+        self.assertEqual(row['first_error'], first[:240] + '…')
+        self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
+
+    def test_no_duplicate_or_invented_diagnostics(self):
+        for lines in (['progress'] * 12 + ['src/a.c:2: error: visible'],
+                      ['warning: expected error: x', 'ok.c:1: note: error: x'] + ['progress'] * 12,
+                      ['x.c:2: error: repeat'] * 12):
+            output = ('\n'.join(lines) + '\n').encode()
+            script = f'import os; os.write(1,{output!r}); raise SystemExit(7)'
+            row = json.loads(self.invoke('553', sys.executable, '-c', script, status=7).stdout)
+            self.assertNotIn('first_error', row)
+            self.assertEqual(row['tail'], lines[-8:])
+
     def test_peek_saves_skipped_rows_without_rerunning(self):
         script = ("import os; open('ran','x').close(); os.write(1, b'a\\r\\nb\\nc\\n' + "
                   "b'gap\\n' * 90000); os.write(2, b'x\\ny\\nz')")
