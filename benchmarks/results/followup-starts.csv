@@ -103,3 +103,11 @@ repair,count2,with_file,1,130550,106083,1443,365,4
 repair,count2,without_file,1,66113,45288,602,152,2
 focused,count1,with_guidance,1,15485,7296,744,553,0
 focused,count2,with_guidance,1,67536,47647,582,258,2
+default,wheel1,cops,1,18487,7296,5156,26,0
+default,packaging1,cops,1,16038,7296,3138,0,0
+default,dotenv1,cops,1,19752,7296,5266,25,0
+default,click1,cops,1,19092,0,3263,39,0
+default,click2,cops,1,19092,0,3355,79,0
+default,dotenv2,cops,1,19752,0,5358,33,0
+default,packaging2,cops,1,16038,0,3482,9,0
+default,wheel2,cops,1,18487,7296,4761,17,0

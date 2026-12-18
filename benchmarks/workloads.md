@@ -90,6 +90,31 @@ The [per-launch counts](results/followup-starts.csv) include the model's `reason
 
 Reasoning accounted for 20,319 of the 28,340 extra output tokens in the verification. Even when both workers [returned a patch](#returning-the-edit-in-one-response), the difference in reasoning was 9,720 tokens and the difference in other output was 275. The smaller prompts reduced other output by 11,173 tokens with little change in reasoning. The counts cannot tell us what the model was reasoning about.
 
+### The same prompts at default reasoning effort
+
+We [repeated the eight smaller prompts](long-workflows.md#what-does-the-effort-setting-cost) without forcing high reasoning effort. Both groups used COPS at `422e313`. Every first prompt matched byte for byte. The local Astra catalog listed low as the default. We did not change any user settings.
+
+| Eight tasks | [High](results/smaller-prompts.csv) | [Default](results/default-effort.csv) |
+| --- | ---: | ---: |
+| Passed caller checks and independent grading | 8 | 8 |
+| Worker starts | 9 | 8 |
+| Tool calls | 0 | 0 |
+| Uncached input | 119,015 | 117,554 |
+| Cached input | 50,560 | 29,184 |
+| Output, including reasoning | 77,331 | 33,779 |
+| Reasoning within output | 34,995 | 228 |
+| All tokens | 246,906 | 180,517 |
+| Excluding cache hits | 196,346 | 151,333 |
+| Seconds including caller checks | 1,660.1 | 782.0 |
+| Passing upstream cases | 15,974 | 15,974 |
+| Passing cases from worker-written tests | 261 | 208 |
+
+All eight used fewer total tokens at the default setting. Six saved tokens after excluding cache hits. The pooled savings were 26.9% overall and 22.9% excluding cache hits. Elapsed time fell 52.9%. Preparation added 0.95 and 1.41 seconds respectively.
+
+Only the high group needed a retry, in Click. Across the other three projects the saving was 15.3% overall. The default group ran later and wrote fewer tests. Both passed the same independent checks, which do not establish equal coverage. This is a comparison of model settings. These savings cannot be added to the shell comparison.
+
+For a well-specified task with reliable tests, try the model's normal setting first and review the new tests. Keep a higher setting if a task depends on design judgment or has few ways to check the answer.
+
 ### What changed in the prepared workflow?
 
 | Project | Pairs | Ordinary shell | Prepared workflow | Saved |

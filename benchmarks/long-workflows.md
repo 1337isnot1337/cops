@@ -196,3 +196,5 @@ component, tool calls, retries and time. A failed check or missing
 receipt rules out recommending a change on this evidence. This
 measures a model setting and does not affect either comparison with
 shell. The plan SHA-256 is `d0afbf1bc755b284b6d26798fb25920a5ab49314368fc195b6eceaf1e096a709`.
+The [comparison](workloads.md#the-same-prompts-at-default-reasoning-effort) includes
+the high-effort retry and the [eight later runs](results/default-effort.csv).

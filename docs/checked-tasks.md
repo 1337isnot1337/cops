@@ -169,6 +169,8 @@ The same checks apply to the combined patch. The previous proposal must fit in 6
 
 ## Count tokens during a Codex task
 
+Use your model's normal reasoning setting unless the task needs more. In [eight repeated tasks](../benchmarks/workloads.md#the-same-prompts-at-default-reasoning-effort), leaving Astra at its default saved 26.9% overall compared with forcing high effort. Both groups passed the same checks. The default group wrote fewer tests.
+
 For a clean, disposable checkout with a trusted local test command, preview the evidence before sending anything. Adjust the paths, budget and checks for the project. The second command sends the prepared prompt to the configured provider. It can modify the checkout and execute new code during testing.
 
 ```sh

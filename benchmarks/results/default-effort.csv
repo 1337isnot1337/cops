@@ -1,0 +1,9 @@
+study,task,arm,ok,launches,calls,cached,uncached,output,total,other,retry_tokens,elapsed_ms,prepared_ms,upstream_passed,authored_passed
+default,wheel1,cops,1,1,0,7296,11191,5156,23643,16347,0,117090,134.127,17,11
+default,packaging1,cops,1,1,0,7296,8742,3138,19176,11880,0,83230,151.897,7511,23
+default,dotenv1,cops,1,1,0,7296,12456,5266,25018,17722,0,114150,180.404,149,46
+default,click1,cops,1,1,0,0,19092,3263,22355,22355,0,76500,204.328,310,26
+default,click2,cops,1,1,0,0,19092,3355,22447,22447,0,76430,186.853,310,26
+default,dotenv2,cops,1,1,0,0,19752,5358,25110,25110,0,115040,176.358,149,42
+default,packaging2,cops,1,1,0,0,16038,3482,19520,19520,0,91810,182.316,7511,24
+default,wheel2,cops,1,1,0,7296,11191,4761,23248,15952,0,107780,188.947,17,10

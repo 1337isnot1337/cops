@@ -186,3 +186,46 @@ class PairedAttemptsTests(unittest.TestCase):
         failed = [key for key in keyed if not int(keyed[key]['ok'])]
         self.assertEqual(failed, [('click', 'click1', 'shell')])
         self.assertEqual(keyed[failed[0]]['launches'], '2')
+
+    def test_launch_costs_reconcile_with_tasks_and_followups(self):
+        results = BENCH / 'results'
+
+        def load(name):
+            with (results / name).open(encoding='utf-8', newline='') as source:
+                return list(csv.DictReader(source))
+
+        starts = {}
+        for row in load('followup-starts.csv'):
+            key = row['study'], row['task'], row['arm']
+            launches = starts.setdefault(key, [])
+            self.assertEqual(int(row['launch']), len(launches) + 1)
+            self.assertLessEqual(0, int(row['reasoning_output_tokens']))
+            self.assertLessEqual(int(row['reasoning_output_tokens']), int(row['output_tokens']))
+            self.assertLessEqual(int(row['cached_input_tokens']), int(row['input_tokens']))
+            launches.append(row)
+        for study in ('matched', 'compact', 'checked', 'proposed'):
+            tasks = json.loads((results / f'astra-{study}.json').read_bytes())['tasks']
+            for task, pair in tasks.items():
+                for arm in ('shell', 'cops'):
+                    launch, = starts.pop((study, task, arm))
+                    for key in ('input_tokens', 'cached_input_tokens', 'output_tokens', 'exec_tool_calls'):
+                        self.assertEqual(int(launch[key]), pair[arm][key])
+
+        planned = {s['study']: s['tasks'] for s in json.loads((BENCH / 'long-workflows.json').read_bytes())}
+        later = load('smaller-prompts.csv') + load('default-effort.csv') + load('repair.csv')
+        expected = {(study, task, 'cops') for study in ('slim', 'default') for task in planned['auto']}
+        expected.update(('boundary', task, 'cops') for task in planned['click'])
+        expected.update(('repair', task, arm) for task in planned['count'] for arm in ('without_file', 'with_file'))
+        expected.update(('focused', task, 'with_guidance') for task in planned['count'])
+        self.assertEqual(expected, {(r['study'], r['task'], r['arm']) for r in later})
+        for row in load('long-workflows.csv') + later:
+            launches = starts.pop((row['study'], row['task'], row['arm']))
+            self.assertEqual(len(launches), int(row['launches']))
+            self.assertEqual(sum(int(r['input_tokens']) for r in launches), int(row['uncached']) + int(row['cached']))
+            for key, name in [('cached_input_tokens', 'cached'), ('output_tokens', 'output'), ('exec_tool_calls', 'calls')]:
+                self.assertEqual(sum(int(r[key]) for r in launches), int(row[name]))
+            amounts = [int(r['input_tokens']) + int(r['output_tokens']) for r in launches]
+            self.assertEqual(int(row['total']), sum(amounts))
+            self.assertEqual(int(row['other']), sum(amounts) - int(row['cached']))
+            self.assertEqual(int(row.get('retry_tokens', 0)), sum(amounts[1:]))
+        self.assertEqual(starts, {})
