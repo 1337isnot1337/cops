@@ -32,6 +32,8 @@ class NativeHitsTests(unittest.TestCase):
         self.compare('54', 'red,green,blue,none,red', 'a')
         self.compare('54', 'redder,re,red,blue', 'a', '-n2')
         self.compare('54', '-n0', 'red,blue', 'a', 'b', 'a')
+        self.compare('54', 'red,blue', './a', 'a', '././a', 'b')
+        self.compare('54', 'red,blue', 'a', str(self.root / 'a'), fallback=True)
         self.compare('hits', '--tail', 'blue,red,green', 'b', 'a')
         self.compare('54', '-tln2', 'red,green', 'a', 'b')
         self.compare('54', 'missing,absent', 'a')

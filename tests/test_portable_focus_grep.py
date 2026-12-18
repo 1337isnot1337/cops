@@ -39,6 +39,16 @@ class FocusGrepTests(unittest.TestCase):
         result = self.invoke('29', '-e', 'n', 'read,unknown', 'app.py', status=1)
         self.assertEqual(result.stdout, '3-5 A.read\n4:    def read(n):\n5:        return n + n\nmissing: unknown\n')
 
+    @unittest.skipUnless((ROOT / 'build/grammars/tree_sitter_c').is_dir(), 'needs C grammar')
+    def test_crlf_matches_at_end_of_line_and_keeps_clean_context(self):
+        (self.root / 'test.c').write_bytes(b'int pick(void) {\r\n    return 42;\r\n}\r\n')
+        args = ['-e', '42;$', 'pick', 'test.c']
+        result = json.loads(self.invoke('529', *args).stdout)
+        self.assertEqual(result['definitions'][0]['matches'], [dict(line=2, text='    return 42;')])
+        self.assertEqual(self.invoke('29', '-l', *args).stdout, '1-3 pick:2\n')
+        page = json.loads(self.invoke('529', '-C1', *args).stdout)
+        self.assertNotIn('\\r', json.dumps(page))
+
     def test_locations_keep_each_definition_even_without_hits(self):
         args = ['-le', 'return|static', 'A.read,other', 'app.py']
         self.assertEqual(self.invoke('29', *args).stdout, '3-5 A.read:3,5\n6 other:\n')

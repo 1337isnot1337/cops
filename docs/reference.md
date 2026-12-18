@@ -174,6 +174,7 @@ A final `+N` gives the first unread selected line. Resume at that line and retai
 - `-W24` keeps 24 characters on either side of each term’s first occurrence on the selected line. Overlapping windows merge. An ellipsis marks a gap. Use `-l` instead to get the union of sampled locations for `114`.
 - `-i` uses Unicode case folding. Separate literals with commas. Quote the entire list if it contains spaces. For a literal containing a comma, use `10 -F`.
 - Named files, including gzip files, need no external search program. Use `-` alone for plain stdin. For directories, or with no paths, cops uses `rg --files` in path order with ignore rules. `-g` and `--hidden` control discovery. Discovered gzip files and files with a NUL in the first 64 KiB are skipped. Name a gzip file explicitly to search it.
+- Each path counts once, even if you name both a file and its directory. Paths through symlinks or `..` can count separately.
 - `554` returns counts and sampled matches or locations. `--save FILE` and `--save-gz FILE` store all matching rows, without clipping, or all matching line numbers with `-l`. Exit 0 means at least one term matched, 1 means none matched, and 2 indicates an error.
 
 For a single term with a short answer, a [single ripgrep call](../benchmarks/command-previews.md#several-literals) can cost less.

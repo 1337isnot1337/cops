@@ -82,11 +82,18 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     if (o.limit)
         for (size_t i = 0; i < count; ++i)
             if (!recent_begin(&terms[i].page, &o, NULL)) goto done;
+    const char *keys[COUNT(o.paths)];
     for (size_t i = 0; i < o.paths_count; ++i) {
         const char *path = o.paths[i];
         if (gzip_path(path) || !valid_utf8(path) || !py_printable(path)) goto done;
+        const char *key = path;
+        while (!strncmp(key, "./", 2)) key += 2;
+        /* Python handles mixed absolute/relative names and interior aliases. */
+        if (o.paths_count > 1 && ((*path == '/') != (*o.paths[0] == '/') ||
+            strstr(path, "//") || strstr(key, "/./"))) goto done;
+        keys[i] = key;
         size_t j = 0;
-        while (j < i && strcmp(o.paths[j], path)) ++j;
+        while (j < i && strcmp(keys[j], key)) ++j;
         if (j != i) continue;
         FILE *stream = open_regular(path);
         if (!stream) goto done;

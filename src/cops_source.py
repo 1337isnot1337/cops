@@ -847,6 +847,11 @@ def read_sources(args, plain_budget, candidates, git=None):
                 raise ValueError(f'{display(path)}: definition exceeds 4096 lines for --diff')
             rows.append(dict(path=path, start=start, end=end, name=item['name'], lines=lines[start - 1:end]))
             continue
+        if grep is not None and language(path) != 'python':
+            # Tree-sitter needs original bytes. Exclude the CR of CRLF only
+            # after parsing, and preserve a final CR without a newline.
+            for i in range(len(lines) - 1):
+                lines[i] = lines[i].removesuffix('\r')
         chosen = set()
         for item in symbols:
             name = item['name']

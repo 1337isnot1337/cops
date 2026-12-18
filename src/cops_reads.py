@@ -524,15 +524,28 @@ def hit_files(args):
         if paths != ['-'] or args.glob or args.hidden:
             raise CopsError('use - alone for stdin, without --glob or --hidden')
         return paths, False
-    if paths and not args.glob and not args.hidden and not any(Path(p).is_dir() for p in paths):
-        return list(dict.fromkeys(paths)), False
-
+    # Merge ./name and name, including overlaps with directory discovery.
+    # Path keeps '..' and symlinks distinct. Prefer the caller's spelling so
+    # explicitly named compressed and binary inputs retain their semantics.
+    root = Path.cwd()
+    named = {}
+    for path in paths:
+        named.setdefault(root / path, path)
+    if paths and not args.glob and not args.hidden and not any(p.is_dir() for p in named):
+        return list(named.values()), False
     from cops_inspect import search_scope_args
     cmd = ['rg', '--no-config', '--files', '--null', '--sort=path', *search_scope_args(args)]
     result = run([*cmd, '--', *(paths or ['.'])], check=False, binary=True)
     if result.returncode not in (0, 1) or result.stderr:
         raise CopsError(result.stderr.strip()[:1200] or 'cannot list files with rg')
-    return list(dict.fromkeys(os.fsdecode(p) for p in result.stdout.split(b'\0') if p)), True
+    found = (os.fsdecode(p) for p in result.stdout.split(b'\0') if p)
+    if len(paths) <= 1:
+        return list(found), True
+    files = {}
+    for path in found:
+        key = root / path
+        files.setdefault(key, named.get(key, path))
+    return list(files.values()), True
 
 
 def hit_line_parts(stream, raw):
