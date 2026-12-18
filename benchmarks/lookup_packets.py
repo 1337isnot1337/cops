@@ -27,14 +27,18 @@ def queries(prompt):
     raise ValueError('unrecognized lookup task')
 
 
+def attach(args, directory, private_directory, prompt):
+    start = time.perf_counter()
+    root = Path(os.environ.get('COPS_BENCH_SOURCE', Path(__file__).resolve().parents[1])).resolve(strict=True)
+    data = subprocess.check_output([sys.executable, '-IBS', root / 'cops.py', '55', '-p', *args],
+                                   input=prompt.encode(), cwd=directory, timeout=20)
+    prompt = data.decode()
+    info = dict(seconds=time.perf_counter() - start, commands=args, prompt_bytes=len(data))
+    (Path(private_directory) / 'preparation.json').write_text(json.dumps(info))
+    return prompt
+
+
 def launch(arm, directory, private_directory, prompt, model, effort):
     if arm == 'treatment':
-        start = time.perf_counter()
-        args = queries(prompt)
-        root = Path(os.environ.get('COPS_BENCH_SOURCE', Path(__file__).resolve().parents[1])).resolve(strict=True)
-        data = subprocess.check_output([sys.executable, '-IBS', root / 'cops.py', '55', '-p', *args],
-                                       input=prompt.encode(), cwd=directory, timeout=20)
-        prompt = data.decode()
-        info = dict(seconds=time.perf_counter() - start, commands=args, prompt_bytes=len(data))
-        (Path(private_directory) / 'preparation.json').write_text(json.dumps(info))
+        prompt = attach(queries(prompt), directory, private_directory, prompt)
     return agent_adapter.launch(arm, directory, private_directory, prompt, model, effort)
