@@ -62,6 +62,22 @@ Cached input accounted for 1,045,081 of the 1,063,551 tokens saved. Uncached inp
 
 The [directory totals task](directory_totals/README.md) required matching changes in C and Python. All four submissions passed the 42 upstream tests and all 17 independent cases per engine. The two transfer checks measured 169 to 189 bytes per ripgrep response. In the second COPS run, a new test hid Python from the native command's fallback path. The [repair](results/attempts-count.json) cost 65,865 tokens. Both pairs saved over 57% including that retry. Total time rose from 658 to 737 seconds.
 
+### Smaller prompts on the same eight tasks
+
+We ran the [eight tasks without file hints](long-workflows.md#separate-follow-up-on-smaller-prompts) again. Both groups used COPS. The later version selects parts of large files and accepts literal text for new files. All 16 submissions passed. The [earlier runs](results/long-workflows.csv) are the `auto` COPS rows above. No new shell workers took part.
+
+| Two runs per project | Earlier COPS | [Smaller prompts](results/smaller-prompts.csv) | Saved | Uncached input + output | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| wheel | 60,944 | 54,261 | 11.0% | 46,352 → 39,669 | 427.4 → 377.6 |
+| packaging | 48,676 | 42,191 | 13.3% | 37,668 → 31,823 | 291.8 → 254.1 |
+| python-dotenv | 71,118 | 63,697 | 10.4% | 63,822 → 49,105 | 556.0 → 501.9 |
+| Click | 277,721 | 86,757 | 68.8% | 101,747 → 75,749 | 636.5 → 526.4 |
+| **Total** | **458,459** | **246,906** | **46.1%** | **249,589 → 196,346** | **1,911.6 → 1,660.1** |
+
+All eight used fewer tokens, including when we exclude cache hits. The median saving was 13.2% counting all tokens. Click accounted for 190,964 of the 211,553 saved. Its six tool calls fell to zero. Both groups needed one [retry](#cost-of-repeating-a-rejected-edit), which cost 99,409 tokens in the earlier group and 28,585 in the later one. The other three projects had zero tool calls in both groups and together saved 11.4%.
+
+Uncached input fell 26.4% and output fell 12.0%. Combined, they fell 21.3%. Elapsed time fell 13.2%, with another 1.39 and 0.95 seconds respectively for preparation. These runs happened later, so cache availability and machine load could differ. Both source selection and patch instructions changed.
+
 ### What changed in the prepared workflow?
 
 | Project | Pairs | Ordinary shell | Prepared workflow | Saved |
@@ -271,6 +287,8 @@ That saves 98.1% of the preview output. The `cl100k_base` counts were 22,896 and
 Removing blank padding between source blocks lowered the earlier 23,089 to 23,080. In the second automatic Click pair, the worker used a blank line after the last paragraph as patch context. That line appeared in the prompt but was absent from the file. COPS correctly rejected the patch. The second attempt used 99,409 tokens, which remain in the study. Prompts now put the next label directly after the last source line and preserve actual blank lines. We have not measured how often this avoids retries.
 
 Joining adjacent inferred Python definitions saved the other 47 tokens. In Click, intervening labels had broken up the old lines needed for a patch. We compared the same automatic request before and after joining, against edits from both arms of the two hinted pairs and two automatic pairs. The number of edit windows present rose from 66 to 79 of 110 for the hinted submissions and from 62 to 74 of 101 for the automatic submissions. We required the original hunk at its original location with two lines of context on both sides where available, including both anchors for insertions. New files have no previous text and are excluded. Explicit named excerpts keep separate labels.
+
+On the [eight smaller-prompt submissions](results/selectors-final.json), those changes raised coverage from 128 to 134 of 139 edit windows. All six gains were in Click. No previously visible window or nonblank source line disappeared. Across the four first requests, the additional token saving was 56 of 23,089 (0.24%).
 
 ### Cost of repeating a rejected edit
 

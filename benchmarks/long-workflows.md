@@ -79,6 +79,7 @@ gross tokens, input excluding cache plus output, tool calls, repairs,
 time and correctness. Later timing and cache availability can differ.
 The original shell runs provide context and are counted only once.
 These eight extra workers do not affect the primary 18-pair result.
+See the [project totals](workloads.md#smaller-prompts-on-the-same-eight-tasks) and [run data](results/smaller-prompts.csv).
 
 ## Fixture correction and separate verification
 
@@ -162,3 +163,20 @@ Compare both runs with the two previous smaller prompts. Report every
 attempt, including rejected patches. This is a repeat on a known failure.
 It contributes no additional pairs to either comparison against shell.
 The plan SHA-256 is `79fe36ccb572dcec70ba8a16f169189588d8d3107b1828e8a5a1aaecad812ea8`.
+
+## What does the effort setting cost?
+
+For a separate comparison, repeat all eight smaller prompts with the
+same version of COPS, Astra model, clean Git trees, order, checks and
+two-attempt limit. Verify that each initial prompt is byte-for-byte
+identical. Remove the explicit high reasoning effort setting from
+the new workers. They still ignore the user configuration. The local
+model catalog listed low as the default when we prepared the runs.
+
+Compare the new workers with the eight earlier COPS runs at high
+effort. Include every launch and failed attempt. Report correctness,
+tokens with and without cache hits, output including its reasoning
+component, tool calls, retries and time. A failed check or missing
+receipt rules out recommending a change on this evidence. This
+measures a model setting and does not affect either comparison with
+shell. The plan SHA-256 is `d0afbf1bc755b284b6d26798fb25920a5ab49314368fc195b6eceaf1e096a709`.
