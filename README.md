@@ -16,15 +16,15 @@ Search results show the file path once per block of matches. If eight tests fail
 
 ## 67.4% fewer tokens across ten paired coding runs
 
-We gave Codex the same issue twice on each of five projects, including Click and python-dotenv. In each pair, one agent found the code and edited files with shell tools. The other got [source selected by cops](docs/checked-tasks.md) and returned a patch. We ran the tests for both. All 20 submissions passed independent checks.
+We gave Codex the same issue twice on each of five projects, including Click, a Python library for building command-line tools. In each pair, one agent found the code and edited files with shell tools. The other got [source selected by cops](docs/checked-tasks.md) and returned a patch. We ran the tests for both. All 20 submissions passed independent checks.
 
 | GPT-6.3 Astra on Linux | Shell | cops |
 | :--- | ---: | ---: |
 | Total tokens, including retries | 2,611,353 | 850,412 |
 | Tokens excluding cache hits | 394,937 | 353,932 |
-| Tool calls | 78 | 16 |
+| Completed `exec` calls | 78 | 16 |
 
-Fewer calls meant less code sent back to the model. Most of those tokens would have been cache hits. Excluding them, cops saved **10.4%**. The runs took **17.3% longer**.
+Cached input accounted for 97.7% of the tokens saved. Excluding cache hits, cops saved **10.4%**. The model produced 33.2% more output tokens and the runs took **17.3% longer**.
 
 [See all the results](benchmarks/workloads.md#complete-workflow-comparison), including the original 18-pair study. One shell run failed because we left a file out of the test environment. We fixed it and recorded the ten-pair comparison before those ten pairs started.
 
