@@ -6,6 +6,8 @@ sorted task names. Reports contain no task labels or transcript text. Use
 complete flag concerns receipts. Review counts concern final submissions.
 If the original modelN.jsonl or modelN.exit files exist, require one pair
 per launch and reconcile the concatenated streams with events.jsonl.
+Successful lanes require a zero final model exit. Earlier attempts and
+failed lanes still contribute their recorded costs.
 
 A retry is charged to the preceding failure. With two visible checks, the
 first check distinguishes test failures from other repairs. A successful
@@ -19,7 +21,7 @@ import json
 from pathlib import Path
 
 from call_costs import count_calls
-from paired_usage import ARMS, TOKENS, events, report as paired, valid_usage
+from paired_usage import ARMS, TOKENS, completed, events, report as paired, valid_usage
 
 
 def require(condition):
@@ -27,7 +29,7 @@ def require(condition):
         raise ValueError('invalid receipt')
 
 
-def attempts(folder):
+def attempts(folder, *, success=True):
     stage = 'ready'
     rows = []
     for event in events(folder / 'events.jsonl'):
@@ -47,6 +49,7 @@ def attempts(folder):
                 items.append(dict(type=kind, item={k: item.get(k) for k in ('type', 'tool', 'id')}))
         elif kind == 'turn.completed':
             u = event.get('usage')
+            require(completed(event))
             require(stage == 'active' and valid_usage(u) and u['input_tokens'] + u['output_tokens'])
             calls = count_calls(items)
             row = {k: u[k] for k in TOKENS}
@@ -63,8 +66,11 @@ def attempts(folder):
         launches = range(1, len(rows) + 1)
         require(originals == [folder / f'model{i}.jsonl' for i in launches])
         require(statuses == [folder / f'model{i}.exit' for i in launches])
-        for path in statuses:
-            int(path.read_bytes())
+        try:
+            codes = [int(path.read_bytes()) for path in statuses]
+        except ValueError:
+            raise ValueError('invalid model exit') from None
+        require(not success or codes[-1] == 0)
         for path in originals:
             require(sum(e.get('type') == 'turn.completed' for e in events(path)
                         if isinstance(e, dict)) == 1)
@@ -117,7 +123,7 @@ def report(root, proposal_arms, partial=False):
                 continue
             require(not lane['usage_missing'] and not lane.get('zero_usage_turns'))
             require(lane['reviewed'] or not (folder / 'ok.txt').exists())
-            rows = attempts(folder)
+            rows = attempts(folder, success=lane['success'])
             for key in (*TOKENS, 'total_tokens', 'exec_tool_calls'):
                 require(sum(r[key] for r in rows) == lane[key])
             totals.update({k: lane[k] for k in ('failed', 'reviewed', 'correct')})

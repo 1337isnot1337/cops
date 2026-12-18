@@ -106,10 +106,39 @@ class PairedAttemptsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             paired_attempts.report(self.root, 'both')
 
-    def test_combined_receipt_must_include_each_launch_in_order(self):
+    def test_turn_cannot_report_failure_or_error_with_valid_token_counts(self):
+        first = model(20)
+        first[-1].update(status='completed', error=None)
+        self.lane('cops', first + model(40))
+        self.assertEqual(paired_attempts.report(self.root, 'both')['totals']['cops']['total_tokens'], 64)
+        for detail in (dict(status='failed'), dict(status='incomplete'), dict(error={'message': 'private'})):
+            for index in (len(first) - 1, -1):
+                records = model(20) + model(40)
+                records[index].update(detail)
+                self.lane('cops', records)
+                with self.subTest(detail=detail, index=index), self.assertRaises(ValueError):
+                    paired_attempts.report(self.root, 'both')
+
+    def save_launches(self):
         for i, tokens in enumerate((20, 40), 1):
             (self.cops / f'model{i}.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in model(tokens)))
             (self.cops / f'model{i}.exit').write_text('0')
+
+    def test_success_requires_zero_final_model_exit_and_all_costs_are_retained(self):
+        self.save_launches()
+        (self.cops / 'model1.exit').write_text('1')
+        self.assertEqual(paired_attempts.report(self.root, 'both')['totals']['cops']['total_tokens'], 64)
+        (self.cops / 'model2.exit').write_text('7')
+        with self.assertRaises(ValueError):
+            paired_attempts.attempts(self.cops)
+        with self.assertRaises(ValueError):
+            paired_attempts.report(self.root, 'both')
+        self.lane('cops', model(20) + model(40), code=7)
+        row = paired_attempts.report(self.root, 'both')['totals']['cops']
+        self.assertEqual((row['failed'], row['total_tokens'], row['retry_tokens']), (1, 64, 42))
+
+    def test_combined_receipt_must_include_each_launch_in_order(self):
+        self.save_launches()
         self.assertEqual(paired_attempts.report(self.root, 'both')['totals']['cops']['model_starts'], 2)
         self.lane('cops', model(40) + model(20))
         with self.assertRaises(ValueError):

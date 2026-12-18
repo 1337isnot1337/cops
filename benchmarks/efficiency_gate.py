@@ -22,18 +22,25 @@ def summary(n, baseline, actual, cached, calls):
                 exec_tool_call_delta=calls)
 
 
-def check(root, tasks):
+def check(root, tasks, *, require_launches=False):
+    from paired_attempts import attempts
     data = report(root)
     if len(set(tasks)) != len(tasks) or set(tasks) != data['tasks'].keys():
         raise ValueError('planned tasks must be unique and match all trial directories')
-    for pair in data['tasks'].values():
-        for row in pair.values():
+    for task, pair in data['tasks'].items():
+        for arm, row in pair.items():
             if not row['success']:
                 raise ValueError('missing or unsuccessful exit')
             if row['usage_missing'] or row.get('zero_usage_turns') or not row['total_tokens']:
                 raise ValueError('missing, incomplete or zero token usage')
             if not row['correct']:
                 raise ValueError('missing or unsuccessful independent grade')
+            # A lost first receipt can otherwise look like a cheap successful retry.
+            lane = root / task / arm
+            if require_launches and not (lane / 'model1.exit').is_file():
+                raise ValueError('missing launch records')
+            if require_launches or any(lane.glob('model*.exit')) or any(lane.glob('model*.jsonl')):
+                attempts(lane)
 
     shell, cops = data['totals']['shell'], data['totals']['cops']
     return summary(len(tasks), shell['total_tokens'], cops['total_tokens'],
@@ -43,7 +50,6 @@ def check(root, tasks):
 
 def check_plan(root, manifest):
     """Pool raw token counts after checking each study's frozen enrollment."""
-    from paired_attempts import attempts
     plans = json.loads(manifest.read_bytes())
     if not isinstance(plans, list) or not plans:
         raise ValueError('expected one or more studies')
@@ -61,13 +67,7 @@ def check_plan(root, manifest):
         enrolled = Counter((item['task'], item['arm']) for item in plan['attempts'])
         if plan['name'] != name or enrolled != Counter((task, arm) for task in tasks for arm in ARMS):
             raise ValueError('study or paired enrollment mismatch')
-        result = groups[name] = check(folder, tasks)
-        # A lost first receipt can otherwise look like a cheap successful retry.
-        for task, arm in enrolled:
-            lane = folder / task / arm
-            if not (lane / 'model1.exit').is_file():
-                raise ValueError('missing launch records')
-            attempts(lane)
+        result = groups[name] = check(folder, tasks, require_launches=True)
         for key in ('tasks', 'shell_tokens', 'cops_tokens', 'cached_input_delta', 'exec_tool_call_delta'):
             totals[key] += result[key]
     result = summary(totals['tasks'], totals['shell_tokens'], totals['cops_tokens'],

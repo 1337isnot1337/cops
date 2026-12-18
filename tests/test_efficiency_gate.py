@@ -99,6 +99,26 @@ class EfficiencyGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, '')
 
+    def test_task_list_cannot_hide_failed_turn_or_contradictory_launch(self):
+        folder = self.root / 'small' / 'cops'
+        events = folder / 'events.jsonl'
+        complete = json.loads(events.read_bytes())
+        for fields in (dict(status='failed'), dict(error='not complete')):
+            events.write_text(json.dumps({**complete, **fields}))
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                check(self.root, ['small', 'large'])
+        data = b'{"type":"thread.started"}\n{"type":"turn.started"}\n' + json.dumps(complete).encode()
+        events.write_bytes(data)
+        (folder / 'model1.jsonl').write_bytes(data)
+        code = folder / 'model1.exit'
+        with self.assertRaises(ValueError):
+            check(self.root, ['small', 'large'])
+        code.write_text('1')
+        with self.assertRaises(ValueError):
+            check(self.root, ['small', 'large'])
+        code.write_text('0')
+        self.assertEqual(check(self.root, ['small', 'large'])['cops_tokens'], 600)
+
     def test_positive_first_turn_cannot_mask_a_missing_or_zero_receipt_on_retry(self):
         path = self.root / 'small' / 'cops' / 'events.jsonl'
         first = path.read_text().strip()

@@ -49,6 +49,10 @@ def valid_usage(usage):
             and usage['cached_input_tokens'] <= usage['input_tokens'])
 
 
+def completed(event):
+    return event.get('status', 'completed') == 'completed' and event.get('error') is None
+
+
 def attempt(folder):
     try:
         code = int(marker(folder / 'exit.txt'))
@@ -73,6 +77,7 @@ def attempt(folder):
             thread_started = False
             pending = True
         elif kind == 'turn.completed':
+            incomplete |= not completed(event)
             pending = thread_started = False
             commands.clear()
             counts['turns'] += 1
