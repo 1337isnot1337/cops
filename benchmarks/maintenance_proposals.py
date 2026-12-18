@@ -39,7 +39,7 @@ in src/cops_reads.py and the two existing test modules. The caller runs unittest
 Git checks. Return a single patch under the instructions below, without changing files yourself."""
 
 
-def launch(arm, directory, private_directory, prompt, model, effort):
+def launch(arm, directory, private_directory, prompt, model, effort, *, reads=READS):
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', PYTHONDONTWRITEBYTECODE='1')
     for cmd in (['init', '-q'], ['add', '-f', '.'],
@@ -48,7 +48,7 @@ def launch(arm, directory, private_directory, prompt, model, effort):
     root = Path(env.get('COPS_BENCH_SOURCE', HERE.parent)).resolve(strict=True)
     task = Path(private_directory) / 'issue.txt'
     task.write_text(prompt, encoding='utf-8')
-    selector = ['--no-context'] if arm == 'control' else [arg for read in READS for arg in ('-R', read)]
+    selector = ['--no-context'] if arm == 'control' else [arg for read in reads for arg in ('-R', read)]
     # The caller runs submitted tests in a separate offline namespace.
     verify = _sandbox([(directory, '/work')], '/work') + ['-m', 'unittest', 'discover', '-s', 'tests']
     args = [sys.executable, '-IBS', root / 'tools/checked_task.py', '--task-file', task, *selector,
