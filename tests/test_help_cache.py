@@ -37,6 +37,7 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(lookup('8', '-f', '510', 'matching', 'ranges'),
                          '510 -L, --ranges # group consecutive matching lines as FILE:2-8,12 for windows (114)\n')
         self.assertIn('116 -w, --where KEY=VALUE', lookup('8', '-f', '116', 'WHerE'))
+        self.assertIn('--save-gz FILE', lookup('8', '-f', '28', 'save-gz'))
         page = json.loads(lookup('508', '-f', '10', '--limit=2'))
         self.assertEqual(len(page['signatures']), 2)
         self.assertGreater(page['more'], 0)
@@ -47,6 +48,7 @@ class QueryTests(unittest.TestCase):
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(cops.main(args), 0)
+            self.assertNotIn('--save', out.getvalue())
             if args[0] == '508':
                 data = json.loads(out.getvalue())
                 self.assertEqual([s.split()[0] for s in data['signatures']], ['10', '519'])

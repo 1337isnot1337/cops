@@ -872,9 +872,9 @@ def positive_float(value):
 
 
 def output_flags(parser):
-    parser.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='JSON output (watch: JSON lines)')
-    parser.add_argument('--save', default=argparse.SUPPRESS, metavar='FILE', help='save full result locally (SSH: log references)')
-    parser.add_argument('--save-gz', default=argparse.SUPPRESS, metavar='FILE', help='save the same JSON with gzip compression')
+    parser.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='JSON (watch uses JSONL)')
+    parser.add_argument('--save', default=argparse.SUPPRESS, metavar='FILE', help='full local JSON (SSH log references)')
+    parser.add_argument('--save-gz', default=argparse.SUPPRESS, metavar='FILE', help='gzip the full JSON')
 
 
 def remote_flags(parser, *, timeout=True):
@@ -923,9 +923,8 @@ def parser(command=None):
     # load the module and argparse branch that will actually handle them.
     if command == 'q' or command not in {route[0] for route in COMMANDS.values()} | {'id', 'link'}:
         command = None
-    p = CliParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='''cops [GROUP] lists commands. COMMAND --help lists options.
-cops link DIR installs IDs. c id GROUP VERB finds one. +500 for JSON.
+    p = CliParser(formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='''cops GROUP lists commands. Add 500 to an ID for JSON.
 cops ssh HOST -- COMMAND ARG...''')
     output_flags(p)
     commands = p.add_subparsers(dest='command', metavar='COMMAND', required=True)
@@ -1137,7 +1136,7 @@ def root_help(choices):
         'cops GROUP lists subcommands',
         '8 KEY... or cops q KEY... finds signatures. Add -o for options. 8 -f 29 refs explains a flag',
         f'cops q ID [ID ...] shows options. ID+{JSON_OFFSET} selects JSON',
-        '--json JSON (watch JSONL)  --save FILE full local result (SSH log references)',
+        '--json (watch JSONL)  --save FILE or --save-gz FILE (SSH log references)',
         'cops -hh full help',
     ))
 

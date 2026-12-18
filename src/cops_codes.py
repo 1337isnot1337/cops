@@ -160,7 +160,7 @@ def flag_rows(menu):
 def signature(shown, command, leaf, options):
     # Retain argparse's grouping, choices and arity; fixed and global options are implicit.
     fixed = fixed_options(command, leaf)
-    actions = [a for a in leaf._actions if a not in fixed and a.dest not in ('help', 'json', 'save')
+    actions = [a for a in leaf._actions if a not in fixed and a.dest not in ('help', 'json', 'save', 'save_gz')
                and (options or not a.option_strings or a.required)]
     groups = [g for g in leaf._mutually_exclusive_groups if all(a in actions for a in g._group_actions)]
     fmt = argparse.HelpFormatter(prog=str(shown), width=10000)
