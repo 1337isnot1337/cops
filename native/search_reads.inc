@@ -853,7 +853,7 @@ static int search_read(int id, int argc, char **argv, bool json, struct output *
 #ifdef COPS_JANSSON
     if (opts.dest) {
         if (!opts.counted || !opts.paths_count || opts.context || opts.locations || opts.scope ||
-            opts.paths_only || opts.tail || opts.window || opts.word || opts.ignore_case || opts.per_file)
+            opts.paths_only || opts.window || opts.word || opts.ignore_case || opts.per_file)
             return DEFER;
         for (int i = 0; i < argc; ++i)
             if (!strcmp(argv[i], "--")) return DEFER;

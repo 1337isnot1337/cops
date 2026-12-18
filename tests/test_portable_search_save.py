@@ -46,6 +46,8 @@ class SearchSaveTests(unittest.TestCase):
         for flag in ('--save', '--save-gz'):
             for options, pattern, shown, status in [
                 (['-cn1', '-s1'], '^WARN', rows[1:2], 0),
+                (['-tcn1', '-s1'], '^WARN', rows[-2:-1], 0),
+                (['-tn1', '-s8'], 'WARN', [], 1),
                 (['-Fn0'], 'WARN', [], 0),
                 (['-s8'], 'WARN', [], 1),
                 (['-Fc'], '^WARN', [], 1),
@@ -62,6 +64,14 @@ class SearchSaveTests(unittest.TestCase):
                     if flag == '--save-gz':
                         data = gzip.decompress(data)
                     self.assertEqual(data, self.document(dict(matches=expected, total=len(expected))))
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_counted_tail_crosses_repeated_input(self):
+        result = self.cli('510', '-tcn1', '-s2', 'WARN', self.log.name, self.log.name, '--save', self.saved)
+        page = json.loads(result.stdout)
+        rows = json.loads(self.saved.read_bytes())['matches']
+        self.assertEqual([r['line'] for r in rows], [1, 3, 1, 3])
+        self.assertEqual(page['matches'], rows[1:2])
 
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
     def test_errors_and_input_alias_leave_no_temporary_files(self):

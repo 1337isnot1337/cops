@@ -47,7 +47,8 @@ class CountedSave(unittest.TestCase):
         (self.base / path).write_bytes(b'ignored\n' + b'WARN "retry"\t\\\r\n' * 7000 +
                                        b'x' * 90000 + b'WARN' + b'y' * 80000)
         (self.base / 'a').write_text('WARN 🌎\n', encoding='utf-8')
-        for args in [('10', '-cn2', '-s4'), ('510', '-cn0'), ('510', '-s8000')]:
+        for args in [('10', '-cn2', '-s4'), ('510', '-cn0'), ('510', '-s8000'),
+                     ('510', '-tcn2', '-s4'), ('10', '-tcn1', '-s7002')]:
             with self.subTest(args=args):
                 result = self.compare(*args, 'WARN', path, 'a')
                 self.assertEqual(result['total'], 7002)
@@ -79,7 +80,7 @@ class CountedSave(unittest.TestCase):
     def test_fallback_for_other_formats_and_invalid_utf8_beyond_page(self):
         (self.base / 'log').write_bytes(b'hit\nsecond hit\n')
         self.compare('510', '-cn1', '^hit', 'log', native=False)
-        for flags in ('-cLn1', '-cC1', '-ctn1', '-n1'):
+        for flags in ('-cLn1', '-cC1', '-n1'):
             self.compare('510', flags, 'hit', 'log', native=False)
         (self.base / 'log').write_bytes(b'hit\nhit\xff\n')
         self.compare('510', '-cn1', 'hit', 'log', native=False)

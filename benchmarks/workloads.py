@@ -206,6 +206,16 @@ def portable_saves():
     yield 'portable_regex', False, '510 -cn3 ^WARN sample.log --save-gz results'
 
 
+def tail_saves():
+    """Compare the same counted tail and complete exported result in both versions."""
+    with open('warnings.log', 'wb') as log:
+        for i in range(131072):
+            log.write(f'WARN request {i} will retry after {1 << (i % 5)} seconds\n'.encode())
+    for native in (True, False):
+        for option in ('--save', '--save-gz'):
+            yield 'tail_' + option[2:], native, f'510 -tcn5 -s3 WARN warnings.log {option} results'
+
+
 def range_counts():
     """Dense and sparse directory searches plus mixed absolute and tail spans."""
     logs = Path('logs')
@@ -243,7 +253,8 @@ def render_cases():
             yield name + ('_native' if native else '_python'), native, '11 recovery.log'
 
 
-def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False, ranges=False):
+def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False, ranges=False,
+          tail=False):
     env = dict(os.environ, XDG_CONFIG_HOME=os.getcwd(), XDG_STATE_HOME=os.getcwd(),
                COPS_MAIL_URL=f'http://127.0.0.1:{server.server_port}/mcp', COPS_MAIL_PROJECT='/example',
                COPS_MAIL_AGENT='bench', COPS_MAIL_TOKEN='', NO_COLOR='1')
@@ -252,7 +263,9 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, r
                         kind='project', read_ts='2026-12-17T12:00:00.123456Z', **{'from': 'tester'})
                    for i in range(64, 0, -1)]
     server.transfers = []
-    if ranges:
+    if tail:
+        jobs = tail_saves()
+    elif ranges:
         jobs = range_counts()
     elif render:
         jobs = render_cases()
@@ -266,7 +279,7 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, r
         jobs = cases()
     for name, native, command in jobs:
         server.case = name
-        before = command if portable else command.replace('--save-gz ', '--save ')
+        before = command if portable or tail else command.replace('--save-gz ', '--save ')
         runs = [[], []]
         expected = None
         for i in range(rounds + 1):
@@ -303,6 +316,7 @@ if __name__ == '__main__':
     group.add_argument('--portable', action='store_true', help='compare Python streaming saves (both need --save-gz)')
     group.add_argument('--render', action='store_true', help='compare plain and compressed recovery files')
     group.add_argument('--ranges', action='store_true', help='compare directory counts and mixed ranges')
+    group.add_argument('--tail', action='store_true', help='compare counted tail pages with full exports')
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error('positive --rounds required')
@@ -314,7 +328,7 @@ if __name__ == '__main__':
         thread.start()
         try:
             bench(roots, args.rounds, server, scale=args.scale, stress=args.stress,
-                  portable=args.portable, render=args.render, ranges=args.ranges)
+                  portable=args.portable, render=args.render, ranges=args.ranges, tail=args.tail)
         finally:
             server.shutdown()
             thread.join()

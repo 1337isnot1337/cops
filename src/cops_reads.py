@@ -526,7 +526,7 @@ def text_match(args, *, json_records=False):
     # A directory walk could find its own temporary output. Only stream
     # independent match rows from explicitly named input files.
     output = nullcontext((None, None))
-    if (full is not None and field == 'matches' and not (paths_only or window or tail)
+    if (full is not None and field == 'matches' and not (paths_only or window)
             and explicit_files()):
         from cops import REMOTE_CHANNEL, check_search_output, json_output
         if REMOTE_CHANNEL is None:
@@ -557,7 +557,11 @@ def text_match(args, *, json_records=False):
                         count += 1
                         path, number, line = record
                         searched.add(path)
-                        if skip < count <= end:
+                        if tail:
+                            recent.append(record)
+                            if len(recent) > end:
+                                recent.popleft()
+                        elif skip < count <= end:
                             hits.append(dict(path=path, line=number, text=line))
                         # Match json.dump(indent=2, ensure_ascii=False).
                         separator = ',' if count > 1 else ''
@@ -656,8 +660,10 @@ def text_match(args, *, json_records=False):
             if error:
                 metadata.update(partial=True, diagnostic=error)
             writer.write(('\n  ],' if count else '],') + json.dumps(metadata, ensure_ascii=False, indent=2)[1:])
-    if tail and paths_only:
+    if tail and (paths_only or saved_to is not None):
         hits = list(islice(recent, max(0, len(recent) - skip)))
+        if saved_to is not None:
+            hits = [dict(path=path, line=number, text=line) for path, number, line in hits]
     elif tail:
         previous = None
         for source, rank, path, number, line, match, offset in chain(leading, recent):
