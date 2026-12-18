@@ -632,9 +632,7 @@ static int search_matches(const struct search_options *o, struct output *out) {
         if (stat(o->paths[i], &st) || !(S_ISDIR(st.st_mode) || S_ISREG(st.st_mode))) return DEFER;
         if (!S_ISREG(st.st_mode)) files = false;
     }
-    /* Directory traversal can yield matches before a binary notice that
-     * --count omits. Only request totals for explicit regular files. */
-    bool totals = files && !o->limit && !o->scope;
+    bool totals = !o->limit && !o->scope;
     static const char *const source_types[] = {SOURCE_TYPE_ARGS};
     const char *cmd[COUNT(o->paths) + 2 * COUNT(o->globs) + 24 + COUNT(source_types)] =
         {"rg", "--no-config", "--json", "--line-number", "-e", o->pattern};
@@ -654,6 +652,8 @@ static int search_matches(const struct search_options *o, struct output *out) {
     }
     bool ordered = o->context || o->counted || o->locations || o->per_file || o->window || o->tail;
     if (ordered) cmd[n++] = "--sort=path";
+    size_t stats_index = n;
+    if (totals && !files) cmd[n++] = "--stats";
     bool compact = ordered && (!o->limit || o->context <= MAX_PRIOR_LINES);
     if (compact && !totals) {
         if (o->window) {
@@ -678,12 +678,15 @@ static int search_matches(const struct search_options *o, struct output *out) {
     if (compact) {
         cmd[2] = totals ? "--count" : "--null";
         if (totals) cmd[3] = "--no-filename";
-        int rc = text_search_stream(cmd, single, totals ? RG_COUNTS : RG_COLUMNS, o, out);
+        enum rg_format format = totals ? (files ? RG_COUNTS : RG_STATS) : RG_COLUMNS;
+        int rc = text_search_stream(cmd, single, format, o, out);
         if (rc != RETRY_JSON) return rc;
         free(out->large);
         *out = (struct output){0};
         cmd[2] = "--json";
         cmd[3] = "--line-number";
+        if (format == RG_STATS)
+            memmove(cmd + stats_index, cmd + stats_index + 1, sizeof(*cmd) * (COUNT(cmd) - stats_index - 1));
     }
     return text_search_stream(cmd, single, RG_JSON, o, out);
 }

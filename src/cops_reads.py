@@ -419,7 +419,19 @@ def saved_matches(stream):
             yield rg_text(data['path'], path=True), data['line_number'], rg_text(data['lines']).removesuffix('\n')
 
 
-def text_match(args):
+def directory_total(records):
+    """Only the stats total includes hits preceding a late binary notice."""
+    total = None
+    for record in records:
+        value, _, label = record.rstrip(b'\r\n').partition(b' ')
+        if label == b'matched lines':
+            if total is not None or not value.isdigit() or len(value) > 20:
+                return None
+            total = int(value)
+    return total
+
+
+def text_match(args, *, json_records=False):
     from contextlib import nullcontext
     import tempfile
     paths_only = getattr(args, 'files_with_matches', False)
@@ -436,11 +448,15 @@ def text_match(args):
     def explicit_files():
         return bool(args.paths) and all(path != '-' and Path(path).is_file() for path in args.paths)
 
-    # Directory scans can emit hits before noticing binary data that --count
-    # omits. Match the native shortcut only for explicit regular files.
-    totals = not args.limit and not paths_only and not scoped and not getattr(args, 'save', None) and explicit_files()
+    totals = not (args.limit or paths_only or scoped or getattr(args, 'save', None) or json_records)
+    stats = totals and not explicit_files()
+    if stats and not all(p != '-' and (Path(p).is_dir() or Path(p).is_file()) for p in args.paths):
+        # Do not attempt a second read of a pipe if the stats format is unfamiliar.
+        stats = totals = False
     if totals:
         mode = ['--count', '--no-filename']
+        if stats:
+            mode.append('--stats')
     elif paths_only:
         mode = ['--files-with-matches', '--null']
     else:
@@ -531,7 +547,10 @@ def text_match(args):
             file_hits = source = 0
             try:
                 records = matched_paths(proc.stdout) if paths_only else proc.stdout
-                if writer is not None:
+                if stats:
+                    count = directory_total(records)
+                    records = ()
+                elif writer is not None:
                     records = saved_matches(proc.stdout)
                 for record in records:
                     if writer is not None:
@@ -625,6 +644,8 @@ def text_match(args):
                 if not exhausted and proc.poll() is None:
                     proc.terminate()
             code = proc.wait()
+        if stats and count is None:
+            return text_match(args, json_records=True)
         errors.seek(0)
         msg = errors.read(1200).decode(errors='replace').strip()
         cut = not tail and not counted and count >= end and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))

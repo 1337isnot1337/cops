@@ -484,6 +484,33 @@ class ContextTests(unittest.TestCase):
         page = json.loads(self.invoke('510', '-wc', '.', 'src', standalone=False))
         self.assertEqual(json.loads(self.invoke('510', '-wn0', '.', 'src'))['total'], page['total'])
 
+    def test_directory_totals_use_all_matched_lines_before_binary_notices(self):
+        root = Path('logs')
+        root.mkdir()
+        (root / 'late.bin').write_bytes(b'warning\n' + b'other\n' * 18000 + b'\0warning\n')
+        (root / '999 matched lines\n').write_text('warning warning\nwarning\n')
+        (root / 'wide').write_bytes('warning\nwarning\n'.encode('utf-16'))
+        for options in ([], ['-p1'], ['-C2', '-p1'], ['-l'], ['-W1']):
+            with self.subTest(options=options):
+                page = json.loads(self.invoke('510', '-c', *options, 'warn', 'logs', standalone=False))
+                with patch.object(subprocess, 'Popen', wraps=subprocess.Popen) as start:
+                    total = self.invoke('510', '-n0', *options, 'warn', 'logs')
+                    self.assertIn('--stats', start.call_args_list[0].args[0])
+                    self.assertIn('--no-filename', start.call_args_list[0].args[0])
+                self.assertEqual(json.loads(total)['total'], page['total'])
+        self.assertEqual(self.invoke('10', '-n0', 'absent', 'logs', status=1), '0 matches\n')
+
+    def test_unfamiliar_directory_stats_retry_json(self):
+        real = shutil.which('rg')
+        tool = self.deps / 'rg'
+        tool.unlink()
+        tool.write_text('#!/bin/sh\nfor arg do\n  if [ "$arg" = --stats ]; then\n'
+                        '    printf "999\\n4 matched lines\\n5 matched lines\\n"\n    exit 0\n  fi\ndone\n'
+                        'exec "$TEST_ORIGINAL_RG" "$@"\n')
+        tool.chmod(0o700)
+        with patch.dict(os.environ, PATH=str(self.deps), TEST_ORIGINAL_RG=real):
+            self.assertEqual(self.invoke('10', '-n0', 'needle', '.'), '3 matches\n')
+
     def test_counted_regex_across_files_and_no_external_literal_scanner(self):
         Path('sub').mkdir()
         for name in ('a\nb', 'c', 'd'):
