@@ -153,6 +153,7 @@ Per-field truncation still applies. `--save` is the route to full fetched data. 
 | Preview both ends of a long file | `119 build.log.gz` |
 | Check the size and Git state of selected context | `52 --summary -r - < task.txt` |
 | Run a local check once and keep failure output | `53 python3 -m unittest` |
+| Sample command output and keep the rest | `53 -p git log -30 --oneline` |
 
 `25` reads only the log. An absent recorded source line returns status 1 with the known frame and exception.
 
@@ -341,6 +342,8 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 `53 COMMAND ARG...` runs a noninteractive program once with closed input and merges stdout and stderr. Put cops flags before the program. Pass a program and its arguments directly. Shell operators belong to the calling shell.
 
 Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail, and, for nonempty output, a private `.log.gz` file containing the exact merged bytes. `-n N` shows up to N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
+
+Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. If it shortens the output, it also prints the log path on success. Read a missing range with `114 -b LOG.gz:4-10`. Use either `-p` or `-n`. A short command like `git rev-parse HEAD` costs less on its own.
 
 ## Compact feedback for ordinary pytest commands
 

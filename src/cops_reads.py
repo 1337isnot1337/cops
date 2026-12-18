@@ -135,7 +135,7 @@ def clip_line(text, width):
     return text[:width] + '…'
 
 
-def peek_file(args, path, source):
+def peek_file(args, path, source, *, errors='surrogateescape'):
     # A pipe or gzip member needs one forward pass. For regular files count
     # the gap in blocks, so we don't decode (or allocate) every skipped row.
     full = getattr(args, 'json', False) or getattr(args, 'save', None)
@@ -158,7 +158,7 @@ def peek_file(args, path, source):
         total += 1
 
     def decode(rows):
-        return [row.removesuffix(b'\n').decode('utf-8', 'surrogateescape') for row in rows]
+        return [row.removesuffix(b'\n').decode('utf-8', errors) for row in rows]
 
     return dict(path=str(path) if path else '-', total=total, omitted=total - len(first) - len(last),
                 head=decode(first), tail=decode(last))

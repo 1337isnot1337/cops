@@ -16,7 +16,7 @@ Batch related reads. `119 LOG.gz` previews both ends of a log. `114 -b FILE:1,7-
 
 `115 FILE` inspects JSON structure. `116 FILE COLUMN` projects rows and `117 FILE COLUMN` tallies values. `118 -sg KEY FILE COLUMN` sums by group. All four accept JSON Lines and gzip.
 
-Test and review changes together when practical. `51 -u` includes new files. `53 CMD` runs a quiet check and keeps failure output. `26 tests` summarizes pytest. Use `pytest -p no:cops_pytest_agent` for full output. For a long test in Codex, set `yield_time_ms` to 30000. Use ordinary shell when it already answers in one short call.
+Test and review changes together when practical. `51 -u` includes new files. `53 CMD` runs a quiet check and keeps failure output. `53 -p CMD` previews both ends and saves shortened output. `26 tests` summarizes pytest. Use `pytest -p no:cops_pytest_agent` for full output. For a long test in Codex, set `yield_time_ms` to 30000. Use ordinary shell when it already answers in one short call.
 
 Mail (bound session): 170 -q [N] subjects, 170 [N] with senders, 171 ID read, 172 ID BODY reply, 173 TO SUBJECT BODY send, 174 ID ack, 175 PATH... reserve, 176 ID... release, 177 agents, 178 [N] consume.
 

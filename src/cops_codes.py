@@ -83,7 +83,7 @@ def command_ids(args):
 
 # Query words agents use before they know the CLI spelling.
 SEARCH_HINTS = {
-    53: 'run command test build check exit status failure log quiet tail',
+    53: 'run command test build check exit status failure log quiet tail peek preview',
     52: 'task prompt source files implementation documentation tests project context',
     4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
     7: 'filesystem disk free space capacity usage du df',

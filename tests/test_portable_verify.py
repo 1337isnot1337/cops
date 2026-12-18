@@ -50,6 +50,34 @@ class VerifyTests(unittest.TestCase):
         if os.name != 'nt':
             self.assertEqual(log.stat().st_mode & 0o077, 0)
 
+    def test_peek_saves_skipped_rows_without_rerunning(self):
+        script = ("import os; open('ran','x').close(); os.write(1, b'a\\r\\nb\\nc\\n' + "
+                  "b'gap\\n' * 90000); os.write(2, b'x\\ny\\nz')")
+        child = self.invoke('53', '-p', sys.executable, '-c', script)
+        lines = child.stdout.decode().splitlines()
+        self.assertEqual(lines[:-1], ['ok', 'a', 'b', 'c', '... 90000 more', 'x', 'y', 'z'])
+        self.assertEqual(gzip.decompress(Path(lines[-1]).read_bytes()),
+                         b'a\r\nb\nc\n' + b'gap\n' * 90000 + b'x\ny\nz')
+
+    def test_peek_clips_by_character_even_without_a_gap(self):
+        row = '字' * 150000
+        (self.root / 'data').write_bytes(row.encode())
+        script = "import os; os.write(1,open('data','rb').read())"
+        result = json.loads(self.invoke('553', '--peek', sys.executable, '-c', script).stdout)
+        self.assertEqual(result['head'], [row[:160] + '…'])
+        self.assertEqual((result['tail'], result['omitted'], result['truncated']), ([], 0, True))
+        self.assertEqual(gzip.decompress(Path(result['log']).read_bytes()), row.encode())
+
+    def test_peek_short_output_and_failure(self):
+        script = "print('one'); print('two')"
+        self.assertEqual(self.invoke('53', '-p', sys.executable, '-c', script).stdout, b'ok\none\ntwo\n')
+        self.assertFalse(list(self.root.rglob('verify-*')))
+        script = "import os; os.write(2,b'bad\\xff\\n'); raise SystemExit(7)"
+        result = json.loads(self.invoke('553', '-p', sys.executable, '-c', script, status=7).stdout)
+        self.assertEqual((result['head'], result['tail'], result['exit_code']), (['bad\ufffd'], [], 7))
+        self.assertEqual(gzip.decompress(Path(result['log']).read_bytes()), b'bad\xff\n')
+        self.invoke('53', '-p', '-n1', sys.executable, '-c', 'pass', status=2)
+
     def test_global_save_leaves_child_options_literal(self):
         child = self.invoke('--save', 'receipt', 'verify', '-n1', sys.executable, '-c',
                             'import sys; print(sys.argv[1])', '--sav')
