@@ -22,13 +22,13 @@
     ]
   },
   "whole_files": {
-    "utf8_bytes": 200617,
+    "utf8_bytes": 200608,
     "o200k_base": 44319,
     "cl100k_base": 44095
   },
   "selected": {
-    "utf8_bytes": 22072,
-    "o200k_base": 5057,
+    "utf8_bytes": 22060,
+    "o200k_base": 5056,
     "cl100k_base": 5036
   }
 }
