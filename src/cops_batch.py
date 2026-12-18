@@ -44,6 +44,7 @@ def capture(words, *, prompt=False):
 
 def add_batch(commands):
     p = commands.add_parser('batch', help='combine local reads or prepare a prompt', allow_abbrev=False,
+                            usage='%(prog)s [-p | -f | --json] ID [ARG...] [:: ID ...]',
                             epilog='Local text reads only. No saves, SSH, Git revisions or stdin. IDs: ' + ' '.join(READS))
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('-p', '--prompt', action='store_true',

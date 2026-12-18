@@ -38,6 +38,10 @@ class QueryTests(unittest.TestCase):
                          '510 -L, --ranges # group consecutive matching lines as FILE:2-8,12 for windows (114)\n')
         self.assertIn('116 -w, --where KEY=VALUE', lookup('8', '-f', '116', 'WHerE'))
         self.assertIn('--save-gz FILE', lookup('8', '-f', '28', 'save-gz'))
+        self.assertTrue(lookup('8', 'preview', 'edges').startswith('53 '))
+        self.assertTrue(lookup('8', 'search', 'inside', 'function').startswith('29 '))
+        self.assertEqual(lookup('8', '55', '555'),
+                         '55 [-p | -f] ID [ARG...] [:: ID ...] # batch\n555 ID [ARG...] [:: ID ...] # batch\n')
         page = json.loads(lookup('508', '-f', '10', '--limit=2'))
         self.assertEqual(len(page['signatures']), 2)
         self.assertGreater(page['more'], 0)

@@ -85,7 +85,7 @@ def command_ids(args):
 SEARCH_HINTS = {
     55: 'batch local reads prepare handoff task prompt combine commands multiple files frame',
     54: 'search multiple literal terms counts samples examples each first last matching lines files logs gzip pipe',
-    53: 'run command test build check exit status failure log quiet tail peek preview',
+    53: 'run command test build check exit status failure log quiet tail peek preview first last edges',
     52: 'task prompt source files implementation documentation tests project context',
     4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
     7: 'filesystem disk free space capacity usage du df',
@@ -96,7 +96,7 @@ SEARCH_HINTS = {
     21: 'locate find files search filenames glob count paths page',
     27: 'python source code method definition git revision index',
     28: 'source code map methods functions classes symbols signatures api locations ranges count git revision index',
-    29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff grep lines',
+    29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff grep lines search inside declaration',
     30: 'git committed file lines range bytes',
     37: 'git resolve multiple revisions commits full hashes object ids',
     42: 'git log history commits hashes',
@@ -165,6 +165,10 @@ def flag_rows(menu):
 
 
 def signature(shown, command, leaf, options):
+    if command == ('batch',):
+        # Argparse renders REMAINDER as just "..." and hides the separator.
+        mode = ' [-p | -f]' if options and shown < JSON_OFFSET else ''
+        return f'{shown}{mode} ID [ARG...] [:: ID ...] # batch'
     # Retain argparse's grouping, choices and arity; fixed and global options are implicit.
     fixed = fixed_options(command, leaf)
     actions = [a for a in leaf._actions if a not in fixed and a.dest not in ('help', 'json', 'save', 'save_gz')

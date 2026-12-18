@@ -376,7 +376,11 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
             bool offset = false;
             const struct entry *e = by_id(words[i], &offset);
             if (!e && count > 1) return DEFER;
-            if (e) hits[n++] = (struct hit){e->name + e->full, e->id + (offset ? json_offset : 0), 0};
+            if (e) {
+                /* The batch JSON alias excludes both text framing modes. */
+                unsigned usage = offset && e->id == 55 ? e->brief : e->full;
+                hits[n++] = (struct hit){e->name + usage, e->id + (offset ? json_offset : 0), 0};
+            }
         }
     } else {
         for (size_t i = 0; i < COUNT(entries); ++i) {
