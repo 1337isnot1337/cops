@@ -77,3 +77,40 @@ gross tokens, input excluding cache plus output, tool calls, repairs,
 time and correctness. Later timing and cache availability can differ.
 The original shell runs provide context and are counted only once.
 These eight extra workers do not affect the primary 18-pair result.
+
+## Fixture correction and separate verification
+
+After the first six pairs, the first Click shell worker hit a test harness error.
+The caller mounted the source, tests and configuration, leaving out the
+unchanged `docs/conf.py` file that `test_expand_args` expects to find.
+The same assertion failed on pristine Click. Providing that single file
+read-only during upstream tests changed 309 passes and one failure to
+310 passes. The independent grader already used the complete fixture.
+It accepted the submitted code. The unchanged submission also passed
+the corrected caller checks, including its 24 new tests and Git review.
+
+The first shell run still exited 1. **The original 18-pair gate cannot
+pass.** Keep the original result and both receipts (229,761 and 123,184
+tokens), even though the missing file prompted the retry. Its elapsed
+time includes about 19 seconds waiting for the paused launcher. No worker
+is replaced. The remaining assignments use the corrected caller.
+
+Before starting any `auto` or `count` worker, we fixed a [separate
+ten-pair comparison](verification-workflows.json) covering both of
+those complete groups. It uses the same 40% threshold, grades and
+two-attempt limit. Those pairs also contribute to the original totals.
+Do not add the groups together. The earlier six pairs and both Click
+pairs with path hints are outside this second comparison.
+
+The correction changes only the Click test wrapper digest in the plans.
+All prompts, starting trees, task order, model settings, grading and
+tests are unchanged. The directory-count plan is unchanged.
+
+| Plan for remaining starts | SHA-256 |
+| --- | --- |
+| Click with hints | `2e9914dfaa4cdcda39e8cd5af1d0abf809e68548ac84bbcb4e642b693ea5bd75` |
+| Automatic selection | `4f694ef95698f733c3c8c842887115473553536343e0cf5e3d5d4617c7a6941e` |
+| Smaller prompts | `a3d5c7f24c3c07fb7201d21d2d33a4d6bddccea12d9f46bf7fc990f04d2ba167` |
+
+For the second comparison, use the corrected enrollment as `auto/plan.json`
+and the original `count/plan.json`. Run `python benchmarks/efficiency_gate.py "$trials" --plan benchmarks/verification-workflows.json`.
