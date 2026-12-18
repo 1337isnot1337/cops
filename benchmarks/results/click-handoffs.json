@@ -1,0 +1,116 @@
+{
+  "click": {
+    "revision": "55409909decc7bd961bf6c40fd23a2566978d72d",
+    "files": {
+      "runner": "agents.py",
+      "tasks": "maintenance_click.py",
+      "adapter": "maintenance_click.py",
+      "primer": "maintenance_primer.txt"
+    },
+    "plan_sha256": "d548e0caeb01aa3ffcaaf1f800829d29b1a0b7fcbb6a5ada644e9f918ae86609",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "order_seed": 73,
+    "timeout": 900.0,
+    "totals": {
+      "control": {
+        "correct": 2,
+        "attempts": 4,
+        "input_tokens": 135626,
+        "cached_input_tokens": 100809,
+        "output_tokens": 10626,
+        "total_tokens": 146252,
+        "tool_calls": 6,
+        "cops_commands": 0,
+        "uncached_plus_output": 45443,
+        "seconds": 247.011736
+      },
+      "treatment": {
+        "correct": 2,
+        "attempts": 4,
+        "input_tokens": 62562,
+        "cached_input_tokens": 40608,
+        "output_tokens": 8908,
+        "total_tokens": 71470,
+        "tool_calls": 1,
+        "cops_commands": 0,
+        "uncached_plus_output": 30862,
+        "seconds": 208.343221
+      }
+    },
+    "rows": [
+      {
+        "pair": 1,
+        "task": "click_atomic_output",
+        "seed": 1832,
+        "position": 1,
+        "arm": "treatment",
+        "status": "finished",
+        "correct": true,
+        "attempts": 2,
+        "input_tokens": 38298,
+        "cached_input_tokens": 26016,
+        "output_tokens": 4406,
+        "total_tokens": 42704,
+        "tool_calls": 1,
+        "cops_commands": 0,
+        "run_seconds": 104.799322,
+        "separate_prep_seconds": 0
+      },
+      {
+        "pair": 1,
+        "task": "click_atomic_output",
+        "seed": 1832,
+        "position": 2,
+        "arm": "control",
+        "status": "finished",
+        "correct": true,
+        "attempts": 2,
+        "input_tokens": 66450,
+        "cached_input_tokens": 50026,
+        "output_tokens": 4955,
+        "total_tokens": 71405,
+        "tool_calls": 3,
+        "cops_commands": 0,
+        "run_seconds": 116.007562,
+        "separate_prep_seconds": 0
+      },
+      {
+        "pair": 2,
+        "task": "click_atomic_output",
+        "seed": 1833,
+        "position": 1,
+        "arm": "control",
+        "status": "finished",
+        "correct": true,
+        "attempts": 2,
+        "input_tokens": 69176,
+        "cached_input_tokens": 50783,
+        "output_tokens": 5671,
+        "total_tokens": 74847,
+        "tool_calls": 3,
+        "cops_commands": 0,
+        "run_seconds": 131.004174,
+        "separate_prep_seconds": 0
+      },
+      {
+        "pair": 2,
+        "task": "click_atomic_output",
+        "seed": 1833,
+        "position": 2,
+        "arm": "treatment",
+        "status": "finished",
+        "correct": true,
+        "attempts": 2,
+        "input_tokens": 24264,
+        "cached_input_tokens": 14592,
+        "output_tokens": 4502,
+        "total_tokens": 28766,
+        "tool_calls": 0,
+        "cops_commands": 0,
+        "run_seconds": 103.543899,
+        "separate_prep_seconds": 0
+      }
+    ]
+  }
+}
