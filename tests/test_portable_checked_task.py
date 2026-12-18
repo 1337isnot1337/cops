@@ -1,0 +1,106 @@
+"""Run the checked workflow with a local editing process, no model or credentials."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'checked_task.py'
+EDIT = r"Path('answer.txt').write_bytes(b'42\n')"
+CHECK = r"assert Path('answer.txt').read_bytes() == b'42\n'; print('checked')"
+
+
+@unittest.skipUnless(shutil.which('git'), 'needs Git')
+class CheckedTaskTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        self.cmd('git', 'init', '-q')
+        self.cmd('git', 'config', 'core.autocrlf', 'false')
+        (self.root / 'example.txt').write_bytes(b'original\n')
+        self.cmd('git', 'add', 'example.txt')
+        self.cmd('git', '-c', 'user.name=Tester', '-c', 'user.email=tests@example.org', 'commit', '-qm', 'start')
+
+    def cmd(self, *args, status=0):
+        result = subprocess.run(args, input='Implement café'.encode(), cwd=self.root, env=self.env,
+                                capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, status, (result.stdout[-1000:], result.stderr))
+        return result.stdout.decode()
+
+    def workflow(self, agent, check=CHECK, *args, status=0):
+        setup = 'import sys\nfrom pathlib import Path\n'
+        return self.cmd(sys.executable, SCRIPT, '--include', 'example.txt', *args,
+                        '--check', sys.executable, '-c', setup + check,
+                        '--agent', sys.executable, '-c', setup + 'task=sys.stdin.buffer.read().decode()\n' + agent,
+                        status=status)
+
+    def test_preview_and_successful_verification(self):
+        preview = self.cmd(sys.executable, SCRIPT, '--include', 'example.txt')
+        self.assertIn('Implement café', preview)
+        self.assertIn('@@ example.txt\noriginal', preview)
+        self.assertIn('Git status was clean', preview)
+        self.assertNotIn('original', self.cmd(sys.executable, SCRIPT, '--no-context'))
+        out = self.workflow(r"assert 'original' in task and 'Implement caf\u00e9' in task" + '\n' + EDIT)
+        self.assertIn('checked', out)
+        self.assertIn('answer.txt', out)
+        self.assertIn('check exit 0  review exit 0', out)
+
+    def test_dirty_checkout_and_invalid_invocations_do_not_run_commands(self):
+        self.cmd(sys.executable, SCRIPT, '--check', sys.executable, '-c', 'raise SystemExit(55)', status=2)
+        (self.root / 'example.txt').write_bytes(b'unpublished')
+        self.assertNotIn('unpublished', self.cmd(sys.executable, SCRIPT, '--include', 'example.txt'))
+        self.workflow(EDIT, status=2)
+        self.assertFalse((self.root / 'answer.txt').exists())
+
+    def test_agent_failure_or_no_changes_skips_checks(self):
+        for program, status in [('sys.exit(7)', 7), ('pass', 2)]:
+            self.workflow(program, EDIT, status=status)
+            self.assertFalse((self.root / 'answer.txt').exists())
+
+    def test_changed_head_skips_checks(self):
+        commit = """
+import subprocess
+subprocess.run(['git', '-c', 'user.name=Tester', '-c', 'user.email=tests@example.org',
+                'commit', '-qm', 'changed', '--allow-empty'], check=True)
+Path('other').touch()
+"""
+        self.workflow(commit, EDIT, status=2)
+        self.assertFalse((self.root / 'answer.txt').exists())
+
+    def test_no_automatic_retry_and_check_exit_is_preserved(self):
+        out = self.workflow(EDIT, 'sys.exit(5)', status=5)
+        self.assertIn('Attempt 1  check exit 5  review exit 0', out)
+        self.assertNotIn('Attempt 2', out)
+
+    def test_whitespace_alone_fails_even_if_tests_pass(self):
+        out = self.workflow(r"Path('answer.txt').write_bytes(b'42  \n')", 'pass', status=1)
+        self.assertIn('check exit 0  review exit 1', out)
+
+    def test_opted_in_repair_receives_tail_and_both_diagnostics(self):
+        agent = r"""
+p = Path('answer.txt')
+if p.exists():
+    assert 'large-prefix' not in task and 'expected 42' in task
+    assert 'Check exit 4' in task and 'Review exit 1' in task
+    p.write_bytes(b'42\n')
+else:
+    p.write_bytes(b'41 \n')
+"""
+        check = r"""
+if Path('answer.txt').read_bytes() != b'42\n':
+    print('large-prefix' + 'x' * 5000 + ' expected 42')
+    sys.exit(4)
+"""
+        out = self.workflow(agent, check, '--attempts', '2')
+        self.assertIn('large-prefix', out)
+        self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+
+    def test_checks_cannot_change_pending_files_silently(self):
+        self.workflow(EDIT, r"Path('answer.txt').write_bytes(b'24\n')", status=2)
+        self.assertEqual((self.root / 'answer.txt').read_bytes(), b'24\n')

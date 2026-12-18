@@ -15,6 +15,8 @@ def add_task_brief(sub):
     p.add_argument('words', nargs='+', metavar='WORD', help='names, paths, or - for a task on stdin')
     p.add_argument('-n', '--limit', type=positive_int, help='maximum file names (default 16, or 10 with --prompt)')
     p.add_argument('-c', '--chars', type=positive_int, help='include whole indexed text files up to this total')
+    p.add_argument('--include', metavar='PATH', action='append', default=[],
+                   help='prioritize an exact indexed path, keeping its text whole (repeatable)')
     p.add_argument('--prompt', action='store_true',
                    help='print a complete local task prompt with indexed source (default 18000 characters)')
     p.add_argument('--compact', action='store_true',
@@ -78,11 +80,16 @@ def python_outline(body, limit):
     return '\n'.join(rows)
 
 
-def compact_prompt(task, paths, files):
+def clean_worktree():
     status = run(['git', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=normal',
                   '--ignore-submodules=none'], binary=True)
-    clean = not status.stdout and not status.stderr
-    parts = [task.rstrip(),
+    return not status.stdout and not status.stderr
+
+
+def compact_prompt(task, paths, files, *, guidance=None, clean=None):
+    if clean is None:
+        clean = clean_worktree()
+    parts = [task.rstrip(), guidance or
              'Collect missing context together if needed. Batch related edits to source, tests and docs. '
              'Run focused tests and review together, waiting for both. Inspect uncertain hunks, fix failures '
              'and recheck. Use cops 51 -uS once for status, tracked scopes, stats and whitespace including '
@@ -144,28 +151,20 @@ def index_entries():
             raise CopsError(f'git ls-files: {reason or "incomplete index listing"}')
 
 
-def task_brief(args):
+def task_context(text, limit, chars, *, compact=False, include=()):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
     import re
-    import sys
     from cops import CopsError
     from cops_review import review_blobs
     from cops_source import LANGUAGES
 
-    if args.prompt and (getattr(args, 'json', False) or getattr(args, 'save', None)):
-        raise CopsError('--prompt writes plain text and cannot be combined with --json, --save or --save-gz')
-    if args.compact and not args.prompt:
-        raise CopsError('--compact requires --prompt')
-    limit = args.limit or (10 if args.prompt else 16)
-    left = args.chars or (18000 if args.prompt else 0)
-    if args.words == ['-']:
-        sys.stdin.reconfigure(encoding='utf-8')
-        text = sys.stdin.read(65537)
-    else:
-        text = ' '.join(args.words)
+    left = chars
     if len(text) > 65536 or limit > 100 or left > 100000:
         raise CopsError('brief accepts up to 65536 task characters, 100 paths and 100000 source characters')
+    pinned = set(include)
+    if len(pinned) > limit:
+        raise CopsError('more --include paths than the file limit')
     # Match dotted module references as well as relative paths. A matching
     # directory alone must not pull every child into the brief.
     names = set()
@@ -188,6 +187,9 @@ def task_brief(args):
                 continue
             path = raw.decode('utf-8', 'replace')
             base, _, ext = path.casefold().rpartition('.')
+            if path in pinned and path.isprintable() and '\ufffd' not in path:
+                yield False, -1, False, 0, path, meta.split()[1].decode('ascii')
+                continue
             if ext not in kinds:
                 continue
             folder, slash, stem = base.rpartition('/')
@@ -220,15 +222,17 @@ def task_brief(args):
     more = len(selected) > limit
     selected = selected[:limit]
     paths, files = [row[-2] for row in selected], []
-    if args.compact:
+    if not pinned.issubset(paths):
+        raise CopsError('--include requires regular files in the current Git index')
+    if compact:
         # When a qualified module matched, leave loose word matches as paths.
-        if any(not vendor and score <= 2 for vendor, score, *_ in selected):
+        if any(not vendor and 0 <= score <= 2 for vendor, score, *_ in selected):
             selected = [row for row in selected if not row[0] and row[1] <= 2]
         # Prefer implementation and test evidence when the budget is tight.
-        selected.sort(key=lambda row: row[-2].casefold().endswith(('.rst', '.md')))
+        selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))
     blobs = dict(review_blobs('.', {row[-1] for row in selected}, left * 4, require_all=True)) if left else {}
     for _, _, test, _, path, oid in selected:
-        if args.compact and not left:
+        if compact and not left and path not in pinned:
             break
         data = blobs.get(oid)
         if data is None or b'\0' in data:
@@ -237,13 +241,14 @@ def task_brief(args):
             body = data.decode()
         except UnicodeDecodeError:
             continue
-        if (args.compact and path.casefold().endswith('.py')
+        shorten = compact and path not in pinned
+        if (shorten and path.casefold().endswith('.py')
                 and len(body) > min(left, 400 if test else 6000)):
             outline = python_outline(body, min(left, 2400))
             if outline:
                 files.append(dict(path=path, text=outline, partial='Python outline'))
                 left -= len(outline)
-        elif args.compact and path.casefold().endswith(('.md', '.rst')) and len(body) > 1000:
+        elif shorten and path.casefold().endswith(('.md', '.rst')) and len(body) > 1000:
             lines = body.rstrip().split('\n')
             if len(lines) > 12:
                 excerpt = '\n'.join([*lines[:6], '…', *lines[-6:]])
@@ -253,6 +258,28 @@ def task_brief(args):
         elif len(body) <= left:
             files.append(dict(path=path, text=body))
             left -= len(body)
+
+    if pinned and chars and not pinned.issubset(item['path'] for item in files):
+        raise CopsError('--include requires UTF-8 text files within the character budget')
+    return paths, files, more
+
+
+def task_brief(args):
+    import sys
+    from cops import CopsError
+
+    if args.prompt and (getattr(args, 'json', False) or getattr(args, 'save', None)):
+        raise CopsError('--prompt writes plain text and cannot be combined with --json, --save or --save-gz')
+    if args.compact and not args.prompt:
+        raise CopsError('--compact requires --prompt')
+    limit = args.limit or (10 if args.prompt else 16)
+    left = args.chars or (18000 if args.prompt else 0)
+    if args.words == ['-']:
+        sys.stdin.reconfigure(encoding='utf-8')
+        text = sys.stdin.read(65537)
+    else:
+        text = ' '.join(args.words)
+    paths, files, more = task_context(text, limit, left, compact=args.compact, include=args.include)
     if args.prompt:
         # A prompt is input to a separate program. Never substitute a preview.
         render = compact_prompt if args.compact else task_prompt

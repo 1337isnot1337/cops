@@ -116,6 +116,27 @@ class BriefTests(unittest.TestCase):
         self.assertNotIn('# detail', prompt)
         self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
 
+    def test_include_prioritizes_exact_indexed_text_without_shortening(self):
+        text = 'def test_large():\n' + '    pass\n' * 120
+        (self.root / 'tests/test_other.py').write_bytes(text.encode())
+        self.cmd('git', 'add', 'tests/test_other.py')
+        args = ('--include', 'tests/test_other.py', '--include', 'src/project/foo.py', '-n2')
+        paths = self.cli('project.foo', *args)
+        self.assertEqual(paths['searched'], ['src/project/foo.py', 'tests/test_other.py'])
+        self.assertEqual(paths['files'], [])
+        command = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--compact', 'foo', *args)
+        prompt = self.cmd(*command, '-c' + str(len(text) + 9))
+        self.assertIn('@@ tests/test_other.py\n' + text, prompt)
+        self.assertIn('café = 2', prompt)
+        self.assertNotIn('private', prompt)
+        self.assertEqual(self.cmd(*command, '-c' + str(len(text) + 8), status=2), '')
+        self.assertEqual(self.cmd(*command, '-n1', status=2), '')
+
+    def test_include_rejects_binary_untracked_and_missing_files(self):
+        for name in ('project/foo.c', 'foo.py', 'no-such-file'):
+            self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include',
+                                      name, 'foo', status=2), '')
+
     @unittest.skipIf(os.name == 'nt', 'creating symlinks may need privileges')
     def test_symlinks_and_unmerged_working_copy(self):
         (self.root / 'foo.rs').symlink_to('foo.pem')
@@ -123,6 +144,8 @@ class BriefTests(unittest.TestCase):
         data = self.cli('foo', '-c200')
         self.assertNotIn('foo.rs', data['searched'])
         self.assertNotIn('private', str(data))
+        self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include',
+                                  'foo.rs', 'foo', status=2), '')
 
     def test_bounds(self):
         for args in [('-c100001', 'foo'), ('-n101', 'foo'), ('-',)]:
