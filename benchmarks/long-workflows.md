@@ -61,3 +61,19 @@ Use a directory containing each study's original `plan.json` and task
 subdirectories in the [paired format](workloads.md#audit-a-run). The
 gate checks the schedule, usage and independent grade markers. Verifying
 what the tests actually cover still requires the independent checks.
+
+## Separate follow-up on smaller prompts
+
+Before starting `auto`, we fixed eight additional COPS runs using
+[422e313](https://github.com/1337isnot1337/cops/tree/422e3131ffa3bb7c7114600e4e2bc829cd3e91ce).
+The plan SHA-256 is `8a1cc764894574c3532c413bc55d62a5d099412f2672e9abd40af134feaa48ac`.
+Each task uses the same original Git tree, issue without path hints,
+model, tests, grading and two-attempt limit as its `auto` counterpart.
+This version changes both the [source selection](workloads.md#trimming-the-largest-remaining-files)
+and the [patch format](workloads.md#output-cost-of-the-patch-itself).
+
+Compare all eight later runs with the eight earlier COPS runs. Report
+gross tokens, input excluding cache plus output, tool calls, repairs,
+time and correctness. Later timing and cache availability can differ.
+The original shell runs provide context and are counted only once.
+These eight extra workers do not affect the primary 18-pair result.
