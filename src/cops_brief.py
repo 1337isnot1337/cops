@@ -513,6 +513,7 @@ def guide_excerpt(path, body, limit, related, task):
 def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
+    from pathlib import PurePath
     import re
     from cops import CopsError
     from cops_review import review_blobs
@@ -521,9 +522,12 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     left = chars
     if len(text) > 65536 or limit > 100 or left > 100000:
         raise CopsError('brief accepts up to 65536 task characters, 100 paths and 100000 source characters')
-    pinned = set(include)
+    # Match native relative spellings to the Git index without resolving
+    # symlinks or collapsing parent-directory components.
+    pinned = {PurePath(path).as_posix() for path in include}
     selectors = {}
     for path, term in excerpt:
+        path = PurePath(path).as_posix()
         if path in pinned or not term or (term[0].isidentifier() and (
                 not path.endswith('.py') or not all(p.isidentifier() for p in term.split('.')))):
             raise CopsError('--excerpt needs a separate path and a line selection or Python name')

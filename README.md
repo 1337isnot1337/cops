@@ -64,7 +64,7 @@ Extra context can cost more when the agent reads the same files again. In [a sep
 <a name="agent-setup"></a>
 ## Set it up once
 
-Paste this into Claude Code or Codex on Linux.
+On Windows or macOS, use the [portable Python setup](docs/portable.md). On Linux, paste this into Claude Code or Codex.
 
 ```text
 Install https://github.com/1337isnot1337/cops using llms.txt.

@@ -392,6 +392,19 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.cmd(*command, '-c' + str(len(text) + 8), status=2), '')
         self.assertEqual(self.cmd(*command, '-n1', status=2), '')
 
+    def test_platform_relative_paths_select_one_indexed_file(self):
+        path = 'src/project/foo.py'
+        native = os.path.join('.', 'src', 'project', 'foo.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', 'task', '-n1')
+        text = self.cmd(*args, '--include', native, '--include', path)
+        self.assertEqual(text.count('@@ ' + path), 1)
+        self.assertIn('café = 2', text)
+        self.assertNotIn('private local edit', text)
+        excerpt = self.cmd(*args, '--excerpt', native, '1', '--excerpt', path, '1')
+        self.assertEqual(excerpt.count('L1-1\ncafé = 2'), 1)
+        self.cmd(*args, '--excerpt', native, '1', '--include', path, status=2)
+        self.cmd(*args, '--include', 'src/../' + path, status=2)
+
     def test_include_rejects_binary_untracked_and_missing_files(self):
         for name in ('project/foo.c', 'foo.py', 'no-such-file'):
             self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include',
