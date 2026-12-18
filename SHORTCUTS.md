@@ -32,7 +32,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Merge consecutive matching line numbers | `10 -L PATTERN FILE`. Use `114 -b FILE:2-7,19` to read the lines. |
 | Sample the first hit in each file | `10 -p1 PATTERN DIR` or `10 -lp1` for locations |
 | Preview a hit on a long line | `10 -W24 PATTERN FILE` for its byte column and nearby text |
-| Find the functions containing a pattern | `10 -Sl PATTERN DIR` for names and ranges, `10 -S` for bodies |
+| Find the functions containing a pattern | `10 -Sl PATTERN DIR` for names and ranges, `10 -SC1` for nearby lines, `10 -S` for bodies |
 | See neighboring lines once per match group | `10 -wC3 WORD PATH...` |
 | Find a paragraph containing several words | `4 -f FILE -f OTHER build failed` |
 | Get matching paragraph ranges for `114` | `4 -l -f FILE build failed` |
@@ -89,7 +89,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `10 -f PATTERN [PATH ...]` | Show only paths with matching contents. Use `-fc` to count and page by file, `-fn0` for just the total. |
 | `10 -p N PATTERN [PATH ...]` | Take the first N matching lines in each input before counting, paging and saving. Use `10 -cp1` to see how many files match, plus one example from each of the first 20. |
 | `10 -W N PATTERN [PATH ...]` | Show the first hit per line as `LINE:COLUMN:TEXT`. Count bytes from 1 for the column. Keep N characters before the hit and N from it, with `…` at cut edges. `--save FILE` keeps full lines. |
-| `10 -S PATTERN [PATH ...]` | Enclosing source declarations with matching line numbers. `-Sl` keeps just ranges and names. `-n`, `-c` and `-s` apply to hits before grouping. Use `-C` separately for fixed context. |
+| `10 -S PATTERN [PATH ...]` | Enclosing source declarations with matching line numbers. `-Sl` keeps just ranges and names. `-SC0` shows matching lines, `-SC1` adds one neighbor on each side within the declaration. `-n`, `-c` and `-s` apply to hits before grouping. |
 | `10 -lc PATTERN [PATH ...]` | Total matching lines and the first page as `FILE:LINES`. Use `-l` alone for locations or `-c` alone for the count and source text. `-s N` skips N matching lines and implies `-c`. Use `-n0` for just the count. |
 | `11 FILE [FIRST [LAST]]` | Whole file, one line or an inclusive range. `-n` adds original line numbers. |
 | `21 -c PATTERN [DIR ...]` | Total matching paths and an ordered page. `-s N` skips N paths. Use `-n0` for the count only. With `-c`, `-s` or `-n0`, `--save FILE` retains all matching paths. |

@@ -56,6 +56,8 @@ On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_ba
 
 `29 -le` returned the line numbers for each declaration for 137 tokens. Adding a line of context on each side with `29 -C1 -e` raised the cost to 748. Pick the form that answers the question. Run `python3 benchmarks/scoped_queries.py` to verify the selections against Python's syntax tree. Both replay scripts accept `--check` without tiktoken.
 
+When you know a term but need the function names, `10 -SC1` returns the names and nearby lines in one call. In [five searches](results/scoped-windows.json) on v0.14.2, it gave the same excerpts as discovering names with `10 -Sl` and passing them to `29 -C1 -e`. It cost 1,315 vs 1,537 o200k_base tokens including the discovery step. The search for `per_file` showed 15 lines around seven hits in a 253-line function. If names and function boundaries do not matter, ordinary `10 -C1` cost 1,243 tokens across the five searches. Run `python3 benchmarks/scoped_windows.py` to check all five.
+
 ## How much of a command to show
 
 We [sampled two commands](results/short-reads.json), a search in a results ledger and a 30-entry commit history. Keeping only the first and last line with `53 -e1` cost 120 o200k_base tokens, against 208 for three lines at each end with `53 -p` and 599 for full output. Piping to `119 -n1 -t1` cost 94 and left no recovery log. The replay uses a fixed path length for both saved logs.

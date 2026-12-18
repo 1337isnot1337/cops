@@ -34,7 +34,7 @@ def add_reads(commands):
     p.add_argument('-F', '--fixed-strings', action='store_true', help='search for literal text')
     p.add_argument('-w', '--word-regexp', action='store_true', help='match whole words')
     output = p.add_mutually_exclusive_group()
-    output.add_argument('-C', '--context', type=int, default=0, metavar='N',
+    output.add_argument('-C', '--context', type=int, metavar='N',
                         help='merge overlapping ranges with N lines before and after each hit')
     output.add_argument('-l', '--locations', action='store_true',
                         help='group matching line numbers as FILE:LINES for windows (114)')
@@ -45,7 +45,7 @@ def add_reads(commands):
     output.add_argument('-W', '--window', type=positive_int, metavar='N',
                         help='show 1-based byte column, N characters before and N from the first hit')
     p.add_argument('-S', '--scope', action='store_true',
-                   help='read enclosing source declarations once per match group (-Sl for ranges and names)')
+                   help='enclosing declarations (-Sl names and ranges, -SC1 one line around each hit)')
     p.add_argument('-c', '--count', action='store_true', help='count every matching line and show one page')
     p.add_argument('-p', '--per-file', type=positive_int, metavar='N',
                    help='take the first N matching lines per file before counting or paging')
@@ -808,7 +808,7 @@ def text_match(args, *, json_records=False):
     paths_only = getattr(args, 'files_with_matches', False)
     ranges = getattr(args, 'ranges', False)
     window = getattr(args, 'window', None)
-    context = getattr(args, 'context', 0)
+    context = getattr(args, 'context', None) or 0
     if context < 0:
         raise CopsError('context must be nonnegative')
     scoped = getattr(args, 'scope', False)
@@ -838,8 +838,9 @@ def text_match(args, *, json_records=False):
             raise CopsError('choose --scope or --ranges')
         if window:
             raise CopsError('choose --scope or --window')
-        if context:
-            raise CopsError('choose --scope or --context')
+        # Read neighbors from the enclosing source after paging. Only actual
+        # matching line numbers belong in the scope lookup.
+        context = 0
         from cops_source import SOURCE_TYPES, language, searched_scopes
         cmd.extend(SOURCE_TYPES)
     skip = args.skip or 0

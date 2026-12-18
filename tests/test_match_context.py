@@ -324,7 +324,33 @@ class ContextTests(unittest.TestCase):
         self.assertIn('b.py', data['diagnostic'])
         self.assertEqual(len(data['blocks']), 2)
         self.invoke('10', '-S', 'hit', 'a.py', '--save', 'a.py', status=2, standalone=False)
-        self.invoke('10', '-S', '-C1', 'hit', 'a.py', status=2, standalone=False)
+        self.invoke('10', '-S', '-C-1', 'hit', 'a.py', status=2, standalone=False)
+
+    def test_search_context_groups_only_page_hits_and_clips_to_scope(self):
+        Path('a.py').write_text('hit()\ndef f():\n    hit()\n    hit()\n    done()\n'
+                                '    pause()\n    done()\n    hit()\ndef g(): hit()\n')
+        self.assertEqual(self.invoke('10', '-SC1', 'hit', 'a.py', standalone=False),
+                         '1 <module>\n1:hit()\n2-8 f\n@@2-5:3,4\ndef f():\n    hit()\n    hit()\n'
+                         '    done()\n@@7-8:8\n    done()\n    hit()\n9 g\n9:def g(): hit()\n')
+        self.assertEqual(self.invoke('10', '-SC0', '-p2', 'hit', 'a.py', standalone=False),
+                         '1 <module>\n1:hit()\n2-8 f\n3:    hit()\n')
+        page = json.loads(self.invoke('510', '-Stc', '-C1', '-s1', '-n1', 'hit', 'a.py',
+                                      '--save', 'all', standalone=False))
+        self.assertEqual((page['total'], page['next']), (5, 2))
+        self.assertEqual(len(page['blocks']), 1)
+        block = page['blocks'][0]
+        self.assertEqual((block['first'], block['last'], block['matches']), (2, 8, [8]))
+        self.assertEqual(block['windows'], [dict(path='a.py', first=7, last=8,
+                                                matches=[8], lines=['    done()', '    hit()'])])
+        self.assertNotIn('lines', block)
+        saved = json.loads(Path('all').read_text())
+        self.assertEqual([b['matches'] for b in saved['blocks']], [[1], [3, 4, 8], [9]])
+        self.assertEqual([w['matches'] for w in saved['blocks'][1]['windows']], [[3, 4], [8]])
+        self.assertNotIn('next', saved)
+        self.assertEqual(self.invoke('10', '-SC1', '-n0', 'hit', 'a.py', standalone=False), '5 matches\n')
+        self.assertEqual(self.invoke('10', '-SC1', 'absent', 'a.py', status=1, standalone=False), '')
+        with self.assertRaises(SystemExit):
+            self.invoke('10', '-SlC1', 'hit', 'a.py')
 
     def test_counted_context_and_full_save(self):
         Path('many').write_text('needle\n' * 10000 + 'trailing')

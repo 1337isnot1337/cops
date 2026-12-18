@@ -432,7 +432,7 @@ def plain_scope(operands, json_mode, budget, candidates=None):
                              git=blobs.__getitem__ if blobs else None)
 
 
-def scope_blocks(grouped, body, *, mark=False, git=None):
+def scope_blocks(grouped, body, *, mark=False, git=None, context=None):
     from cops_index import Batch
     if git:
         from cops_symbol import is_git_path
@@ -486,9 +486,13 @@ def scope_blocks(grouped, body, *, mark=False, git=None):
                 block['incomplete'] = True
             if mark:
                 block['matches'] = [hit]
-            if body:
+            if body and context is None:
                 block['lines'] = source[first-1:last]
             blocks.append(block)
+        if context is not None:
+            for block in seen.values():
+                block['windows'] = grep_blocks(path, block['first'], block['last'], source,
+                                               block['matches'], context)
     batch.flush()
     return blocks, errors
 
@@ -528,7 +532,7 @@ def render_scopes(blocks, single):
         span = f'@@{first}-{last}' if body else str(first) if first == last else f'{first}-{last}'
         if block.get('incomplete'):
             span += '?'
-        if 'matches' in block and first != last:
+        if 'matches' in block and first != last and 'windows' not in block:
             span += ':' + ','.join(map(str, block['matches']))
         header = f'{span} {display(name) if name else "<module>"}'
         if body and shown_above(path, first, last, block['lines']):
@@ -536,6 +540,12 @@ def render_scopes(blocks, single):
         else:
             yield header
             yield from block.get('lines', ())
+            for window in block.get('windows', ()):
+                if window['first'] == window['last']:
+                    yield f"{window['first']}:{window['lines'][0]}"
+                else:
+                    from cops_reads import render_blocks
+                    yield from render_blocks([window], True)
 
 
 def scope_windows(args, grouped, *, plain_budget=0, git=None):
@@ -548,7 +558,7 @@ def searched_scopes(args, hits, single, sources, *, total=None, full=None, error
         grouped = {}
         for row in rows:
             grouped.setdefault(row['path'], []).extend((n, n) for n in row['lines'])
-        return scope_blocks(grouped, not args.locations, mark=True)
+        return scope_blocks(grouped, not args.locations, mark=True, context=getattr(args, 'context', None))
 
     blocks, errors = expand(hits)
     if full is not None:
@@ -727,10 +737,10 @@ def focus_diff(args, rows):
     return 0
 
 
-def grep_blocks(path, item, lines, matches, radius):
+def grep_blocks(path, start, end, lines, matches, radius):
     blocks = []
     for n in matches:
-        first, last = max(item['start'], n - radius), min(item['end'], n + radius)
+        first, last = max(start, n - radius), min(end, n + radius)
         if not blocks or first > blocks[-1]['last'] + 1:
             blocks.append(dict(path=path, first=first, matches=[]))
         blocks[-1]['matches'].append(n)
@@ -879,7 +889,7 @@ def read_sources(args, plain_budget, candidates, git=None):
                 if args.locations:
                     item['lines'] = list(matches)
                 elif args.context:
-                    item['blocks'] = grep_blocks(path, item, lines, matches, args.context)
+                    item['blocks'] = grep_blocks(path, item['start'], item['end'], lines, matches, args.context)
                 else:
                     item['matches'] = [dict(line=n, text=lines[n - 1]) for n in matches]
             rows.append(dict(path=path, **item))

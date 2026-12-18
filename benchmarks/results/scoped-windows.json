@@ -1,0 +1,162 @@
+{
+  "revision": "ed79a2c1c856d3e72dc494f63eff919c1c777c30",
+  "totals": {
+    "utf8_bytes": {
+      "discover_then_focus": 5526,
+      "scoped": 4874,
+      "context_only": 4651
+    },
+    "o200k_base": {
+      "discover_then_focus": 1537,
+      "scoped": 1315,
+      "context_only": 1243
+    },
+    "cl100k_base": {
+      "discover_then_focus": 1528,
+      "scoped": 1306,
+      "context_only": 1234
+    }
+  },
+  "cases": [
+    {
+      "term": "per_file",
+      "hits": 7,
+      "source_lines": 15,
+      "calls": [
+        "10 -Sl per_file src/cops_reads.py",
+        "29 -C1 -e per_file text_match src/cops_reads.py",
+        "10 -SC1 per_file src/cops_reads.py",
+        "10 -C1 per_file src/cops_reads.py"
+      ],
+      "costs": {
+        "utf8_bytes": {
+          "discover_then_focus": 990,
+          "scoped": 897,
+          "context_only": 877
+        },
+        "o200k_base": {
+          "discover_then_focus": 250,
+          "scoped": 216,
+          "context_only": 210
+        },
+        "cl100k_base": {
+          "discover_then_focus": 248,
+          "scoped": 214,
+          "context_only": 208
+        }
+      }
+    },
+    {
+      "term": "skip_line_blocks",
+      "hits": 5,
+      "source_lines": 15,
+      "calls": [
+        "10 -Sl skip_line_blocks src/cops_lookup.py",
+        "29 -C1 -e skip_line_blocks at,read_windows src/cops_lookup.py",
+        "10 -SC1 skip_line_blocks src/cops_lookup.py",
+        "10 -C1 skip_line_blocks src/cops_lookup.py"
+      ],
+      "costs": {
+        "utf8_bytes": {
+          "discover_then_focus": 957,
+          "scoped": 845,
+          "context_only": 812
+        },
+        "o200k_base": {
+          "discover_then_focus": 252,
+          "scoped": 214,
+          "context_only": 203
+        },
+        "cl100k_base": {
+          "discover_then_focus": 252,
+          "scoped": 214,
+          "context_only": 203
+        }
+      }
+    },
+    {
+      "term": "hunk",
+      "hits": 15,
+      "source_lines": 35,
+      "calls": [
+        "10 -Sl hunk src/cops_review.py",
+        "29 -C1 -e hunk add_review,changed_lines,review_blobs,review src/cops_review.py",
+        "10 -SC1 hunk src/cops_review.py",
+        "10 -C1 hunk src/cops_review.py"
+      ],
+      "costs": {
+        "utf8_bytes": {
+          "discover_then_focus": 2295,
+          "scoped": 2089,
+          "context_only": 2016
+        },
+        "o200k_base": {
+          "discover_then_focus": 648,
+          "scoped": 571,
+          "context_only": 547
+        },
+        "cl100k_base": {
+          "discover_then_focus": 642,
+          "scoped": 565,
+          "context_only": 541
+        }
+      }
+    },
+    {
+      "term": "api_paths",
+      "hits": 4,
+      "source_lines": 9,
+      "calls": [
+        "10 -Sl api_paths src/cops_github_reads.py",
+        "29 -C1 -e api_paths pr_files,commit_files,api_paths src/cops_github_reads.py",
+        "10 -SC1 api_paths src/cops_github_reads.py",
+        "10 -C1 api_paths src/cops_github_reads.py"
+      ],
+      "costs": {
+        "utf8_bytes": {
+          "discover_then_focus": 935,
+          "scoped": 788,
+          "context_only": 724
+        },
+        "o200k_base": {
+          "discover_then_focus": 289,
+          "scoped": 241,
+          "context_only": 218
+        },
+        "cl100k_base": {
+          "discover_then_focus": 288,
+          "scoped": 240,
+          "context_only": 217
+        }
+      }
+    },
+    {
+      "term": "errors",
+      "hits": 1,
+      "source_lines": 3,
+      "calls": [
+        "10 -Sl errors src/cops_review.py",
+        "29 -C1 -e errors check_untracked.compare src/cops_review.py",
+        "10 -SC1 errors src/cops_review.py",
+        "10 -C1 errors src/cops_review.py"
+      ],
+      "costs": {
+        "utf8_bytes": {
+          "discover_then_focus": 349,
+          "scoped": 255,
+          "context_only": 222
+        },
+        "o200k_base": {
+          "discover_then_focus": 98,
+          "scoped": 73,
+          "context_only": 65
+        },
+        "cl100k_base": {
+          "discover_then_focus": 98,
+          "scoped": 73,
+          "context_only": 65
+        }
+      }
+    }
+  ]
+}
