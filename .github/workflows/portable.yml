@@ -31,7 +31,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_task_context.py
       - run: python -m unittest discover -s tests -p test_late_lines.py
       - run: python -m unittest discover -s tests -p test_paired_attempts.py
-      - name: Build the native JSON reader and check search windows
+      - name: Check native search windows and source history
         if: runner.os == 'Linux' && matrix.python == '3.14'
         run: |
           if ! pkg-config --atleast-version=2.14 jansson || ! command -v rg || ! command -v jq; then
@@ -42,6 +42,8 @@ jobs:
           build/cops --native-ids | tr ' ' '\n' | grep -x 116
           python -m unittest discover -s tests -p test_native_hits.py
           python -m unittest discover -s tests -p test_match_context.py
+          python -m unittest discover -s tests -p test_source_read.py
+          python -m unittest discover -s tests -p test_source_batches.py
       - run: python -m unittest discover -s tests -p test_tables.py
       - run: python -m unittest discover -s tests -p test_tally.py
       - name: Check token accounting and new-file review

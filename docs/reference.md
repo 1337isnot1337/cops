@@ -362,6 +362,8 @@ To give an agent the one-token command `r` and a private history for one session
 
 With `COPS_READ_SESSION` set, a repeated span can appear as `@3` or `@3:42-76`. Run `r @3:42-76` to recover exactly those original bytes, even after the file changes. If an earlier tool result was truncated, request just the original lines you need with the same range syntax. Passing several handles reads them in order.
 
+The session directory must belong to the current user and have mode `0700` or `2700`. The latter occurs when a private directory inherits setgid from its parent. If the directory grants group or other access, the reader returns the source in full and leaves history alone.
+
 The reader compares the actual lines and can recognize unchanged blocks moved by an edit. Files over 1 MiB and binary inputs pass through as raw bytes. If a source line itself looks like a reference, the reader reports literal output on stderr. In a batch it identifies raw byte ranges as `[start,end)`.
 
 A session keeps up to 8 MiB of private history. Give each agent its own directory. For a byte-exact stream into another program, use `cat`, `sed`, or `env -u COPS_READ_SESSION r FILE`. The shell setup above removes the history when the agent exits. [Agent comparisons, replay and recovery costs](../benchmarks/SOURCE_READS.md)

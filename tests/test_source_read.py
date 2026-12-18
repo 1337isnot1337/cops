@@ -165,6 +165,18 @@ class SourceReads(unittest.TestCase):
         result = self.read(self.file, 35001, 50000)
         self.assertEqual(result, b"x y\n" * 15000)
 
+    def test_private_session_inheriting_setgid(self):
+        self.session.chmod(0o2700)
+        if self.session.stat().st_mode & 0o2000 == 0:
+            self.skipTest("filesystem clears setgid on this directory")
+        self.assertEqual(self.read(self.file), self.file.read_bytes())
+        self.assertEqual(self.read(self.file), b"@1\n")
+        history = self.session / "source-history-v1"
+        self.assertEqual(history.stat().st_mode & 0o7777, 0o600)
+        self.session.chmod(0o2750)
+        self.assertEqual(self.read(self.file), self.file.read_bytes())
+        self.assertNotEqual(self.invoke("@1", check=False).returncode, 0)
+
     def test_private_cache_and_fail_open(self):
         self.session.chmod(0o750)
         self.assertEqual(self.read(self.file), self.file.read_bytes())

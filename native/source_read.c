@@ -189,7 +189,8 @@ static bool load_history(struct history *s, bool create) {
     if (!name || *name != '/') return false;
     int dir = open(name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (dir < 0) return false;
-    if (!fstat(dir, &st) && st.st_uid == geteuid() && (st.st_mode & 07777) == 0700) {
+    /* A private subdirectory can inherit setgid without granting group access. */
+    if (!fstat(dir, &st) && st.st_uid == geteuid() && (st.st_mode & 07777 & ~S_ISGID) == 0700) {
         int flags = create ? O_RDWR | O_CREAT : O_RDONLY;
         s->fd = openat(dir, "source-history-v1", flags | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
     }
