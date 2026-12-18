@@ -93,6 +93,27 @@ def _check_visible(paths):
         raise ValueError('ignored path: ' + ignored.split(b'\0')[0].decode())
 
 
+def _expect_checkout_bytes(paths, expected, modes):
+    """Predict explicit Git checkout conversions before writing any files."""
+    keys = ('text', 'crlf', 'eol', 'working-tree-encoding')
+    data = _git('check-attr', '-z', '--stdin', *keys, data=b'\0'.join(paths) + b'\0')
+    fields = iter(data.decode().split('\0')[:-1])
+    attrs = {}
+    for name, key, value in zip(fields, fields, fields, strict=True):
+        attrs.setdefault(Path(name), {})[key] = value
+    if attrs.keys() != expected.keys() or any(row.keys() != set(keys) for row in attrs.values()):
+        raise ValueError('Git did not report the requested checkout attributes')
+    for path, content in expected.items():
+        row = attrs[path]
+        if row['working-tree-encoding'].lower() not in ('unspecified', 'unset', 'utf-8', 'utf8'):
+            raise ValueError(f'{path}: unsupported Git working-tree-encoding')
+        text = row['text'] if row['text'] != 'unspecified' else row['crlf']
+        if text != 'unset' and row['eol'] == 'crlf' and b'\n' in content and b'\r\n' not in content:
+            if path in modes:
+                raise ValueError(f'{path}: Git eol=crlf conflicts with existing LF line endings')
+            expected[path] = content.replace(b'\n', b'\r\n')
+
+
 def _apply(reply):
     summary, sections = _sections(reply)
     if _git('rev-parse', '--show-prefix') != b'\n':
@@ -147,8 +168,10 @@ def _apply(reply):
     changes_ignore = any(path.name.casefold() == '.gitignore' for path in expected)
     if changes_ignore:
         untracked = _git('ls-files', '--others', '--exclude-standard', '-z')
+    _expect_checkout_bytes(paths, expected, modes)
     data = b''.join(patch)
-    args = ('-c', 'core.autocrlf=false', 'apply', '-p1', '--whitespace=nowarn', '--no-ignore-space-change')
+    args = ('-c', 'core.autocrlf=false', '-c', 'core.eol=lf',
+            'apply', '-p1', '--whitespace=nowarn', '--no-ignore-space-change')
     stats = _git(*args, '--check', '--numstat', '-z', '-', data=data)
     if [row.split(b'\t', 2)[-1] for row in stats.split(b'\0') if row] != paths:
         raise ValueError('Git could not verify every proposed file')

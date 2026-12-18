@@ -46,6 +46,34 @@ class ProposalTests(unittest.TestCase):
         self.assertTrue(new.read_bytes().endswith(b'# ok\n'))
         self.assertEqual(self.git('ls-files', '--stage'), index)
 
+    def test_git_checkout_endings_for_new_and_updated_files(self):
+        self.git('config', 'core.eol', 'crlf')
+        Path('.gitattributes').write_bytes(b'* text=auto\n*.cmd text eol=crlf\n*.raw -text eol=crlf\n')
+        self.src.write_bytes(b'one\r\ntwo\r\n')
+        self.git('add', '.gitattributes', 'src')
+        index = self.git('ls-files', '--stage')
+        apply_proposal(proposal('*** Update File: src\n@@\n-one\n+first\n'
+                                '*** Add File: demo.txt\n+hello\n'
+                                '*** Add File: run 日.cmd\n+echo hello\n+exit /b 0\n'
+                                '*** Add File: sample.raw\n+plain'))
+        self.assertEqual(self.src.read_bytes(), b'first\r\ntwo\r\n')
+        self.assertEqual(Path('demo.txt').read_bytes(), b'hello\n')
+        self.assertEqual(Path('run 日.cmd').read_bytes(), b'echo hello\r\nexit /b 0\r\n')
+        self.assertEqual(Path('sample.raw').read_bytes(), b'plain\n')
+        self.assertEqual(self.git('ls-files', '--stage'), index)
+
+    def test_unsupported_checkout_encoding_or_eol_conflict_precedes_writes(self):
+        for policy, reason in [(b'*.cmd text working-tree-encoding=UTF-16', 'encoding'),
+                               (b'src text eol=crlf', 'line endings')]:
+            Path('.gitattributes').write_bytes(policy + b'\n')
+            with self.subTest(policy=policy):
+                with self.assertRaisesRegex(ValueError, reason) as caught:
+                    apply_proposal(proposal('*** Update File: src\n@@\n-one\n+first\n'
+                                            '*** Add File: demo.cmd\n+echo hello'))
+                self.assertNotIsInstance(caught.exception, ProposalWriteError)
+                self.assertEqual(self.src.read_bytes(), self.original)
+                self.assertFalse(Path('demo.cmd').exists())
+
     def test_blank_context_line_is_one_space(self):
         self.src.write_bytes(b'one\n\none\n')
         apply_proposal(proposal('*** Update File: src\n@@\n one\n \n-one\n+last'))
