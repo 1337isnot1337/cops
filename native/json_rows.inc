@@ -70,6 +70,7 @@ static bool table_options(int argc, char **argv, struct table_options *o) {
         (o->field && !ascii(o->field)))
         return false;
     const char *dot = strrchr(o->path, '.');
+    if (dot && !strcasecmp(dot, ".gz")) return false;
     if (dot && (!strcasecmp(dot, ".jsonl") || !strcasecmp(dot, ".ndjson"))) o->log = true;
     return !o->log || o->shape || !o->field;
 }

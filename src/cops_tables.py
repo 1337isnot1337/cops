@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from cops import CopsError, MAX_JSON_BYTES, bounded, emit, output_flags, positive_int, read_json, select
+from cops import CopsError, MAX_JSON_BYTES, bounded, emit, open_input, output_flags, positive_int, read_json, select
 
 BLOCK_SIZE = 65536
 
@@ -12,6 +12,7 @@ def add_tables(sub):
         ('shape', 'JSON keys, types and lengths without scalar values', shape),
         ('rows', 'project columns from JSON arrays or JSONL logs, first or last records', rows),
         ('tally', 'count filtered JSON or JSONL records, optionally grouped by a field', tally),
+        ('stats', 'count, sum, minimum and maximum of numeric JSON or JSONL columns', stats),
     ]:
         p = sub.add_parser(name, help=help_text)
         p.add_argument('path', metavar='FILE')
@@ -22,26 +23,37 @@ def add_tables(sub):
                 p.add_argument('group', nargs='?', metavar='COLUMN', help='count values at this dot path')
             else:
                 p.add_argument('fields', nargs='+', metavar='COLUMN', help='dot paths within each row')
-                p.add_argument('-c', '--count', action='store_true',
-                               help='scan all records and include the exact number matching the filters')
+                if name == 'stats':
+                    p.add_argument('-f', '--also', action='append', default=[], metavar='FILE',
+                                   help='pool rows from another file, repeatable')
+                    p.add_argument('-g', '--group', metavar='FIELD', help='group by this dot path')
+                    p.add_argument('-s', '--sum', action='store_true', help='show only sums in text output')
+                else:
+                    p.add_argument('-c', '--count', action='store_true',
+                                   help='scan all records and include the exact number matching the filters')
             p.add_argument('-p', '--path', dest='field', metavar='FIELD', help='dot path to array in JSON')
             p.add_argument('-w', '--where', action='append', default=[], metavar='KEY=VALUE',
                            help='match scalar text exactly, repeat to require all filters')
             p.add_argument('--chars', type=positive_int, default=200, help='preview characters per cell (default 200)')
         p.add_argument('-n', '--limit', type=positive_int, default=12, help='maximum displayed entries (default 12)')
-        if name != 'tally':
+        if name in ('shape', 'rows'):
             p.add_argument('-t', '--tail', action='store_true', help='sample or project from the end')
-        p.add_argument('--jsonl', action='store_true', help='read JSON Lines (automatic for .jsonl and .ndjson)')
+        p.add_argument('--jsonl', action='store_true', help='read JSON Lines (automatic for .jsonl and .ndjson, including .gz)')
         output_flags(p)
         p.set_defaults(handler=action)
 
 
-def is_log(args):
-    return args.jsonl or args.path.lower().endswith(('.jsonl', '.ndjson'))
+def is_log(args, path=None):
+    return args.jsonl or str(path or args.path).lower().removesuffix('.gz').endswith(('.jsonl', '.ndjson'))
 
 
-def input_path(args):
-    path = Path(args.path).expanduser().absolute()
+def forward_tail(args):
+    # Backwards seeks would repeatedly inflate the same prefix.
+    return args.tail and is_log(args) and args.path.lower().endswith('.gz')
+
+
+def input_path(name):
+    path = Path(name).expanduser().absolute()
     if not path.is_file():
         raise CopsError(f'{path}: expected a regular file')
     return path
@@ -100,7 +112,7 @@ def log_rows(f, tail):
 
 
 def records(path, tail):
-    with path.open('rb') as f:
+    with open_input(path) as f:
         for offset, line in log_rows(f, tail):
             if len(line) > MAX_JSON_BYTES:
                 raise CopsError(f'{path} byte {offset}: JSON Lines record exceeds 32 MiB')
@@ -135,12 +147,16 @@ def label(info):
 
 
 def shape(args):
-    path = input_path(args)
+    path = input_path(args.path)
     result = {'file': str(path), 'field': args.field}
     if is_log(args):
-        iterator = records(path, args.tail)
+        scan = forward_tail(args)
+        iterator = records(path, args.tail and not scan)
         try:
             value = next(iterator)
+            if scan:
+                for value in iterator:
+                    pass
         except StopIteration:
             raise CopsError('empty JSON Lines input') from None
         finally:
@@ -217,7 +233,7 @@ def table_input(args, path, tail=False):
         if not sep or not key:
             raise CopsError('expected KEY=VALUE for each --where')
         filters.append((key, wanted))
-    if is_log(args):
+    if is_log(args, path):
         if args.field is not None:
             raise CopsError('use column paths within each JSON Lines record instead of --path')
         source = records(path, tail)
@@ -230,21 +246,29 @@ def table_input(args, path, tail=False):
 
 
 def rows(args):
-    path = input_path(args)
-    source, filters = table_input(args, path, args.tail)
+    path = input_path(args.path)
+    scan = forward_tail(args)
+    source, filters = table_input(args, path, args.tail and not scan)
     columns = list(dict.fromkeys(args.fields))
+
+    def page():
+        if not scan:
+            return []
+        from collections import deque
+        from sys import maxsize
+        return deque(maxlen=min(args.limit, maxsize))
+
     # A log page can span many very large records. Only a full export needs
     # the unabridged values. SSH workers receive the export flag separately.
-    full = [] if getattr(args, 'save', None) or getattr(args, '_full_output', False) else None
+    full = page() if getattr(args, 'save', None) or getattr(args, '_full_output', False) else None
     as_json = getattr(args, 'json', False)
-    selected, lines, more, total = [], [], False, 0
+    display, total = page(), 0
     try:
         for item in source:
             if not matches(item, filters):
                 continue
             total += 1
-            if total > args.limit:
-                more = True
+            if total > args.limit and not scan:
                 if args.count:
                     continue
                 break
@@ -257,19 +281,24 @@ def rows(args):
             if full is not None:
                 full.append(row)
             if as_json:
-                selected.append({k: bounded(v, args.chars) for k, v in row.items()})
+                display.append({k: bounded(v, args.chars) for k, v in row.items()})
             else:
-                lines.append('\t'.join(cell(row[key], args.chars) if key in row else '?' for key in columns))
+                display.append('\t'.join(cell(row[key], args.chars) if key in row else '?' for key in columns))
             # Release the previous projection before reading another large record.
             del row, item
     finally:
         if is_log(args):
             source.close()
-    if args.tail:
-        selected.reverse()
-        lines.reverse()
+    if scan:
+        display = list(display)
+        if full is not None:
+            full = list(full)
+    elif args.tail:
+        display.reverse()
         if full is not None:
             full.reverse()
+    selected, lines = (display, []) if as_json else ([], display)
+    more = total > args.limit
     result = dict(file=str(path), columns=columns, rows=selected, more=more)
     if lines:
         lines.insert(0, '\t'.join(map(cell, columns)))
@@ -296,8 +325,18 @@ def group_key(item, field):
     return compact(value)
 
 
+def group_entry(key, count, chars=None):
+    row = {'count': count}
+    if key.startswith('<'):
+        row['type'] = key[1:-1]
+    else:
+        value = json.loads(key)
+        row['value'] = bounded(value, chars) if chars is not None else value
+    return row
+
+
 def tally(args):
-    path = input_path(args)
+    path = input_path(args.path)
     source, filters = table_input(args, path)
     total, counts = 0, {}
     try:
@@ -316,19 +355,11 @@ def tally(args):
         emit(args, result, [str(total)])
         return 0
 
-    def entry(key, clip):
-        row = {'count': counts[key]}
-        if key.startswith('<'):
-            row['type'] = key[1:-1]
-        else:
-            value = json.loads(key)
-            row['value'] = bounded(value, args.chars) if clip else value
-        return row
-
     # Stable ordering breaks ties by first encounter. Only --save needs all rows.
     keys = sorted(counts, key=counts.get, reverse=True)
     visible = keys[:args.limit]
-    result.update(field=args.group, groups=[entry(k, True) for k in visible], more=len(keys) - len(visible))
+    result.update(field=args.group, groups=[group_entry(k, counts[k], args.chars) for k in visible],
+                  more=len(keys) - len(visible))
     lines = [f"{total} {'row' if total == 1 else 'rows'}"]
     for key in visible:
         label = key if len(key) <= args.chars else key[:args.chars] + '…'
@@ -337,6 +368,105 @@ def tally(args):
         lines.append(f"+{result['more']} {'group' if result['more'] == 1 else 'groups'}")
     raw = None
     if getattr(args, 'save', None):
-        raw = dict(result, groups=[entry(k, False) for k in keys], more=0)
+        raw = dict(result, groups=[group_entry(k, counts[k]) for k in keys], more=0)
+    emit(args, result, lines, raw=raw)
+    return 0
+
+
+def stats(args):
+    from math import isfinite
+
+    from cops import check_search_output
+
+    paths = [input_path(name) for name in [args.path, *args.also]]
+    check_search_output(args, paths, '', True)
+    columns = list(dict.fromkeys(args.fields))
+
+    def empty():
+        return {field: dict(count=0, sum=0, min=None, max=None) for field in columns}
+
+    grouped = args.group is not None
+    groups = {} if grouped else {None: empty()}
+    total = 0
+
+    def consume(path):
+        nonlocal total
+        source, filters = table_input(args, path)
+        try:
+            for number, item in enumerate(source, 1):
+                if not matches(item, filters):
+                    continue
+                total += 1
+                key = group_key(item, args.group) if grouped else None
+                if key not in groups:
+                    groups[key] = empty()
+                for field, col in groups[key].items():
+                    try:
+                        value = select(item, field)
+                    except (KeyError, IndexError):
+                        raise CopsError(f'record {number}: missing field {field!r}') from None
+                    if type(value) not in (int, float):
+                        kind = describe(value)['type']
+                        raise CopsError(f'record {number} field {field!r}: expected a number, got {kind}')
+                    if isinstance(value, float) and not isfinite(value):
+                        raise CopsError(f'record {number} field {field!r}: non-finite number')
+                    try:
+                        col['sum'] += value
+                        if isinstance(col['sum'], float) and not isfinite(col['sum']):
+                            raise OverflowError
+                    except OverflowError:
+                        raise CopsError(f'record {number} field {field!r}: sum overflow') from None
+                    if not col['count'] or value < col['min']:
+                        col['min'] = value
+                    if not col['count'] or value > col['max']:
+                        col['max'] = value
+                    col['count'] += 1
+        finally:
+            if is_log(args, path):
+                source.close()
+
+    for path in paths:
+        try:
+            consume(path)
+        except CopsError as exc:
+            if len(paths) == 1:
+                raise
+            raise CopsError(f'{path}: {exc}') from exc
+    result = dict(file=str(paths[0])) if len(paths) == 1 else dict(files=list(map(str, paths)))
+    result['total'] = total
+    raw = None
+    if grouped:
+        # Every matching record contributes exactly once to each column.
+        def count(key):
+            return groups[key][columns[0]]['count']
+
+        def entry(key, chars=None):
+            return dict(group_entry(key, count(key), chars), columns=groups[key])
+
+        keys = sorted(groups, key=count, reverse=True)
+        visible = keys[:args.limit]
+        result.update(field=args.group, groups=[entry(k, args.chars) for k in visible], more=len(keys) - len(visible))
+        if getattr(args, 'save', None) or getattr(args, '_full_output', False):
+            raw = dict(result, groups=[entry(k) for k in keys], more=0)
+    else:
+        visible = [None]
+        result['columns'] = groups[None]
+
+    heading = (cell(args.group) + '\t' if grouped else '')
+    if args.sum:
+        lines = [heading + '\t'.join(map(cell, columns))] if len(columns) > 1 else []
+    else:
+        lines = [heading + 'column\tcount\tsum\tmin\tmax']
+    for key in visible:
+        prefix = ''
+        if grouped:
+            prefix = (key if len(key) <= args.chars else key[:args.chars] + '…') + '\t'
+        if args.sum:
+            lines.append(prefix + '\t'.join(compact(col['sum']) for col in groups[key].values()))
+            continue
+        for field, col in groups[key].items():
+            lines.append(prefix + cell(field) + '\t' + '\t'.join(map(compact, col.values())))
+    if result.get('more'):
+        lines.append(f"+{result['more']} {'group' if result['more'] == 1 else 'groups'}")
     emit(args, result, lines, raw=raw)
     return 0

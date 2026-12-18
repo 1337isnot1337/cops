@@ -56,6 +56,13 @@ class ReadBatchTests(unittest.TestCase):
         self.assertEqual([row[0] for row in rows], [1, 2, 0])
         self.assertIn(b'demo', rows[-1][1])
 
+    def test_only_file_previews_can_share_a_batch(self):
+        (self.cwd / 'runs.jsonl').write_bytes(b'{"calls":2}\n{"calls":3}\n{"calls":4}\n')
+        rows = self.batch([['119', '-n1', '-t1', 'runs.jsonl'], ['119'], ['118', '-s', 'runs.jsonl', 'calls']], 2)
+        self.assertEqual(rows[0], (0, b'{"calls":2}\n... 1 more\n{"calls":4}\n', b''))
+        self.assertIn(b'stdin', rows[1][2])
+        self.assertEqual(rows[2], (0, b'9\n', b''))
+
     def test_refuses_nonlocal_commands_saves_and_stdin(self):
         invalid = ['22', '26', '170', '6', 'ssh', '511']
         commands = [[code] for code in invalid] + [

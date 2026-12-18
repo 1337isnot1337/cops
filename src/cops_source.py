@@ -38,14 +38,17 @@ def add_source(commands):
         else:
             detail.add_argument('-s', '--signatures', action='store_true',
                                 help='show signatures instead of bodies, keeping reference lines')
+            detail.add_argument('-d', '--diff', action='store_true',
+                                help='compare one definition in OLD NEW (up to 4096 lines each), no references')
             p.add_argument('names', metavar='NAME[,NAME...]', help='exact name or qualified name, e.g. Client.fetch')
             refs = p.add_mutually_exclusive_group()
-            refs.add_argument('-r', '--refs', type=int, default=REF_LIMIT,
+            refs.add_argument('-r', '--refs', type=int,
                               help=f'reference lines outside selected bodies (default {REF_LIMIT}, 0 for none)')
             refs.add_argument('-a', '--all-refs', dest='refs', action='store_const',
                               const=sys.maxsize, help='include all reference lines')
         p.add_argument('paths', nargs='*', metavar='PATH', help='files or directories (default current directory)')
-        p.add_argument('-n', '--limit', type=positive_int, default=limit, help=f'maximum definitions (default {limit})')
+        unit = 'definitions or -d hunks' if name == 'focus' else 'definitions'
+        p.add_argument('-n', '--limit', type=positive_int, default=limit, help=f'maximum {unit} (default {limit})')
         git_option(p)
         search_scope_options(p)
         output_flags(p)
@@ -679,7 +682,50 @@ def collect_references(path, lines, symbols, selected, search, refs, limit, loca
     return count
 
 
+def focus_diff(args, rows):
+    """Compare complete declaration lines with file coordinates, including zero-length anchors."""
+    from difflib import SequenceMatcher
+    import json
+    from cops import emit
+
+    def span(start, lines):
+        return str(start) if len(lines) == 1 else f'{start},{len(lines)}'
+
+    old, new = rows
+    before, after = old.pop('lines'), new.pop('lines')
+    hunks = []
+    for op, i, j, k, l in SequenceMatcher(None, before, after).get_opcodes():
+        if op != 'equal':
+            hunks.append(dict(old_start=old['start'] + i - (i == j), new_start=new['start'] + k - (k == l),
+                              deleted=before[i:j], added=after[k:l]))
+    shown = hunks[:args.limit]
+    result = dict(definitions=rows, hunks=shown)
+    text = [f"{sign} {json.dumps(row['path'], ensure_ascii=False)} {row['start']}-{row['end']} {row['name']}"
+            for sign, row in zip('-+', rows)]
+    for hunk in shown:
+        deleted, added = hunk['deleted'], hunk['added']
+        text.append(f"@@ -{span(hunk['old_start'], deleted)} +{span(hunk['new_start'], added)} @@")
+        text.extend('-' + line for line in deleted)
+        text.extend('+' + line for line in added)
+    if not hunks:
+        text.append('unchanged')
+    if extra := len(hunks) - len(shown):
+        result['more_hunks'] = extra
+        text.append(f'+{extra} hunk' if extra == 1 else f'+{extra} hunks')
+    emit(args, result, text, raw=dict(definitions=rows, hunks=hunks))
+    return 0
+
+
 def source_read(args, *, plain_budget=0, candidates=None):
+    if getattr(args, 'diff', False):
+        if (',' in args.names or len(args.paths) != 2 or args.paths[0] == args.paths[1]
+                or args.glob or args.hidden or (not args.git and any(map(os.path.isdir, args.paths)))):
+            raise ValueError('--diff requires one name and two distinct files OLD NEW')
+        if args.refs not in (None, 0):
+            raise ValueError('--diff does not show references')
+        args.refs = 0
+    elif args.command == 'focus' and args.refs is None:
+        args.refs = REF_LIMIT
     if getattr(args, 'git', False):
         if not args.paths or args.hidden or args.glob:
             raise ValueError('-G requires explicit files without --hidden or --glob')
@@ -690,6 +736,7 @@ def source_read(args, *, plain_budget=0, candidates=None):
 
 def read_sources(args, plain_budget, candidates, git=None):
     focus = args.command == 'focus'
+    diff = getattr(args, 'diff', False)
     locations = args.locations
     counting = args.count
     signatures = focus and args.signatures
@@ -724,7 +771,7 @@ def read_sources(args, plain_budget, candidates, git=None):
     rows, refs, errors, found = [], [], [], set()
     total_rows = total_refs = 0
     wanted = terms if save or signatures or getattr(args, 'json', False) else set()
-    if locations or (counting and not save):
+    if diff or locations or (counting and not save):
         wanted = set()
     elif not focus:
         wanted = None
@@ -742,7 +789,25 @@ def read_sources(args, plain_budget, candidates, git=None):
             else:
                 lines, symbols = document(path, wanted, batch, match, focus_name=focus_name)
         except (SyntaxError, ValueError, OSError, RecursionError) as error:
+            if diff:
+                raise ValueError(f'{display(path)}: {error}') from None
             errors.append(f'{display(path)}: {error}')
+            continue
+        if diff:
+            matches = [s for s in symbols if s['name'] == focus_name or s['name'].endswith('.' + focus_name)]
+            if not matches:
+                print(f'{display(path)}: missing {focus_name}', file=sys.stderr)
+                return 1
+            if len(matches) != 1:
+                raise ValueError(f'{display(path)}: ambiguous definition {focus_name}')
+            item = matches[0]
+            if item.get('incomplete'):
+                raise ValueError(f'{display(path)}: incomplete definition {focus_name}')
+            start, end = item['start'], item['end']
+            # Bound the worst case for matching highly repetitive source.
+            if end - start + 1 > 4096:
+                raise ValueError(f'{display(path)}: definition exceeds 4096 lines for --diff')
+            rows.append(dict(path=path, start=start, end=end, name=item['name'], lines=lines[start - 1:end]))
             continue
         chosen = set()
         for item in symbols:
@@ -774,6 +839,8 @@ def read_sources(args, plain_budget, candidates, git=None):
         if not focus and not save and not counting and len(rows) > args.limit + args.skip:
             break
     batch.flush()
+    if diff:
+        return focus_diff(args, rows)
     single = len(args.paths) == 1 and (git is not None or os.path.isfile(args.paths[0]))
     offset = 0 if focus else args.skip
     shown = rows[offset:offset + args.limit]

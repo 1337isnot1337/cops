@@ -69,8 +69,30 @@ def run(argv, *, check=True, timeout=30, cwd=None, input_bytes=None, binary=Fals
     return result
 
 
+@contextmanager
+def open_input(path):
+    """Read bytes, counting limits and offsets after gzip decompression."""
+    with path.open('rb') as raw:
+        if not path.name.lower().endswith('.gz'):
+            yield raw
+            return
+        try:
+            import gzip
+            import zlib
+        except ImportError:
+            raise CopsError('gzip input requires Python with zlib') from None
+        # GzipFile otherwise treats a zero-byte file as a valid empty log.
+        if not raw.peek(1):
+            raise CopsError(f'{path}: missing gzip header')
+        with gzip.GzipFile(fileobj=raw, mode='rb') as stream:
+            try:
+                yield stream
+            except (gzip.BadGzipFile, EOFError, zlib.error) as error:
+                raise CopsError(f'{path} byte {stream.tell()}: invalid gzip stream: {error}') from error
+
+
 def read_json(path, *, with_mtime=False):
-    with path.open('rb') as f:
+    with open_input(path) as f:
         data = f.read(MAX_JSON_BYTES + 1)
         stamp = os.fstat(f.fileno()).st_mtime if with_mtime else None
     if len(data) > MAX_JSON_BYTES:
@@ -150,7 +172,7 @@ def save_json(path, value, *, compressed=False):
 
 
 @contextmanager
-def new_artifact(prefix='text-'):
+def new_artifact(prefix='text-', *, suffix=None):
     from pathlib import Path
     import tempfile
     from cops_remote import private_dir
@@ -162,7 +184,7 @@ def new_artifact(prefix='text-'):
             raise CopsError('COPS_TEXT_GZIP requires Python with zlib') from None
     directory = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'cops/output'
     private_dir(directory)
-    fd, name = tempfile.mkstemp(prefix=prefix, suffix='.txt.gz' if compressed else '.txt', dir=directory)
+    fd, name = tempfile.mkstemp(prefix=prefix, suffix=suffix or ('.txt.gz' if compressed else '.txt'), dir=directory)
     try:
         with os.fdopen(fd, 'wb') as raw:
             if compressed:
@@ -972,7 +994,7 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'gh', 'issue', 'run'):
         from cops_github import add_github_parsers
         add_github_parsers(commands)
-    if command in (None, 'match', 'lines', 'fold', 'http'):
+    if command in (None, 'match', 'lines', 'fold', 'peek', 'http'):
         from cops_reads import add_reads
         add_reads(commands)
     if command in (None, 'paths', 'tree', 'checks', 'steps', 'workflows', 'body'):
@@ -998,7 +1020,7 @@ cops ssh HOST -- COMMAND ARG...''')
         output_flags(q); q.set_defaults(handler=shell_frame)
     if command in (None, 'files'):
         from cops_inspect import file_search, search_scope_options
-        q = commands.add_parser('files', help='first matching paths from rg --files')
+        q = commands.add_parser('files', help='matching paths (rg --files)')
         search_scope_options(q)
         q.add_argument('pattern', nargs='?', help='path regex, optional for glob or hidden traversal')
         q.add_argument('paths', nargs='*', metavar='DIR')
@@ -1014,9 +1036,12 @@ cops ssh HOST -- COMMAND ARG...''')
         q = commands.add_parser('pytest', help='compact pytest report')
         q.add_argument('pytest_args', nargs=argparse.REMAINDER, metavar='PYTEST_ARG')
         q.set_defaults(handler=pytest_command)
+    if command in (None, 'verify'):
+        from cops_verify import add_verify
+        add_verify(commands)
     if command in (None, 'ssh'):
         from cops_remote import ssh_run
-        ssh = commands.add_parser('ssh', help='run commands/scripts over shared SSH')
+        ssh = commands.add_parser('ssh', help='shared SSH commands')
         ssh.add_argument('host'); ssh.add_argument('--cwd', help='remote working directory')
         ssh.add_argument('--script', metavar='FILE', help='local Bash script, or - for stdin; otherwise use -- COMMAND ARG...')
         ssh.add_argument('--timeout', type=positive_float, default=60)
@@ -1025,7 +1050,7 @@ cops ssh HOST -- COMMAND ARG...''')
         ssh.add_argument('--chars', type=positive_int, default=4000, help='preview bytes per stdout/stderr stream (default: 4000)')
         output_flags(ssh); ssh.set_defaults(handler=ssh_run)
     if command in (None, 'job'):
-        job = commands.add_parser('job', help='job status and progress watching')
+        job = commands.add_parser('job', help='status and progress')
         sub = job.add_subparsers(required=True)
         for name, handler in [('status', job_status), ('watch', job_watch)]:
             q = sub.add_parser(name, help='one snapshot' if name == 'status' else 'poll internally; print meaningful changes')
@@ -1038,7 +1063,7 @@ cops ssh HOST -- COMMAND ARG...''')
             remote_flags(q, timeout=name != 'watch')
             output_flags(q); q.set_defaults(handler=handler)
     if command in (None, 'discussion'):
-        discussion = commands.add_parser('discussion', help='GitHub Discussion comments and cursors')
+        discussion = commands.add_parser('discussion', help='GitHub comments and cursors')
         q = discussion.add_subparsers(required=True).add_parser('read')
         q.add_argument('repo', metavar='OWNER/REPO'); q.add_argument('number', type=positive_int)
         group = q.add_mutually_exclusive_group()
@@ -1052,7 +1077,7 @@ cops ssh HOST -- COMMAND ARG...''')
         from cops_local_reads import add_repo_shortcuts
         from cops_reads import add_repo_reads
         from cops_review import add_review
-        repo = commands.add_parser('repo', help='Git branch, changes, worktrees and diff checks')
+        repo = commands.add_parser('repo', help='branches, worktrees and diffs')
         sub = repo.add_subparsers(required=True)
         add_repo_reads(sub)
         add_repo_shortcuts(sub)
@@ -1081,7 +1106,7 @@ cops ssh HOST -- COMMAND ARG...''')
         from cops_brief import add_task_brief
         add_task_brief(sub)
     if command in (None, 'context'):
-        context = commands.add_parser('context', help='find passages in notes/memory')
+        context = commands.add_parser('context', help='search notes and memory')
         q = context.add_subparsers(required=True).add_parser('search', description='Literal, case-insensitive words; all words must occur in the same paragraph.')
         q.add_argument('terms', nargs='+')
         q.add_argument('--dir', dest='directory', type=Path,
@@ -1095,7 +1120,7 @@ cops ssh HOST -- COMMAND ARG...''')
         q.add_argument('-n', '--limit', type=positive_int, default=5); q.add_argument('-c', '--chars', type=positive_int, default=1200)
         output_flags(q); q.set_defaults(handler=context_search)
     if command in (None, 'json'):
-        js = commands.add_parser('json', help='select JSON fields')
+        js = commands.add_parser('json', help='JSON fields and tables')
         from cops_tables import add_tables
         sub = js.add_subparsers(required=True)
         q = sub.add_parser('get')
@@ -1145,7 +1170,7 @@ cops ssh HOST -- COMMAND ARG...''')
         remote_flags(q); output_flags(q); q.set_defaults(handler=service_inspect)
     if command in (None, 'disk'):
         from cops_inspect import disk_inspect
-        disk = commands.add_parser('disk', help='filesystem usage and largest entries')
+        disk = commands.add_parser('disk', help='space and largest entries')
         q = disk.add_subparsers(required=True).add_parser('inspect')
         q.add_argument('path', nargs='?', default='.')
         q.add_argument('-n', '--limit', type=positive_int, default=20)
@@ -1155,7 +1180,7 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'pr'):
         from cops_github import add_pr_reads
         from cops_inspect import pr_inspect
-        pr = commands.add_parser('pr', help='PR head, checks, reviews and changes')
+        pr = commands.add_parser('pr', help='head, checks, reviews and changes')
         sub = pr.add_subparsers(required=True)
         add_pr_reads(sub)
         q = sub.add_parser('inspect')
@@ -1163,7 +1188,7 @@ cops ssh HOST -- COMMAND ARG...''')
         q.add_argument('--limit', type=positive_int, default=20); q.add_argument('--timeout', type=positive_float, default=30)
         output_flags(q); q.set_defaults(handler=pr_inspect)
     if command in (None, 'check'):
-        q = commands.add_parser('check', help='local regression tests; short result + log')
+        q = commands.add_parser('check', help='run local tests and save log')
         q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
         output_flags(q); q.set_defaults(handler=self_check)
     return p
@@ -1173,7 +1198,7 @@ def root_help(choices):
     from cops_codes import JSON_OFFSET
     return '\n'.join((
         ' '.join(choices),
-        '10 -C2 search | 28 outline | 29 NAME definitions + refs | 51 -p Git review | 113 Markdown | 114 FILE:LINES | 115/116/117 JSON | 125 line counts | 126 file info',
+        '10 -C2 search | 28 outline | 29 NAME definitions + refs | 51 -p Git review | 53 quiet check | 113 Markdown | 114 FILE:LINES | 115-118 JSON | 119 head + tail | 125 line counts | 126 file info',
         'cops GROUP lists subcommands',
         '8 KEY... or cops q KEY... finds signatures. Add -o for options. 8 -f 29 refs explains a flag',
         f'cops q ID [ID ...] shows options. ID+{JSON_OFFSET} selects JSON',
@@ -1237,6 +1262,10 @@ def main(argv=None):
         return run(argv[2 if json_mode else 1:], json_mode)
     first = argv[1:2] if argv[:1] == ['--json'] else argv[:1]
     p = parser(first[0] if first else None)
+    # On 3.11 even the root parser looks for ambiguous options in the child's
+    # literal argv. A global --save can also precede the named command.
+    if first == ['verify'] or (first and first[0].startswith('--save') and 'verify' in argv):
+        p.allow_abbrev = False
     if command_index(p, argv):
         return 0
     args, extra = p.parse_known_args(argv)

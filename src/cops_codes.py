@@ -22,13 +22,15 @@ GROUPS = (
     (10, '', 'match lines paths tree checks steps workflows body where at tb files ssh check'),
     (30, 'repo', 'lines last changed root branch upstream origin sha count tree-files commit-files divergence history untracked refs tracked-count trees tip contains inspect check review'),
     (52, 'repo', 'brief'),
+    (53, '', 'verify'),
     (60, 'gh', 'commit-files dir file default name comment workflows rate view'),
     (70, 'issue', 'body title state labels assignees dates recent list comments inspect'),
     (80, 'run', 'status steps latest jobs list inspect watch'),
     (90, 'pr', 'body head branches files reviews checks find-head list state merge-sha inspect'),
     (110, 'text', 'headings defs lean section'),
     (114, '', 'windows'),
-    (115, 'json', 'shape rows tally'),
+    (115, 'json', 'shape rows tally stats'),
+    (119, '', 'peek'),
     (120, 'fs', 'count latest hash mode size lines info'),
     (130, 'process', 'cwd exe usage inspect'),
     (140, 'service', 'pid active enabled props state log timers inspect'),
@@ -81,6 +83,7 @@ def command_ids(args):
 
 # Query words agents use before they know the CLI spelling.
 SEARCH_HINTS = {
+    53: 'run command test build check exit status failure log quiet tail',
     52: 'task prompt source files implementation documentation tests project context',
     4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
     7: 'filesystem disk free space capacity usage du df',
@@ -91,7 +94,7 @@ SEARCH_HINTS = {
     21: 'locate find files search filenames glob count paths page',
     27: 'python source code method definition git revision index',
     28: 'source code map methods functions classes symbols signatures api locations ranges count git revision index',
-    29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index',
+    29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff',
     30: 'git committed file lines range bytes',
     37: 'git resolve multiple revisions commits full hashes object ids',
     42: 'git log history commits hashes',
@@ -103,10 +106,12 @@ SEARCH_HINTS = {
     85: 'github actions run jobs steps summary failures inspect brief',
     86: 'github actions run watch changes jobs steps failures brief',
     113: 'markdown md outline headings chapters section contents',
-    114: 'source code read multiple files locations ranges lines snippets context batch enclosing function method class scope git windows revision index bare head tail first last',
+    114: 'source code read multiple files locations ranges lines snippets context batch enclosing function method class scope git windows revision index bare head tail first last clip width',
     115: 'inspect json schema keys fields length structure',
     116: 'select records json lines jsonl ndjson table head tail filter columns count',
     117: 'count frequency histogram aggregate group by top values log records jsonl ndjson filters',
+    118: 'sum minimum maximum totals group numeric columns JSONL tokens costs',
+    119: 'peek first last head tail cut logs sample long lines stdin pipe preview files gzip',
     121: 'newest recently changed modified files mtime timestamps size mode permissions hidden dotfiles',
     125: 'wc line counts files',
     126: 'stat file metadata batch mtime timestamps permissions mode size bytes lines sha256 checksum hash symlink',
@@ -168,6 +173,8 @@ def signature(shown, command, leaf, options):
     usage = fmt.format_help().strip()
     if command == ('ssh',):
         usage += ' [-- COMMAND ARG...]'
+    elif command == ('verify',):
+        usage = usage.removesuffix('...') + 'COMMAND [ARG...]'
     return usage + ' # ' + ' '.join(command)
 
 
@@ -269,10 +276,10 @@ def add_code_parsers(commands):
     q.add_argument('-n', '--limit', type=positive_int, default=8)
     output_flags(q)
     q.set_defaults(handler=lambda args: query_commands(args, commands))
-    lookup = commands.add_parser('id', help='look up a numeric command ID (add 500 for JSON)')
+    lookup = commands.add_parser('id', help='look up command IDs')
     lookup.add_argument('words', nargs=argparse.REMAINDER)
     lookup.set_defaults(handler=command_ids)
-    install = commands.add_parser('link', help='install c and numeric command symlinks in DIR')
+    install = commands.add_parser('link', help='link c and numeric IDs')
     install.add_argument('directory', metavar='DIR', type=Path)
     install.add_argument('--native', action='store_true', help='use the compiled C executable')
     install.set_defaults(handler=install_links)

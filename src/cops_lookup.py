@@ -35,6 +35,8 @@ def add_lookups(commands):
                    help='line numbers, ranges or the last N lines, for example main.py:12,40-46 log:1-3,-5')
     p.add_argument('-G', '--git', action='store_true',
                    help='also accept REV:FILE:LINES and :FILE:LINES (index) alongside local files')
+    p.add_argument('-W', '--width', type=positive_int, metavar='N',
+                   help='clip text lines after N characters, preserving full lines in JSON and --save')
     size = p.add_mutually_exclusive_group()
     size.add_argument('-C', '--context', type=int, metavar='N',
                       help='lines on each side (default 2, use -C0 for exact ranges)')
@@ -252,8 +254,8 @@ class GitBlobs:
             raise CopsError('Git object changed during read')
         return self
 
-    def readline(self):
-        line = self.output.readline(self.left)
+    def readline(self, limit=None):
+        line = self.output.readline(self.left if limit is None else min(limit, self.left))
         if self.left and not line:
             raise EOFError
         self.left -= len(line)
@@ -289,6 +291,8 @@ class GitBlobs:
 
 
 def windows(args):
+    if args.width and args.scope:
+        raise CopsError('choose --width or enclosing declarations')
     if args.context is None:
         args.context = 0 if args.bare or args.preview else 2
     if args.context < 0:
@@ -339,13 +343,14 @@ def preview_spans(spans, limit, gaps):
 
 
 def read_windows(args, grouped, git=None):
-    from cops_reads import seek_tail, skip_line_blocks
+    from cops_reads import clip_line, line_prefix, seek_tail, skip_line_blocks
     if git:
         from cops_symbol import is_git_path
     if args.scope:
         from cops_source import scope_windows
         return scope_windows(args, {str(p): ranges for p, ranges in grouped.items()}, git=git.source if git else None)
     blocks, lines, errors = [], [], []
+    bounded = args.width and not (getattr(args, 'json', False) or getattr(args, 'save', None))
     full = [] if args.preview and getattr(args, 'save', None) else None
     for path, ranges in grouped.items():
         spans = []
@@ -375,6 +380,7 @@ def read_windows(args, grouped, git=None):
         selected = []
         number = truncated_end = 0
         with stream:
+            read = (lambda: line_prefix(stream, args.width)) if bounded else stream.readline
             # Resolve a local tail before splitting so even overlapping previews
             # can skip the middle. Git and pipes need a single forward pass.
             if args.preview and full is None and tail and stream is not git and stream.seekable():
@@ -398,7 +404,7 @@ def read_windows(args, grouped, git=None):
                     number += skip_line_blocks(stream, first - number - 1)
                 rows = []
                 while number < last:
-                    raw = stream.readline()
+                    raw = read()
                     if not raw:
                         break
                     number += 1
@@ -425,7 +431,7 @@ def read_windows(args, grouped, git=None):
                             number = skipped
                     elif start:
                         stream.seek(start)
-                for raw in iter(stream.readline, b''):
+                for raw in iter(read, b''):
                     recent.append(raw)
                     number += 1
         if recent:
@@ -456,7 +462,7 @@ def read_windows(args, grouped, git=None):
                 if len(grouped) > 1 and i == 0:
                     lines.append(display(str(path)))
                 lines.append(f'@@{first}-{last}')
-            lines.extend(rows)
+            lines.extend((clip_line(row, args.width) for row in rows) if args.width else rows)
             blocks.append(dict(path=str(path), first=first, last=last, lines=rows))
             if first in gaps:
                 start, stop = gaps[first]
