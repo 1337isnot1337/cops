@@ -14,10 +14,21 @@ import sys
 
 from cops import (CopsError, emit, emit_search, gzip_input, open_input, output_flags, page_number, positive_float,
                   positive_int, run, skip_line_blocks, slice_lines)
-from cops_inspect import path_preview, search_scope_args, search_scope_options
+
+
+def add_peek(commands):
+    p = commands.add_parser('peek', help='head and tail of files or stdin')
+    p.add_argument('files', nargs='*', metavar='FILE', help='files (.gz accepted), default stdin')
+    p.add_argument('-n', '--head', type=page_number, default=3, metavar='N', help='first N lines (default 3)')
+    p.add_argument('-t', '--tail', type=page_number, default=3, metavar='N', help='last N lines (default 3)')
+    p.add_argument('-W', '--width', type=positive_int, default=160, metavar='N',
+                   help='clip text lines after N characters (default 160), JSON retains selected lines')
+    output_flags(p)
+    p.set_defaults(handler=peek)
 
 
 def add_reads(commands):
+    from cops_inspect import search_scope_options
     p = commands.add_parser('match', help='matches by path')
     p.add_argument('pattern', help='ripgrep search pattern')
     p.add_argument('-F', '--fixed-strings', action='store_true', help='search for literal text')
@@ -53,14 +64,7 @@ def add_reads(commands):
     p.add_argument('-t', '--tail', type=positive_int, metavar='N', help='read the last N lines, in file order')
     line_options(p)
     p.set_defaults(handler=file_lines)
-    p = commands.add_parser('peek', help='head and tail of files or stdin')
-    p.add_argument('files', nargs='*', metavar='FILE', help='files (.gz accepted), default stdin')
-    p.add_argument('-n', '--head', type=page_number, default=3, metavar='N', help='first N lines (default 3)')
-    p.add_argument('-t', '--tail', type=page_number, default=3, metavar='N', help='last N lines (default 3)')
-    p.add_argument('-W', '--width', type=positive_int, default=160, metavar='N',
-                   help='clip text lines after N characters (default 160), JSON retains selected lines')
-    output_flags(p)
-    p.set_defaults(handler=peek)
+    add_peek(commands)
     p = commands.add_parser('fold', help='fold repeated log lines')
     p.add_argument('file', metavar='FILE')
     p.add_argument('ranges', nargs='*', metavar='N[-M]', type=line_range)
@@ -136,15 +140,54 @@ def clip_line(text, width):
     return text[:width] + '…'
 
 
-def peek_file(args, path, source, *, errors='surrogateescape'):
-    # A pipe or gzip member needs one forward pass. For regular files count
-    # the gap in blocks, so we don't decode (or allocate) every skipped row.
+def stream_edges(blocks, head, tail, width=None):
+    """Keep the ends of a pipe or compressed stream. Count the gap in blocks."""
+    first, last = [], deque(maxlen=min(tail, sys.maxsize))
+    limit = sys.maxsize if width is None else 4 * (width + 1)
+    pending = bytearray()
+    total = 0
+    for block in blocks:
+        start = 0
+        # Long log records often fill whole blocks without a newline.
+        lines = block.count(b'\n') if b'\n' in block else 0
+        total += lines
+        while lines:
+            if len(first) == head and lines > tail:
+                # Only the final tail complete rows can survive this block.
+                end = len(block)
+                for _ in range(tail + 1):
+                    end = block.rfind(b'\n', 0, end)
+                start = end + 1
+                pending.clear()
+                lines = tail
+                continue
+            end = block.index(b'\n', start) + 1
+            row = bytes(pending) + block[start:min(end, start + limit - len(pending))]
+            (first if len(first) < head else last).append(row)
+            pending.clear()
+            start = end
+            lines -= 1
+        # A partial row can span any number of blocks. With no tail we
+        # only need to know whether the stream ended mid-row.
+        if not tail and len(first) == head:
+            limit = 1
+        pending.extend(block[start:start + limit - len(pending)])
+    if pending:
+        total += 1
+        (first if len(first) < head else last).append(bytes(pending))
+    return total, first, last
+
+
+def peek_file(args, path, source):
     full = getattr(args, 'json', False) or getattr(args, 'save', None)
-    read = source.readline if full else lambda: line_prefix(source, args.width)
-    first = list(islice(iter(read, b''), min(args.head, sys.maxsize)))
-    last = deque(maxlen=min(args.tail, sys.maxsize))
-    total = len(first)
-    if path and source.seekable() and not path.name.lower().endswith('.gz'):
+    if not path or not source.seekable() or path.name.lower().endswith('.gz'):
+        blocks = iter(lambda: source.read(65536), b'')
+        total, first, last = stream_edges(blocks, args.head, args.tail, None if full else args.width)
+    else:
+        read = source.readline if full else lambda: line_prefix(source, args.width)
+        first = list(islice(iter(read, b''), min(args.head, sys.maxsize)))
+        last = deque(maxlen=min(args.tail, sys.maxsize))
+        total = len(first)
         if args.tail:
             start = source.tell()
             skipped = seek_tail(source, args.tail, True)
@@ -154,12 +197,12 @@ def peek_file(args, path, source, *, errors='surrogateescape'):
                 source.seek(start)
         else:
             total += skip_line_blocks(source, sys.maxsize)
-    for row in iter(read, b''):
-        last.append(row)
-        total += 1
+        for row in iter(read, b''):
+            last.append(row)
+            total += 1
 
     def decode(rows):
-        return [row.removesuffix(b'\n').decode('utf-8', errors) for row in rows]
+        return [row.removesuffix(b'\n').decode('utf-8', 'surrogateescape') for row in rows]
 
     return dict(path=str(path) if path else '-', total=total, omitted=total - len(first) - len(last),
                 head=decode(first), tail=decode(last))
@@ -167,7 +210,6 @@ def peek_file(args, path, source, *, errors='surrogateescape'):
 
 def peek(args):
     from cops import check_search_output
-    from cops_lookup import display
     paths = [Path(name).expanduser() for name in args.files]
     check_search_output(args, paths, '', True)
     files, lines = [], []
@@ -180,6 +222,7 @@ def peek(args):
             files.append(peek_file(args, path, source))
     for item in files:
         if len(files) > 1:
+            from cops_lookup import display
             lines.append(display(item['path']))
         lines.extend(clip_line(row, args.width) for row in item['head'])
         if item['omitted']:
@@ -514,6 +557,7 @@ def directory_total(records):
 
 
 def text_match(args, *, json_records=False):
+    from cops_inspect import path_preview, search_scope_args
     from contextlib import nullcontext
     import tempfile
     paths_only = getattr(args, 'files_with_matches', False)

@@ -14,11 +14,17 @@ def add_verify(commands):
     view.add_argument('-n', '--tail', type=page_number, metavar='N',
                       help='last lines to show, up to 4096 bytes (default 8 on failure, 0 on success)')
     view.add_argument('-p', '--peek', action='store_true',
-                      help='show first and last 3 lines up to 160 characters, keep log if shortened')
+                      help='show first and last 3 lines up to 160 characters, keep log if shortened or undecodable')
     output_flags(parser)
     parser.add_argument('argv', nargs=argparse.REMAINDER, metavar='COMMAND',
                         help='program and literal arguments, no shell or stdin. Put COPS flags first')
     parser.set_defaults(handler=verify)
+
+
+def archive_blocks(stream, archive):
+    while block := stream.read(65536):
+        archive.write(block)
+        yield block
 
 
 def verify(args):
@@ -32,28 +38,35 @@ def verify(args):
 
     # Only large compressed logs spill to disk. A successful check normally
     # leaves no file, and failures never require re-running a command.
-    tail, size, path = b'', 0, None
+    tail, path = b'', None
     with tempfile.SpooledTemporaryFile(max_size=262144) as spool:
         with gzip.GzipFile(fileobj=spool, mode='wb', compresslevel=1, mtime=0) as archive:
             with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT) as child:
-                while block := child.stdout.read(65536):
-                    size += len(block)
-                    if not args.peek:
+                blocks = archive_blocks(child.stdout, archive)
+                if args.peek:
+                    from cops_reads import clip_line, stream_edges
+                    total, first, last = stream_edges(blocks, 3, 3, 160)
+                else:
+                    for block in blocks:
                         tail = (tail + block[-4096:])[-4096:]
-                    archive.write(block)
+                size = archive.tell()
         status = child.returncode
         if args.peek:
-            from cops_reads import clip_line, peek_file
-            spool.seek(0)
-            opts = argparse.Namespace(head=3, tail=3, width=160)
-            with gzip.GzipFile(fileobj=spool, mode='rb') as source:
-                page = peek_file(opts, None, source, errors='replace')
-            omitted = page['omitted']
-            rows = [row.removesuffix('\r') for row in page['head'] + page['tail']]
-            clipped = bool(omitted) or any(len(row) > opts.width for row in rows)
-            shown = [clip_line(row, opts.width) for row in rows]
-            head, preview = shown[:opts.head], shown[opts.head:]
+            omitted = total - len(first) - len(last)
+            clipped = bool(omitted)
+            shown = []
+            for raw in [*first, *last]:
+                row = raw.removesuffix(b'\n')
+                text = row.decode('utf-8', 'replace')
+                # CRLF is a line ending. A bare CR or replaced byte is
+                # information the displayed text cannot reproduce.
+                if raw.endswith(b'\r') or text.encode() != row:
+                    clipped = True
+                text = text.removesuffix('\r')
+                clipped |= len(text) > 160
+                shown.append(clip_line(text, 160))
+            head, preview = shown[:3], shown[3:]
         else:
             limit = args.tail if args.tail is not None else (8 if status else 0)
             lines = tail.decode('utf-8', 'replace').splitlines()

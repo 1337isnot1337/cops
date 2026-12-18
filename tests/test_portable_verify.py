@@ -91,6 +91,21 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(gzip.decompress(Path(result['log']).read_bytes()), b'bad\xff\n')
         self.invoke('53', '-p', '-n1', sys.executable, '-c', 'pass', status=2)
 
+    def test_peek_retains_lossy_success_without_confusing_a_real_replacement_character(self):
+        for raw, shown, keep in [(b'bad\xff\n', 'bad\ufffd', True),
+                                 (b'progress\r', 'progress', True),
+                                 (b'good\r\n', 'good', False),
+                                 ('bad\ufffd\n'.encode(), 'bad\ufffd', False)]:
+            with self.subTest(raw=raw):
+                script = f'import os; os.write(1, {raw!r})'
+                result = json.loads(self.invoke('553', '-p', sys.executable, '-c', script).stdout)
+                self.assertEqual(result['head'], [shown])
+                self.assertEqual(result['truncated'], keep)
+                if keep:
+                    self.assertEqual(gzip.decompress(Path(result['log']).read_bytes()), raw)
+                else:
+                    self.assertIsNone(result['log'])
+
     def test_global_save_leaves_child_options_literal(self):
         child = self.invoke('--save', 'receipt', 'verify', '-n1', sys.executable, '-c',
                             'import sys; print(sys.argv[1])', '--sav')

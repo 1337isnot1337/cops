@@ -1001,7 +1001,10 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'gh', 'issue', 'run'):
         from cops_github import add_github_parsers
         add_github_parsers(commands)
-    if command in (None, 'match', 'lines', 'fold', 'peek', 'http'):
+    if command == 'peek':
+        from cops_reads import add_peek
+        add_peek(commands)
+    elif command in (None, 'match', 'lines', 'fold', 'http'):
         from cops_reads import add_reads
         add_reads(commands)
     if command in (None, 'paths', 'tree', 'checks', 'steps', 'workflows', 'body'):
