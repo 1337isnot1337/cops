@@ -274,7 +274,16 @@ Joining adjacent inferred Python definitions saved the other 47 tokens. In Click
 
 ### Cost of repeating a rejected edit
 
-The second Click response changed the guide and tests, but repeated the same four implementation sections. We replaced those four sections with [explicit reuse instructions](../docs/checked-tasks.md#reuse-a-file-edit-on-a-retry) and applied the proposal to the original files. All six resulting files matched the graded submission byte for byte. The retry response fell from 5,574 to 3,194 `o200k_base` tokens (42.7%) and from 5,545 to 3,178 `cl100k_base` tokens. The additional retry instruction used 20 tokens in isolation on each tokenizer. The first request is unchanged. This replay measures the response text. It cannot predict whether a worker will choose reuse or what its reasoning and tool calls will cost.
+The original Click retry changed the guide and tests, repeating four implementation sections. In the smaller-prompt trial only the guide changed. Both workers had copied a blank line after the guide from the prompt. The actual file ended after the last paragraph.
+
+We replaced unchanged sections with [explicit reuse instructions](../docs/checked-tasks.md#reuse-a-file-edit-on-a-retry) and applied each corrected proposal to the original files. All six files in each replay matched the graded submission byte for byte.
+
+| Click retry | Reused sections | `o200k_base` reply | `cl100k_base` reply |
+| --- | ---: | ---: | ---: |
+| Original automatic selection | 4 of 6 | 5,574 → 3,194 | 5,545 → 3,178 |
+| Smaller prompt | 5 of 6 | 3,975 → 497 | 3,955 → 497 |
+
+These are reply text savings. The additional instruction used 20 tokens in isolation on each tokenizer. It appears only on an eligible retry. The actual workers used the older helper and paid for the full replies. Their reported costs include reasoning and tool calls.
 
 To repeat the [token count](results/retry-tokens.json) on saved UTF-8 replies, run `python benchmarks/patch_tokens.py --retry-of rejected.txt corrected.txt`. The script verifies that expansion reproduces exactly the same decoded proposal. It does not apply the edits.
 

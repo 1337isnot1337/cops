@@ -144,3 +144,21 @@ Elapsed time here includes grading. Exclude the initial proposal and
 the first failed check from both sides. These four runs measure one
 failure and do not change either long-workflow total. The plan SHA-256
 is `2535450259605ff612c5ac0a813f8de26bbfede38c1ae9b5a8eb5c0b7dcdb2a4`.
+
+## Repeating Click after removing blank lines
+
+Both the original automatic selector and the smaller prompt produced
+one rejected Click patch. Each worker treated an empty line between
+files in the prompt as a line from the guide. We chose this issue for
+two more runs because it failed twice.
+
+Use [dd4487e](https://github.com/1337isnot1337/cops/tree/dd4487e3db37f789295fe0fc896ed049b0959466)
+with the same Click checkout, task, caller checks, grader and two-attempt
+limit as the smaller-prompt runs. The next file header now starts
+immediately after the guide. The newer selector also joins adjacent
+definitions and the helper can reuse named edits on a retry.
+
+Compare both runs with the two previous smaller prompts. Report every
+attempt, including rejected patches. This is a repeat on a known failure.
+It contributes no additional pairs to either comparison against shell.
+The plan SHA-256 is `79fe36ccb572dcec70ba8a16f169189588d8d3107b1828e8a5a1aaecad812ea8`.
