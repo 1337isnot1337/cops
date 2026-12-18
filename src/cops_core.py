@@ -1004,7 +1004,7 @@ cops ssh HOST -- COMMAND ARG...''')
     if command == 'peek':
         from cops_reads import add_peek
         add_peek(commands)
-    elif command in (None, 'match', 'lines', 'fold', 'http'):
+    elif command in (None, 'match', 'hits', 'lines', 'fold', 'http'):
         from cops_reads import add_reads
         add_reads(commands)
     if command in (None, 'paths', 'tree', 'checks', 'steps', 'workflows', 'body'):

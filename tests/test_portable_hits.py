@@ -1,0 +1,115 @@
+"""Each literal gets an independent count and sample, even when ranges overlap."""
+import gzip
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class HitsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.payload = b'red red\r\nred green\nredder\nblue green'
+        (self.root / 'a').write_bytes(self.payload)
+        (self.root / 'b').write_bytes(b'green\nblue\nred\n')
+
+    def invoke(self, *args, status=0, data=b'', batch=False, env=None):
+        script = ROOT / ('tools/read_batch.py' if batch else 'cops.py')
+        run = subprocess.run([sys.executable, '-S', script, *args], cwd=self.root, input=data,
+                             capture_output=True, timeout=20, env=env)
+        self.assertEqual(run.returncode, status, (run.stdout, run.stderr))
+        self.assertNotIn(b'Traceback', run.stderr)
+        if status != 2:
+            self.assertEqual(run.stderr, b'')
+        return run.stdout.decode().replace('\r\n', '\n')
+
+    def test_late_terms_overlap_and_missing(self):
+        self.assertEqual(self.invoke('54', 'red,blue,green,none,red', 'a'),
+                         'red=3 blue=1 green=2 none=0\n1:red red\n2:red green\n4:blue green\n')
+        self.assertEqual(self.invoke('54', 'red,redder,re,green,blue', 'a', '-n2'),
+                         'red=3 redder=1 re=4 green=2 blue=1\n1:red red\n2:red green\n3:redder\n4:blue green\n')
+        self.assertEqual(self.invoke('54', 'none,missing', 'a', status=1), 'none=0 missing=0\n')
+        self.assertEqual(self.invoke('54', '-n0', 'red,none', 'a', 'b'), 'red=4 none=0\n')
+
+    def test_last_across_files_and_grouped_locations(self):
+        self.assertEqual(self.invoke('hits', '-t', 'red,blue,green', 'a', 'b'),
+                         'red=4 blue=2 green=3\nb\n1:green\n2:blue\n3:red\n')
+        self.assertEqual(self.invoke('54', '-tln2', 'red,green', 'a', 'b'),
+                         'red=4 green=3\na:3,4\nb:1,3\n')
+
+    def test_gzip_stdin_unicode_and_literals(self):
+        lines = 'Straße\nSTRASSE\nx.y\n[ok]\nxyz\n'.encode()
+        (self.root / 'z.gz').write_bytes(gzip.compress(lines))
+        env = dict(os.environ, PATH='')
+        expected = 'strasse=2 x.y=1 [ok]=1\n1:Straße\n3:x.y\n4:[ok]\n'
+        for name in ('z.gz', '-'):
+            self.assertEqual(self.invoke('54', '-i', 'strasse,x.y,[ok]', name, data=lines, env=env), expected)
+        self.assertEqual(self.invoke('54', '--', '-x', '-', data=b'--x'), '-x=1\n1:--x\n')
+
+    def test_only_examples_in_json_and_full_save(self):
+        sample = json.loads(self.invoke('554', 'red,green', 'a', '--save-gz', 'r.gz'))
+        self.assertEqual(sample['counts'], {'red': 3, 'green': 2})
+        self.assertEqual(sample['matches'], [{'path': 'a', 'line': 1, 'text': 'red red'},
+                                              {'path': 'a', 'line': 2, 'text': 'red green'}])
+        saved = json.loads(gzip.decompress((self.root / 'r.gz').read_bytes()))
+        self.assertEqual([m['line'] for m in saved['matches']], [1, 2, 3, 4])
+        self.assertEqual(saved['counts'], sample['counts'])
+        self.assertEqual(json.loads(self.invoke('554', '-n0', 'green', 'a'))['matches'], [])
+
+    def test_validation_and_failure_never_overwrite_sources(self):
+        for args in (('red,,green', 'a'), ('red,', 'a'), ('red', 'a', '-'), ('red', 'a', 'missing'),
+                     ('red', 'a', '--save', 'a'), ('red', 'a', '--save-gz', 'a'), ('-n-1', 'red', 'a')):
+            self.invoke('54', *args, status=2)
+        self.assertEqual((self.root / 'a').read_bytes(), self.payload)
+        (self.root / 'bad.gz').write_bytes(b'broken')
+        self.invoke('54', 'red', 'bad.gz', status=2)
+
+    def test_large_stream_and_saved_locations(self):
+        # Finish a term split across the first block. The final line has no LF.
+        first = b'x\n' * 32767
+        body = first + b'alpha\r\nbeta alpha\n' + b'beta\n' * 21000 + b'omega alpha'
+        (self.root / 'log').write_bytes(body)
+        (self.root / 'other').write_bytes(b'alpha\n')
+        result = json.loads(self.invoke('554', '-lt', 'alpha,beta,omega', 'log', 'other', '--save', 'saved'))
+        self.assertEqual(result['counts'], {'alpha': 4, 'beta': 21001, 'omega': 1})
+        self.assertEqual(result['locations'], [{'path': 'log', 'lines': [53769, 53770]},
+                                               {'path': 'other', 'lines': [1]}])
+        complete = json.loads((self.root / 'saved').read_bytes())
+        self.assertEqual(complete['locations'], [{'path': 'log', 'lines': list(range(32768, 53771))},
+                                                 {'path': 'other', 'lines': [1]}])
+        self.invoke('54', '-l', 'absent', 'log', '--save', 'saved', status=1)
+        self.assertEqual(json.loads((self.root / 'saved').read_bytes()),
+                         {'counts': {'absent': 0}, 'locations': []})
+
+    def test_late_error_preserves_save_target(self):
+        (self.root / 'dest').write_bytes(b'existing')
+        (self.root / 'bad.gz').write_bytes(gzip.compress(b'red\n' * 20000)[:-4])
+        self.invoke('54', '-n0', 'red', 'a', 'bad.gz', '--save', 'dest', status=2)
+        self.assertEqual((self.root / 'dest').read_bytes(), b'existing')
+        self.assertFalse(list(self.root.glob('.dest.*')))
+
+    def test_batch_does_not_consume_stdin(self):
+        self.assertEqual(self.invoke('54', '-n0', 'red', 'a', '::', '54', '-n0', 'green', 'b', batch=True),
+                         'red=3\ngreen=1\n')
+        self.invoke('54', 'x', '-', data=b'x', status=2, batch=True)
+
+    @unittest.skipUnless(shutil.which('rg'), 'directory search needs ripgrep')
+    def test_directory_ignores_binary_and_orders_files(self):
+        (self.root / '.ignored').write_bytes(b'red')
+        (self.root / 'binary').write_bytes(b'red\x00\n')
+        (self.root / '.ignore').write_text('b\n')
+        found = json.loads(self.invoke('554', 'red,green'))
+        self.assertEqual(found['counts'], {'red': 3, 'green': 2})
+        self.assertEqual([Path(row['path']).name for row in found['matches']], ['a', 'a'])
+        self.assertEqual(self.invoke('54', '-n0', '--hidden', 'red', '.'), 'red=4\n')
+        self.assertEqual(self.invoke('54', '-n0', '-g', 'b', 'green', '.'), 'green=1\n')
+        self.invoke('54', 'red', '.', '--save', 'a', status=2)
+        self.assertEqual((self.root / 'a').read_bytes(), self.payload)

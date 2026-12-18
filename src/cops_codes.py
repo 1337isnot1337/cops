@@ -22,7 +22,7 @@ GROUPS = (
     (10, '', 'match lines paths tree checks steps workflows body where at tb files ssh check'),
     (30, 'repo', 'lines last changed root branch upstream origin sha count tree-files commit-files divergence history untracked refs tracked-count trees tip contains inspect check review'),
     (52, 'repo', 'brief'),
-    (53, '', 'verify'),
+    (53, '', 'verify hits'),
     (60, 'gh', 'commit-files dir file default name comment workflows rate view'),
     (70, 'issue', 'body title state labels assignees dates recent list comments inspect'),
     (80, 'run', 'status steps latest jobs list inspect watch'),
@@ -83,6 +83,7 @@ def command_ids(args):
 
 # Query words agents use before they know the CLI spelling.
 SEARCH_HINTS = {
+    54: 'search multiple literal terms counts samples examples each first last matching lines files logs gzip pipe',
     53: 'run command test build check exit status failure log quiet tail peek preview',
     52: 'task prompt source files implementation documentation tests project context',
     4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
@@ -94,7 +95,7 @@ SEARCH_HINTS = {
     21: 'locate find files search filenames glob count paths page',
     27: 'python source code method definition git revision index',
     28: 'source code map methods functions classes symbols signatures api locations ranges count git revision index',
-    29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff',
+    29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff grep lines',
     30: 'git committed file lines range bytes',
     37: 'git resolve multiple revisions commits full hashes object ids',
     42: 'git log history commits hashes',

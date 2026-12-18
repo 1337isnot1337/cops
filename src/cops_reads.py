@@ -59,6 +59,17 @@ def add_reads(commands):
                    help='maximum matching lines (default 20, 0 for count only)')
     output_flags(p)
     p.set_defaults(handler=text_match)
+    p = commands.add_parser('hits', help='counts and examples for each literal')
+    p.add_argument('terms', metavar='TERM[,TERM...]', help='comma-separated literal strings')
+    p.add_argument('paths', nargs='*', metavar='PATH', help='files (.gz accepted), - for stdin or directories (default .)')
+    p.add_argument('-n', '--limit', type=page_number, default=1, metavar='N',
+                   help='first N matching lines per term (default 1, 0 for counts only)')
+    p.add_argument('-t', '--tail', action='store_true', help='last N per term, in input order')
+    p.add_argument('-i', '--ignore-case', action='store_true', help='case-insensitive matching')
+    p.add_argument('-l', '--locations', action='store_true', help='show sample locations for 114 instead of text')
+    search_scope_options(p)
+    output_flags(p)
+    p.set_defaults(handler=hits)
     p = commands.add_parser('lines', help='inclusive line range')
     p.add_argument('file')
     p.add_argument('-t', '--tail', type=positive_int, metavar='N', help='read the last N lines, in file order')
@@ -500,6 +511,126 @@ def render_matches(rows, field, single):
                 previous = path
             column = f"{row['column']}:" if 'column' in row else ''
             yield f"{row['line']}:{column}{row['text']}"
+
+
+def hit_files(args):
+    """Use ripgrep's ignore rules for a tree. Explicit files need only Python."""
+    paths = args.paths
+    if '-' in paths:
+        if paths != ['-'] or args.glob or args.hidden:
+            raise CopsError('use - alone for stdin, without --glob or --hidden')
+        return paths, False
+    if paths and not args.glob and not args.hidden and not any(Path(p).is_dir() for p in paths):
+        return list(dict.fromkeys(paths)), False
+
+    from cops_inspect import search_scope_args
+    cmd = ['rg', '--no-config', '--files', '--null', '--sort=path', *search_scope_args(args)]
+    result = run([*cmd, '--', *(paths or ['.'])], check=False, binary=True)
+    if result.returncode not in (0, 1):
+        raise CopsError(result.stderr.strip()[:1200] or 'cannot list files with rg')
+    return list(dict.fromkeys(os.fsdecode(p) for p in result.stdout.split(b'\0') if p)), True
+
+
+def collect_hits(stream, index, args, needles, counts, pages):
+    """Keep samples per term. Yield each matching line once for an optional save."""
+    saving = hasattr(args, 'save')
+    offset = 0
+    while raw := stream.read(65536):
+        # Keep both split UTF-8 characters and split terms on the same physical line.
+        if not raw.endswith(b'\n'):
+            raw += stream.readline()
+        block = raw.decode('utf-8', 'surrogateescape')
+        folded = block.casefold() if args.ignore_case else block
+        lines = None
+        save = set() if saving else None
+        for term, needle in needles:
+            if needle not in folded:
+                continue
+            if lines is None:
+                lines = block.removesuffix('\n').split('\n')
+                search = folded.removesuffix('\n').split('\n') if args.ignore_case else lines
+            hits = [n for n, line in enumerate(search) if needle in line]
+            if saving:
+                save.update(hits)
+            left = max(0, args.limit - counts[term])
+            counts[term] += len(hits)
+            if args.limit:
+                for n in hits[-args.limit:] if args.tail else hits[:left]:
+                    text = '' if args.locations else lines[n].removesuffix('\r')
+                    pages[term].append((index, offset + n + 1, text))
+        if save:
+            for n in sorted(save):
+                yield offset + n + 1, lines[n].removesuffix('\r')
+        offset += block.count('\n')
+
+
+def hits(args):
+    """Count lines per literal and take the union of their separate sample pages."""
+    from contextlib import nullcontext
+    from cops import check_search_output, json_output, render_output
+    terms = list(dict.fromkeys(args.terms.split(',')))
+    if any(not term or '\n' in term or '\r' in term for term in terms):
+        raise CopsError('expected comma-separated nonempty single-line terms')
+    paths, walk = hit_files(args)
+    needles = [(term, term.casefold() if args.ignore_case else term) for term in terms]
+    counts = dict.fromkeys(terms, 0)
+    pages = {term: deque(maxlen=min(args.limit, sys.maxsize)) for term in terms}
+    field = 'locations' if args.locations else 'matches'
+    output = nullcontext((None, None))
+    if hasattr(args, 'save'):
+        check_search_output(args, (p for p in paths if p != '-'), '', counts)
+        output = json_output(args.save, compressed=hasattr(args, 'save_gz'))
+
+    # Discover inputs before creating the temporary output in the searched tree.
+    named = set(args.paths)
+    with output as (writer, saved_to):
+        if writer:
+            writer.write('{"' + field + '":[')
+            previous = None
+        for index, path in enumerate(paths):
+            source = Path(path)
+            discovered = walk and path not in named
+            if discovered and source.name.lower().endswith('.gz'):
+                continue
+            with nullcontext(sys.stdin.buffer) if path == '-' else open_input(source) as stream:
+                if discovered and b'\0' in stream.peek(1024)[:1024]:
+                    continue
+                for number, text in collect_hits(stream, index, args, needles, counts, pages):
+                    if args.locations and index == previous:
+                        writer.write(',' + str(number))
+                        continue
+                    if previous is not None:
+                        writer.write(']},' if args.locations else ',')
+                    previous = index
+                    writer.write('{"path":' + json.encoder.encode_basestring(path))
+                    if args.locations:
+                        writer.write(',"lines":[' + str(number))
+                    else:
+                        writer.write(',"line":%d,"text":%s}' % (number, json.encoder.encode_basestring(text)))
+        if writer:
+            if previous is not None and args.locations:
+                writer.write(']}')
+            writer.write('],"counts":' + json.dumps(counts, ensure_ascii=False) + '}')
+
+    # The same line can answer several questions. Keep file and line order.
+    rows = []
+    for index, number, text in sorted(set(chain.from_iterable(pages.values()))):
+        add_match(rows, field, paths[index], number, text, True)
+    result = {'counts': counts, field: rows}
+
+    def label(term):
+        if term.isprintable() and not any(ch in term for ch in ' ="'):
+            return term
+        return json.dumps(term, ensure_ascii=False)
+
+    lines = [' '.join(f'{label(k)}={v}' for k, v in counts.items())]
+    lines.extend(render_matches(rows, field, len(args.paths) == 1 and not walk))
+    if saved_to:
+        result['saved_to'] = saved_to
+        render_output(args, result, lines)
+    else:
+        emit(args, result, lines)
+    return 0 if any(counts.values()) else 1
 
 
 def matched_paths(stream):

@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 import cops
 from cops_codes import expand_command
 
-READS = '10 11 18 19 20 24 25 27 28 29 52 110 111 112 113 114 115 116 117 118 119 122 123 124 125 126'.split()
+READS = '10 11 18 19 20 24 25 27 28 29 52 54 110 111 112 113 114 115 116 117 118 119 122 123 124 125 126'.split()
 
 
 def read(words):
@@ -37,6 +37,7 @@ def read(words):
     # Check parsed flags so abbreviations and --option=value are covered too.
     if (hasattr(args, 'save') or hasattr(args, 'save_gz') or getattr(args, 'host', None)
             or getattr(args, 'git', False) or getattr(args, 'json', False)
+            or (words[0] == '54' and '-' in args.paths)
             or getattr(args, 'words', None) == ['-'] or (words[0] == '119' and not args.files)):
         print('batch requires local text reads without saves, Git revisions or stdin', file=sys.stderr)
         return 2

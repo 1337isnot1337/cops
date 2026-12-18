@@ -945,6 +945,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #include "text.inc"
 #include "sections.inc"
 #include "search_reads.inc"
+#include "hits.inc"
 #include "symbols.inc"
 static int64_t repo_deadline_ms;
 #include "git_reads.inc"
@@ -1029,6 +1030,8 @@ static handler implementation(int id) {
         return pytest_run;
     case 21:
         return search_read;
+    case 54:
+        return hits_read;
     case 11:
     case 24:
         return file_lines;
