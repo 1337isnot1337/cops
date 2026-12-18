@@ -21,6 +21,20 @@ These measurements count the command and its visible reply. They exclude model r
 
 **Checks.** Printing the formatted JSON cost 293 tokens in each encoding. Both quiet commands cost 13 on success. `53` returns a short failure preview and preserves the complete failure output in a gzip log.
 
+## Bundling different questions
+
+We put the Git check, search and file reads in one shell call so each answer stays visible. In the [three replays](results/mixed-reads.json) the default COPS commands cost one token more than shell overall. Two flags cut the total from 470 to 452 tokens. They remove details already given in the command.
+
+| Question on the 0.14.1 snapshot | Shell | COPS | COPS with shorter headings |
+| --- | ---: | ---: | ---: |
+| Is the version file clean, which commits touched it last, and what are the version and build defaults? | 115 | 120 | 109 |
+| What was the timing method and how long did each scale case take? | 300 | 296 | 289 |
+| Version and build defaults alone | 54 | 54 | 54 |
+
+The first row uses `51 -q -l2 -g pyproject.toml` to keep the clean status and both commit subjects. The second uses `116 -b` to omit a repeated list of field names. The third repeats the short reads from the first row as a control. Totals are 469, 470 and 452 with `o200k_base` and 468, 469 and 451 with `cl100k_base`. These examples do not measure an entire editing task.
+
+Run `python3 benchmarks/mixed_reads.py` on Linux in a full checkout with Bash, Git, ripgrep, jq and the two tokenizer files cached. It checks all replies against the pinned inputs, then counts each command and its output. The compact versions must beat their default counterparts in both encodings. Use `--check` for the answer checks alone.
+
 ## When to keep a command’s full output
 
 `53 -p COMMAND` shows three lines from each end and keeps a gzip log if it skips or clips anything. For a command you can cheaply repeat, piping it into `119` costs less. If you already need every row, read them directly.

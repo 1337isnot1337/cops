@@ -574,6 +574,22 @@ The next change avoids serializing an entire log string to display a small quote
 
 Reproduce with `taskset -c 3 python benchmarks/workloads.py "$baseline" . --quoted --rounds 7`, choosing an available core. The harness compares output bytes and alternates run order. Timings are medians after warmup. Small changes like the 2.9% CPU saving for plain JSON are sensitive to system load.
 
+### Previewing a long build log
+
+In 0.14.1, `53 -p` compressed the entire log and decompressed it again to find the first and last lines. The new reader selects those lines while writing the log. Both `119` and `53 -p` count skipped lines in 64 KiB blocks.
+
+| Input and command | 0.14.1 elapsed ms | 0.14.2 elapsed ms | CPU ms, before → after |
+| --- | ---: | ---: | ---: |
+| 1,048,576 lines, `119 build.log` | 107 | 104 | 106 → 103 |
+| Same lines, `119 build.log.gz` | 1,048 | 189 | 1,040 → 187 |
+| Same lines, `53 -p cat build.log` | 1,345 | 357 | 1,335 → 354 |
+| Single 16 MiB line, `119 build.log.gz` | 121 | 116 | 120 → 115 |
+| Seven short lines, `53 -p cat build.log` | 78 | 77 | 77 → 76 |
+
+The [nine cases](results/stream-previews.jsonl) use a repeated 35-byte build message, a line of identical bytes with no final newline, and a seven-line control. Real logs vary in compressibility. Each pair had the same preview. Each saved gzip log decompressed to the original SHA-256 digest. Peak RSS changed by less than 0.3 MiB in each pair. The gains come mainly from skipping work on many short lines.
+
+The medians include startup on Linux, Python 3.14.10, Core i7-1365U, with both versions pinned to the same CPU. The order alternates after a warm-up. A shared machine adds timing noise, especially for short commands. To repeat with two checkouts, run `python3 benchmarks/workloads.py --streams --rounds 9 OLD NEW` under `taskset` on an available CPU. See also the [command and reply costs](command-previews.md).
+
 ### Storage and SSH
 
 `--save-gz` reduced a 100,000-row warning export from 13,397,826 to 725,201 bytes. [Recovery file measurements](results/render.jsonl) compare plain text with `COPS_TEXT_GZIP=1`, on the same CLI in seven alternating rounds. Every preview plus the recovered remainder reproduced the original rendered bytes in Python and native mode. Compression adds CPU work, so it is optional.

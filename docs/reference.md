@@ -261,6 +261,7 @@ For large Python modules, COPS can parse one section at a time and release funct
 
 ### Reviews and structured data
 
+- `51 -q -l2 -g src` prints `clean` and two commit subjects if the selected path is clean. Other paths can still have changes. Dirty reviews, errors and `--full` keep their usual detail. JSON and saved results retain scope and branch data.
 - `51 [DIR]` checks staged and unstaged changes separately, reports untracked paths and leaves the index alone. `-l N` appends abbreviated commit IDs and subjects. `-p` adds hunks with two context lines. `-U N` selects the context size. `--staged` limits the review to the index. For a large staged change, `51 --staged -p -n3` previews three patches while checking whitespace and counting changes across the entire selection. `--range BASE..HEAD` compares endpoints and `--range BASE...HEAD` starts at the merge base. With a range, `-l N` lists commits reachable from HEAD but outside BASE. Conflicts and whitespace failures return 1. `551 -p` includes the original Git patches and `--save FILE` retains all rows and diagnostics.
 - `51 -L` adds exact line ranges without patch text. `-4,6-8 +4-7` means old lines 4 and 6–8 were removed and new lines 4–7 were added. The old and new sides are HEAD and index for staged edits, index and working file for unstaged edits, or the two sides of `--range`. Use `551 -L` for inclusive `lines.old` and `lines.new` pairs. Binary files and unresolved patch boundaries have `lines: null`. Use `-p` or `-U` separately.
 - `51 -S` groups these ranges by the smallest enclosing declaration on each side of the diff. For example, `-18 +20 Client.read` means a deletion at line 18 and an addition at line 20 within `Client.read`. Renamed declarations get separate entries. `<module>` means outside a declaration. `?` marks a partial parse. `<unresolved>` keeps the ranges when a source exceeds 4 MiB, parsing fails or the working copy no longer matches Git’s content. Other file types keep the plain ranges. `551 -S` adds `symbols` with `name`, `old`, `new` and any `incomplete` or `unresolved` flags. Use `--staged`, `--range` and `-g` as with `-L`.
@@ -271,6 +272,7 @@ For large Python modules, COPS can parse one section at a time and release funct
 
 ### Markdown and JSON
 
+- `116 -b FILE id status` omits the column header. Counts and markers for omitted rows stay visible. JSON and saved results still include the column names.
 - `113 FILE` lists Markdown sections with inclusive line ranges. Add one or more headings to read them with nested content in source order. Exact case-insensitive title matches win over substrings. Fenced examples and quoted headings stay out of the outline.
 - `115 FILE [FIELD]` inspects JSON keys, types and lengths without printing scalar values. Arrays include a description of one item. `116 FILE COLUMN...` projects tab-separated fields. Use dot paths, `-p FIELD` for nested arrays and repeated `-w KEY=VALUE` for exact scalar matches. `?` denotes a missing column. `616` preserves JSON types and omits missing fields. Both readers detect `.jsonl` and `.ndjson` or accept `--jsonl`. `-n N` changes the default of 12 and `-t` selects from the end, keeping the original order. `--save FILE` on `116` keeps the selected rows with complete cells.
 - `116 -ctn5 -wstate=failed FILE id message` gives the exact number of matching rows and the last five examples. `117 FILE` counts rows. `117 FILE state` ranks groups by frequency, breaking ties in first-seen order. `617` distinguishes missing fields, nulls, numbers, strings, arrays and objects. Use the same `-p` and `-w` as for `116`. `117 --save FILE` saves every group.
@@ -304,7 +306,7 @@ For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` fo
 
 Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](../benchmarks/source-ranges.md).
 
-Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -343,13 +345,15 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 
 Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail, and, for nonempty output, a private `.log.gz` file containing the exact merged bytes. `-n N` shows up to N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
 
-Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. If it shortens the output, it also prints the log path on success. Read a missing range with `114 -b LOG.gz:4-10`. Use either `-p` or `-n`. A short command like `git rev-parse HEAD` costs less on its own.
+Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. Even on success, it keeps a log if it shortens the output, replaces invalid UTF-8 or removes a bare final carriage return. Read a missing range with `114 -b LOG.gz:4-10`. Use either `-p` or `-n`. A short command like `git rev-parse HEAD` costs less on its own.
+
+For several questions in one shell call, preview only the noisy operation. For example, `51 -q -l2 -g src; 53 -p git log -30 --oneline; 116 -b checks.json id status` keeps all three answers visible. A shell normally returns only the last command's status. Check each status when it matters.
 
 Local `.gz` logs work with `11` (lines), `19` (anchor), `20` and `25` (Python tracebacks), `24` (fold repeated lines), `114` (text ranges) and `119` (preview). Line numbers refer to the decompressed content. A tail scans the entire compressed stream. A short range can finish before the reader reaches a damaged trailer, so use `gzip -t LOG.gz` to check integrity.
 
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops_pytest_agent-0.14.1-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops_pytest_agent-0.14.2-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
 With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 

@@ -56,10 +56,12 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Find which functions changed, including renamed or deleted ones | `51 -S` or `551 -S` for JSON |
 | Review only the paths you worked on | `51 -p -l2 -g PATH -g OTHER` |
 | Review a checkout with the latest three commits | `51 -l3` |
+| Check a path and keep history short when clean | `51 -q -l2 -g src` |
 | Review only staged changes with patch hunks | `51 -p --staged` |
 | Retrieve one or more Markdown sections | `113 FILE 'Heading' 'Other heading'` |
 | Discover JSON fields, then select a few | `115 FILE items` and `116 FILE -p items id status` |
 | Read five recent failures from a JSONL log | `116 -ctn5 -wstatus=failed FILE id error.message` |
+| Skip the column header on a repeated lookup | `116 -b FILE id status` |
 | Rank records by status | `117 FILE status` |
 | Check disk space without a directory walk | `7 -f DIR` |
 | See issue status, title, labels and assignees | `68 issue 42` |

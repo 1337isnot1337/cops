@@ -64,6 +64,16 @@ def invoke(argv, server, env):
     wall, cpu, rss = map(int, receipt.split())
     output = proc.stdout
     stored = 0
+    if argv[-4:-1] == ['53', '-p', 'cat']:
+        shown, name = output.rstrip(b'\n').rsplit(b'\n', 1)
+        log = Path(os.fsdecode(name))
+        if log.parent != Path.cwd() / 'cops/output' or not log.name.endswith('.log.gz'):
+            raise ValueError('missing preview log')
+        with gzip.open(log, 'rb') as saved, open(argv[-1], 'rb') as source:
+            if hashlib.file_digest(saved, 'sha256').digest() != hashlib.file_digest(source, 'sha256').digest():
+                raise ValueError('preview lost bytes')
+        stored, output = log.stat().st_size, shown
+        log.unlink()
     if argv[-1] in ('whole.log', 'last-huge.log', 'recovery.log'):
         preview, separator, name = output.rpartition(b'\nFull text: ')
         path = Path(os.fsdecode(name.rstrip(b'\n')))
@@ -278,8 +288,21 @@ def quoted_previews():
         yield name + '_json', False, '616 -n64 --chars 48 log.jsonl output'
 
 
+def stream_previews():
+    """Check the ends of a repeated build log, a wide record and a short control."""
+    for name, chunk, copies in [('dense', b'worker 03: completed check in 22ms\n' * 16384, 64),
+                                ('wide', b'x' * 262144, 64), ('small', b'ok\n' * 7, 1)]:
+        with open('build.log', 'wb') as raw, gzip.open('build.log.gz', 'wb', compresslevel=1) as gz:
+            for _ in range(copies):
+                raw.write(chunk)
+                gz.write(chunk)
+        yield name + '_file', False, '119 build.log'
+        yield name + '_gzip', False, '119 build.log.gz'
+        yield name + '_command', False, '53 -p cat build.log'
+
+
 def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, render=False, ranges=False,
-          tail=False, previews=False, quoted=False):
+          tail=False, previews=False, quoted=False, streams=False):
     env = dict(os.environ, XDG_CONFIG_HOME=os.getcwd(), XDG_STATE_HOME=os.getcwd(),
                COPS_MAIL_URL=f'http://127.0.0.1:{server.server_port}/mcp', COPS_MAIL_PROJECT='/example',
                COPS_MAIL_AGENT='bench', COPS_MAIL_TOKEN='', NO_COLOR='1')
@@ -288,7 +311,9 @@ def bench(roots, rounds, server, *, scale=False, stress=False, portable=False, r
                         kind='project', read_ts='2026-12-17T12:00:00.123456Z', **{'from': 'tester'})
                    for i in range(64, 0, -1)]
     server.transfers = []
-    if quoted:
+    if streams:
+        jobs = stream_previews()
+    elif quoted:
         jobs = quoted_previews()
     elif previews:
         jobs = json_previews()
@@ -348,6 +373,7 @@ if __name__ == '__main__':
     group.add_argument('--tail', action='store_true', help='compare counted tail pages with full exports')
     group.add_argument('--previews', action='store_true', help='compare bounded cells on large JSONL pages')
     group.add_argument('--quoted', action='store_true', help='compare quoted and plain Python log previews')
+    group.add_argument('--streams', action='store_true', help='compare file, gzip and command previews')
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error('positive --rounds required')
@@ -360,7 +386,7 @@ if __name__ == '__main__':
         try:
             bench(roots, args.rounds, server, scale=args.scale, stress=args.stress,
                   portable=args.portable, render=args.render, ranges=args.ranges, tail=args.tail,
-                  previews=args.previews, quoted=args.quoted)
+                  previews=args.previews, quoted=args.quoted, streams=args.streams)
         finally:
             server.shutdown()
             thread.join()

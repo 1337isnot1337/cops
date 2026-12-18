@@ -98,9 +98,9 @@ Save that preference in your global instructions.
   <sub>
     <a name="one-token-commands-for-agents" href="docs/reference.md#one-token-commands-for-agents">Command reference</a> ·
     <a name="agent-mail" href="docs/reference.md#agent-mail">Agent Mail</a> ·
-    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops-portable.zip">Portable Python ZIP</a> ·
-    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
-    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.1/cops_pytest_agent-0.14.1-py3-none-any.whl">pytest wheel</a> (v0.14.1)
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops-portable.zip">Portable Python ZIP</a> ·
+    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.14.2/cops_pytest_agent-0.14.2-py3-none-any.whl">pytest wheel</a> (v0.14.2)
   </sub>
 </p>
 

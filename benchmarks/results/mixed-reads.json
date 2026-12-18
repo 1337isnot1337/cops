@@ -1,0 +1,176 @@
+{
+  "release": {
+    "shell": {
+      "call": "git status -s pyproject.toml;git log -2 --oneline pyproject.toml;rg -n version pyproject.toml;head -4 Makefile",
+      "utf8_bytes": {
+        "command": 110,
+        "stdout": 220,
+        "stderr": 0,
+        "total": 330
+      },
+      "o200k_base": {
+        "command": 35,
+        "stdout": 80,
+        "stderr": 0,
+        "total": 115
+      },
+      "cl100k_base": {
+        "command": 35,
+        "stdout": 79,
+        "stderr": 0,
+        "total": 114
+      }
+    },
+    "cops": {
+      "call": "51 -l2 -g pyproject.toml;10 version pyproject.toml;11 Makefile 1 4",
+      "utf8_bytes": {
+        "command": 66,
+        "stdout": 265,
+        "stderr": 0,
+        "total": 331
+      },
+      "o200k_base": {
+        "command": 25,
+        "stdout": 95,
+        "stderr": 0,
+        "total": 120
+      },
+      "cl100k_base": {
+        "command": 25,
+        "stdout": 94,
+        "stderr": 0,
+        "total": 119
+      }
+    },
+    "compact": {
+      "call": "51 -q -l2 -g pyproject.toml;10 version pyproject.toml;11 Makefile 1 4",
+      "utf8_bytes": {
+        "command": 69,
+        "stdout": 226,
+        "stderr": 0,
+        "total": 295
+      },
+      "o200k_base": {
+        "command": 27,
+        "stdout": 82,
+        "stderr": 0,
+        "total": 109
+      },
+      "cl100k_base": {
+        "command": 27,
+        "stdout": 81,
+        "stderr": 0,
+        "total": 108
+      }
+    }
+  },
+  "scale": {
+    "shell": {
+      "call": "rg -n 'scale runs' workloads.md;jq -r '[.case,.before.wall_ms,.after.wall_ms]|@tsv' results/scale.jsonl",
+      "utf8_bytes": {
+        "command": 103,
+        "stdout": 884,
+        "stderr": 0,
+        "total": 987
+      },
+      "o200k_base": {
+        "command": 34,
+        "stdout": 266,
+        "stderr": 0,
+        "total": 300
+      },
+      "cl100k_base": {
+        "command": 35,
+        "stdout": 266,
+        "stderr": 0,
+        "total": 301
+      }
+    },
+    "cops": {
+      "call": "10 'scale runs' workloads.md;116 results/scale.jsonl case before.wall_ms after.wall_ms",
+      "utf8_bytes": {
+        "command": 86,
+        "stdout": 918,
+        "stderr": 0,
+        "total": 1004
+      },
+      "o200k_base": {
+        "command": 21,
+        "stdout": 275,
+        "stderr": 0,
+        "total": 296
+      },
+      "cl100k_base": {
+        "command": 22,
+        "stdout": 275,
+        "stderr": 0,
+        "total": 297
+      }
+    },
+    "compact": {
+      "call": "10 'scale runs' workloads.md;116 -b results/scale.jsonl case before.wall_ms after.wall_ms",
+      "utf8_bytes": {
+        "command": 89,
+        "stdout": 884,
+        "stderr": 0,
+        "total": 973
+      },
+      "o200k_base": {
+        "command": 23,
+        "stdout": 266,
+        "stderr": 0,
+        "total": 289
+      },
+      "cl100k_base": {
+        "command": 24,
+        "stdout": 266,
+        "stderr": 0,
+        "total": 290
+      }
+    }
+  },
+  "defaults": {
+    "shell": {
+      "call": "rg -n version pyproject.toml;head -4 Makefile",
+      "utf8_bytes": {
+        "command": 45,
+        "stdout": 85,
+        "stderr": 0,
+        "total": 130
+      },
+      "o200k_base": {
+        "command": 14,
+        "stdout": 40,
+        "stderr": 0,
+        "total": 54
+      },
+      "cl100k_base": {
+        "command": 14,
+        "stdout": 39,
+        "stderr": 0,
+        "total": 53
+      }
+    },
+    "cops": {
+      "call": "10 version pyproject.toml;11 Makefile 1 4",
+      "utf8_bytes": {
+        "command": 41,
+        "stdout": 85,
+        "stderr": 0,
+        "total": 126
+      },
+      "o200k_base": {
+        "command": 14,
+        "stdout": 40,
+        "stderr": 0,
+        "total": 54
+      },
+      "cl100k_base": {
+        "command": 14,
+        "stdout": 39,
+        "stderr": 0,
+        "total": 53
+      }
+    }
+  }
+}
