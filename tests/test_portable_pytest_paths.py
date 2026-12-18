@@ -15,6 +15,31 @@ SRC = Path(__file__).resolve().parents[1] / 'src'
 
 
 class PortablePytestTests(unittest.TestCase):
+    @unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
+    def test_darwin_claude_capture_and_explicit_redirect(self):
+        with patch.object(sys, 'path', [str(SRC), *sys.path]):
+            from cops_pytest_agent import _is_agent_output_stream
+        from unittest.mock import Mock
+        fcntl = SimpleNamespace(F_GETPATH=50, fcntl=Mock())
+        with tempfile.TemporaryFile() as stream, patch.dict(os.environ, CLAUDECODE='1'), \
+                patch.object(sys, 'platform', 'darwin'), patch.dict(sys.modules, fcntl=fcntl):
+            fcntl.fcntl.return_value = b'/private/tmp/claude-501/work/session/tasks/x.output\0'.ljust(1024, b'\0')
+            self.assertTrue(_is_agent_output_stream(stream))
+            fcntl.fcntl.return_value = b'/private/tmp/project/report.txt\0'
+            self.assertFalse(_is_agent_output_stream(stream))
+            fcntl.fcntl.side_effect = OSError()
+            self.assertFalse(_is_agent_output_stream(stream))
+
+    @unittest.skipUnless(sys.platform == 'darwin' and find_spec('pytest'), 'requires macOS and pytest')
+    def test_real_darwin_claude_capture(self):
+        with patch.object(sys, 'path', [str(SRC), *sys.path]):
+            from cops_pytest_agent import _is_agent_output_stream
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        tasks = root / 'claude-501/work/session/tasks'
+        tasks.mkdir(parents=True)
+        with patch.dict(os.environ, CLAUDECODE='1'), (tasks / 'a.output').open('wb') as stream:
+            self.assertTrue(_is_agent_output_stream(stream))
+
     def test_cross_drive_crash_keeps_absolute_location(self):
         with patch.object(sys, 'path', [str(SRC), *sys.path]):
             import cops_pytest

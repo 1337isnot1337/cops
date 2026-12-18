@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shlex
 import stat
+import sys
 import tempfile
 
 import pytest
@@ -166,9 +167,14 @@ def _is_agent_output_stream(stream):
     # `pytest > out.txt` redirects point elsewhere and must stay uncompacted.
     if stat.S_ISREG(mode) and os.environ.get('CLAUDECODE') == '1':
         try:
-            target = os.readlink(f'/proc/self/fd/{fd}')
-        except OSError:
-            target = ''
+            if sys.platform == 'darwin':
+                import fcntl
+                path = fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024))
+                target = os.fsdecode(path.partition(b'\0')[0])
+            else:
+                target = os.readlink(f'/proc/self/fd/{fd}')
+        except (AttributeError, ImportError, OSError):
+            return False
         sid = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
         if (sid and f'/{sid}/tasks/' in target) or re.search(r'/claude-\d+/.+/tasks/[^/]+\.output$', target):
             return True

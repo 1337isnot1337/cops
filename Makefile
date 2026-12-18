@@ -3,6 +3,10 @@ CPPFLAGS ?=
 CFLAGS ?= -O2
 BINDIR ?= $(HOME)/.local/bin
 
+ifneq ($(shell uname -s),Linux)
+$(error The native build requires Linux. Run python3 cops.py with Python 3.11+ instead. See docs/portable.md)
+endif
+
 # Standard Linux build; use installed libraries for matching native operations.
 ifneq ($(shell pkg-config --atleast-version=1.7.0 liblz4 2>/dev/null && echo yes),)
 NATIVE_CFLAGS += -DCOPS_LZ4 $(shell pkg-config --cflags liblz4) -DLZ4_PATH='"$(shell pkg-config --variable=libdir liblz4)/liblz4.so"'
