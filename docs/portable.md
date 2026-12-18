@@ -32,6 +32,18 @@ invoke_cops() { python3 "$cops_cli" "$@"; }
 invoke_cops 11 -t5 README.md
 ```
 
+## Run several reads together
+
+Use one Python process for a series of local text reads. Separate argument lists with `::`.
+
+```sh
+python cops-cli/tools/read_batch.py 28 -l cops-cli/src/cops_brief.py :: 11 cops-cli/cops.py 1 4
+```
+
+Plain mode writes the same text in request order and adds no separators. To identify individual results, put `--frame` before the first ID. Each header is `@ID STATUS OUT ERR` followed by LF, then exactly OUT bytes of standard output and ERR bytes of diagnostics. Read byte counts even when the content looks like a header. The process returns the first nonzero status after running all requests. Interrupts stop it.
+
+Run `python cops-cli/tools/read_batch.py --help` for supported IDs. Batch mode accepts local text reads only. It excludes SSH, Git revisions, JSON output, explicit saves and shared stdin. Normal previews can still write recovery files. For several ranges, a single `114` already accepts multiple paths.
+
 ## Prepare a task before an agent starts
 
 From the project to inspect, use `invoke_cops 52 --prompt - < task.txt` in Bash or Zsh. In PowerShell, use `Invoke-Cops 52 --prompt (Get-Content -Raw -Encoding utf8 .\task.txt)` for a short task. You can also pass a quoted task directly.

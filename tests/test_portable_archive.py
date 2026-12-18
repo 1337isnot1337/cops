@@ -63,7 +63,7 @@ class PortableArchiveTests(unittest.TestCase):
         sources = cli_sources()
         with ZipFile(self.archive) as bundle:
             self.assertEqual(bundle.namelist(), sorted([*sources, 'tools/checked_task.py',
-                                                        'tools/checked_patch.py', index]))
+                                                        'tools/checked_patch.py', 'tools/read_batch.py', index]))
             for info in bundle.infolist():
                 self.assertEqual(info.compress_type, ZIP_DEFLATED)
                 self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
@@ -113,6 +113,8 @@ class PortableArchiveTests(unittest.TestCase):
         body = 'def square(x):\n    return x * x'
         source.write_text(body + '\n\nvalue = square(3)\n', encoding='utf-8')
         self.assertEqual(self.invoke('cops.py', '27', 'square', source.name), f'1-2\n{body}\n')
+        self.assertEqual(self.invoke('tools/read_batch.py', '27', 'square', source.name,
+                                     '::', '11', source.name, '4'), f'1-2\n{body}\nvalue = square(3)\n')
         result = json.loads(self.invoke('cops.py', '529', 'square', source.name))
         self.assertEqual(result['definitions'][0]['source'], body)
         self.assertEqual(result['references'][0]['line'], 4)

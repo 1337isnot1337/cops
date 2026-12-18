@@ -1,0 +1,110 @@
+{
+  "rounds": 7,
+  "sdist_sha256": "661e1abd9198507b1409a20c02106d9670b2576e916d58f520316666abca6729",
+  "cases": {
+    "controls": {
+      "separate": {
+        "command": "python cops.py 111 tests/cli/test_tags.py; python cops.py 27 wheelpath tests/cli/test_tags.py; python cops.py 27 WheelFile.__init__ src/wheel/wheelfile.py",
+        "wall_ms": 173.182,
+        "cpu_ms": 166.433,
+        "costs": {
+          "utf8_bytes": {
+            "command": 154,
+            "stdout": 3056,
+            "stderr": 0,
+            "total": 3210
+          },
+          "o200k_base": {
+            "command": 44,
+            "stdout": 668,
+            "stderr": 0,
+            "total": 712
+          },
+          "cl100k_base": {
+            "command": 43,
+            "stdout": 673,
+            "stderr": 0,
+            "total": 716
+          }
+        }
+      },
+      "batch": {
+        "command": "python tools/read_batch.py 111 tests/cli/test_tags.py :: 27 wheelpath tests/cli/test_tags.py :: 27 WheelFile.__init__ src/wheel/wheelfile.py",
+        "wall_ms": 122.646,
+        "cpu_ms": 120.362,
+        "costs": {
+          "utf8_bytes": {
+            "command": 140,
+            "stdout": 3056,
+            "stderr": 0,
+            "total": 3196
+          },
+          "o200k_base": {
+            "command": 40,
+            "stdout": 668,
+            "stderr": 0,
+            "total": 708
+          },
+          "cl100k_base": {
+            "command": 39,
+            "stdout": 673,
+            "stderr": 0,
+            "total": 712
+          }
+        }
+      }
+    },
+    "mixed": {
+      "separate": {
+        "command": "python cops.py 52 --prompt -n2 --chars 4000 wheelpath wheel; python cops.py 28 -l tests/cli/test_tags.py; python cops.py 29 -l -r3 WheelFile src/wheel/wheelfile.py; python cops.py 10 -n3 parsed_filename src/wheel/wheelfile.py; python cops.py 114 -p3 src/wheel/wheelfile.py:44-105",
+        "wall_ms": 346.469,
+        "cpu_ms": 337.759,
+        "costs": {
+          "utf8_bytes": {
+            "command": 279,
+            "stdout": 2224,
+            "stderr": 0,
+            "total": 2503
+          },
+          "o200k_base": {
+            "command": 93,
+            "stdout": 559,
+            "stderr": 0,
+            "total": 652
+          },
+          "cl100k_base": {
+            "command": 93,
+            "stdout": 551,
+            "stderr": 0,
+            "total": 644
+          }
+        }
+      },
+      "batch": {
+        "command": "python tools/read_batch.py 52 --prompt -n2 --chars 4000 wheelpath wheel :: 28 -l tests/cli/test_tags.py :: 29 -l -r3 WheelFile src/wheel/wheelfile.py :: 10 -n3 parsed_filename src/wheel/wheelfile.py :: 114 -p3 src/wheel/wheelfile.py:44-105",
+        "wall_ms": 159.872,
+        "cpu_ms": 156.655,
+        "costs": {
+          "utf8_bytes": {
+            "command": 239,
+            "stdout": 2224,
+            "stderr": 0,
+            "total": 2463
+          },
+          "o200k_base": {
+            "command": 83,
+            "stdout": 559,
+            "stderr": 0,
+            "total": 642
+          },
+          "cl100k_base": {
+            "command": 83,
+            "stdout": 551,
+            "stderr": 0,
+            "total": 634
+          }
+        }
+      }
+    }
+  }
+}
