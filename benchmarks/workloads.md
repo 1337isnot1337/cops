@@ -4,6 +4,8 @@ A short command can still add a model request. A request can include the task, e
 
 ## Live comparisons
 
+In [six Claude Code sessions on NetworkX](claude-networkx/README.md), compact pytest alone cut total tokens by 16.2% and the CLI’s cost estimate by 4.1%. Adding a short introduction to three local commands gave 19.3% fewer tokens and a 16.3% lower estimate than stock. Only one of those two sessions used the commands.
+
 A [separate test of prepared reads](lookups.md) compares the same task with and without selected source. It includes the in-place edits that cost 24.1% more and the checked patches that took fewer calls.
 
 The [complete workflow comparison](#complete-workflow-comparison) measured 67.4% fewer tokens across ten pairs. Most of the difference came from sending the same context fewer times. The earlier trials below show how the result changed as we moved work out of the conversation. The [study design](#study-design) accounts for interrupted starts.

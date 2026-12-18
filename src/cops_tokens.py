@@ -368,6 +368,14 @@ def tokens(args):
             lines.append(f'{a}→{b} {label} {change}')
         if args.detail:
             lines.append(details(before, after))
+        if 'reported_cost_usd' in before and 'reported_cost_usd' in after:
+            a, b = before['reported_cost_usd'], after['reported_cost_usd']
+            percent = 100 * (a - b) / a if a and b is not None else None
+            if percent is not None and not math.isfinite(percent):
+                percent = None
+            saved['reported_cost_usd'] = percent
+            if args.detail:
+                lines[-1] += f' {-percent:+.2f}%' if percent is not None else ' n/a'
         result = dict(before=before, after=after, saved_percent=saved)
         if args.min_saved is not None:
             result['minimum_percent'] = args.min_saved

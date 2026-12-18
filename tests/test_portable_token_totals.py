@@ -140,6 +140,7 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(row['before']['result_only_runs'], 1)
         self.assertEqual(row['before']['weighted_tokens'], 126.25)
         self.assertEqual(row['after']['reported_cost_usd'], .05)
+        self.assertAlmostEqual(row['saved_percent']['reported_cost_usd'], -25)
         init = dict(type='system', subtype='init', session_id='session')
         early = dict(assistant('m', 1), session_id='session', parent_tool_use_id=None)
         for partial in (events(init, early), events(early), events(init, dict(second, session_id='other'))):
@@ -152,6 +153,32 @@ class TokenTotalsTests(unittest.TestCase):
                         events(dict(second, subtype='error_max_turns'))):
             self.assertIn('incomplete', self.invoke('56', '-', data=partial)[0])
             self.invoke('56', 'first', '::', '-', data=partial, error=True)
+
+    def test_claude_estimate_needs_costs_on_both_sides_and_a_nonzero_baseline(self):
+        for cost in (0, .05):
+            first = claude_result('old', 17, cost)
+            second = claude_result('new', 17, .03)
+            if cost:
+                del second['modelUsage']
+            (self.path / 'first').write_bytes(events(first))
+            row = json.loads(self.invoke('556', '-d', 'first', '::', '-', data=events(second))[0])
+            self.assertIsNone(row['saved_percent']['reported_cost_usd'])
+            self.assertIn('USD n/a', self.invoke('56', '-d', 'first', '::', '-', data=events(second))[-1])
+
+    def test_replay_resumed_claude_sessions_including_multiple_results_in_one_stage(self):
+        data = CLI.parent / 'benchmarks/claude-networkx'
+        stock = data / 'stock.jsonl'
+        for label, tokens, cost, percent in [('reporter', 3631875, 2.0239149, '4.14'),
+                                              ('helpers', 3497199, 1.7679847, '16.26')]:
+            args = ('-d', stock, '::', data / (label + '.jsonl'))
+            row = json.loads(self.invoke('556', *args)[0])
+            before, after = row['before'], row['after']
+            self.assertEqual((before['total_tokens'], before['tool_calls']), (4332142, 74))
+            self.assertEqual((after['total_tokens'], after['tool_calls']), (tokens, 65))
+            self.assertAlmostEqual(before['reported_cost_usd'], 2.1112951)
+            self.assertAlmostEqual(after['reported_cost_usd'], cost)
+            self.assertEqual(round(row['saved_percent']['reported_cost_usd'], 2), float(percent))
+            self.assertIn(f'USD -{percent}%', self.invoke('56', *args)[-1])
 
     def test_verbose_json_counts_the_final_result_and_deduplicates_tools(self):
         init = dict(type='system', subtype='init', session_id='session')

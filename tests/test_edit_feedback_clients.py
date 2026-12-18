@@ -17,7 +17,7 @@ import unittest
 COMMAND = "/trusted/hook --root /work --glob '*.txt' --label probe -- /trusted/check"
 
 
-def codex_events(i):
+def codex_events(i, *, include_commands=False):
     rid = f'resp_{i}'
     response = dict(id=rid, object='response', status='in_progress', model='gpt-6.2-sol', output=[])
     events = [dict(type='response.created', response=response.copy())]
@@ -26,10 +26,10 @@ def codex_events(i):
     if i <= len(patches):
         item = dict(type='custom_tool_call', id=f'ct_{i}', call_id=f'call_{i}', name='apply_patch',
                     input='*** Begin Patch\n' + patches[i - 1] + '\n*** End Patch')
-    elif i == 4:
+    elif include_commands and i == 4:
         item = dict(type='function_call', id='fc_4', call_id='call_4', name='exec_command',
                     arguments=json.dumps(dict(cmd='printf smoke-shell')))
-    elif i == 5:
+    elif include_commands and i == 5:
         item = dict(type='custom_tool_call', id='ct_5', call_id='call_5', name='exec',
                     input='text((await tools.exec_command({cmd:"printf smoke-wrapper"})).output)')
     else:
@@ -76,7 +76,7 @@ def isolated(client, output='stream-json'):
             body = self.rfile.read(int(self.headers['Content-Length']))
             if client == 'codex' and self.path == '/v1/responses':
                 requests.append(body.decode())
-                events = codex_events(len(requests))
+                events = codex_events(len(requests), include_commands=True)
             elif client == 'claude' and self.path.split('?')[0] == '/v1/messages':
                 requests.append(body.decode())
                 events = claude_events(len(requests), json.loads(body)['model'])

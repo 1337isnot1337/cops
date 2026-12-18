@@ -213,7 +213,9 @@ Use one format per group and supply disjoint logs.
 
 For a long session, use streaming output. The 32 MiB record limit applies to a whole verbose JSON array or to each line of a stream. With `556 -d`, `tool_calls` counts recorded calls and `result_only_runs` counts Claude CLI results without assistant events. For example, `0 recorded tool calls 1 result-only` means the log cannot tell you how many tools ran.
 
-For Claude CLI results, `-d` includes the number of turns and the CLI’s estimated USD cost. `556 -d` calls these fields `num_turns` and `reported_cost_usd`. A resumed run can include earlier charges in `total_cost_usd`. COPS adds each result’s per-model costs only when the input, cache and output counts match that result. Otherwise it shows `n/a` (`null` in JSON). The estimate may differ from your bill. `-m` still checks tokens or your supplied weights.
+For Claude CLI results, `-d` includes the number of turns and the CLI’s estimated USD cost. `556 -d` calls these fields `num_turns` and `reported_cost_usd`. A resumed run can include earlier charges in `total_cost_usd`. COPS adds each result’s per-model costs only when the input, cache and output counts match that result. Otherwise it shows `n/a` (`null` in JSON).
+
+Compare two Claude CLI groups with `56 -d` to see the percentage change after `USD`. In JSON, `saved_percent.reported_cost_usd` gives the percentage saved. The percentage needs both estimates and a positive baseline. The estimates may differ from your bill. `-m` still checks tokens or your supplied weights. [Replay six Claude Code sessions](../benchmarks/claude-networkx/README.md#replay-the-counts).
 
 To test a Claude setup, run the same task in three fresh sessions with COPS absent, installed but unused, then active. Hold the model, effort, inputs and grading fixed. Count retries and check the result independently. Compare each group with the first. From a source checkout without numeric links, run `python3 cops.py 56 -d off.jsonl :: on.jsonl`. Share just the totals if your logs contain private material.
 

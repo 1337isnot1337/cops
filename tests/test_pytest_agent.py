@@ -342,23 +342,26 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertIn('ValueError: bad=-7', pf.stdout)
 
     def test_claude_code_capture_file_compacts_while_explicit_redirect_stays_full(self):
-        self.env['COPS_PYTEST'] = 'detail'
+        self.env['PYTEST_PLUGINS'] = 'cops_pytest_optin'
         self.env['CLAUDECODE'] = '1'
         self.env['CLAUDE_CODE_SESSION_ID'] = 'test-sid-123'
         self.test.write_text('def test_ok(): assert True\n')
         tasks_dir = self.root / 'test-sid-123' / 'tasks'
         tasks_dir.mkdir(parents=True)
         capture = tasks_dir / 'b1.output'
-        redirect = self.root / 'report.txt'
-        cmd = [sys.executable, '-m', 'pytest']
-        with capture.open('wb') as out:
-            r1 = subprocess.run(cmd, cwd=self.root, env=self.env, stdout=out, stderr=subprocess.PIPE)
-        self.assertEqual(r1.returncode, 0, r1.stderr.decode())
-        self.assertRegex(capture.read_text().strip(), r'^1 passed in [\d.]+s$')
-        with redirect.open('wb') as out:
-            r2 = subprocess.run(cmd, cwd=self.root, env=self.env, stdout=out, stderr=subprocess.PIPE)
-        self.assertEqual(r2.returncode, 0, r2.stderr.decode())
-        self.assertIn('test session starts', redirect.read_text())
+        for mode, pattern in [('detail', r'^1 passed in [\d.]+s$'), ('1', r'^1 passed$')]:
+            self.env['COPS_PYTEST'] = mode
+            with self.subTest(mode=mode):
+                with capture.open('wb') as out:
+                    run = self.invoke(stdout=out)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertRegex(capture.read_text().strip(), pattern)
+        for redirect in (self.root / 'report.txt', tasks_dir / 'report.txt'):
+            with self.subTest(path=redirect):
+                with redirect.open('wb') as out:
+                    run = self.invoke(stdout=out)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn('test session starts', redirect.read_text())
 
     def test_antigravity_pty_compacts_while_human_pty_stays_full(self):
         import pty

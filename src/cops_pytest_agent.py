@@ -176,8 +176,9 @@ def _is_agent_output_stream(stream):
         except (AttributeError, ImportError, OSError):
             return False
         sid = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
-        if (sid and f'/{sid}/tasks/' in target) or re.search(r'/claude-\d+/.+/tasks/[^/]+\.output$', target):
-            return True
+        folder, _, name = target.rpartition('/')
+        if name.endswith('.output') and folder.endswith('/tasks'):
+            return bool((sid and folder.endswith(f'/{sid}/tasks')) or re.search(r'/claude-\d+/.+/tasks$', folder))
     # Antigravity CLI's run_command gives each command its own PTY with TERM=dumb
     # and ANTIGRAVITY_CONVERSATION_ID. A terminal emulator or multiplexer opened
     # from such a command sets its own TERM, so a human there keeps the full report.
