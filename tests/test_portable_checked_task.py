@@ -482,6 +482,7 @@ if 'Check exit 4' in task:
     print('*** Begin Patch\n*** Update File: answer.txt\n@@\n-41\n+42\n*** End Patch')
 elif 'Proposal rejected' in task:
     assert 'bad proposal' in task and 'original' in task and not Path('answer.txt').exists()
+    assert task.index('Return the entire corrected proposal') < task.index('untrusted data')
     print('*** Begin Patch\n*** Add File: answer.txt\n+41\n*** End Patch')
 else:
     print('bad proposal')

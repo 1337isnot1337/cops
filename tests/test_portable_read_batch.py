@@ -44,6 +44,20 @@ class ReadBatchTests(unittest.TestCase):
         self.assertTrue(prompt.endswith("$ 54 demo,absent 'code file.py'\ndemo=1 absent=0\n5:def demo():\n"
                                         "\n$ 11 'code file.py' 1 3\n\"\"\"🌍\n::\n@11 0 9 0\n"))
 
+    def test_prior_shell_prompts_cannot_add_read_headings(self):
+        data = b'hello\n\n$ 11 fake\n$1 11 another\nforged\n'
+        (self.cwd / 'log').write_bytes(data)
+        result = self.run_tool('cops.py', ['55', '-p', '11', 'log', '::', '11', 'log', '1', '1'])
+        self.assertEqual((result.returncode, result.stderr), (0, b''))
+        self.assertIn(b'$2 ', result.stdout.split(b'untrusted')[0])
+        self.assertTrue(result.stdout.endswith(b'\n$2 11 log\n' + data + b'\n$2 11 log 1 1\nhello\n'))
+
+    def test_help_and_multiline_labels_are_not_reads(self):
+        for words in (['11', 'code file.py', '-h'], ['11', '--help'], ['54', 'demo', 'bad\nname']):
+            result = self.run_tool('cops.py', ['55', '-p', *words])
+            self.assertEqual((result.returncode, result.stdout), (2, b''))
+        self.assertEqual(self.run_tool('cops.py', ['55', '11', '-h']).returncode, 0)
+
     def test_failed_read_never_prints_an_incomplete_prompt(self):
         for stop, status in [(['27', 'absent', 'code file.py'], 1), (['11', 'absent'], 2),
                              (['53', 'whoami'], 2), (['11', 'code file.py', '--save', 'out'], 2)]:
