@@ -108,6 +108,49 @@ class TokenTotalsTests(unittest.TestCase):
         result = json.loads(self.invoke('556', 'all', '::', '-', data=turn())[0])
         self.assertIsNone(result['saved_percent']['uncached_plus_output'])
         self.assertLess(result['saved_percent']['total_tokens'], 0)
+        free = turn(90, 90, 0)
+        row = json.loads(self.invoke('556', '-w0,5', '-m40', 'all', '::', '-', data=free, status=1)[0])
+        self.assertIsNone(row['saved_percent']['weighted_tokens'])
+        self.assertFalse(row['meets_minimum'])
+        self.invoke('56', '-w0,5', '-m0', 'all', '::', '-', data=free)
+
+    def test_diagnose_cache_savings_and_more_generated_output(self):
+        (self.path / 'shell').write_bytes(turn(2525890, 2216416, 85463))
+        data = turn(736609, 496480, 113803)
+        args = ('-w.025,5', '-m0', 'shell', '::', '-')
+        lines = self.invoke('56', *args, data=data, status=1)
+        self.assertIn('2611353→850412 total -67.43%', lines)
+        self.assertIn('weighted +3.71%', '\n'.join(lines))
+        row = json.loads(self.invoke('556', *args, data=data, status=1)[0])
+        self.assertFalse(row['meets_minimum'])
+        self.assertEqual(row['before']['weighted_tokens'], 309474 + 2216416 * .025 + 85463 * 5)
+        for bad in ('5', '-1,2', '1,nan', '1,2,3,4', '1e1000,2'):
+            self.invoke('56', '-w' + bad, '-', data=data, error=True)
+
+    def test_details_count_model_tool_calls_once(self):
+        data = events(snapshot(), dict(type='response_item', payload=dict(type='function_call', call_id='a')),
+                      dict(type='response_item', payload=dict(type='custom_tool_call', call_id='b')),
+                      dict(type='response_item', payload=dict(type='function_call_output', call_id='a')),
+                      dict(type='event_msg', payload=dict(type='item_completed', item=dict(type='CommandExecution'))))
+        self.assertEqual(json.loads(self.invoke('556', '-d', '-', data=data)[0])['tool_calls'], 2)
+        item = dict(type='tool_call', tool='exec', id='id')
+        data = events(dict(type='turn.started'), dict(type='item.started', item=item),
+                      dict(type='item.completed', item=item), dict(type='turn.completed', usage=usage()))
+        self.assertEqual(json.loads(self.invoke('556', '-d', '-', data=data)[0])['tool_calls'], 1)
+
+    def test_claude_cache_writes_and_repeated_tool_blocks(self):
+        first, second = assistant('m'), assistant('m')
+        for row, key in [(first, 'tool1'), (second, 'tool2')]:
+            row['message']['content'] = [dict(type='tool_use', id=key, input='TRANSCRIPT_CANARY_72a4')]
+        (self.path / 'a').write_bytes(events(first, second))
+        data = events(first, assistant('n'))
+        row = json.loads(self.invoke('556', '-d', '-w.1,5,1.25', 'a', '-', data=data)[0])
+        self.assertEqual(row['tool_calls'], 2)
+        self.assertEqual(row['plain_input_tokens'], 14)
+        self.assertEqual(row['cache_creation_input_tokens'], 18)
+        self.assertEqual(row['weighted_tokens'], 82.5)
+        second['message']['usage'].update(input_tokens=8, cache_creation_input_tokens=8)
+        self.invoke('56', '-d', 'a', '-', data=events(second), error=True)
 
     def test_errors_never_leak_log_lines_or_report_partial_totals(self):
         for data in (b'', b'TRANSCRIPT_CANARY_72a4', b'[]', turn() + b'{"TRANSCRIPT_CANARY_72a4":',
