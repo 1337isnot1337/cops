@@ -235,6 +235,64 @@ class BriefTests(unittest.TestCase):
         self.assertIn('Examples\n~~~~~~~~\nnew example', text)
         self.assertNotIn('more\n' * 10, text)
 
+    def test_related_uses_indexed_source_when_task_names_no_module(self):
+        task = 'Improve redaction of nested records. Preserve nested redaction for all records.'
+        name = 'src/transform.c'
+        lines = 'int redact_records(void) {\n' + '    // redaction nested records\n' * 24 + '    return 7;\n}\n'
+        padding = '// padding\n' * 300
+        (self.root / name).write_bytes((padding + lines + padding).encode())
+        (self.root / 'vendor/also.c').write_bytes((lines * 2).replace('7;', '99;').encode())
+        (self.root / '__tests__').mkdir()
+        for path in ('__tests__/redact.ts', 'src/records.test.js', 'src/records.spec.ts'):
+            (self.root / path).write_bytes(('// nested records redaction\n' * 40).encode())
+        self.cmd('git', 'add', name, 'vendor/also.c', 'src/records.test.js', 'src/records.spec.ts', '__tests__')
+        (self.root / name).write_bytes(b'UNSTAGED_OVERRIDE')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        prompt = self.cmd(*args)
+        self.assertIn('@@ src/transform.c (selected lines, partial)', prompt)
+        self.assertIn('return 7;', prompt)
+        for omitted in ('UNSTAGED_OVERRIDE', 'return 99;', 'vendor/also.c', padding):
+            self.assertNotIn(omitted, prompt)
+        self.assertNotIn('return 7;', self.cmd(*args, '-c20'))
+        self.assertNotIn('return 7;', self.cmd(*args, '--include', 'src/project/foo.py'))
+        self.assertNotIn('return 7;', self.cmd(*args, 'project.foo'))
+        self.assertIn('café = 2', self.cmd(*args, 'Update foo.py.', '-c450'))
+        self.cmd('git', 'config', 'remote.origin.promisor', 'true')
+        self.assertNotIn('return 7;', self.cmd(*args))
+
+    def test_related_guide_finds_quoted_command_in_long_reference(self):
+        guide = ('start\n' * 3000 + '- `tool count --all` includes all files.\n' + 'more\n' * 500)
+        (self.root / 'docs/foo.md').write_bytes(guide.encode())
+        self.cmd('git', 'add', 'docs/foo.md')
+        task = 'Explain `tool count --all` in docs/foo.md'
+        text = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task, '-c100')
+        self.assertIn('L3001-3001\n- `tool count --all` includes all files.', text)
+        self.assertNotIn('start\n' * 5, text)
+
+    def test_related_skips_incidental_benchmark_names_but_accepts_explicit_paths(self):
+        (self.root / 'benchmarks').mkdir()
+        (self.root / 'benchmarks/check.py').write_bytes(b'benchmark_marker = 17\n')
+        self.cmd('git', 'add', 'benchmarks/check.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related')
+        self.assertNotIn('benchmark_marker', self.cmd(*args, 'Check the fixture.'))
+        self.assertIn('benchmark_marker', self.cmd(*args, 'Update benchmarks/check.py'))
+        self.assertIn('benchmark_marker', self.cmd(*args, 'Update check.py'))
+
+    def test_related_keeps_the_matching_window_when_a_definition_is_far_away(self):
+        terms = 'nested records validation'
+        anchor = ('// ' + terms + '\n') * 30
+        (self.root / 'src/app.c').write_bytes((
+            anchor + 'int anchor = 20;\n' + '// padding\n' * 530 + 'int validate_records(void) { return 19; }\n'
+        ).encode())
+        (self.root / 'src/client.c').write_bytes((anchor + 'void call() { validate_records(); }\n').encode())
+        self.cmd('git', 'add', 'src/app.c', 'src/client.c')
+        task = 'Preserve nested records validation during import processing with error handling. ' \
+               'Retain current command options and include tests for nested records validation.'
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', task)
+        self.assertIn('int anchor = 20;', prompt)
+        self.assertIn('return 19;', prompt)
+        self.assertNotIn('// padding\n' * 100, prompt)
+
     def test_related_trims_whole_modules_after_import_selection_and_respects_pins(self):
         source = self.root / 'src/project'
         (source / 'dispatch.py').write_bytes(

@@ -21,7 +21,7 @@ python3 "$COPSDIR/tools/checked_task.py" -n2 --include docs/guide.md \
 
 Check the surrounding imports and callers when they affect the change. The [Click replay](../benchmarks/selected_context.py) measures the input savings from selecting definitions, including their source labels. Extra discovery requests can offset that saving.
 
-If the task names Python modules but you do not yet have a file list, preview `python3 "$COPSDIR/tools/checked_task.py" --related -c40000 < ../task.txt`. This considers local imports, project metadata, test setup and guides. It can select more than you need or omit an important caller. Read the preview before using it with `--check`. Prefer explicit paths when you already know the files.
+If you do not have a file list, preview `python3 "$COPSDIR/tools/checked_task.py" --related -c40000 < ../task.txt`. For named Python modules this considers local imports, project metadata, test setup and guides. If the request describes behavior without naming a module, COPS can [search small indexed source trees](reference.md#source-navigation-and-review-shortcuts) for matching passages. Include the actual command or API in backticks to help locate guide text. A short description can miss the relevant code. Review the preview before using `--check` and prefer explicit paths when you know the files.
 
 For a cross-language task, `--excerpt src/io.c 10-30,90-107 --excerpt docs/guide.md 22-40` selects just those indexed ranges. You can combine line selections and Python names for one file. The helper merges overlapping and adjacent ranges and charges the range labels against the source budget.
 

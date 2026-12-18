@@ -1,0 +1,94 @@
+{
+  "422e313": {
+    "directory_18000": {
+      "tasks": 1,
+      "changed_files": 3,
+      "bodies": 6,
+      "changed_files_shown": 0,
+      "hunks": 13,
+      "windows_shown": 0,
+      "tasks_with_window": 0,
+      "o200k_base": 4409,
+      "cl100k_base": 4389
+    },
+    "directory_40000": {
+      "tasks": 1,
+      "changed_files": 3,
+      "bodies": 7,
+      "changed_files_shown": 0,
+      "hunks": 13,
+      "windows_shown": 0,
+      "tasks_with_window": 0,
+      "o200k_base": 7002,
+      "cl100k_base": 6973
+    },
+    "short": {
+      "tasks": 66,
+      "changed_files": 123,
+      "bodies": 92,
+      "changed_files_shown": 3,
+      "hunks": 560,
+      "windows_shown": 11,
+      "tasks_with_window": 3,
+      "o200k_base": 145391,
+      "cl100k_base": 144684
+    },
+    "long": {
+      "tasks": 10,
+      "changed_files": 60,
+      "bodies": 33,
+      "changed_files_shown": 7,
+      "hunks": 749,
+      "windows_shown": 105,
+      "tasks_with_window": 2,
+      "o200k_base": 53890,
+      "cl100k_base": 53516
+    }
+  },
+  "ranked": {
+    "directory_18000": {
+      "tasks": 1,
+      "changed_files": 3,
+      "bodies": 4,
+      "changed_files_shown": 3,
+      "hunks": 13,
+      "windows_shown": 13,
+      "tasks_with_window": 1,
+      "o200k_base": 4918,
+      "cl100k_base": 4901
+    },
+    "directory_40000": {
+      "tasks": 1,
+      "changed_files": 3,
+      "bodies": 4,
+      "changed_files_shown": 3,
+      "hunks": 13,
+      "windows_shown": 13,
+      "tasks_with_window": 1,
+      "o200k_base": 4918,
+      "cl100k_base": 4901
+    },
+    "short": {
+      "tasks": 66,
+      "changed_files": 123,
+      "bodies": 37,
+      "changed_files_shown": 6,
+      "hunks": 560,
+      "windows_shown": 15,
+      "tasks_with_window": 6,
+      "o200k_base": 58444,
+      "cl100k_base": 58195
+    },
+    "long": {
+      "tasks": 10,
+      "changed_files": 60,
+      "bodies": 22,
+      "changed_files_shown": 15,
+      "hunks": 749,
+      "windows_shown": 109,
+      "tasks_with_window": 7,
+      "o200k_base": 30967,
+      "cl100k_base": 30808
+    }
+  }
+}

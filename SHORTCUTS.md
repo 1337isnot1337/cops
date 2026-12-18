@@ -135,7 +135,7 @@ Run these from the checkout. Paths in results containing control characters are 
 | `52 --prompt --compact -` | Check Git status, outline Python tests and large modules, and shorten long documents. Repeat `--include PATH` to keep specific indexed files whole. See [checked tasks](docs/checked-tasks.md) for caller-run tests and Git checks. |
 | `52 --prompt --excerpt src/io.py Writer.close -` | Attach a complete indexed Python definition with its line range. Repeat for more names. Use `-n1` to restrict the prompt to that one file. |
 | `52 --prompt --excerpt src/io.c 3-9,48-55 -` | Attach exact line ranges from any indexed UTF-8 text file. Ranges are inclusive and overlapping lines appear once. |
-| `52 --prompt --related -` | Follow local Python imports from likely edit targets. Consider test setup, build metadata and documentation within the same source budget. Review before sharing. |
+| `52 --prompt --related -` | Follow local Python imports and consider tests, metadata and guides. Without named modules, search small indexed trees for matching code. Review before sharing. |
 
 ## Source and filesystem
 

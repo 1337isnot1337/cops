@@ -153,6 +153,23 @@ After resolving imports, the [smaller prompts](results/related-slim.json) replac
 
 The four requests now take 23,089 `o200k_base` tokens in total, down 28.4% from 32,230. Shorter patch instructions account for 172 of the 9,141 saved tokens. The same 360 historical edit windows and 11 Click definitions remain present. The [separate follow-up](long-workflows.md) measures the effect on complete tasks.
 
+#### Requests that describe behavior
+
+Matching `text` or `check` to a filename sent thousands of tokens of irrelevant source. When no specific implementation matches, `--related` can now look for clusters of words in indexed source. It keeps weak matches to large files as paths. A quoted command can locate an example in a long reference guide.
+
+The [history replay](behavior_context.py) uses the previous Git index for each request. It takes the last 220 first-parent commits through `422e313`, skips merges and keeps changes to existing Python, C, header or `.inc` files outside tests, docs and benchmarks. The commit message without attribution trailers stands in for a request. We used this replay to tune the search. It measures the initial request, including proposal instructions, at a ten-file, 40,000-character source budget.
+
+| [Replay](results/behavior-context.json) | Earlier `o200k_base` | Revised | Tasks showing at least one edit window | Windows shown |
+| --- | ---: | ---: | ---: | ---: |
+| 66 messages under 180 characters | 145,391 | 58,444 | 3 → 6 | 11 → 15 of 560 |
+| 10 longer messages | 53,890 | 30,967 | 2 → 7 | 105 → 109 of 749 |
+
+A window is the previous text of a diff hunk with two surrounding lines on each side, counted when that text occurs in the excerpt of the same file. The revision uses 55.1% fewer prompt tokens overall, yet 63 of 76 requests still show no such window. An agent may need another read. Supply known paths or definitions when possible.
+
+On the [directory task](directory_totals/brief.txt) alone, without hints, the request went from 7,002 to 4,918 tokens and from zero to all 13 implementation windows. At the default 18,000-character budget it rose from 4,409 to 4,918 tokens with the same coverage gain. These figures are separate from the live comparison, which supplies hints.
+
+To repeat both measurements in a full clone with cached tokenizer ranks, run `python benchmarks/behavior_context.py` and repeat with `--runtime DIR` pointing to a trusted export of `422e313`. The script uses a temporary Git index.
+
 ### A caller reading the verification log
 
 When a parent agent reads the checked helper’s stdout, it can receive the entire test log again. We [replayed](check_log.py) a successful 782-case verbose Linux test log from `2810370` through a local one-file editing stub. This is an output measurement with no model calls. The 11 optional skips were exercised in separate runs, outside the replay.

@@ -20,7 +20,7 @@ def add_task_brief(sub):
     p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
                    help='with --prompt, include indexed lines (1-4,9), Python names or terms (repeatable)')
     p.add_argument('--related', action='store_true',
-                   help='with --prompt, follow local Python imports and include test, build and guide files')
+                   help='with --prompt, follow imports and search small indexes for related code')
     p.add_argument('--prompt', action='store_true',
                    help='print a complete local task prompt with indexed source (default 18000 characters)')
     p.add_argument('--compact', action='store_true',
@@ -478,7 +478,7 @@ def project_lines(body):
     return lines
 
 
-def guide_excerpt(path, body, limit, related):
+def guide_excerpt(path, body, limit, related, task):
     """Include nearby insertion points from Markdown and reStructuredText headings."""
     import re
     lines = source_lines(body)
@@ -496,6 +496,16 @@ def guide_excerpt(path, body, limit, related):
             text, label = indexed_excerpt(path, body, ranges)
             if len(text) <= limit:
                 return text, label
+        # An exact example from the request is a better edit anchor than
+        # either end of a long reference guide.
+        code = re.compile(r'`([^`\n]{4,160})`')
+        quoted = set(code.findall(task))
+        if quoted:
+            matches = {str(i) for i, line in enumerate(lines, 1) if not quoted.isdisjoint(code.findall(line))}
+            if 0 < len(matches) <= 100:
+                text, label = indexed_excerpt(path, body, matches)
+                if len(text) <= limit:
+                    return text, label
     text = '\n'.join([*lines[:6], '…', *lines[-6:]])
     return (text if len(text) <= limit else ''), 'first and last six lines'
 
@@ -533,6 +543,8 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     qualified = {right for _, right in modules}
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
     keywords = names | qualified
+    if related:
+        from cops_relevance import implementation, related_sources
 
     def candidates():
         for entry in index_entries():
@@ -559,7 +571,12 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
             if not path.isprintable() or '\ufffd' in path:
                 continue
             parts = base.split('/')
-            exact = len(parts) >= 2 and tuple(parts[-2:]) in modules
+            exact = ((len(parts) >= 2 and tuple(parts[-2:]) in modules)
+                     or (related and (stem, ext) in modules))
+            test = 'tests' in parts or stem.startswith('test_') or stem.endswith('_test')
+            if (related and not test and ext in LANGUAGES and not exact
+                    and not implementation(path, LANGUAGES)):
+                continue
             if exact:
                 score = 0
             elif related and ext in ('rst', 'md') and not all(word in keywords for word in words):
@@ -573,7 +590,6 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                 score = 3
             else:
                 score = 4
-            test = 'tests' in parts or stem.startswith('test_') or stem.endswith('_test')
             vendor = any(part in ('vendor', 'vendored', 'third_party') for part in parts)
             yield vendor, score, test, len(parts), path, meta.split()[1].decode('ascii')
 
@@ -590,9 +606,29 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         # Prefer implementation and test evidence when the budget is tight.
         selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))
     blob_limit = 400000 if selectors or related else left * 4
+    loose = related and left and not pinned and not any(
+        not vendor and not test and path.rpartition('.')[2].casefold() in LANGUAGES
+        and (score <= 2 or path.endswith('/__init__.py')) for vendor, score, test, _, path, _ in selected)
+    if loose:
+        for path, body, ranges, window in related_sources(text, index_entries, blob_limit):
+            section, label = indexed_excerpt(path, body, ranges) if ranges else (body, None)
+            if len(section) > left:
+                section, label = indexed_excerpt(path, body, {window})
+            if len(section) > left:
+                continue
+            files.append(dict(path=path, text=section))
+            if label:
+                files[-1]['partial'] = label
+            left -= len(section)
+            if len(files) == limit:
+                break
+        if files:
+            focused = [item['path'] for item in files]
+            selected = [row for row in selected if row[1] <= 2 and row[-2] not in focused][:limit - len(files)]
+            paths = list(dict.fromkeys(focused + paths))[:limit]
     blobs = dict(review_blobs('.', {row[-1] for row in selected}, blob_limit, require_all=True)) if left else {}
     inferred, dependencies = {}, set()
-    if related and len(pinned) < limit:
+    if related and not files and len(pinned) < limit:
         # Share syntax between import selection, outlines and exact excerpts.
         # Bound the retained source across all trees and discard it after this request.
         cache = {}
@@ -621,6 +657,10 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         try:
             body = data.decode()
         except UnicodeDecodeError:
+            continue
+        # Keep weak filename matches as paths. A single word like "text"
+        # should not fill a request with a large, unrelated module.
+        if loose and score >= 3 and len(body) > 6000 and not path.endswith(('.md', '.rst')):
             continue
         shorten = compact and path not in pinned
         module = path.rsplit('/', 1)[-1]
@@ -655,7 +695,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                 left -= len(outline)
         elif (shorten and path.casefold().endswith(('.md', '.rst'))
               and len(body) > (min(left, 8000 if score == 0 else 2000) if related else 1000)):
-            section, label = guide_excerpt(path, body, min(left, 1000), related)
+            section, label = guide_excerpt(path, body, min(left, 1000), related, text)
             if section:
                 files.append(dict(path=path, text=section, partial=label))
                 left -= len(section)
