@@ -1,0 +1,32 @@
+{
+  "automatic": {
+    "calls": 4,
+    "o200k_base": {
+      "prompt_command": 64,
+      "prompt_output": 22653,
+      "context_command": 56,
+      "context_output": 19379
+    },
+    "cl100k_base": {
+      "prompt_command": 64,
+      "prompt_output": 22520,
+      "context_command": 56,
+      "context_output": 19254
+    }
+  },
+  "known": {
+    "calls": 99,
+    "o200k_base": {
+      "prompt_command": 2268,
+      "prompt_output": 33837,
+      "context_command": 1872,
+      "context_output": 23309
+    },
+    "cl100k_base": {
+      "prompt_command": 2267,
+      "prompt_output": 33807,
+      "context_command": 1871,
+      "context_output": 23181
+    }
+  }
+}

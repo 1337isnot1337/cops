@@ -216,6 +216,17 @@ The [known-range replay](results/known-excerpts.json) supplies the first impleme
 
 Run `python benchmarks/behavior_context.py --known --runtime DIR` with trusted exports of `c206ba0` and `7bef0bd`. The source budget is 18,000 characters. The report includes a digest over the revisions, requested ranges and returned excerpts.
 
+### Reading code in the current conversation
+
+When an agent already has the task, `52 -x` returns the selected Git index text and a status line. It leaves out the task and the instructions for another agent. Use `52 -xr - < task.txt` for automatic selection, or `52 -x --excerpt src/io.py Writer.close` for a known definition. For local changes, read the working copy directly.
+
+| [Command and output](results/active-context.json) | Full prompt, `o200k_base` | Context only | Saved | `cl100k_base` |
+| --- | ---: | ---: | ---: | ---: |
+| 99 known single-file ranges | 36,105 | 25,181 | 30.3% | 36,074 → 25,052 |
+| Four automatic requests | 22,717 | 19,435 | 14.4% | 22,584 → 19,310 |
+
+The [replay](active_context.py) checks that everything from the first file header onward is byte-identical. For each of the 99 history cases above, both calls use `-n1` and the same first range. The full prompt also reads the task from a file. The temporary parent index differs from the current checkout, so the output warns about working changes. For the four automatic requests both calls read the same task file and use `-c40000`. Run `python benchmarks/active_context.py FIXTURES` from a full clone with the four [automatic selection](related.py) fixtures and cached tokenizers. These are command and reply sizes, excluding later model turns.
+
 ### Checking a prompt before sending it
 
 If a supervising agent only needs the selection and sizes, [`--summary`](../docs/checked-tasks.md#preview-first) avoids copying the entire prompt into its own history. We [measured](results/summary-preview.json) the four [automatic previews](related.py) at a 40,000-character budget with and without this option. Both previews used identical inputs. Each reported byte count matched the complete prompt including the final newline.

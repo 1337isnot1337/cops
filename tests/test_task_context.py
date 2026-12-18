@@ -65,6 +65,26 @@ class BriefTests(unittest.TestCase):
         self.assertNotIn('foo.pem', prompt)
         self.assertNotIn('\x00', prompt)
 
+    def test_source_context_keeps_indexed_evidence_without_repeating_the_request(self):
+        args = (sys.executable, ROOT / 'cops.py', '52')
+        task = 'A long request about project.foo with a distinct marker'
+        full = self.cmd(*args, '--prompt', '--related', '-', stdin=task)
+        current = self.cmd(*args, '-xr', '-', stdin=task)
+        self.assertIn('working changes', current)
+        self.assertNotIn('distinct marker', current)
+        self.assertNotIn('private', current)
+        self.assertNotIn('Batch related edits', current)
+        self.assertIn('café = 2', current)
+        self.assertEqual(current[current.index('@@ '):], full[full.index('@@ '):])
+        self.assertEqual(current.count('src/project/foo.py'), 1)
+        selected = self.cmd(*args, '-x', '--excerpt', 'src/project/foo.py', '1')
+        self.assertTrue(selected.endswith('L1-1\ncafé = 2\n'), selected)
+        self.assertNotIn('docs/foo.md', selected)
+        self.assertEqual(self.cmd(*args, '-x', 'missing', status=1), '')
+        for flags in ((), ('--prompt', 'foo'), ('--json', 'foo'), ('--save', 'unused', 'foo')):
+            self.assertEqual(self.cmd(*args, '-x', *flags, status=2), '')
+        self.assertFalse((self.root / 'unused').exists())
+
     def test_prompt_keeps_whole_files_and_explicit_budgets(self):
         source = 'x = 1\n' * 1200
         (self.root / 'large.py').write_bytes(source.encode())

@@ -2,6 +2,17 @@
 
 Use this workflow for an editing task with a known test command. COPS prepares the initial prompt, starts your chosen agent, then runs the tests and Git checks locally. On success the model never needs to read the test log. The caller receives the agent's handoff, the test output and both exit codes.
 
+## When the agent already has the task
+
+Use `52 -x` to read just the indexed context. This works in a continuing conversation and never launches another worker.
+
+```sh
+cops 52 -x --excerpt src/io.py Writer.close
+cops 52 -xr -c5000 - < ../task.txt
+```
+
+The first command selects the method by name. The second uses `-r` (`--related`) to search for relevant code within a 5,000-character source budget. Check the status line before editing. Unstaged changes can differ from the Git index. Use a direct working-tree read for local edits. The default limit is ten paths and 18,000 source characters. The selected text is printed in full.
+
 ## Preview first
 
 Extract the [portable ZIP](portable.md) or use a source checkout. From the Git project being edited, provide a task on standard input. The examples use a POSIX shell and assume `COPSDIR` holds the absolute path to COPS.
