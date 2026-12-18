@@ -15,7 +15,7 @@
 
 Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
 
-## 67.4% fewer tokens across ten paired coding runs
+## Prepared patches used 67.4% fewer tokens, or 10.4% fewer excluding cache hits
 
 We gave Codex the same issue twice on each of five projects, including Click, a Python library for building command-line tools. In each pair, one agent found the code and edited files with shell tools. The other got [source selected by cops](docs/checked-tasks.md) and returned a patch. We ran the tests for both. All 20 submissions passed independent checks.
 
@@ -25,9 +25,9 @@ We gave Codex the same issue twice on each of five projects, including Click, a 
 | Tokens excluding cache hits | 394,937 | 353,932 |
 | Completed `exec` calls | 78 | 16 |
 
-Cached input accounted for 97.7% of the tokens saved. Excluding cache hits, cops saved **10.4%**. The model produced 33.2% more output tokens and the runs took **17.3% longer**.
+Cached input accounted for 97.7% of the tokens saved. The model produced 33.2% more output tokens and the runs took **17.3% longer**. In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent edited files directly, tool calls rose from 88 to 113 and cops used **31% more tokens**.
 
-To [compare your own runs](docs/reference.md#compare-token-usage), ask your agent to run `56 before.jsonl :: after.jsonl` on local Codex or Claude Code logs. It shows the change with and without cache hits.
+To [compare your own runs](docs/reference.md#compare-token-usage), ask your agent to run `56 before.jsonl :: after.jsonl` on local Codex or Claude Code logs. The source checkout also supports tool call counts and custom token prices.
 
 <details>
 <summary>Earlier comparisons with shell shortcuts and compact pytest</summary>
@@ -89,8 +89,8 @@ Paste this into Claude Code, Codex, or Antigravity CLI.
 ```text
 Install https://github.com/1337isnot1337/cops using llms.txt.
 Enable compact search and pytest output.
-Use cops by default in all my projects and future sessions.
-Save that preference in your global instructions.
+Use cops by default in all my projects and future sessions when it saves a call or shortens output.
+Save that preference in my global instructions.
 ```
 
 <p align="center">

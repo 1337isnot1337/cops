@@ -34,10 +34,10 @@ For a persistent setup, check the agent’s startup `PATH`. If the install direc
 Save the following rule once in the active agent’s user instructions. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
 
 ```text
-Batch related reads and edits. Run tests and review together when practical.
-Use cops when shorter. Try 119 LOG for a preview, 114 -b FILE:5-9,20 for ranges,
-29 NAME for definitions, 51 -u for Git review, 26 for pytest, 53 CMD for a quiet
-check and 8 WORDS to find a command.
+Batch reads. Keep simple shell calls. Use cops to skip calls or shorten output.
+29 NAME finds definitions, 52 -xr SYMBOL searches indexed code, 114 -b FILE:5-9,20
+reads ranges, 119 LOG previews logs, 51 -u reviews changes, 53 CMD checks quietly.
+8 WORDS finds commands.
 ```
 
 - [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md` in `$CODEX_HOME` (default `~/.codex`). An existing nonempty `AGENTS.override.md` there takes precedence.
@@ -185,12 +185,17 @@ For a single term with a short answer, a [single ripgrep call](../benchmarks/com
 
 ```sh
 56 before.jsonl :: after.jsonl repair.jsonl
-56 -m40 before.jsonl :: after.jsonl repair.jsonl
+56 -d before.jsonl :: after.jsonl repair.jsonl
+56 -w.05,5,1.25 -m0 before.jsonl :: after.jsonl repair.jsonl
 ```
 
 In text output a negative change means fewer tokens. The first line includes cache hits and the second excludes them. `556` returns both groups as JSON. Its `saved_percent` uses positive numbers for savings. A zero denominator gives `n/a` in text and `null` in JSON.
 
-`-m40` checks the unrounded total. It returns 0 for at least 40% savings, 1 below that threshold and 2 on input errors. Check that both runs finished the same work and passed the same tests. The command can only measure recorded usage. It cannot determine correctness, cost in dollars or whether two models use comparable tokenizers.
+The source checkout adds `-d` and `-w` after v0.15.0. `-d` separates plain input, cache reads, cache writes and generated output. It counts recorded tool calls once per Claude tool-use ID, Codex session function or custom tool call, or completed Codex exec `tool_call` item. A tool call can contain several commands. A log with only token counters has no recorded calls.
+
+`-w READ,OUTPUT[,WRITE]` gives each plain input token weight 1. Use prices relative to that unit. The example above counts a cache hit as 0.05, an output token as 5 and a cache write as 1.25. These are example weights. Use your own rates. Writes default to 1. Claude reports writes separately. Codex includes all input outside the read cache in plain input. The same weights apply to both groups.
+
+`-m40` checks the unrounded total, using the weighted total when you supply `-w`. It returns 0 for at least 40% savings, 1 below that threshold and 2 on input errors. Use `-m0` to flag an increase. Two zero totals pass only `-m0`. Check that both runs finished the same work and passed the same tests. Weighted totals cannot predict subscription limits or account for different tokenizers.
 
 Use one format per group and supply disjoint logs.
 
@@ -208,7 +213,9 @@ For a Python release task without a file list, preview `52 --prompt --related -`
 
 For example, `Change output format` might match a file named `format.py`. That word alone no longer pulls in the file's dependencies or project guides. Ask for `Change format.py` to make the match explicit. One- and two-word requests still support module shorthand. The [checked task preview](checked-tasks.md#preview-first) can list selected paths and sizes without displaying the task or file contents.
 
-Without a strong module match or explicit includes and excerpts, `--related` also looks for clusters of task words in indexed code. It can suggest up to three files. This search skips partial clones, common test and vendor folders, files over 400,000 bytes, and indexes with over 256 eligible paths or over 4 MiB of eligible blobs. It relies on English word fragments and approximate definition boundaries. Short requests often yield only paths. For a long guide, quoting an exact command in backticks can locate a matching example. Check the selected lines before sending the prompt. Use `--include` or `--excerpt` to require a specific file.
+Without a strong module match or explicit paths, try `52 -xr save_batch` or `52 -xr saveBatch`. In a request of up to 16 words with one distinctive identifier, cops looks for a unique Python definition or a single exact occurrence in indexed source. It can search up to 4,096 eligible paths and 16 MiB. Use `29 NAME DIR` for unstaged changes.
+
+For other requests or ambiguous names, `--related` can suggest up to three files from clusters of task words in indexes with up to 256 eligible paths and 4 MiB. Both searches skip partial clones, common test and vendor folders and files over 400,000 bytes. Short requests can yield only paths. In a long guide, quoting an exact command in backticks can locate an example. Check the selection before sending a prompt. Use `--include` or `--excerpt` to require a file.
 
 When the task names a definition in a large module, the selector can include the imported functions it uses, local constructors and related methods. It can also show just the relevant package exports, compatibility settings and lines near guide headings. Partial selections carry a label. Use `--include` for a file that must be present in full or `--excerpt` for exact ranges.
 
@@ -396,7 +403,9 @@ Local `.gz` logs work with `11` (lines), `19` (anchor), `20` and `25` (Python tr
 
 In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops_pytest_agent-0.15.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
-With normal pytest plugin discovery, only interpreters with this wheel installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
+For Claude Code on macOS, install from this checkout. The v0.15.0 wheel only checks Linux descriptor paths for capture files. The source version also checks the macOS file descriptor path and leaves ordinary redirects alone. If the path lookup fails, pytest prints the full report.
+
+With normal pytest plugin discovery, only interpreters with the plugin installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
 
 Set `COPS_PYTEST=warnings` to include one bounded warning example on a successful run. The full warning report remains available through the printed log path. An explicit `--disable-warnings` suppresses the example. [Measured cost on a release task](../benchmarks/pytest_warnings.md)
 
