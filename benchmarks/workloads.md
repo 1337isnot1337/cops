@@ -147,6 +147,12 @@ Both selectors included all 280 source edits. The frozen version covered 55 of 8
 
 To reproduce the prompt comparison, run `python benchmarks/related.py FIXTURES` at [6c6dd93](https://github.com/1337isnot1337/cops/tree/6c6dd93760757164fdea3f507acca0be1fe6c9ad) with all four clean indexed source trees and both tokenizer ranks cached. Later versions shorten the patch instructions. The [live study](long-workflows.md) retains the original version for every automatic pair.
 
+#### Trimming the largest remaining files
+
+After resolving imports, the [smaller prompts](results/related-slim.json) replace whole Python modules over 6,000 characters with selected definitions when possible. If the file is an inferred dependency and no definition matches, its outline can stand in for the body. Explicit includes and excerpts take precedence. This can cost an extra read if the omitted helper matters.
+
+The four requests now take 23,089 `o200k_base` tokens in total, down 28.4% from 32,230. Shorter patch instructions account for 172 of the 9,141 saved tokens. The same 360 historical edit windows and 11 Click definitions remain present. The [separate follow-up](long-workflows.md) measures the effect on complete tasks.
+
 ### A caller reading the verification log
 
 When a parent agent reads the checked helper’s stdout, it can receive the entire test log again. We [replayed](check_log.py) a successful 782-case verbose Linux test log from `2810370` through a local one-file editing stub. This is an output measurement with no model calls. The 11 optional skips were exercised in separate runs, outside the replay.

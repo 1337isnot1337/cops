@@ -235,6 +235,21 @@ class BriefTests(unittest.TestCase):
         self.assertIn('Examples\n~~~~~~~~\nnew example', text)
         self.assertNotIn('more\n' * 10, text)
 
+    def test_related_trims_whole_modules_after_import_selection_and_respects_pins(self):
+        source = self.root / 'src/project'
+        (source / 'dispatch.py').write_bytes(
+            b'from .support import helper\ndef publish(): return helper()\n' + b'# extra\n' * 850)
+        (source / 'support.py').write_bytes(b'def helper(): return "implementation"\n' + b'# extra\n' * 850)
+        self.cmd('git', 'add', 'src/project')
+        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--related', 'project.dispatch.publish')
+        text = self.cmd(*args)
+        self.assertIn('def publish(): return helper()', text)
+        self.assertIn('@@ src/project/support.py (Python outline, partial)', text)
+        self.assertNotIn('# extra', text)
+        pinned = self.cmd(*args, '--include', 'src/project/support.py')
+        self.assertIn('return "implementation"', pinned)
+        self.assertIn('# extra', pinned)
+
     def test_excerpt_prefers_named_declarations_and_keeps_decorators(self):
         name = 'src/project/stream.py'
         source = ('class Writer:\n'

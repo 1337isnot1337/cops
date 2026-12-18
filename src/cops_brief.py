@@ -668,6 +668,18 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     if inferred and not pinned:
         data = {path: blobs[oid] for *_, path, oid in selected if oid in blobs}
         files = scope_imports(files, data, dependencies, inferred, parse)
+    # Resolve dependencies before shrinking whole modules. Existing excerpts may
+    # need neighboring definitions that depend on seeing a complete importer.
+    if related and not pinned:
+        for item in files:
+            path, body = item['path'], item['text']
+            if 'partial' in item or not path.endswith('.py') or len(body) <= 6000:
+                continue
+            section, label = indexed_excerpt(path, body, qualified, inferred=set(), parse=parse)
+            if not section and path in dependencies:
+                section, label = python_outline(body, 900, parse), 'Python outline'
+            if section and len(section) < len(body) and len(section.encode()) < len(body.encode()):
+                item.update(text=section, partial=label)
     return paths, files, more
 
 
