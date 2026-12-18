@@ -137,6 +137,7 @@ class TokenTotalsTests(unittest.TestCase):
         (self.path / 'first').write_bytes(events(first))
         row = json.loads(self.invoke('556', '-m0', '-w.1,5,1.25', 'first', '::', '-',
                                      data=events(second), status=1)[0])
+        self.assertEqual(row['before']['result_only_runs'], 1)
         self.assertEqual(row['before']['weighted_tokens'], 126.25)
         self.assertEqual(row['after']['reported_cost_usd'], .05)
         init = dict(type='system', subtype='init', session_id='session')
@@ -151,6 +152,30 @@ class TokenTotalsTests(unittest.TestCase):
                         events(dict(second, subtype='error_max_turns'))):
             self.assertIn('incomplete', self.invoke('56', '-', data=partial)[0])
             self.invoke('56', 'first', '::', '-', data=partial, error=True)
+
+    def test_verbose_json_counts_the_final_result_and_deduplicates_tools(self):
+        init = dict(type='system', subtype='init', session_id='session')
+        early = dict(assistant('m', 1), parent_tool_use_id=None, session_id='session')
+        early['message']['content'] = [dict(type='tool_use', id='call')]
+        cli_result = claude_result('run', 21, .04)
+        record = [init, early, early, cli_result]
+        (self.path / 'verbose.gz').write_bytes(gzip.compress(events(record)))
+        stream = json.loads(self.invoke('556', '-d', '-', data=events(*record))[0])
+        array = json.loads(self.invoke('556', '-d', 'verbose.gz')[0])
+        self.assertEqual(array, stream)
+        pretty = json.dumps(record, indent=2).encode()
+        self.assertEqual(json.loads(self.invoke('556', '-d', '-', data=pretty)[0]), array)
+        self.assertEqual((array['output_tokens'], array['tool_calls'], array['result_only_runs']), (21, 1, 0))
+        self.assertAlmostEqual(array['reported_cost_usd'], .04)
+        mixed = events(record, claude_result('next', 22, .05))
+        row = json.loads(self.invoke('556', '-d', '-', data=mixed)[0])
+        self.assertEqual((row['output_tokens'], row['tool_calls'], row['result_only_runs']), (43, 1, 1))
+        self.assertIn('1 result-only', self.invoke('56', '-d', '-', data=mixed)[1])
+        for bad in (record[:-1], [init, early, dict(cli_result, session_id='other')],
+                    [init, None, cli_result], [init, [early], cli_result], [init, cli_result, cli_result]):
+            self.invoke('56', '-', data=events(bad), error=True)
+        self.invoke('56', '-', data=events(record, record), error=True)
+        self.invoke('56', '-', data=events(record)[:-3], error=True)
 
     def test_claude_cost_requires_matching_model_counts(self):
         result = claude_result('a', 21, .04)
@@ -202,6 +227,28 @@ class TokenTotalsTests(unittest.TestCase):
         data = events(dict(type='turn.started'), dict(type='item.started', item=item),
                       dict(type='item.completed', item=item), dict(type='turn.completed', usage=usage()))
         self.assertEqual(json.loads(self.invoke('556', '-d', '-', data=data)[0])['tool_calls'], 1)
+
+    def test_codex_counts_direct_items_and_wrappers_without_double_counting(self):
+        def item(phase, kind, key, **extra):
+            return dict(type='item.' + phase, item=dict(type=kind, id=key, **extra))
+
+        rows = [dict(type='turn.started'),
+                item('started', 'command_execution', 'direct'),
+                item('started', 'tool_call', 'wrapper', tool='exec'),
+                item('completed', 'command_execution', 'direct'),
+                item('started', 'command_execution', 'wrapped'),
+                item('started', 'file_change', 'edit'),
+                item('completed', 'file_change', 'edit'),
+                item('completed', 'tool_call', 'wrapper', tool='exec'),
+                item('completed', 'command_execution', 'wrapped'),
+                item('completed', 'file_change', 'standalone'),
+                item('completed', 'tool_call', 'failed', tool='apply_patch'),
+                dict(type='turn.completed', usage=usage())]
+        data = events(*rows)
+        row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
+        self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (4, 2, 2))
+        self.assertNotIn('command_executions', json.loads(self.invoke('556', '-', data=data)[0]))
+        self.assertIn('4 tool calls', self.invoke('56', '-d', '-', data=data)[1])
 
     def test_claude_cache_writes_and_repeated_tool_blocks(self):
         first, second = assistant('m'), assistant('m')

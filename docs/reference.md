@@ -190,7 +190,9 @@ For a single term with a short answer, a [single ripgrep call](../benchmarks/com
 
 In text output a negative change means fewer tokens. The first line includes cache hits and the second excludes them. `556` returns both groups as JSON. Its `saved_percent` uses positive numbers for savings. A zero denominator gives `n/a` in text and `null` in JSON.
 
-The source checkout adds `-d` and `-w` after v0.15.0. `-d` separates plain input, cache reads, cache writes and generated output. It counts recorded tool calls once per Claude tool-use ID, Codex session function or custom tool call, or completed Codex exec `tool_call` item. A tool call can contain several commands. A log with only token counters has no recorded calls.
+The source checkout adds `-d` and `-w` after v0.15.0. `-d` separates plain input, cache reads, cache writes and generated output. It counts each Claude tool-use ID once. In Codex session logs it counts function and custom tool calls. A log with only token counters has no recorded calls.
+
+In `codex exec --json` logs, `tool_calls` counts completed tool calls and standalone commands and edits. A single `exec` can run several commands. COPS treats actions that start during an `exec` as part of that call. Overlapping independent calls can make this estimate low. For the [method used in issue #16](https://github.com/1337isnot1337/cops/issues/16), add `command_executions` and `file_change_items` from `556 -d`. That sum includes actions inside `exec`. Keep it separate from `tool_calls`.
 
 `-w READ,OUTPUT[,WRITE]` gives each plain input token weight 1. Use prices relative to that unit. The example above counts a cache hit as 0.05, an output token as 5 and a cache write as 1.25. These are example weights. Use your own rates. Writes default to 1. Claude reports writes separately. Codex includes all input outside the read cache in plain input. The same weights apply to both groups.
 
@@ -201,7 +203,15 @@ Use one format per group and supply disjoint logs.
 - **Codex exec** logs from `codex exec --json` count each completed turn once. Include the start and completion records. A failed or unfinished turn prevents a comparison.
 - **Codex sessions** use the last cumulative `total_token_usage` snapshot. Cached input is already part of input. A falling counter or repeated session ID is an error. An interrupted or open task flags the file as incomplete. You can inspect that group's recorded totals but cannot compare it.
 - **Claude Code session logs** can repeat the same assistant usage across content blocks. Each message ID counts once. Conflicting counts are an error. Input includes cache reads and writes. Only reads are subtracted on the second line.
-- **Claude Code CLI** output from `claude -p --output-format json` or `claude -p --verbose --output-format stream-json` uses the final `result.usage` for each invocation. Streaming assistant events can arrive before output counts are final. Keep the stream if you need tool call counts. A result alone has no recorded calls. Repeated result IDs are an error. Failed or interrupted runs cannot be compared.
+- **Claude Code CLI** uses the final `result.usage` for each invocation. Early assistant events can still have partial output counts. Repeated result IDs are an error. Failed or interrupted runs cannot be compared.
+
+| Claude Code flags | What `56 -d` can count |
+| --- | --- |
+| `-p --output-format json` | Tokens and turns. The final result omits tool events. |
+| `-p --verbose --output-format json` | Tokens, turns and tool calls from a JSON array. |
+| `-p --verbose --output-format stream-json` | The same counts, including when `--include-partial-messages` is set. |
+
+For a long session, use streaming output. The 32 MiB record limit applies to a whole verbose JSON array or to each line of a stream. With `556 -d`, `tool_calls` counts recorded calls and `result_only_runs` counts Claude CLI results without assistant events. For example, `0 recorded tool calls 1 result-only` means the log cannot tell you how many tools ran.
 
 For Claude CLI results, `-d` includes the number of turns and the CLI’s estimated USD cost. `556 -d` calls these fields `num_turns` and `reported_cost_usd`. A resumed run can include earlier charges in `total_cost_usd`. COPS adds each result’s per-model costs only when the input, cache and output counts match that result. Otherwise it shows `n/a` (`null` in JSON). The estimate may differ from your bill. `-m` still checks tokens or your supplied weights.
 

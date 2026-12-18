@@ -1,4 +1,5 @@
 """Sum recorded usage without returning any transcript text."""
+from collections import Counter
 from contextlib import nullcontext
 import json
 import math
@@ -80,20 +81,65 @@ def claude_cost(row, values):
     return math.fsum(costs)
 
 
-def read_log(stream, number, messages, sessions, claude_tools, results):
-    mode = None
-    waiting = active = pending = interrupted = False
-    totals = (0, 0, 0, 0)
-    calls = 0
-    session = None
-    cli_session = None
+def log_rows(stream, number):
+    """Claude's verbose JSON wraps the events for one invocation in an array."""
     for line, raw in enumerate(iter(lambda: stream.readline(MAX_JSON_BYTES + 1), b''), 1):
+        if raw.strip() == b'[':
+            raw += stream.read(MAX_JSON_BYTES + 1 - len(raw))
         if len(raw) > MAX_JSON_BYTES:
             raise CopsError(f'input {number}, line {line}: exceeds 32 MiB')
         if not raw.strip():
             continue
         try:
-            row = json.loads(raw.decode('utf-8'), object_pairs_hook=unique)
+            record = json.loads(raw.decode('utf-8'), object_pairs_hook=unique)
+            if not isinstance(record, list):
+                yield line, record
+                continue
+            if not record or record[-1]['type'] != 'result':
+                raise ValueError
+            session = record[-1]['session_id']
+            for event in record:
+                if event['session_id'] != session or (event['type'] == 'result' and event is not record[-1]):
+                    raise ValueError
+                yield line, event
+        except (KeyError, TypeError, ValueError, RecursionError):
+            raise CopsError(f'input {number}, line {line}: invalid or conflicting usage record') from None
+
+
+def exec_item(row, counts, wrappers, nested):
+    """Count a Codex exec wrapper once, or the standalone action when there is none."""
+    item = row.get('item')
+    if not isinstance(item, dict):
+        return
+    kind, key = item.get('type'), item.get('id')
+    started = row['type'] == 'item.started'
+    if kind == 'tool_call':
+        if started:
+            if item.get('tool') == 'exec':
+                wrappers.add(key)
+        else:
+            wrappers.discard(key)
+            counts['calls'] += 1
+    elif kind in ('command_execution', 'file_change'):
+        if started:
+            # A command can outlive the wrapper that launched it.
+            nested[key] = bool(wrappers)
+        else:
+            counts[kind] += 1
+            if not nested.pop(key, bool(wrappers)):
+                counts['calls'] += 1
+
+
+def read_log(stream, number, messages, sessions, claude_tools, results):
+    mode = None
+    detail = claude_tools is not None
+    waiting = active = pending = interrupted = saw_assistant = False
+    totals = (0, 0, 0, 0)
+    counts, wrappers, nested = Counter(), set(), {}
+    session = None
+    cli_session = None
+    for line, row in log_rows(stream, number):
+        try:
             kind = row['type']
             init = kind == 'system' and row.get('subtype') == 'init' and 'session_id' in row
             streaming = kind in ('assistant', 'user', 'stream_event') and (
@@ -104,6 +150,7 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
                     raise ValueError
                 if init:
                     interrupted |= pending
+                    saw_assistant = False
                 elif cli_session and sid != cli_session:
                     raise ValueError
                 mode = 'claude-cli'
@@ -114,12 +161,11 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
             if kind == 'response_item':
                 item = row.get('payload')
                 if isinstance(item, dict) and item.get('type') in ('function_call', 'custom_tool_call'):
-                    calls += 1
+                    counts['calls'] += 1
                 continue
-            if kind == 'item.completed':
-                item = row.get('item')
-                if isinstance(item, dict) and item.get('type') == 'tool_call':
-                    calls += 1
+            if kind in ('item.started', 'item.completed'):
+                if detail:
+                    exec_item(row, counts, wrappers, nested)
                 continue
             if kind == 'session_meta':
                 if mode:
@@ -136,6 +182,8 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
                 waiting = True
                 continue
             if kind == 'turn.started' and not active:
+                wrappers.clear()
+                nested.clear()
                 waiting = False
                 active = True
                 continue
@@ -170,15 +218,17 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
                 turns = row.get('num_turns')
                 if turns is not None and (type(turns) is not int or not 0 <= turns < 2**63):
                     raise ValueError
-                results[key] = (turns, claude_cost(row, values) if claude_tools is not None else None)
+                results[key] = (turns, claude_cost(row, values) if detail else None, not saw_assistant)
+                saw_assistant = False
             elif kind == 'assistant':
                 message = row['message']
                 content = message.get('content')
-                if claude_tools is not None and isinstance(content, list):
+                if detail and isinstance(content, list):
                     for block in content:
                         if isinstance(block, dict) and block.get('type') == 'tool_use' and block.get('id'):
                             claude_tools.add(block['id'])
                 if mode == 'claude-cli':
+                    saw_assistant = True
                     continue  # Streaming assistant usage can precede the final output count.
                 key = message['id']
                 if not isinstance(key, str) or not key.strip():
@@ -212,14 +262,15 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
         if session in sessions:
             raise CopsError(f'input {number}: invalid or repeated session')
         sessions.add(session)
-    return mode, totals, pending or interrupted, calls
+    return mode, totals, pending or interrupted, counts
 
 
 def group(files, detail):
     messages, sessions, identities, results = {}, set(), set(), {}
     claude_tools = set() if detail else None
     mode = None
-    incoming = cached = outgoing = writes = incomplete = calls = 0
+    counts = Counter()
+    incoming = cached = outgoing = writes = incomplete = 0
     for i, name in enumerate(files, 1):
         with (nullcontext(sys.stdin.buffer) if name == '-' else open_input(Path(name))) as stream:
             st = os.fstat(stream.fileno())
@@ -235,17 +286,19 @@ def group(files, detail):
         cached += b
         outgoing += c
         writes += w
-        calls += count
+        counts.update(count)
         incomplete += partial
     result = dict(format=mode, files=len(files), incomplete=incomplete, input_tokens=incoming,
                   cached_input_tokens=cached, output_tokens=outgoing, total_tokens=incoming + outgoing,
                   uncached_plus_output=incoming - cached + outgoing)
     if detail:
         result.update(plain_input_tokens=incoming - cached - writes, cache_creation_input_tokens=writes,
-                      tool_calls=calls + len(claude_tools))
+                      tool_calls=counts['calls'] + len(claude_tools))
+        if mode == 'codex-exec':
+            result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
         if results:
-            turns, costs = zip(*results.values())
-            result.update(num_turns=sum(turns) if None not in turns else None,
+            turns, costs, result_only = zip(*results.values())
+            result.update(num_turns=sum(turns) if None not in turns else None, result_only_runs=sum(result_only),
                           reported_cost_usd=math.fsum(costs) if None not in costs else None)
     return result
 
@@ -259,9 +312,15 @@ def weighted(row, weights):
 def details(*rows):
     def counts(key, spec=''):
         return '→'.join(format(row[key], spec) if row.get(key) is not None else 'n/a' for row in rows)
+    missing = any(row.get('result_only_runs') for row in rows)
+    label = 'recorded tool calls' if missing else 'tool calls'
     line = (f"{counts('plain_input_tokens')} plain {counts('cached_input_tokens')} read "
             f"{counts('cache_creation_input_tokens')} write {counts('output_tokens')} out "
-            f"{counts('tool_calls')} tool calls")
+            f"{counts('tool_calls')} {label}")
+    if missing:
+        line += f" {counts('result_only_runs')} result-only"
+    if any('command_executions' in row for row in rows):
+        line += f" {counts('command_executions')} commands {counts('file_change_items')} edit items"
     if any('num_turns' in row for row in rows):
         line += f" {counts('num_turns')} turns {counts('reported_cost_usd', '.10g')} USD"
     return line

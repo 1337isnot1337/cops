@@ -26,6 +26,12 @@ def codex_events(i):
     if i <= len(patches):
         item = dict(type='custom_tool_call', id=f'ct_{i}', call_id=f'call_{i}', name='apply_patch',
                     input='*** Begin Patch\n' + patches[i - 1] + '\n*** End Patch')
+    elif i == 4:
+        item = dict(type='function_call', id='fc_4', call_id='call_4', name='exec_command',
+                    arguments=json.dumps(dict(cmd='printf smoke-shell')))
+    elif i == 5:
+        item = dict(type='custom_tool_call', id='ct_5', call_id='call_5', name='exec',
+                    input='text((await tools.exec_command({cmd:"printf smoke-wrapper"})).output)')
     else:
         item = dict(type='message', id='msg_done', role='assistant', status='completed',
                     content=[dict(type='output_text', text='Done.', annotations=[])])
@@ -59,7 +65,7 @@ def claude_events(i, model):
     return events
 
 
-def isolated(client):
+def isolated(client, output='stream-json'):
     requests = []
 
     class Provider(BaseHTTPRequestHandler):
@@ -97,16 +103,20 @@ def isolated(client):
     else:
         env.update(ANTHROPIC_BASE_URL=base, ANTHROPIC_API_KEY='local-dummy',
                    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1', DISABLE_AUTOUPDATER='1')
+        flags = [] if output == 'json' else ['--verbose']
+        if output == 'partial':
+            flags.append('--include-partial-messages')
+        fmt = 'json' if output in ('verbose-json', 'json') else 'stream-json'
         cmd = ['/client', '-p', '--no-session-persistence', '--settings', '/trusted/settings.json',
                '--permission-mode', 'acceptEdits', '--allowedTools', 'Write,Edit', '--model', 'claude-sonnet-4-6',
-               '--verbose', '--output-format', 'stream-json', 'Edit value.txt.']
+               *flags, '--output-format', fmt, 'Edit value.txt.']
     try:
         run = subprocess.run(cmd, env=env, cwd='/work', capture_output=True, check=True, timeout=30)
     finally:
         server.shutdown()
         server.server_close()
     assert Path('/work/value.txt').read_text() == 'good\n'
-    assert len(requests) == 4, len(requests)
+    assert len(requests) == (6 if client == 'codex' else 4), len(requests)
     failed, passed = 'probe 7: value must be good', 'probe ok 2'
     assert failed not in requests[0] and passed not in requests[0]
     assert failed in requests[1] and passed in requests[2]
@@ -114,12 +124,11 @@ def isolated(client):
     # Clients carry the previous receipts forward. The failed third edit added no receipt.
     assert requests[3].count(passed) == requests[2].count(passed) == 1
     assert Path('/work/check-runs').read_text() == 'x\nx\n'
-    if client == 'claude':
-        sys.stdout.buffer.write(run.stdout)
+    sys.stdout.buffer.write(run.stdout)
 
 
 class InstalledClient(unittest.TestCase):
-    def smoke(self, env_name, client):
+    def smoke(self, env_name, client, output='stream-json'):
         binary = os.environ.get(env_name)
         if not binary or not shutil.which('bwrap'):
             self.skipTest(f'requires bwrap and {env_name}')
@@ -153,23 +162,31 @@ class InstalledClient(unittest.TestCase):
                     '--setenv', 'HOME', '/home/mock', '--setenv', 'CODEX_HOME', '/home/mock/.codex',
                     '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'SHELL', '/bin/bash',
                     '--setenv', 'LANG', 'C.UTF-8', '--chdir', '/work', '--', '/usr/bin/python3', '/smoke.py', client]
+            if client == 'claude':
+                args.append(output)
             result = subprocess.run(args, capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stderr)
+            totals = subprocess.check_output([sys.executable, '-IS', source / 'cops.py', '556', '-d', '-'],
+                                             input=result.stdout, text=True, timeout=10)
+            row = json.loads(totals)
             if client == 'claude':
-                totals = subprocess.check_output([sys.executable, '-IS', source / 'cops.py', '556', '-d', '-'],
-                                                 input=result.stdout, text=True, timeout=10)
-                row = json.loads(totals)
-                self.assertEqual((row['input_tokens'], row['output_tokens'], row['tool_calls']), (40, 28, 3))
+                self.assertEqual((row['input_tokens'], row['output_tokens'], row['num_turns']), (40, 28, 4))
+                self.assertEqual((row['tool_calls'], row['result_only_runs']), (0, 1) if output == 'json' else (3, 0))
+            else:
+                self.assertEqual((row['input_tokens'], row['output_tokens']), (600, 78))
+                self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (5, 2, 2))
 
     def test_codex(self):
         self.smoke('COPS_TEST_CODEX_RELEASE', 'codex')
 
     def test_claude(self):
-        self.smoke('COPS_TEST_CLAUDE', 'claude')
+        for output in ('stream-json', 'partial', 'json', 'verbose-json'):
+            with self.subTest(output=output):
+                self.smoke('COPS_TEST_CLAUDE', 'claude', output)
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] in (['codex'], ['claude']):
-        isolated(sys.argv[1])
+    if sys.argv[1:2] in (['codex'], ['claude']):
+        isolated(*sys.argv[1:])
     else:
         unittest.main()

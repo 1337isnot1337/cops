@@ -111,6 +111,10 @@ For the [ten paired coding runs](workloads.md#complete-workflow-comparison), the
 
 Run `python3 benchmarks/token_receipts.py` with Bash and jq to [repeat this comparison](results/token-receipts.json). It checks both sums and runs `556 -m40` against the same counters. It does not call a model or repeat the coding tasks.
 
+We also checked [what the clients actually log](../tests/test_edit_feedback_clients.py) on Linux. A local server sent scripted responses with fixed usage counters. Claude Code 2.1.353 made three tool calls in four turns. Its plain JSON result omitted the calls. Verbose JSON and both streaming variants recorded all three. Codex 0.179.0 made three patch attempts and ran two commands. It logged two successful edits as file changes and the failed patch as a tool call. One command ran inside `exec`. Counting every completed tool, command and edit would give six calls. `556 -d` reported five.
+
+To repeat the client checks with Bubblewrap, set `COPS_TEST_CLAUDE` to the executable and `COPS_TEST_CODEX_RELEASE` to the standalone release directory. Run `python3 -m unittest discover -s tests -p test_edit_feedback_clients.py`. The clients run with empty credential stores and only loopback networking. This checks the [log formats](../docs/reference.md#compare-token-usage) without spending model tokens.
+
 ## Bundling different questions
 
 We put the Git check, search and file reads in one shell call so each answer stays visible. In the [three replays](results/mixed-reads.json) the default COPS commands cost one token more than shell overall. Two flags cut the total from 470 to 452 tokens. They remove details already given in the command.
