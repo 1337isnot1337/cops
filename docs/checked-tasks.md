@@ -12,6 +12,15 @@ python3 "$COPSDIR/tools/checked_task.py" --include src/example.py < task.txt
 
 This only prints the prompt. It includes text from the Git index, with partial excerpts labeled. It may differ from the working copy. Inspect it for private data. Use `--no-context` to leave out paths and contents, or repeat `--include` with `-n` set to the number of requested files to attach exactly those files. The defaults are 10 paths and 18,000 source characters. See [task context](reference.md#fewer-tool-calls).
 
+When you know which Python definitions matter, attach them by name. This example includes the complete `Writer.close` and `Writer.flush` methods and the full guide. It leaves out the rest of the module. Use `--excerpt` for a function, class or method, and `--include` for a different file. A missing name or an exceeded budget stops the run before the agent starts.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" -n2 --include docs/guide.md \
+  --excerpt src/io.py Writer.close --excerpt src/io.py Writer.flush < ../task.txt
+```
+
+Check the surrounding imports and callers when they affect the change. The [Click replay](../benchmarks/selected_context.py) measures the input savings from selecting definitions, including their source labels. Extra discovery requests can offset that saving.
+
 ## Run an editing command
 
 Start with a clean, disposable checkout, including no untracked files. Put the brief outside it. Use an agent command that takes a prompt on stdin, edits the current directory, leaves changes uncommitted, waits for the work to finish and exits nonzero on failure. Here `my-editor` stands for that command.

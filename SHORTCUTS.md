@@ -133,6 +133,7 @@ Run these from the checkout. Paths in results containing control characters are 
 | `52 WORD ...` | Rank source and documentation paths from the Git index below the current directory. Use `-` to read a task on stdin. `-n N` limits candidates (default 16, maximum 100). `-c N` includes complete UTF-8 files that fit in a shared character budget (maximum 100,000). `552` returns JSON. |
 | `52 --prompt -` | Print a complete local task prompt with indexed source, bypassing preview truncation. Defaults to `-n10 -c18000`. Review before sharing. Use plain text only. |
 | `52 --prompt --compact -` | Check Git status, outline Python tests and large modules, and shorten long documents. Repeat `--include PATH` to keep specific indexed files whole. See [checked tasks](docs/checked-tasks.md) for caller-run tests and Git checks. |
+| `52 --prompt --excerpt src/io.py Writer.close -` | Attach a complete indexed Python definition with its line range. Repeat for more names. Use `-n1` to restrict the prompt to that one file. |
 
 ## Source and filesystem
 

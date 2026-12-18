@@ -53,6 +53,16 @@ class CheckedTaskTests(unittest.TestCase):
         self.assertIn('answer.txt', out)
         self.assertIn('check exit 0  review exit 0', out)
 
+    def test_excerpt_and_whole_file_in_a_proposal(self):
+        (self.root / 'module.py').write_bytes(b'def hello():\n    return 1\ndef other():\n    return 2\n')
+        self.cmd('git', 'add', 'module.py')
+        options = (sys.executable, SCRIPT, '--proposal', '--excerpt', 'module.py', 'hello')
+        preview = self.cmd(*options, '--include', 'example.txt')
+        self.assertIn('hello L1-2\ndef hello():\n    return 1', preview)
+        self.assertIn('@@ example.txt\noriginal', preview)
+        self.assertNotIn('def other()', preview)
+        self.cmd(*options, '--no-context', status=2)
+
     def test_dirty_checkout_and_invalid_invocations_do_not_run_commands(self):
         self.cmd(sys.executable, SCRIPT, '--check', sys.executable, '-c', 'raise SystemExit(55)', status=2)
         (self.root / 'example.txt').write_bytes(b'unpublished')

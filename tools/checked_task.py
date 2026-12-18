@@ -119,8 +119,11 @@ def checked_task(args, task):
     if len(task) > 65536:
         raise CopsError('provide at most 65536 task characters')
     paths, files = [], []
+    if args.no_context and (args.include or args.excerpt):
+        raise CopsError('--no-context cannot be combined with --include or --excerpt')
     if not args.no_context:
-        paths, files, _ = task_context(task, args.limit, args.chars, compact=True, include=args.include)
+        paths, files, _ = task_context(task, args.limit, args.chars, compact=True,
+                                       include=args.include, excerpt=args.excerpt)
     clean = clean_worktree()
     guide = PROPOSAL if args.proposal else GUIDE
     prompt = compact_prompt(task, paths, files, guidance=guide, clean=clean)
@@ -176,12 +179,13 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', newline='\n')
     sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__, usage=(
-        '%(prog)s [--include PATH | --no-context] [--proposal] [--attempts N] '
+        '%(prog)s [--include PATH] [--excerpt PATH TERM] [--no-context] [--proposal] [--attempts N] '
         '[--check CMD ... --agent CMD ...] < TASK'))
-    context = parser.add_mutually_exclusive_group()
-    context.add_argument('--include', action='append', default=[], metavar='PATH',
-                         help='prioritize an indexed file in full, repeatable')
-    context.add_argument('--no-context', action='store_true', help="don't attach indexed paths or file contents")
+    parser.add_argument('--include', action='append', default=[], metavar='PATH',
+                        help='prioritize an indexed file in full, repeatable')
+    parser.add_argument('--excerpt', nargs=2, action='append', default=[], metavar=('PATH', 'TERM'),
+                        help='include Python definitions by name or a word inside them, repeatable')
+    parser.add_argument('--no-context', action='store_true', help="don't attach indexed paths or file contents")
     parser.add_argument('-n', '--limit', type=positive_int, default=10, help='maximum paths (default 10)')
     parser.add_argument('-c', '--chars', type=positive_int, default=18000, help='source budget (default 18000)')
     parser.add_argument('--attempts', type=positive_int, default=1,

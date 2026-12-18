@@ -1,0 +1,34 @@
+{
+  "archive_sha256": "27c491cc05d968d271d5a1db13e3b5a184636d9d930f148c50b038f0d0646202",
+  "definitions": {
+    "src/click/_compat.py": [
+      "open_stream",
+      "_AtomicFile"
+    ],
+    "src/click/core.py": [
+      "Context.__exit__",
+      "Context.with_resource",
+      "Context.call_on_close",
+      "Context.close",
+      "Context.exit"
+    ],
+    "src/click/types.py": [
+      "File"
+    ],
+    "src/click/utils.py": [
+      "LazyFile",
+      "KeepOpenFile",
+      "open_file"
+    ]
+  },
+  "whole_files": {
+    "utf8_bytes": 200617,
+    "o200k_base": 44319,
+    "cl100k_base": 44095
+  },
+  "selected": {
+    "utf8_bytes": 22072,
+    "o200k_base": 5057,
+    "cl100k_base": 5036
+  }
+}

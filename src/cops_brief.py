@@ -17,6 +17,8 @@ def add_task_brief(sub):
     p.add_argument('-c', '--chars', type=positive_int, help='include whole indexed text files up to this total')
     p.add_argument('--include', metavar='PATH', action='append', default=[],
                    help='prioritize an exact indexed path, keeping its text whole (repeatable)')
+    p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
+                   help='with --prompt, include Python definitions by name or a word inside them (repeatable)')
     p.add_argument('--prompt', action='store_true',
                    help='print a complete local task prompt with indexed source (default 18000 characters)')
     p.add_argument('--compact', action='store_true',
@@ -42,21 +44,61 @@ def task_prompt(task, paths, files):
     return '\n\n'.join(parts)
 
 
+def python_definitions(body):
+    import ast
+    import warnings
+    from cops_symbol import definition_nodes
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', SyntaxWarning)
+        warnings.simplefilter('ignore', DeprecationWarning)
+        return sorted(definition_nodes(ast.parse(body)), key=lambda item: item[1].lineno)
+
+
+def python_excerpt(path, body, terms):
+    """Prefer declarations. For a concept without a declaration, find its containing functions."""
+    import ast
+    import re
+    from cops import CopsError
+    try:
+        nodes = python_definitions(body)
+    except (SyntaxError, ValueError, RecursionError, OverflowError):
+        raise CopsError(f'cannot parse indexed Python file {path!r}') from None
+    lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    exact = terms.intersection(key for name, node in nodes for key in (name, node.name))
+    words = {term: re.compile(r'\b' + re.escape(term) + r'\b') for term in terms - exact}
+    found = set()
+    parts = []
+    last = 0
+    for name, node in nodes:
+        start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+        end = node.end_lineno
+        hits = exact.intersection((name, node.name))
+        if not hits and (not words or isinstance(node, ast.ClassDef)):
+            continue
+        source = '\n'.join(lines[start - 1:end])
+        if not isinstance(node, ast.ClassDef):
+            hits.update(term for term, pattern in words.items() if pattern.search(source))
+        if hits:
+            found.update(hits)
+            if start <= last:
+                continue
+            parts.append(f'{name} L{start}-{end}\n{source}')
+            last = end
+    if found != terms:
+        missing = ', '.join(sorted(terms - found))
+        raise CopsError(f'no matching Python definitions in {path!r} for {missing}')
+    return '\n\n'.join(parts)
+
+
 def python_outline(body, limit):
     """Read declarations and short test fixtures without importing project code."""
     import ast
-    import warnings
     from cops_source import python_symbols
-    from cops_symbol import definition_nodes
 
     rows = []
     lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', SyntaxWarning)
-            warnings.simplefilter('ignore', DeprecationWarning)
-            tree = ast.parse(body)
-        for name, node in sorted(definition_nodes(tree), key=lambda item: item[1].lineno):
+        for name, node in python_definitions(body):
             start, end = node.lineno, node.end_lineno
             symbol = next(python_symbols([(name, start, end, node)], None, ''))
             signature = symbol['signature']
@@ -151,7 +193,7 @@ def index_entries():
             raise CopsError(f'git ls-files: {reason or "incomplete index listing"}')
 
 
-def task_context(text, limit, chars, *, compact=False, include=()):
+def task_context(text, limit, chars, *, compact=False, include=(), excerpt=()):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
     import re
@@ -163,8 +205,14 @@ def task_context(text, limit, chars, *, compact=False, include=()):
     if len(text) > 65536 or limit > 100 or left > 100000:
         raise CopsError('brief accepts up to 65536 task characters, 100 paths and 100000 source characters')
     pinned = set(include)
+    selectors = {}
+    for path, term in excerpt:
+        if path in pinned or not path.endswith('.py') or not all(p.isidentifier() for p in term.split('.')):
+            raise CopsError('--excerpt needs a Python path outside --include and a name or identifier')
+        selectors.setdefault(path, set()).add(term)
+    pinned.update(selectors)
     if len(pinned) > limit:
-        raise CopsError('more --include paths than the file limit')
+        raise CopsError('more requested paths than the file limit')
     # Match dotted module references as well as relative paths. A matching
     # directory alone must not pull every child into the brief.
     names = set()
@@ -223,14 +271,15 @@ def task_context(text, limit, chars, *, compact=False, include=()):
     selected = selected[:limit]
     paths, files = [row[-2] for row in selected], []
     if not pinned.issubset(paths):
-        raise CopsError('--include requires regular files in the current Git index')
+        raise CopsError('requested paths must be regular files in the current Git index')
     if compact:
         # When a qualified module matched, leave loose word matches as paths.
         if any(not vendor and 0 <= score <= 2 for vendor, score, *_ in selected):
             selected = [row for row in selected if not row[0] and row[1] <= 2]
         # Prefer implementation and test evidence when the budget is tight.
         selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))
-    blobs = dict(review_blobs('.', {row[-1] for row in selected}, left * 4, require_all=True)) if left else {}
+    blob_limit = 400000 if selectors else left * 4
+    blobs = dict(review_blobs('.', {row[-1] for row in selected}, blob_limit, require_all=True)) if left else {}
     for _, _, test, _, path, oid in selected:
         if compact and not left and path not in pinned:
             break
@@ -242,7 +291,13 @@ def task_context(text, limit, chars, *, compact=False, include=()):
         except UnicodeDecodeError:
             continue
         shorten = compact and path not in pinned
-        if (shorten and path.casefold().endswith('.py')
+        if path in selectors:
+            excerpt_text = python_excerpt(path, body, selectors[path])
+            if len(excerpt_text) > left:
+                raise CopsError('selected Python definitions exceed the source budget')
+            files.append(dict(path=path, text=excerpt_text, partial='Python definitions'))
+            left -= len(excerpt_text)
+        elif (shorten and path.casefold().endswith('.py')
                 and len(body) > min(left, 400 if test else 6000)):
             outline = python_outline(body, min(left, 2400))
             if outline:
@@ -260,7 +315,7 @@ def task_context(text, limit, chars, *, compact=False, include=()):
             left -= len(body)
 
     if pinned and chars and not pinned.issubset(item['path'] for item in files):
-        raise CopsError('--include requires UTF-8 text files within the character budget')
+        raise CopsError('requested paths must be UTF-8 text files within the size and character limits')
     return paths, files, more
 
 
@@ -270,8 +325,8 @@ def task_brief(args):
 
     if args.prompt and (getattr(args, 'json', False) or getattr(args, 'save', None)):
         raise CopsError('--prompt writes plain text and cannot be combined with --json, --save or --save-gz')
-    if args.compact and not args.prompt:
-        raise CopsError('--compact requires --prompt')
+    if (args.compact or args.excerpt) and not args.prompt:
+        raise CopsError('--compact and --excerpt require --prompt')
     limit = args.limit or (10 if args.prompt else 16)
     left = args.chars or (18000 if args.prompt else 0)
     if args.words == ['-']:
@@ -279,10 +334,11 @@ def task_brief(args):
         text = sys.stdin.read(65537)
     else:
         text = ' '.join(args.words)
-    paths, files, more = task_context(text, limit, left, compact=args.compact, include=args.include)
+    compact = args.compact or bool(args.excerpt)
+    paths, files, more = task_context(text, limit, left, compact=compact, include=args.include, excerpt=args.excerpt)
     if args.prompt:
         # A prompt is input to a separate program. Never substitute a preview.
-        render = compact_prompt if args.compact else task_prompt
+        render = compact_prompt if compact else task_prompt
         sys.stdout.buffer.write((render(text, paths, files) + '\n').encode())
         return 0
     lines = paths.copy()

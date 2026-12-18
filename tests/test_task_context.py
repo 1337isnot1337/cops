@@ -116,6 +116,41 @@ class BriefTests(unittest.TestCase):
         self.assertNotIn('# detail', prompt)
         self.assertEqual(self.cmd('git', 'status', '--porcelain'), '')
 
+    def test_excerpt_prefers_named_declarations_and_keeps_decorators(self):
+        name = 'src/project/stream.py'
+        source = ('class Writer:\n'
+                  '    @final\n    async def close(self):\n        await self.flush()\n'
+                  '    def flush(self):\n        return write(atomic=True)\n'
+                  'def unrelated():\n    return handle.close()\n'
+                  'def not_a_match():\n    return atomically()\n' + '# ignored\n' * 3000)
+        (self.root / name).write_bytes(source.encode())
+        self.cmd('git', 'add', name)
+        (self.root / name).write_bytes(b'private local edit')
+        command = (sys.executable, ROOT / 'cops.py', '52', '--prompt', 'task', '-n1', '-c200',
+                   '--excerpt', name, 'Writer.close', '--excerpt', name, 'atomic')
+        out = self.cmd(*command, '--excerpt', name, 'close')
+        self.assertIn('@@ ' + name + ' (Python definitions, partial)', out)
+        self.assertIn('Writer.close L2-4\n    @final\n    async def close(self):\n        await self.flush()', out)
+        self.assertIn('Writer.flush L5-6\n    def flush(self):\n        return write(atomic=True)', out)
+        self.assertEqual(out.count('async def close'), 1)
+        for unused in ('class Writer:', 'unrelated', 'not_a_match', 'ignored', 'private'):
+            self.assertNotIn(unused, out)
+        whole = self.cmd(*command, '--excerpt', name, 'Writer')
+        self.assertIn('Writer L1-6\nclass Writer:', whole)
+        self.assertEqual(whole.count('def flush(self)'), 1)
+        for extra in (('-c30',), ('--excerpt', name, 'missing'), ('--include', name)):
+            self.assertEqual(self.cmd(*command, *extra, status=2), '')
+
+    def test_excerpt_rejects_missing_invalid_or_non_source_requests(self):
+        for name, data in [('invalid.py', b'def broken('), ('binary.py', b'\0'), ('encoding.py', b'\xff')]:
+            (self.root / name).write_bytes(data)
+            self.cmd('git', 'add', name)
+        command = (sys.executable, ROOT / 'cops.py', '52', 'task', '--excerpt')
+        self.cmd(*command, 'src/project/foo.py', 'unused', status=2)
+        for name in ('invalid.py', 'binary.py', 'encoding.py', 'foo.py', 'docs/foo.md'):
+            self.assertEqual(self.cmd(*command, name, 'foo', '--prompt', status=2), '')
+        self.cmd(*command, 'src/project/foo.py', 'a.*', '--prompt', status=2)
+
     def test_include_prioritizes_exact_indexed_text_without_shortening(self):
         text = 'def test_large():\n' + '    pass\n' * 120
         (self.root / 'tests/test_other.py').write_bytes(text.encode())
@@ -141,6 +176,10 @@ class BriefTests(unittest.TestCase):
     def test_symlinks_and_unmerged_working_copy(self):
         (self.root / 'foo.rs').symlink_to('foo.pem')
         self.cmd('git', 'add', 'foo.rs')
+        (self.root / 'alias.py').symlink_to('src/project/foo.py')
+        self.cmd('git', 'add', 'alias.py')
+        self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '--excerpt', 'alias.py', 'foo',
+                 'foo', status=2)
         data = self.cli('foo', '-c200')
         self.assertNotIn('foo.rs', data['searched'])
         self.assertNotIn('private', str(data))
