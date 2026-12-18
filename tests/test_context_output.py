@@ -93,14 +93,20 @@ class ContextOutput(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
     def test_direct_paths_preserve_names_filters_and_gitignore(self):
+        import errno
         import os
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             directory = root / 'deeply-shared-directory'
             directory.mkdir()
-            for name in (b' alpha.py', b'@@header.py', b'normal.py', b'.hidden.py',
-                         b'raw-\xff.py', b'two\n@@physical.py', b'tab\tname.py', b'other.txt'):
-                (directory / os.fsdecode(name)).touch()
+            for name in (' alpha.py', '@@header.py', 'normal.py', '.hidden.py',
+                         'two\n@@physical.py', 'tab\tname.py', 'other.txt'):
+                (directory / name).touch()
+            try:
+                (directory / os.fsdecode(b'raw-\xff.py')).touch()
+            except OSError as exc:
+                if exc.errno != errno.EILSEQ:  # APFS requires valid UTF-8 filenames.
+                    raise
             (root / '@@literal.py').touch()
             (root / '.ignore').write_text('ignored.py\n')
             (directory / 'ignored.py').touch()
