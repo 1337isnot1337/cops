@@ -87,3 +87,18 @@ The first command previews the exact instructions. A valid reply can include one
 Each path has one section. Use a bare `@@` before each update hunk. Context and removed lines must match exactly once in the original file. Order hunks by position without overlap. Use `+` lines for new files. COPS generates Git line numbers locally, checks the complete diff before applying it and reads back each file. Supported files are regular UTF-8 text with consistent line endings. New files use LF unless Git attributes explicitly require CRLF. COPS rejects non-UTF-8 checkout encodings and edits that would convert an existing LF file to CRLF. The helper does not delete or rename files, edit links or stage changes.
 
 An invalid proposal skips tests. With `--attempts 2` the next agent can receive the prior prompt, a rejection reason and up to 64 KiB of the rejected response. After a successful application with failing checks, the next agent receives the task and bounded diagnostics. It can read the working tree and return a correction. A write or post-application verification error always stops the helper. Inspect the checkout, because changes may remain.
+
+## Count tokens during a Codex task
+
+For a clean, disposable checkout with a trusted local test command, preview the evidence before sending anything. Adjust the paths, budget and checks for the project. The second command sends the prepared prompt to the configured provider. It can modify the checkout and execute new code during testing.
+
+```sh
+python3 "$COPSDIR/tools/checked_task.py" --proposal --related -c40000 < ../task.txt
+python3 "$COPSDIR/tools/checked_task.py" --proposal --related -c40000 \
+  --log-gz ../checks.gz --check python3 -m pytest -q tests \
+  --agent python3 "$COPSDIR/tools/codex_reply.py" codex exec --json --sandbox read-only - < ../task.txt
+```
+
+The [Codex CLI](https://developers.openai.com/codex/noninteractive/) reads the prompt from stdin and sends JSON Lines to the adapter. The adapter emits only the final answer on stdout. It prints the reported input, cached input, output and gross token counts on stderr. The child also inherits stderr. Gross equals input plus output. The cached count is already part of input. Sum the counts across all starts, including retries. Missing usage leaves the cost unknown.
+
+The adapter expects a single successful turn, valid usage and a zero process exit. It accepts one unlabelled agent message or a final answer explicitly distinguished from commentary. It rejects ambiguous replies before COPS can apply them. Keep test commands isolated from secrets and production systems. The agent's read-only setting does not restrict the caller's patch application or test process.

@@ -62,8 +62,8 @@ class PortableArchiveTests(unittest.TestCase):
         index = 'build/worker-index.json'
         sources = cli_sources()
         with ZipFile(self.archive) as bundle:
-            self.assertEqual(bundle.namelist(), sorted([*sources, 'tools/checked_task.py',
-                                                        'tools/checked_patch.py', 'tools/read_batch.py', index]))
+            self.assertEqual(bundle.namelist(), sorted([*sources, 'tools/checked_task.py', 'tools/checked_patch.py',
+                                                        'tools/codex_reply.py', 'tools/read_batch.py', index]))
             for info in bundle.infolist():
                 self.assertEqual(info.compress_type, ZIP_DEFLATED)
                 self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
