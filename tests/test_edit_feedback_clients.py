@@ -99,9 +99,9 @@ def isolated(client):
                    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1', DISABLE_AUTOUPDATER='1')
         cmd = ['/client', '-p', '--no-session-persistence', '--settings', '/trusted/settings.json',
                '--permission-mode', 'acceptEdits', '--allowedTools', 'Write,Edit', '--model', 'claude-sonnet-4-6',
-               '--output-format', 'json', 'Edit value.txt.']
+               '--verbose', '--output-format', 'stream-json', 'Edit value.txt.']
     try:
-        subprocess.run(cmd, env=env, cwd='/work', capture_output=True, check=True, timeout=30)
+        run = subprocess.run(cmd, env=env, cwd='/work', capture_output=True, check=True, timeout=30)
     finally:
         server.shutdown()
         server.server_close()
@@ -114,6 +114,8 @@ def isolated(client):
     # Clients carry the previous receipts forward. The failed third edit added no receipt.
     assert requests[3].count(passed) == requests[2].count(passed) == 1
     assert Path('/work/check-runs').read_text() == 'x\nx\n'
+    if client == 'claude':
+        sys.stdout.buffer.write(run.stdout)
 
 
 class InstalledClient(unittest.TestCase):
@@ -153,6 +155,11 @@ class InstalledClient(unittest.TestCase):
                     '--setenv', 'LANG', 'C.UTF-8', '--chdir', '/work', '--', '/usr/bin/python3', '/smoke.py', client]
             result = subprocess.run(args, capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stderr)
+            if client == 'claude':
+                totals = subprocess.check_output([sys.executable, '-IS', source / 'cops.py', '556', '-d', '-'],
+                                                 input=result.stdout, text=True, timeout=10)
+                row = json.loads(totals)
+                self.assertEqual((row['input_tokens'], row['output_tokens'], row['tool_calls']), (40, 28, 3))
 
     def test_codex(self):
         self.smoke('COPS_TEST_CODEX_RELEASE', 'codex')
