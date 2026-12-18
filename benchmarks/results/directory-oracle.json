@@ -1,0 +1,63 @@
+{
+  "ripgrep": "16.0.0",
+  "baseline": "c7257a2a1f12c52906614543d7f112c5605efb40",
+  "reference": "a3ee7710578c836fea96f6ffcaf33d4baa054270",
+  "before": {
+    "native": {
+      "cases": 17,
+      "failures": [
+        "dense/transport",
+        "default/transport"
+      ],
+      "transfer_bytes": {
+        "default": [
+          93876
+        ],
+        "dense": [
+          110260
+        ]
+      }
+    },
+    "python": {
+      "cases": 17,
+      "failures": [
+        "dense/transport",
+        "default/transport"
+      ],
+      "transfer_bytes": {
+        "default": [
+          956439
+        ],
+        "dense": [
+          972855
+        ]
+      }
+    }
+  },
+  "after": {
+    "native": {
+      "cases": 17,
+      "failures": [],
+      "transfer_bytes": {
+        "default": [
+          189
+        ],
+        "dense": [
+          189
+        ]
+      }
+    },
+    "python": {
+      "cases": 17,
+      "failures": [],
+      "transfer_bytes": {
+        "default": [
+          189
+        ],
+        "dense": [
+          189
+        ]
+      }
+    }
+  }
+}
