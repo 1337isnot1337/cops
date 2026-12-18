@@ -1,8 +1,8 @@
 # cops (Compact OPerationS)
 
-For a fresh multi-file edit, [prepare a checked patch](https://github.com/1337isnot1337/cops/blob/8469fdfc38b1689567f7d905cc47b34fa576011a/docs/checked-tasks.md). Run checks in the caller. Avoid resending files already in context. [Measurements](https://github.com/1337isnot1337/cops/blob/8469fdfc38b1689567f7d905cc47b34fa576011a/benchmarks/workloads.md) separate cache, other input and output.
+For a fresh multi-file edit, [prepare a checked patch](https://github.com/1337isnot1337/cops/blob/44bc253295a75eefefd9efcf40d80b123c182969/docs/checked-tasks.md). Start with `--summary`. Run checks in the caller. In an active conversation use `52 -x --excerpt PATH NAME` for a single definition or `52 -xr WORDS` to find related code. Skip material already in context. [Measurements](https://github.com/1337isnot1337/cops/blob/44bc253295a75eefefd9efcf40d80b123c182969/benchmarks/workloads.md) separate cache, other input and output.
 
-For Windows, macOS or Linux without a compiler, use the [portable Python setup](https://github.com/1337isnot1337/cops/blob/8469fdfc38b1689567f7d905cc47b34fa576011a/docs/portable.md).
+For Windows, macOS or Linux without a compiler, use the [portable Python setup](https://github.com/1337isnot1337/cops/blob/44bc253295a75eefefd9efcf40d80b123c182969/docs/portable.md).
 
 For one-time setup, [install cops outside the project](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#install-in-the-agent-shell) and [save the default in your user instructions](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#use-cops-across-projects). Reuse an existing installation. Run `23` to verify, then check the commands from another project in a fresh shell.
 
