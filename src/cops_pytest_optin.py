@@ -4,5 +4,5 @@ import os
 
 
 def pytest_configure(config):
-    if os.environ.get('COPS_PYTEST') in ('1', 'warnings'):
+    if os.environ.get('COPS_PYTEST') in ('1', 'warnings', 'detail'):
         config.pluginmanager.import_plugin('cops_pytest_agent')

@@ -303,11 +303,13 @@ With normal pytest plugin discovery, only interpreters with this wheel installed
 
 Set `COPS_PYTEST=warnings` to include one bounded warning example on a successful run. The full warning report remains available through the printed log path. An explicit `--disable-warnings` suppresses the example. [Measured cost on a release task](../benchmarks/pytest_warnings.md)
 
+Set `COPS_PYTEST=detail` to add the run time to the count line and up to two grouped warnings, listing warnings from files under the working directory first.
+
 ### Reports and full logs
 
-The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m pytest`. With ordinary reporting to a pipe, a passing run returns the pytest counts. Project settings that request skip reasons alongside failure and error summaries retain their full report when a test skips.
+The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m pytest`. A passing run returns the pytest counts when the output goes to an agent: a pipe, the output file of a Claude Code command, or the terminal Antigravity gives a command (`TERM=dumb`). Reporting defaults from the project configuration, such as `-v`, `-ra`, `--durations` or `--color=yes`, are compacted too. The same options given on the command line, in `PYTEST_ADDOPTS` or in an `@FILE` argument file keep pytest's report. A project `-r` setting that requests skip, xfail or xpass reasons keeps the full report when such a test occurs.
 
-On failure it shows up to five distinct diagnostics and the private log path for the complete report. A count such as `8x` groups matching failures under one example test. Indented rows share the source location above them.
+On failure it shows up to five distinct diagnostics and the private log path for the complete report. A count such as `8x` groups matching failures under one example test. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
 
 To read a full report directly in that session, run `python -m pytest -p no:cops_pytest_agent -q`. Explicit reporting modes, interactive terminals and redirected log files use pytest's regular reporter.
 
