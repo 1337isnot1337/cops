@@ -23,11 +23,65 @@ In the cops arm we add [the three-line rule](https://github.com/1337isnot1337/co
 
 ## What counts
 
-We plan to run four sessions per project, 120 requests in total. A line containing only `---` separates consecutive requests in the text files. The agent gets no grading feedback. For python-dotenv we corrected one check after the first run because it matched the example value on the test’s own source line. We rescored all four submissions with the correction. For yaml-cpp both setups use the same compiler flag to include `cstdint` because the release needs it on GCC 16.
+We ran four sessions per project, 120 requests in total. A line containing only `---` separates consecutive requests in the text files. The agent gets no grading feedback. For python-dotenv we corrected one check after the first run because it matched the example value on the test’s own source line. We rescored all four submissions with the correction. For yaml-cpp both setups use the same compiler flag to include `cstdint` because the release needs it on GCC 16.
 
-We count total tokens, tokens excluding cache hits, output tokens, tool calls and elapsed time. We also track shortcut use and whether the pytest reporter shortened output. The [cache price calculation](../workloads.md#cache-read-break-even) shows how to compare different input and output prices.
+Total tokens include input and output. We subtract just the cache hits for the second figure. We sum counts across sessions before calculating percentages. Negative changes mean the cops group used less. Elapsed time covers all five requests, including commands. It excludes startup and grading. The sessions ran on a shared laptop.
 
-The sessions are in progress. We’ll report both rounds for every project, including failed checks and increases in token use.
+## Results
+
+Across 120 requests, Codex used **1.57% fewer tokens with cops**. Excluding cache hits, it used **5.83% fewer**. The [24 session records](results.jsonl) include the submission that failed an independent check.
+
+| 12 sessions per setup | Stock | cops | Change |
+| --- | ---: | ---: | ---: |
+| Total tokens | 5,748,576 | 5,658,235 | −1.57% |
+| Excluding cache hits | 338,060 | 318,336 | −5.83% |
+| Plain input | 225,804 | 211,957 | −6.13% |
+| Cache hits | 5,410,516 | 5,339,899 | −1.31% |
+| Output | 112,256 | 106,379 | −5.24% |
+| Tool calls | 230 | 227 | −1.30% |
+| Shell commands | 230 | 223 | −3.04% |
+| Usage updates | 325 | 327 | +0.62% |
+| Seconds | 3,363.776 | 3,234.304 | −3.85% |
+| Passed original tests | 12/12 | 12/12 | |
+| Passed independent checks | 11/12 | 12/12 | |
+
+Cache hits accounted for 94.1% of stock tokens and 94.4% with cops. Of the 90,341 tokens saved, 70,617 were cache hits. At [example prices](../workloads.md#cache-read-break-even) of 2.5% for a cache hit and five times plain input for output, the weighted total fell 4.88%. Raising the cache price to 5% gave a 4.42% decrease. The estimates use those ratios and don't predict subscription charges.
+
+Each row below compares the same five requests. Round one ran stock first. Round two ran cops first. The last four columns pool both rounds. The price columns use the same output weight of 5.
+
+| Project | Total, round 1 | Total, round 2 | Total | Excluding cache hits | 2.5% price | 5% price |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| python-dotenv | −12.87% | +4.83% | −4.70% | −7.12% | −6.08% | −5.94% |
+| Click | +10.77% | −8.69% | +0.94% | −5.70% | −3.34% | −2.78% |
+| Packaging | −0.52% | −26.73% | −13.77% | −10.54% | −9.43% | −10.00% |
+| wheel | −28.59% | +12.41% | −10.16% | −7.83% | −8.04% | −8.32% |
+| fmt | +10.94% | +12.39% | +11.60% | −0.54% | −0.76% | +1.06% |
+| yaml-cpp | +9.44% | −5.61% | +1.09% | −4.39% | −2.52% | −1.94% |
+
+Total tokens fell in six of 12 pairs. Excluding cache hits, they fell in ten. With only two pairs per project, one project can change the pooled result. Leaving out Packaging gives a 1.02% increase in total tokens and a 4.86% decrease excluding cache hits.
+
+One stock wheel submission passed the original tests and failed the independent check for summary mode. It rejected a wheel with a bad hash even when verification was off. All four submissions count toward that project's totals.
+
+## What the agents used
+
+Agents ran shortcuts in four of the 12 sessions with cops available. All 50 calls went to [`53`](../../docs/reference.md#run-a-quiet-local-check), which runs a command and keeps its output on failure. They used it once on python-dotenv, 23 times on fmt and 26 times on yaml-cpp. Three of the 50 checks returned a nonzero status. The pytest observer recorded 49 test runs with the plugin loaded, of which 23 used compact output. File redirection can preserve the full pytest report.
+
+Across both fmt pairs, Codex used 11.60% more tokens with cops. After we removed cache hits, the same runs used 0.54% fewer. Both groups made 48 tool calls. At an output weight of 5 the [cost estimate](../workloads.md#cache-read-break-even) for fmt switches direction when a cache hit costs about 3.45% of a plain input token.
+
+One of the two fmt sessions with cops ran `53` 23 times. The other ran it zero times. In the first session none of the 25 shell actions started with a numbered command. A single shell action can write and run a script, or call the same command in a loop. We used the launcher's counter to measure shortcut use. The [leading command count](../../docs/reference.md#compare-token-usage) in a transcript would miss all 23 calls.
+
+In [a separate 16-session experiment](rules.md), asking Codex to run pytest directly raised the number of compact reports from five to eight out of eight. The revised rule used 15.48% fewer tokens overall and 29.47% more excluding cache hits. The 24-session comparison keeps the original rule in the cops arm.
+
+The arrows show stock followed by cops. The last column counts compact reports out of all observed pytest runs in the cops sessions.
+
+| Project | Total tokens | Excluding cache hits | Tool calls | Shortcut calls | Compact pytest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| python-dotenv | 566,615 → 539,999 | 48,643 → 45,179 | 23 → 25 | 1 | 6/11 |
+| Click | 675,554 → 681,874 | 44,969 → 42,405 | 35 → 35 | 0 | 0/11 |
+| Packaging | 1,007,286 → 868,633 | 58,217 → 52,083 | 30 → 30 | 0 | 3/13 |
+| wheel | 877,116 → 788,033 | 54,740 → 50,454 | 37 → 31 | 0 | 14/14 |
+| fmt | 1,228,228 → 1,370,664 | 64,920 → 64,567 | 48 → 48 | 23 | — |
+| yaml-cpp | 1,393,777 → 1,409,032 | 66,571 → 63,648 | 57 → 58 | 26 | — |
 
 ## Check the source and run the tests
 
@@ -79,6 +133,14 @@ done
 Each session gets a new directory. The runner refuses to overwrite one or change the recorded inputs between repetitions. Inspect any failed or interrupted run before proceeding. A failed independent check stays in the totals. An incomplete session blocks the complete comparison.
 
 ## Replay the counts
+
+For the published data, run `python3 report.py` from this directory. Add `--project fmt` for a single project. To check the full comparison with the [token reader](../../docs/reference.md#compare-token-usage) in Bash, run
+
+```bash
+python3 ../../cops.py 56 -d -w.025,5 <(python3 report.py --replay stock) :: <(python3 report.py --replay cops)
+```
+
+We also ran `556 -d` on the incoming app-server streams. Its input, cache, output, command, edit and tool counts matched the audit for each session across 652 usage updates. The streams stay private.
 
 [The audit](audit.py) checks each turn against Codex’s individual usage increments. [The report](report.py) rejects missing or duplicate sessions and changes in arm order. To compare one completed project from the loop above, run
 

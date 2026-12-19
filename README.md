@@ -43,6 +43,35 @@ The header counts five lines. The colon marks the match. [All 72 searches in the
 
 </details>
 
+## 1.6% fewer tokens across 24 Codex sessions, 5.8% fewer excluding cache hits
+
+Codex handled [five linked requests](benchmarks/maintenance/README.md) on each of six Python and C++ projects. On fmt, it built a file size formatter, then added transfer rates and rounding. It chose what to read, edited files and ran tests. We ran each sequence twice per setup, reversing the order in round two. The cops sessions included the three-line rule and the optional pytest reporter.
+
+| GPT-6.3 Astra on Linux | Stock | cops |
+| :--- | ---: | ---: |
+| Total tokens | 5,748,576 | 5,658,235 |
+| Tokens excluding cache hits | 338,060 | 318,336 |
+| Tool calls | 230 | 227 |
+| Passed original and independent checks | 11/12 | 12/12 |
+
+The 24 sessions used **11.41 million tokens**. With cops, total use fell in **6 of 12 pairs**. Excluding cache hits, it fell in **10 of 12**. Four of the 12 agents with cops ran a shortcut. All 50 calls went to `53`, which keeps successful builds quiet.
+
+<details>
+<summary>Token changes by project</summary>
+
+| Project | Total tokens | Excluding cache hits |
+| :--- | ---: | ---: |
+| [python-dotenv](benchmarks/maintenance/dotenv.txt) | −4.7% | −7.1% |
+| [Click](benchmarks/maintenance/click.txt) | +0.9% | −5.7% |
+| [Packaging](benchmarks/maintenance/packaging.txt) | −13.8% | −10.5% |
+| [wheel](benchmarks/maintenance/wheel.txt) | −10.2% | −7.8% |
+| [fmt](benchmarks/maintenance/fmt.txt) | +11.6% | −0.5% |
+| [yaml-cpp](benchmarks/maintenance/yaml.txt) | +1.1% | −4.4% |
+
+[Both rounds, cache prices and session counts](benchmarks/maintenance/README.md#results)
+
+</details>
+
 ## Prepared patches used 67.4% fewer tokens, or 10.4% fewer excluding cache hits
 
 We gave Codex the same issue twice on each of five projects, including Click, a Python library for building command-line tools. In each pair, one agent found the code and edited files with shell tools. The other got [source selected by cops](docs/checked-tasks.md) and returned a patch. We ran the tests for both. All 20 submissions passed independent checks.
