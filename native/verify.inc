@@ -3,9 +3,9 @@
 struct verify_check {
     int fd;
     struct gzip_writer gzip;
-    bool failed, clipped, found, compiled;
+    bool failed, clipped, found, compiled, pending, paired;
     regex_t location;
-    char tail[4097], line[4097];
+    char tail[4097], line[4097], header[4097];
     size_t kept, used;
 };
 
@@ -24,8 +24,29 @@ static void verify_uncolor(char *row) {
     *dest = 0;
 }
 
+static bool verify_hint(const char *data, size_t n) {
+    /* Match both error and Error. Test progress often mentions every .py
+     * file, and ordinary Go logs commonly have a line but no column. */
+    if (memmem(data, n, "rror", 4) || (memchr(data, 'E', n) && memmem(data, n, "Exception", 9))) return true;
+    if (!memchr(data, '.', n)) return false;
+    const char *end = data + n;
+    bool colored = memchr(data, '\033', n) != NULL;
+    while ((data = memmem(data, (size_t)(end - data), ".go", 3))) {
+        if (colored) return true;
+        data += 3;
+        if (data == end) break;
+        if (*data != ':') continue;
+        ++data;
+        while (data < end && isdigit((unsigned char)*data)) ++data;
+        if (end - data >= 2 && *data == ':' && isdigit((unsigned char)data[1])) return true;
+    }
+    return false;
+}
+
 static bool verify_diagnostic(struct verify_check *s) {
-    if (!memmem(s->line, s->used, "error", 5) || memchr(s->line, 0, s->used)) return false;
+    bool previous = s->pending;
+    s->pending = false;
+    if ((!previous && !verify_hint(s->line, s->used)) || memchr(s->line, 0, s->used)) return false;
     while (s->used && s->line[s->used - 1] == '\r') --s->used;
     s->line[s->used] = 0;
     verify_uncolor(s->line);
@@ -34,13 +55,21 @@ static bool verify_diagnostic(struct verify_check *s) {
         s->compiled = true;
     }
     regmatch_t m;
-    if (regexec(&s->location, s->line, 1, &m, 0) || !m.rm_so) return false;
+    if (regexec(&s->location, s->line, 1, &m, 0)) return false;
     const unsigned char *p = (const unsigned char *)s->line;
     while (*p) {
         unsigned c = path_point(&p);
         if (c != '\t' && !py_printable_point(c)) return false;
     }
-    return true;
+    if (m.rm_so) return true;
+    /* Rust prints the location on the line immediately after the error. */
+    if (!strncmp(s->line, "error", 5)) {
+        strcpy(s->header, s->line);
+        s->pending = true;
+    } else if (previous && !strncmp(s->line + strspn(s->line, " "), "--> ", 4)) {
+        s->paired = true;
+    }
+    return s->paired;
 }
 
 static void verify_chunk(void *context, const char *data, size_t size) {
@@ -57,7 +86,7 @@ static void verify_chunk(void *context, const char *data, size_t size) {
     bool check_block = true;
     while (size && !s->found) {
         if (!s->used && check_block) {
-            if (!memmem(data, size, "error", 5)) {
+            if (!s->pending && !verify_hint(data, size)) {
                 const char *last = memrchr(data, '\n', size);
                 if (last) {
                     size -= (size_t)(last + 1 - data);
@@ -72,7 +101,7 @@ static void verify_chunk(void *context, const char *data, size_t size) {
         memcpy(s->line + s->used, data, count);
         s->used += count;
         if (!end) break;
-        if (s->used >= 5) s->found = verify_diagnostic(s);
+        if (s->pending || s->used >= 5) s->found = verify_diagnostic(s);
         s->used = 0;
         size -= n + 1;
         data = end + 1;
@@ -107,26 +136,36 @@ static void verify_preview(struct verify_check *s, struct output *out) {
     }
     if (end > rows && end[-1] != '\n') *end++ = '\n';
     char *first = end;
+    bool next_is_location = false;
     for (int i = 0; i < 8 && first > rows; ++i) {
         char *lf = memrchr(rows, '\n', (size_t)(first - rows - 1));
         char *row = lf ? lf + 1 : rows;
         if (s->found) {
             size_t length = (size_t)(first - row - 1);
-            char visible[4097];
+            char visible[4097] = "";
             if (length < sizeof(visible) && !memchr(row, 0, length)) {
                 memcpy(visible, row, length);
                 visible[length] = 0;
                 verify_uncolor(visible);
-                if (!strcmp(s->line, visible)) s->found = false;
             }
+            if (s->paired) {
+                if (next_is_location && !strcmp(s->header, visible)) s->found = false;
+                next_is_location = !strcmp(s->line, visible);
+            } else if (!strcmp(s->line, visible)) s->found = false;
         }
         first = row;
     }
     if (s->clipped || first > rows) {
         if (s->found) {
-            const unsigned char *cursor = (const unsigned char *)s->line;
+            char joined[sizeof(s->header) + sizeof(s->line) + 1];
+            const char *diagnostic = s->line;
+            if (s->paired) {
+                snprintf(joined, sizeof(joined), "%s: %s", strstr(s->line, "--> ") + 4, s->header);
+                diagnostic = joined;
+            }
+            const unsigned char *cursor = (const unsigned char *)diagnostic;
             for (int i = 0; *cursor && i < 240; ++i) path_point(&cursor);
-            append_bytes(out, s->line, (size_t)((const char *)cursor - s->line));
+            append_bytes(out, diagnostic, (size_t)((const char *)cursor - diagnostic));
             append(out, "%s\n", *cursor ? "…" : "");
         }
         append(out, "...\n");

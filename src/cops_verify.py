@@ -7,9 +7,12 @@ import tempfile
 from cops import CopsError, emit, new_artifact, output_flags, page_number, positive_int
 
 
-# Shared with the native runner. Use the common subset of POSIX ERE and re.
+# Shared with the native runner. Only the two Rust markers start at column zero.
 SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
-                r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]')
+                r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]'
+                r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
+                r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
+                r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$')
 
 
 def add_verify(commands):
@@ -39,7 +42,8 @@ def hidden_diagnostic(stream, preview):
     import re
     location = re.compile(SOURCE_ERROR.encode())
     color = re.compile(rb'\x1b\[[0-9;]*[mK]')
-    visible = {color.sub(b'', line.encode()) for line in preview}
+    visible = [color.sub(b'', line.encode()) for line in preview]
+    header = None
     while block := stream.read(65536):
         # Finish the current line, then skip any excess before the next block.
         if not block.endswith(b'\n'):
@@ -47,18 +51,32 @@ def hidden_diagnostic(stream, preview):
             block += rest
             while rest and not rest.endswith(b'\n'):
                 rest = stream.readline(65536)
-        if b'error' not in block:
+        if not header and b'rror' not in block and b'Exception' not in block and b'.go' not in block:
             continue
-        for raw in block.split(b'\n'):
-            if b'error' not in raw:
+        for raw in block.removesuffix(b'\n').split(b'\n'):
+            previous, header = header, None
+            if not previous and b'rror' not in raw and b'Exception' not in raw and b'.go' not in raw:
                 continue
             row = color.sub(b'', raw[:4096].rstrip(b'\r'))
             match = location.search(row)
-            if match and match.start():
-                line = row.decode('utf-8', 'surrogateescape')
-                if line.expandtabs().isprintable():
-                    from cops_reads import clip_line
-                    return None if row in visible else clip_line(line, 240)
+            if not match:
+                continue
+            line = row.decode('utf-8', 'surrogateescape')
+            if not line.expandtabs().isprintable():
+                continue
+            if not match.start():
+                if line.startswith('error'):
+                    header = row
+                    continue
+                if not previous or not line.lstrip(' ').startswith('--> '):
+                    continue
+                if (previous, row) in zip(visible, visible[1:]):
+                    return None
+                line = line.partition('--> ')[2] + ': ' + previous.decode()
+            elif row in visible:
+                return None
+            from cops_reads import clip_line
+            return clip_line(line, 240)
 
 
 def verify(args):

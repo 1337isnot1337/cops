@@ -65,6 +65,8 @@ class VerifyTests(unittest.TestCase):
     def test_structured_build_error_and_explicit_preview_controls(self):
         for line in ('x.c:7: error: no such type', 'src/a.ts(12,5): error TS2304: unknown name',
                      'src/lib.rs:28:3: error[E0425]: cannot find value',
+                     'main.go:3:13: undefined: noStart', 'pkg/cli.go:14:8: cannot use nil as int',
+                     'src/test.py:7: AssertionError', 'my file.py:16: ValueError: missing argument',
                      r'C:\src\demo.c(42): fatal error C1083: missing include'):
             data = (line + '\n' + 'progress\n' * 10).encode()
             script = f'import os; os.write(1,{data!r}); raise SystemExit(2)'
@@ -76,6 +78,18 @@ class VerifyTests(unittest.TestCase):
             row = json.loads(self.invoke('553', flag, sys.executable, '-c', script, status=2).stdout)
             self.assertNotIn('first_error', row)
 
+    def test_rust_location_belongs_to_the_immediately_preceding_error(self):
+        header = b'\x1b[1;31merror[E0308]\x1b[0m: mismatched types\r\n'
+        where = b'  \x1b[34m-->\x1b[0m src/my lib.rs:2:24\r\n'
+        for data in (header + where + b'warning\n' * 7,
+                     b'x' * (65535 - len(header)) + b'\n' + header + where + b'warning\n' * 11,
+                     b'error: invalid syntax\n\n --> old.rs:1:1\n' + header + where + b'warning\n' * 11):
+            (self.root / 'check').write_bytes(data)
+            script = "import os; os.write(1,open('check','rb').read()); raise SystemExit(1)"
+            row = json.loads(self.invoke('553', sys.executable, '-c', script, status=1).stdout)
+            self.assertEqual(row['first_error'], 'src/my lib.rs:2:24: error[E0308]: mismatched types')
+            self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
+
     def test_diagnostic_is_bounded_and_does_not_copy_terminal_controls(self):
         first = 'foo.c:20: error: ' + '失' * 380
         data = ('bad.c:8: error: \x1b[2J\n' + first + '\n' * 12).encode()
@@ -86,6 +100,9 @@ class VerifyTests(unittest.TestCase):
 
     def test_no_duplicate_or_invented_diagnostics(self):
         for lines in (['progress'] * 12 + ['src/a.c:2: error: visible'],
+                      ['progress'] * 12 + ['error: bad input', ' --> src/main.rs:2:5'],
+                      ['warning: bad', ' --> src/main.rs:2:5', 'error: elsewhere', 'note',
+                       ' --> src/old.rs:3:6', 'app.go:2:5: note: ok', 'x.py:2: UserWarning'] + ['ok'] * 10,
                       ['warning: expected error: x', 'ok.c:1: note: error: x'] + ['progress'] * 12,
                       ['x.c:2: error: repeat'] * 12):
             output = ('\n'.join(lines) + '\n').encode()

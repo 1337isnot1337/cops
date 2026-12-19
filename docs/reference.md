@@ -438,7 +438,7 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 
 Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail and a private `.log.gz` file containing the exact merged bytes if the command printed anything. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
 
-If the first compiler error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It removes terminal colors from that extra line and clips it at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
+If the first recognized error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It also recognizes [pytest exception locations and common Go compiler errors](../benchmarks/command-previews.md#failures-outside-the-tail). For Rust, an `error` heading must be immediately followed by a `--> FILE.rs:LINE:COLUMN` location. The extra line drops terminal colors and clips at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
 
 `-n N` shows only the last N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. Its optional `first_error` field holds the extra diagnostic when present. On Linux with zlib the plain `53 COMMAND` runs in C. Options and JSON use the portable CLI.
 

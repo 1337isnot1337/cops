@@ -49,6 +49,14 @@ class NativeVerifyTests(unittest.TestCase):
                      b'a\n' * 12 + error, b'x' * 4200 + b'\n' + error,
                      b'a.c:8: error: \x1b[2J\nr.rs:1:4: error[E0425]: name\n' + b'progress\n' * 40,
                      b'file.ts(3,2): error TS2304: ' + '失'.encode() * 320 + b'\n' * 12,
+                     b'main.go:3:13: undefined: noStart\n' + b'note\n' * 10,
+                     b'cli.go:\x1b[34m2:6\x1b[0m: invalid operation\n' + b'note\n' * 10,
+                     b'src/test.py:7: AssertionError\n' + b'next\n' * 10,
+                     b'test.py:13: pkg.CustomException\n' + b'next\n' * 10,
+                     b'warning: unused\n --> first.rs:7:9\nerror: invalid\n\n --> old.rs:1:2\n' + error + b'\n' * 10,
+                     b'x' * 65499 + b'\n\x1b[1merror[E0308]\x1b[m: mismatch\r\n  --> src/a b.rs:1:2\r\n' + b'\n' * 10,
+                     b'progress\n' * 10 + b'error: invalid syntax\n --> src/main.rs:1:2\n',
+                     b'error: invalid syntax\n --> src/main.rs:1:2\n' + b'note\n' * 6,
                      'a\rb\r\nc\vd\fe\u0085f\u2028g\u2029h\x1ci\x1dj\x1e'.encode(),
                      b'\xff' * 4500]:
             with self.subTest(length=len(data)):

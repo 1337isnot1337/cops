@@ -197,6 +197,24 @@ These are o200k_base tokens. The first replies cost 61 more tokens in total. To 
 
 Run `make build/cops` and `python3 benchmarks/command_previews.py --builds` on Linux with all four compilers. Add `--check` to skip tokenization. The replay uses `-n8` to reproduce the old tail, charges the original command spelling and adds `19 -C0 -n1 LOG.gz error:` only when the error was missing. It uses a fixed log path for token counts and checks both archives against the direct build output. Compiler versions can change the order of diagnostics.
 
+## Failures outside the tail
+
+We asked for the first error and its source location in three small failures on Linux. In each case the location fell outside the last eight lines. We replayed the merged output through both runners, checked the exit codes and compared each decompressed log with the original bytes.
+
+| Command | Last eight lines | With a separate lookup | Current `53` | Direct |
+| --- | ---: | ---: | ---: | ---: |
+| `python3 -m pytest -q` | 181 | 217 | 190 | 2,254 |
+| `rustc --color never main.rs` | 86 | 131 | 102 | 180 |
+| `go tool compile main.go` | 114 | 152 | 126 | 128 |
+
+These o200k_base counts use the same fixed log path as the compiler replay above. With cl100k_base the columns total 372, 489, 408 and 2,548. If the tail alone answers the question, the extra line here costs 9–16 o200k_base tokens. Use `53 -n8` to request only the tail.
+
+- pytest 9.2.0 with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`. In `test_convert.py`, pass `[None, "bad", "3.5"] * 4` to a parametrized test that expects `as_int(value) == 0`. The function calls `int(value)` on line 4. The first location is `test_convert.py:4: TypeError`.
+- Rust 1.100.0. In `main`, assign `"draft"` to a `u32` on line 2 and `Some(42)` to a `usize` on line 3. The first error is `E0308` at `main.rs:2:24`.
+- Go 1.27.4. In `main`, print eleven undefined names on consecutive lines, starting with `println(noStart)` on line 3. The first location is `main.go:3:13`.
+
+The lookup column adds `19 -C0 -n1 LOG.gz ': TypeError'`, `19 -C1 -n1 LOG.gz 'error['` or `19 -C0 -n1 LOG.gz undefined:` to the original reply. Versions and output width can change these counts.
+
 ## Counting tokens in saved runs
 
 For the [ten paired coding runs](workloads.md#complete-workflow-comparison), the published counters cover 22 attempts. We put the counters back into minimal Codex start and completion events. `56 before :: after` reproduced the four totals and reported the percentage changes. The command and its reply cost 28 tokens in both encodings. A jq loop that printed the totals alone cost 64. Its reply was shorter, with 15 tokens against 24. The COPS command took four tokens to write, against 49 for the loop.
