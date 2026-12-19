@@ -43,32 +43,45 @@ The header counts five lines. The colon marks the match. [All 72 searches in the
 
 </details>
 
-## 1.6% fewer tokens across 24 Codex sessions, 5.8% fewer excluding cache hits
+## 3.9% fewer tokens across 24 Codex sessions, 3.5% fewer excluding cache hits
 
-Codex handled [five linked requests](benchmarks/maintenance/README.md) on each of six Python and C++ projects. On fmt, it built a file size formatter, then added transfer rates and rounding. It chose what to read, edited files and ran tests. We ran each sequence twice per setup, reversing the order in round two. The cops sessions included the three-line rule and the optional pytest reporter.
+We gave Codex [five linked requests](benchmarks/maintenance/profile.md) on each of six Python and C++ projects. On fmt, it built a file size formatter, then added transfer rates and rounding. It chose what to read, edited files and ran tests. We ran each sequence twice per setup and reversed the order in round two. The cops sessions used a four-line rule saved in the agent’s profile, compact search and the pytest reporter.
 
 | GPT-6.3 Astra on Linux | Stock | cops |
 | :--- | ---: | ---: |
-| Total tokens | 5,748,576 | 5,658,235 |
-| Tokens excluding cache hits | 338,060 | 318,336 |
-| Completed tool calls | 230 | 227 |
-| Passed original and independent checks | 11/12 | 12/12 |
+| Total tokens | 7,010,829 | 6,738,056 |
+| Tokens excluding cache hits | 352,245 | 340,035 |
+| Completed tool calls | 258 | 253 |
+| Passed original and independent checks | 12/12 | 12/12 |
 
-The 24 sessions used **11.41 million tokens**. With cops, total use fell in **6 of 12 pairs**. Excluding cache hits, it fell in **10 of 12**. Four of the 12 agents with cops ran a shortcut. All 50 calls went to `53`, which keeps successful builds quiet.
+The 24 sessions used **13.75 million tokens**. With cops, total use fell in **5 of 12 pairs**. Excluding cache hits, it fell in **8 of 12**. One fmt pair saved 284,532 tokens, more than the net saving of 272,773 across all 12 pairs.
 
-In three pairs, Codex [logged no exit status for a formatting command](benchmarks/maintenance/README.md#unfinished-commands). Totals across the other nine pairs were nearly tied (0.01% lower with cops). Excluding cache hits, cops used 4.75% fewer tokens.
+Cache hits accounted for **95.5% of the reduction**. If a cache hit costs 2.5% of a plain input token and output costs five times as much as plain input, [estimated cost](benchmarks/maintenance/profile.md#cache-prices) fell **1.7%**.
 
 <details>
 <summary>Token changes by project</summary>
 
 | Project | Total tokens | Excluding cache hits |
 | :--- | ---: | ---: |
-| [python-dotenv](benchmarks/maintenance/dotenv.txt) | −4.7% | −7.1% |
-| [Click](benchmarks/maintenance/click.txt) | +0.9% | −5.7% |
-| [Packaging](benchmarks/maintenance/packaging.txt) | −13.8% | −10.5% |
-| [wheel](benchmarks/maintenance/wheel.txt) | −10.2% | −7.8% |
-| [fmt](benchmarks/maintenance/fmt.txt) | +11.6% | −0.5% |
-| [yaml-cpp](benchmarks/maintenance/yaml.txt) | +1.1% | −4.4% |
+| [python-dotenv](benchmarks/maintenance/dotenv.txt) | +6.8% | −2.2% |
+| [Click](benchmarks/maintenance/click.txt) | +23.7% | +8.3% |
+| [Packaging](benchmarks/maintenance/packaging.txt) | −17.7% | +2.6% |
+| [wheel](benchmarks/maintenance/wheel.txt) | +8.0% | −6.2% |
+| [fmt](benchmarks/maintenance/fmt.txt) | −8.6% | −8.8% |
+| [yaml-cpp](benchmarks/maintenance/yaml.txt) | −8.8% | −8.2% |
+
+All 12 agents with cops used shortcuts. They ran 91 searches and file listings, 75 quiet checks and four batched reads. One shell call can run several shortcuts.
+
+[Both rounds](benchmarks/maintenance/profile.md#by-project) · [Tokens by request](benchmarks/maintenance/profile.md#tokens-by-request) · [Session data](benchmarks/maintenance/profile-results.jsonl)
+
+</details>
+
+<details>
+<summary>Earlier 24 sessions with the rule in the first request</summary>
+
+On [an earlier build](benchmarks/maintenance/README.md#results), we put a three-line rule in the first request. Four of 12 agents with cops used shortcuts. These sessions used **11.41 million tokens**. With cops, total use fell **1.6%** and use excluding cache hits fell **5.8%**. All 12 submissions with cops and 11 of 12 stock submissions passed both suites.
+
+In three pairs, Codex [logged no exit status for a formatting command](benchmarks/maintenance/README.md#unfinished-commands). Totals across the other nine pairs were nearly tied (0.01% lower with cops). Excluding cache hits, cops used 4.75% fewer tokens.
 
 [Both rounds and cache prices](benchmarks/maintenance/README.md#results) · [Tokens by request](benchmarks/maintenance/README.md#tokens-per-request)
 

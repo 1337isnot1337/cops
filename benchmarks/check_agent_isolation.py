@@ -153,10 +153,10 @@ def main(read_only=False, *, profile=False):
         host_bin.mkdir()
         for alias in ALIASES:
             (host_bin / alias).symlink_to("/usr/bin/true")
-        profile = root / ".bash_profile"
-        profile.write_text("export PATH=" + shlex.quote(str(host_bin)) + ':$PATH\n')
+        shell_profile = root / ".bash_profile"
+        shell_profile.write_text("export PATH=" + shlex.quote(str(host_bin)) + ':$PATH\n')
         poison = dict(HOME=str(root), CODEX_HOME=str(account), COPS_BENCH_CODEX=str(Path(binary).resolve()),
-                      PATH=f"{host_bin}:{os.defpath}", BASH_ENV=str(profile))
+                      PATH=f"{host_bin}:{os.defpath}", BASH_ENV=str(shell_profile))
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

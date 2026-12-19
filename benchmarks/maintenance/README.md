@@ -1,5 +1,7 @@
 # Five requests in the same checkout
 
+For the setup with a saved user rule, see [24 more sessions on these projects](profile.md). The results below cover the earlier setup with the rule in the opening request.
+
 Can an agent save tokens when it chooses what to read, edits the files and runs its own tests? [The earlier patch comparison](../workloads.md#complete-workflow-comparison) gave one agent selected source up front. Here both agents start with the repository and a request.
 
 Each session begins with a fresh copy of a release tree and a single request. Codex reads the repository, changes files and runs its own tests. We send four follow-ups in the same conversation and keep the edits. For example, the first python-dotenv request asks for converters and a CLI command. The last one asks for a way to validate a deployment without printing its credentials.
