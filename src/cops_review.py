@@ -104,26 +104,18 @@ def render_changes(changes):
                     for sign, key in (('-', 'old'), ('+', 'new')) if changes[key])
 
 
-def review_blobs(root, ids, limit, *, require_all=False):
-    """Read the exact objects named by the patch in size-bounded batches."""
+def cat_files(root, option, keys):
+    return run(['git', '-C', root, 'cat-file', option],
+               input_bytes=''.join(k + '\n' for k in keys).encode(), binary=True).stdout
+
+
+def blob_sizes(root, ids, limit, *, require_all=False):
+    """Check the entire selection before reading any source."""
     if not ids:
-        return
-    git = ['git', '-C', root, 'cat-file']
-    def fetch(option, keys):
-        return run([*git, option], input_bytes=''.join(k + '\n' for k in keys).encode(), binary=True).stdout
-    def contents(keys):
-        raw = fetch('--batch', keys)
-        offset = 0
-        for key, size in keys.items():
-            header = f'{key} blob {size}\n'.encode()
-            if not raw.startswith(header, offset):
-                raise CopsError('unexpected Git object in review')
-            offset += len(header)
-            yield key, raw[offset:offset + size]
-            offset += size + 1
-    chunk, used = {}, 0
+        return {}
+    sizes = {}
     expected = set(ids) if require_all else None
-    for line in fetch('--batch-check', ids).splitlines():
+    for line in cat_files(root, '--batch-check', ids).splitlines():
         fields = line.split()
         if len(fields) != 3 or fields[1] != b'blob':
             if require_all:
@@ -135,17 +127,39 @@ def review_blobs(root, ids, limit, *, require_all=False):
                 raise CopsError('unexpected Git object in index')
             expected.remove(oid)
         size = int(fields[2])
-        if size > limit:
-            continue
-        if used + size > 2 * limit:
+        if size <= limit:
+            sizes[oid] = size
+    if expected:
+        raise CopsError('incomplete Git object listing')
+    return sizes
+
+
+def read_blobs(root, sizes, batch_bytes):
+    """Read the objects checked by blob_sizes in size-bounded batches."""
+    def contents(keys):
+        raw = cat_files(root, '--batch', keys)
+        offset = 0
+        for key, size in keys.items():
+            header = f'{key} blob {size}\n'.encode()
+            if not raw.startswith(header, offset):
+                raise CopsError('unexpected Git object in review')
+            offset += len(header)
+            yield key, raw[offset:offset + size]
+            offset += size + 1
+    chunk, used = {}, 0
+    for oid, size in sizes.items():
+        if used + size > batch_bytes:
             yield from contents(chunk)
             chunk, used = {}, 0
         chunk[oid] = size
         used += size
-    if expected:
-        raise CopsError('incomplete Git object listing')
     if chunk:
         yield from contents(chunk)
+
+
+def review_blobs(root, ids, limit, *, require_all=False):
+    sizes = blob_sizes(root, ids, limit, require_all=require_all)
+    yield from read_blobs(root, sizes, 2 * limit)
 
 
 def changed_scopes(ranges, symbols):

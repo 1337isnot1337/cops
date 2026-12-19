@@ -5,6 +5,8 @@ from heapq import nsmallest
 from math import log, log1p
 import re
 
+MIB = 1024 * 1024
+
 
 def implementation(path, languages):
     parts = path.casefold().split('/')
@@ -18,13 +20,22 @@ def implementation(path, languages):
 
 
 def task_symbol(task):
-    """Only treat a single distinctive identifier in a short request as a target."""
-    if len(task.split()) > 16:
+    """In longer requests, require an explicitly quoted code identifier."""
+    def distinctive(name):
+        return '_' in name or re.search('[a-z][A-Z]', name)
+
+    long_request = len(task.split()) > 16
+    if long_request and '`' not in task:
         return None
     names = {m[0] for m in re.finditer(r'\b[A-Za-z_]\w{2,}\b', task)
-             if '_' in m[0] or re.search('[a-z][A-Z]', m[0]) or task.startswith('(', m.end())
+             if distinctive(m[0]) or task.startswith('(', m.end())
              or (m.start() and task[m.start() - 1] == '`' and task.startswith('`', m.end()))}
-    return next(iter(names)) if len(names) == 1 else None
+    if len(names) != 1:
+        return None
+    name = names.pop()
+    if long_request and not (distinctive(name) and (f'`{name}`' in task or f'`{name}()`' in task)):
+        return None
+    return name
 
 
 def named_spans(path, body, symbol):
@@ -39,8 +50,14 @@ def named_spans(path, body, symbol):
                     start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
                     yield start, node.end_lineno, symbol
     elif lang:
+        if lang in ('c', 'cpp'):
+            # A simple call or prototype ending in ';' cannot define a body.
+            # Leave comments, nested declarators and other syntax to the parser.
+            simple = r'[ \t]*\([\w \t,.*&<>+\-]*\)[ \t]*;'
+            if not re.search(r'\b' + re.escape(symbol) + r'\b(?!' + simple + ')', body):
+                return
         from cops_trees import tree_symbols
-        for node in tree_symbols(lang, body.encode(), allow_body_errors=lang in ('c', 'cpp')):
+        for node in tree_symbols(lang, body.encode(), needle=symbol.encode(), allow_body_errors=lang in ('c', 'cpp')):
             if node['name'].rsplit('.', 1)[-1] == symbol and not node.get('incomplete'):
                 start, end = node['start'], node['end']
                 yield start, end, f'{start}-{end}'
@@ -81,7 +98,7 @@ def symbol_source(symbol, sources):
 def related_sources(task, entries, blob_limit):
     """Bound indexed reads. Never hydrate a partial clone."""
     from cops import run
-    from cops_review import review_blobs
+    from cops_review import blob_sizes, read_blobs
     from cops_source import LANGUAGES
 
     if run(['git', 'config', '--name-only', '--get-regexp', r'^(extensions\.partialclone|remote\..*\.promisor)$'],
@@ -96,15 +113,25 @@ def related_sources(task, entries, blob_limit):
         path = raw.decode('utf-8', 'replace')
         if path.isprintable() and '\ufffd' not in path and implementation(path, LANGUAGES):
             ids[path] = meta.split()[1].decode('ascii')
-            if len(ids) > (4096 if symbol else 256):
+            if len(ids) > (16384 if symbol else 256):
                 return
     # Charge copies against the limit even though Git reads each blob once.
     copies = Counter(ids.values())
-    total = 0
-    for oid, data in review_blobs('.', sorted(copies), blob_limit, require_all=True):
-        total += copies[oid] * len(data)
-        if total > (16 if symbol else 4) * 1024 * 1024:
-            return
+    sizes = blob_sizes('.', sorted(copies), blob_limit, require_all=True)
+    total = sum(copies[oid] * size for oid, size in sizes.items())
+    if total > (128 if symbol else 4) * MIB:
+        return
+    rank = len(ids) <= 256 and total <= 4 * MIB
+    needle = symbol.encode() if symbol else None
+    matched = 0
+    for oid, data in read_blobs('.', sizes, 4 * MIB):
+        if needle and needle in data:
+            matched += copies[oid] * len(data)
+            if matched > 16 * MIB:
+                return
+        elif not rank:
+            # Only the small-index word ranker needs nonmatching source.
+            continue
         blobs[oid] = data
 
     def sources():
@@ -113,7 +140,7 @@ def related_sources(task, entries, blob_limit):
     if symbol and (match := symbol_source(symbol, sources())):
         yield match
         return
-    if len(ids) <= 256 and total <= 4 * 1024 * 1024:
+    if rank:
         for path, ranges, window in rank_sources(task, sources()):
             yield path, blobs[ids[path]].decode(), ranges, window
 

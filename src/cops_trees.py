@@ -110,11 +110,13 @@ def bounded_function(node, body):
     return first.type == '{' and last.type == '}' and not first.is_missing and not last.is_missing
 
 
-def tree_symbols(lang, data, *, allow_body_errors=False):
+def tree_symbols(lang, data, *, allow_body_errors=False, needle=None):
     root = tree_parser(lang).parse(data).root_node
     todo = [(root, '')]
     while todo:
         node, scope = todo.pop()
+        if needle and data.find(needle, node.start_byte, node.end_byte) < 0:
+            continue
         node_type = node.type
         kind, body = None, None
         if node_type in FUNCTIONS:

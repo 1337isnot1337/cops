@@ -94,6 +94,29 @@ Keep function names containing an underscore that have one function tag with an 
 
 After a miss on `52`, charge for `29 -r0 NAME native`. For the two clipped direct reads (`repo_review` and `search_options`), also charge the printed `tail` command and its reply when needed. We verified that the preview and recovered bytes reproduced the saved text. Count shell text and stdout separately with `tiktoken` 0.14.0 `encode_ordinary`. Generated recovery paths can move the totals by a few tokens.
 
+## Finding definitions in CPython
+
+Two readers brought up [misleading filenames](https://x.com/petrusenko_max/status/2134034775258075604) and [large projects](https://x.com/mKLAPPEREN_/status/2134014477997932604). In CPython 3.14.0, `52 -xr PyObject_GetItem` returned the definition in `Objects/abstract.c`, lines 152–204.
+
+We chose six Python and six C definitions and supplied only their names. At `9aed584` all 12 calls returned no context. The old 16 MiB limit applied to the whole search. The new selector read the eligible source in batches and returned all 12 definitions. All 477 lines matched the indexed bytes exactly. We measured retrieval on this sample. We didn't run an agent or measure the cost of an edit.
+
+| Name | Indexed path | Lines |
+| --- | --- | --- |
+| `_check_ssl_socket` | `Lib/asyncio/base_events.py` | 202–204 |
+| `domain_match` | `Lib/http/cookiejar.py` | 551–588 |
+| `_url_collapse_path` | `Lib/http/server.py` | 961–1005 |
+| `_make_iterencode` | `Lib/json/encoder.py` | 263–459 |
+| `ensure_distinct_paths` | `Lib/pathlib/_os.py` | 213–230 |
+| `_make_zipfile` | `Lib/shutil.py` | 1064–1119 |
+| `PyObject_GetItem` | `Objects/abstract.c` | 152–204 |
+| `PyDict_Contains` | `Objects/dictobject.c` | 4768–4778 |
+| `PyFloat_FromDouble` | `Objects/floatobject.c` | 123–136 |
+| `PyList_GetItemRef` | `Objects/listobject.c` | 399–413 |
+| `PyTuple_New` | `Objects/tupleobject.c` | 74–90 |
+| `_PyObject_New` | `Objects/object.c` | 550–559 |
+
+To repeat the check, install the [C parser](../docs/reference.md#optional-parsers-and-rebuilds) and use a fresh clone of [CPython v3.14.0](https://github.com/python/cpython/tree/ebf955df7a89ed0c7968f79faec1de49f61ed7cb). We used `git clone --depth 1 --branch v3.14.0 --no-checkout https://github.com/python/cpython.git` and ran `git read-tree HEAD` inside that empty clone to populate only the index. Of 5,220 indexed paths, 1,951 files totaling 38,202,878 bytes passed the path and size filters. For each row, compare the text after the three header lines of `52 -xr NAME` with the indicated range from `git show :PATH`.
+
 ## Search inside definitions
 
 On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_base tokens. Looking up the definition ranges, finding all matching line numbers and reading the selected rows cost 596. A tailored awk command took 387. It assumes undecorated top-level Python functions and does not identify functions without hits. With headers the awk version took 440. On the shortest query a file search with `10` already gave the one desired line and cost 29 tokens against 37 for the scoped answer.

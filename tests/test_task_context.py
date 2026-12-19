@@ -334,6 +334,56 @@ class BriefTests(unittest.TestCase):
         self.cmd('git', 'config', 'remote.origin.promisor', 'true')
         self.assertNotIn('return fd', self.cmd(*args, status=1))
 
+    def test_related_finds_one_definition_past_a_large_index_and_rejects_duplicate_paths(self):
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        source = self.root / 'src/misc.py'
+        source.write_text('def normalize_record(row):\n    return row.strip()\n')
+        self.cmd('git', 'add', 'src/misc.py')
+        source.write_text('UNSTAGED_OVERRIDE')
+        # Thousands of paths, without needing thousands of worktree files.
+        filler = self.cmd('git', 'hash-object', '-w', '--stdin', stdin='#' * 4400).strip()
+        self.cmd('git', 'update-index', '--index-info',
+                 stdin=''.join(f'100644 {filler}\tsrc/item{i}.py\n' for i in range(4100)))
+        task = ('Change `normalize_record` so that it handles empty values while preserving the existing '
+                'behavior and the public API.')
+        (self.root / 'src/normalize_record.py').write_text('# moved to another module\n')
+        self.cmd('git', 'add', 'src/normalize_record.py')
+        for request in ('normalize_record', task, task.replace('record`', 'record()`')):
+            text = self.cmd(*args, request)
+            self.assertIn('@@ src/misc.py', text)
+            self.assertIn('return row.strip()', text)
+            self.assertNotIn('UNSTAGED_OVERRIDE', text)
+            self.assertNotIn('item0.py', text)
+            self.assertNotIn('@@ src/normalize_record.py', text)
+            self.assertNotIn('moved to another module', text)
+        self.cmd('git', 'rm', '--cached', '-q', 'src/normalize_record.py')
+        self.assertEqual(self.cmd(*args, task.replace('`', ''), status=1), '')
+        self.assertEqual(self.cmd(*args, task + ' Compare `other_record`.', status=1), '')
+        self.assertEqual(self.cmd(*args, 'normalize_record', '-c5', status=1), '')
+        oid = self.cmd('git', 'rev-parse', ':src/misc.py').strip()
+        self.cmd('git', 'update-index', '--index-info', stdin=f'100644 {oid}\tsrc/rival.py\n')
+        self.assertEqual(self.cmd(*args, 'normalize_record', status=1), '')
+
+    def test_related_counts_copies_against_the_matched_source_budget(self):
+        name = 'normalize_record'
+        match = self.cmd('git', 'hash-object', '-w', '--stdin', stdin='# normalize_record\n' * 18000).strip()
+        (self.root / 'src/misc.py').write_text('def normalize_record(row): return row.strip()\n')
+        self.cmd('git', 'add', 'src/misc.py')
+        self.cmd('git', 'update-index', '--index-info',
+                 stdin=''.join(f'100644 {match}\tsrc/item{i}.py\n' for i in range(60)))
+        self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '-xr', name, status=1), '')
+
+    def test_related_rejects_an_oversize_index_before_reading_blob_contents(self):
+        filler = self.cmd('git', 'hash-object', '-w', '--stdin', stdin='#' * 300000).strip()
+        self.cmd('git', 'update-index', '--index-info',
+                 stdin=''.join(f'100644 {filler}\tsrc/item{i}.py\n' for i in range(500)))
+        trace = self.root / 'git.trace'
+        self.env['GIT_TRACE'] = str(trace)
+        self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '-xr', 'saveBatch', status=1), '')
+        log = trace.read_text()
+        self.assertIn('cat-file --batch-check', log)
+        self.assertNotRegex(log, r'cat-file --batch(?!-)')
+
     def test_related_finds_one_exact_identifier_across_languages(self):
         padding = '// other\r\n' * 60
         source = padding + 'int saveBatch(void) { return 2; }\r\n' + padding
@@ -353,14 +403,14 @@ class BriefTests(unittest.TestCase):
     def test_related_selects_the_indexed_definition_despite_calls_and_comments(self):
         for extension, name, definition in (
             ('inc', 'flush_packets', 'static void flush_packets(void) {\r\n    drain();\r\n}'),
-            ('cpp', 'writeChunk', 'template<typename T>\r\nvoid Writer::writeChunk(T x) { store(x); }'),
+            ('cpp', 'writeChunk', 'template<typename T>\r\nvoid Writer::writeChunk(/* ); */ T x) { store(x); }'),
         ):
             with self.subTest(extension=extension):
                 path = f'src/hidden.{extension}'
                 target = self.root / path
                 source = f'// {name}()\r\n{definition}\r\nvoid caller() {{ {name}(); }}\r\n'
                 target.write_bytes(source.encode())
-                (self.root / 'src/other.c').write_text(f'void other(void) {{ {name}(); }}\n')
+                (self.root / 'src/other.c').write_text(f'void {name}(void);\nvoid other(void) {{ {name}(); }}\n')
                 self.cmd('git', 'add', path, 'src/other.c')
                 target.write_text('unstaged')
                 args = (sys.executable, ROOT / 'cops.py', '52', '-xr', name)
