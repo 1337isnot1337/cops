@@ -6,6 +6,8 @@ Each session begins with a fresh copy of a release tree and a single request. Co
 
 The first python-dotenv request adapts [a reader's description](https://github.com/1337isnot1337/cops/issues/16). We wrote our own cases for it. We didn't have the reader's hidden suite.
 
+In [eight separate runs of just that request](links.md), we tested the short rule and command links with compact search and the pytest reporter off. The four equipped sessions used no shortcuts.
+
 | Repository | Five requests |
 | --- | --- |
 | [python-dotenv](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594) | [Convert, validate, layer and redact configuration](dotenv.txt) |

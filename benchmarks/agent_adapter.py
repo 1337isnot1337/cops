@@ -96,7 +96,7 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
             pytest_env.update(PYTHONPATH="/work/src", PYTEST_PLUGINS="_run_observer",
                               PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1",
                               USER="bench", XDG_CACHE_HOME="/tmp/cache", XDG_STATE_HOME="/tmp/state")
-            if arm == "treatment":
+            if arm == "treatment" and not context.get("links_only"):
                 pytest_env.update(COPS_PYTEST="1", PYTEST_PLUGINS="_run_observer,cops_pytest_optin")
         elif context.get("installed_pytest_entrypoint"):
             pytest_env["PYTEST_PLUGINS"] = "_run_observer"
@@ -188,7 +188,7 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
         report = subprocess.check_output([str(engine), "--native-ids"], env=clean_env, text=True)
         native = {int(n) for n in report.split()}
         args.extend(["--dir", "/usr/local/cops-bin"])
-        if maintenance:
+        if maintenance and not context.get("links_only"):
             args.extend(["--ro-bind", str(source / "build/cops-context"), "/usr/local/cops-bin/g",
                          "--symlink", "/usr/local/cops/meter", "/usr/local/bench-bin/g"])
         for alias in ["c", "cops", *ids, *(str(500 + int(i)) for i in ids)]:
