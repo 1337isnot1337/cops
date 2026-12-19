@@ -392,15 +392,15 @@ def worker(report_fd, log, json_mode, args):
         summary = counts or f'pytest exit {status}'
     details = list(reporter.failures)
     omitted = reporter.omitted()
-    diagnostics = []
+    candidates = []
     if status and (not details or status not in (1, 2)):
         # Keep actual usage/import/interruption diagnostics even when pytest
         # exits before collection or its terminal plugin has been disabled.
-        candidates = [short(line) for line in lines if line and line != summary]
         if status != 5 or summary == 'pytest exit 5':
-            diagnostics = (['…'] if len(candidates) > 5 else []) + candidates[-5:]
-    if not diagnostics and trace and trace.interruption:
-        diagnostics = [trace.interruption]
+            candidates = [short(line) for line in lines if line and line != summary]
+    if trace and trace.interruption and not any(trace.interruption in line for line in candidates[-5:]):
+        candidates.append(trace.interruption)
+    diagnostics = (['…'] if len(candidates) > 5 else []) + candidates[-5:]
     output = failure_lines(details)
     if omitted:
         output.append(f'+{omitted} more failed reports')

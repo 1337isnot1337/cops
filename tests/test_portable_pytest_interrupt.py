@@ -54,7 +54,8 @@ class PytestInterruptTests(unittest.TestCase):
             (Path(tmp) / 'test_ok.py').write_text('def test_ok(): pass\n')
             for status, args, hook in (
                     (2, ['-p', 'no:terminal'],
-                     'def pytest_runtest_setup(item): item.session.shouldstop = "stop reason"\n'),
+                     'def pytest_runtest_setup(item): item.session.shouldstop = "stop reason"\n'
+                     'def pytest_unconfigure(config): print("cleanup")\n'),
                     (0, ['-q'], 'import pytest\n@pytest.hookimpl(trylast=True)\n'
                      'def pytest_sessionfinish(session): pytest.exit("stop reason", returncode=0)\n')):
                 with self.subTest(status=status):
