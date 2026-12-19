@@ -426,9 +426,11 @@ Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,1
 
 Ordinary `rg --heading` also cuts repeated paths. [Compared commands, recovery and timings](../benchmarks/CONTEXT_OUTPUT.md) · [515 held-out searches and individual regressions](../benchmarks/CONTEXT_OUTPUT_REPLAY.md)
 
-For complete filename lists, `g --paths` groups adjacent files in the same directory. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token.
+Use `g -l parse src` for matching filenames and `g -c parse src` for matching line counts. Put the result flag first. These forms, `g --count-matches`, `g --files-without-match` and `g --files` [share a directory across adjacent rows](../benchmarks/CONTEXT_OUTPUT.md#filename-and-count-searches). For example, `@@3<TAB>src/tests/` followed by `reader.c:7` in a count means the first of three files is `src/tests/reader.c` with seven matching lines.
 
-Use it for a final display and run `g --unpack` to recover the uncolored newline-separated output. [Paired commands and pipeline controls](../benchmarks/rg_file_lists/README.md)
+For complete filename lists, `g --paths` reads NUL-separated names internally. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token.
+
+Use grouped output for the final display. For a pipeline that consumes paths, keep `rg -l -0` or `rg --files -0`. Run `g --unpack` to recover the original output from a grouped display. [Paired commands and pipeline controls](../benchmarks/rg_file_lists/README.md)
 
 For a filename list already produced by a pipeline, append `| g ---`. For repeated compiler diagnostics, `g ---- COMMAND ARG...` folds identical blocks of stdout and preserves the child’s exit status. `g --unpack` restores either stream. [Compiler replay and recovery costs](../benchmarks/diagnostic_blocks/README.md)
 

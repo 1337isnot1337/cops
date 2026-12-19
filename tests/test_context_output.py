@@ -215,6 +215,46 @@ class ContextOutput(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (0, source))
 
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_matching_paths_and_counts_share_directories_and_restore_rg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp) / 'long directory with spaces'
+            d.mkdir()
+            for name in ('first', '@@name', 'third:3', 'last'):
+                (d / name).write_text('find find\nfind\n')
+            for flags in (['--files'], ['-l', 'find'], ['-il', 'FIND'], ['-c', 'find'],
+                          ['--hidden', '-g', '*', '-l', 'find'], ['--glob=*', '-ic', 'Find'],
+                          ['--files-with-matches', 'find'], ['--files-without-match', 'absent'],
+                          ['--count', 'find'], ['--count-matches', 'find']):
+                args = ['--sort', 'path', *flags, d.name]
+                raw = subprocess.run(['rg', *args], cwd=tmp, capture_output=True, check=True)
+                result = self.run_tool(args, cwd=tmp)
+                self.assertEqual((result.returncode, result.stderr), (0, raw.stderr))
+                self.assertTrue(result.stdout.startswith(b'@@4\tlong directory with spaces/\n'), flags)
+                self.assertLess(len(result.stdout), len(raw.stdout))
+                decoded = self.run_tool(['--unpack'], result.stdout)
+                self.assertEqual((decoded.returncode, decoded.stdout), (0, raw.stdout))
+            for args in (['-l', '-0', '--sort', 'path', 'find', d.name], ['-c', 'absent', d.name],
+                         ['-l', 'find', 'missing'], ['--files', '--null', '--sort', 'path', d.name]):
+                raw = subprocess.run(['rg', *args], cwd=tmp, capture_output=True)
+                result = self.run_tool(args, cwd=tmp)
+                self.assertEqual((result.returncode, result.stderr), (raw.returncode, raw.stderr))
+                self.assertEqual(self.run_tool(['--unpack'], result.stdout).stdout, raw.stdout)
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_literal_option_values_keep_matching_line_groups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp) / 'long directory'
+            d.mkdir()
+            (d / 'longname.c').write_text('-l --files -c\n' * 10)
+            for args in (['-e', '-l'], ['-e--files'], ['--', '-c']):
+                query = [*args, d.name]
+                raw = subprocess.check_output(['rg', *query], cwd=tmp)
+                result = self.run_tool(query, cwd=tmp)
+                expected = self.run_tool(['--pack'], raw)
+                self.assertEqual((result.returncode, result.stdout), (0, expected.stdout))
+                self.assertIn(b'longname.c\n', result.stdout)
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
     def test_direct_paths_preserve_names_filters_and_gitignore(self):
         import errno
         import os

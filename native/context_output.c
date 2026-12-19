@@ -512,28 +512,51 @@ static int unpack(FILE *input) {
     return result || ferror(input) || fflush(stdout) ? 2 : 0;
 }
 
+/* Return the number of arguments occupied by a recognized file filter. */
+static int path_option(const char *arg) {
+    static const char *const with_value[] = {"-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not",
+                                             "--sort", "--sortr"};
+    if (!strcmp(arg, "--hidden") || !strcmp(arg, "--no-ignore") ||
+        !strcmp(arg, "--follow") || !strcmp(arg, "-L")) return 1;
+    for (size_t j = 0; j < sizeof(with_value) / sizeof(with_value[0]); ++j) {
+        size_t n = strlen(with_value[j]);
+        if (strncmp(arg, with_value[j], n)) continue;
+        if (!arg[n]) return 2;
+        if (n == 2 || arg[n] == '=') return 1;
+    }
+    return 0;
+}
+
+/* Only inspect leading flags whose operands we understand. In particular,
+ * "-e -l" searches for the literal pattern and "-gl" supplies a glob. */
+static bool file_results(int argc, char **argv) {
+    for (int i = 1; i < argc; ++i) {
+        const char *s = argv[i];
+        if (*s != '-' || !s[1]) break;
+        if (!strcmp(s, "--files") || !strcmp(s, "--files-with-matches") ||
+            !strcmp(s, "--files-without-match") || !strcmp(s, "--count") ||
+            !strcmp(s, "--count-matches")) return true;
+        int words = path_option(s);
+        if (words) {
+            i += words - 1;
+            continue;
+        }
+        if (!strcmp(s, "--no-config")) continue;
+        const char *flag = s + 1 + strspn(s + 1, "abinosuvwxzFHILNPSU");
+        if (*flag) return *flag == 'c' || *flag == 'l';
+    }
+    return false;
+}
+
 /* Only filename-selection options are valid in this explicitly filename-only
  * mode. Keep mode switches such as --json and --null out of the child stream. */
 static bool path_args(int argc, char **argv) {
-    const char *with_value[] = {"-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not",
-                                "--sort", "--sortr"};
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
         if (!strcmp(arg, "--")) return true;
         if (*arg != '-') continue;
-        if (!strcmp(arg, "--hidden") || !strcmp(arg, "--no-ignore") ||
-            !strcmp(arg, "--follow") || !strcmp(arg, "-L")) continue;
-        size_t length = strcspn(arg, "=");
-        bool found = false;
-        for (size_t j = 0; j < sizeof(with_value) / sizeof(with_value[0]); ++j) {
-            size_t optlen = strlen(with_value[j]);
-            if (strncmp(arg, with_value[j], optlen)) continue;
-            if (optlen != length && !(optlen == 2 && arg[2])) continue;
-            if (!arg[optlen] && ++i == argc) return false;
-            found = true;
-            break;
-        }
-        if (!found) return false;
+        int words = path_option(arg);
+        if (!words || (words == 2 && ++i == argc)) return false;
     }
     return true;
 }
@@ -630,6 +653,7 @@ int main(int argc, char **argv) {
         if (argc <= first) return 2;
         cmd = argv + first;
     } else {
+        line_mode = file_results(argc, argv);
         cmd = argv;
         cmd[0] = "rg";
     }

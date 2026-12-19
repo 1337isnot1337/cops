@@ -73,6 +73,27 @@ python benchmarks/context_output_costs.py PYTHON_DOTENV_CHECKOUT build/cops-cont
 
 The benchmark requires Linux CPU affinity, `git`, Bash, ripgrep and `tiktoken`. It extracts upstream Git object `d6c0b9638349a7dd605d60ee555ff60421c1a594`, verifies full decoded stdout, and records wall time through the shell. The machine-readable numbers are in [the receipt](results/context-output.json).
 
+## Filename and count searches
+
+`g -l error src` can share one directory across matching filenames. `g -c error src` does the same for matching line counts. Put the output flag before the pattern. The formatter forwards the original arguments to ripgrep. Use `g --unpack` before a program that expects ripgrep rows.
+
+We compared [the previous formatter](https://github.com/1337isnot1337/cops/tree/06a21c56de27da128f26d4634e0a0e10dc541e09) with the same commands after grouping. The old totals also match plain `rg` here. Each row counts the command and full stdout for 49 calls.
+
+| Tree | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| COPS | 39,250 → 34,142 | 39,017 → 33,932 |
+| python-dotenv | 2,920 → 2,402 | 2,901 → 2,399 |
+| [Click 8.2.1](https://github.com/pallets/click/tree/fd183b2ced1cb5857784fe7fb22f4982f671f098) | 8,576 → 6,518 | 8,500 → 6,424 |
+| [curl 8.14.1](https://github.com/curl/curl/tree/fdb8a789d2b446b77bd7cdd2eff95f6cbc814cf4) | 316,437 → 221,645 | 315,152 → 221,286 |
+| [fmt 11.2.0](https://github.com/fmtlib/fmt/tree/40626af88bd7df9a5fb80be7b25ac85b122d6c21) | 16,913 → 13,843 | 16,692 → 13,594 |
+
+All 245 calls preserved the exit code and decoded bytes. With o200k_base, 197 replies cost less, 45 tied and three cost two extra tokens each. Those three searches for `abort` in fmt grouped two files under `test/gtest/gtest/`. curl accounts for 90% of the reduction. Complete lists already cost the same with `g --paths`.
+
+To replay, run `g --files --sort path DIRS` once per tree. Then run `g --sort path FLAG -F TERM DIRS` with `-l`, `-c`, `--files-without-match` and `--count-matches` for each term. Keep empty results. Use ripgrep 16.0.0 without a config and count the shell spellings with `shlex.join` as above.
+
+- Use the COPS and python-dotenv inputs above. For Click, use the COPS terms on `src tests`.
+- For curl (`lib src tests`) and fmt (`include src test`), use `return`, `TODO`, `struct`, `void`, `namespace`, `static`, `const`, `#include`, `error`, `int`, `abort` and `size_t`.
+
 ## Filename lists
 
 Run `g --paths [DIR ...]` for a complete list with ripgrep’s file and ignore rules. Use `g --paths -g '*.py' --hidden src` to scope it. The mode also accepts type filters, `--no-ignore`, `--follow`, `--sort` and `--sortr`. Use `--` before paths beginning with a dash. It reads NUL-delimited names from ripgrep, keeps their original order, and groups adjacent files when their common directory would cost more to repeat. A header such as `@@3<TAB>src/tests/` supplies the prefix for the next three basenames.
