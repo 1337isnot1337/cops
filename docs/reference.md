@@ -35,6 +35,8 @@ For a persistent setup, check the agent’s startup `PATH`. If the install direc
 
 If the numeric commands are installed, copy [the three-line rule](../prompts/cops-rules.md) once into the active agent’s user instructions. It gives the agent three commands it can use without a lookup. Preserve existing rules and update any previous cops entry in place. Leave project files alone.
 
+The rule uses `114 -u` to [stop at the end of each file](../benchmarks/command-previews.md#reading-up-to-the-end-of-a-file). If `114 -h` lacks `--up-to`, as in v0.15.0, use `114 -C0` in the rule. Use `-C0` for any read where the last line must exist.
+
 - [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md` in `$CODEX_HOME` (default `~/.codex`). An existing nonempty `AGENTS.override.md` there takes precedence.
 - [Claude Code](https://code.claude.com/docs/en/memory) reads `~/.claude/CLAUDE.md` or `$CLAUDE_CONFIG_DIR/CLAUDE.md` with a custom configuration directory.
 

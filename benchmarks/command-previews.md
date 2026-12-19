@@ -106,6 +106,23 @@ For the assignments alone, `52 -x --excerpt "$file" __all__=` returned all 29 wi
 
 After tuning, we ran the same default-budget request on 23 other modules. We used the same search with `Lib/*.py`, excluded paths containing `/test` or ending in `/__init__.py`, and took every tenth file in Git order starting with the first. Hits rose from 8 to 23 and total reply tokens fell from 95,270 to 24,762. The explicit assignment query returned all 23 in 1,915 tokens.
 
+## Reading up to the end of a file
+
+One agent asked for lines 1–100 of a 49-line file alongside two other files. `114 -C0` printed all the available lines and returned status 2 because line 100 was missing. `114 -u` printed the same source with the heading `@@1-49` and returned 0. Both reject a missing starting line.
+
+We replayed all 31 calls to `114` from the first 20 sessions of the [saved rule comparison](maintenance/profile.md#compare-two-saved-rules). They used the source from python-dotenv, Click, Packaging and wheel. The four fmt sessions made no calls to `114`.
+
+| Project | Reads | End past the last line | Source and headings |
+| --- | ---: | ---: | ---: |
+| python-dotenv | 6 | 3 | 15,487 bytes |
+| Click | 13 | 0 | 36,067 bytes |
+| Packaging | 3 | 0 | 5,595 bytes |
+| wheel | 9 | 4 | 31,664 bytes |
+
+For each call we compared the two options on the same input. We matched 15 reads to a release or final checkout and reconstructed the other 16 from the recorded ranges. Two Click previews ended mid-range. We filled in the ends from the matching release source and checked the character counts against the previews.
+
+The two options returned identical source and headings on all 31 replays, including the full text behind previews. The seven calls that had returned 2 now returned 0. We checked both the native command and the portable reader. The [three-line rule](../prompts/cops-rules.md) now uses `-u`, which also saves one token in both o200k_base and cl100k_base. We haven’t measured how the shorter rule changes whole sessions.
+
 ## Named excerpts from known files
 
 Run `52 -x --excerpt FILE NAME` on an indexed source file. We tried each name below separately with the optional parsers installed and checked the returned text against Git at the reported line numbers. All 14 matched. The line ranges let you check which definitions the parser chose.
