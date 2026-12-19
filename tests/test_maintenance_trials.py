@@ -67,6 +67,47 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'increments'):
             audit.audit(self.root)
 
+    def test_shortcut_launches_inside_one_shell_call(self):
+        sample = audit.audit(self.root)
+        self.assertNotIn('shortcuts', sample)
+        rows = [dict(sample, policy=name, ordinal=n) for n, name in enumerate(report.PLAN['order'], 1)]
+        path = self.root / 'record.json'
+        record = json.loads(path.read_text())
+        record.update(ordinal=2, policy='cops')
+        record['turns'][0]['dispatches'] = 4
+        path.write_text(json.dumps(record))
+        meter = self.root / 'dispatch-meter/operations'
+        meter.parent.mkdir()
+        meter.write_bytes(b'g 0\n53 2\n114 0\n53 0\n')
+        rows[1] = audit.audit(self.root)
+        self.assertEqual(rows[1]['shortcuts'], {'g': dict(calls=1, nonzero=0), '53': dict(calls=2, nonzero=1),
+                                                '114': dict(calls=1, nonzero=0)})
+        report.validate(rows, ['dotenv'])
+        for key, value in [('calls', 3), ('nonzero', 3), ('nonzero', True)]:
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, 'shortcut'):
+                rows[1]['shortcuts']['53'] = {'calls': 2, 'nonzero': 1, key: value}
+                report.validate(rows, ['dotenv'])
+
+    def test_reject_malformed_or_missing_shortcut_receipts(self):
+        path = self.root / 'record.json'
+        record = json.loads(path.read_text())
+        record['turns'][0]['dispatches'] = 1
+        path.write_text(json.dumps(record))
+        meter = self.root / 'dispatch-meter/operations'
+        meter.parent.mkdir()
+        for raw in (b'', b'private 0\n', b'53 0 x\n', b'53 0', b'g 256\n', b'8 0\ng 0\n', b'\xff 0\n'):
+            meter.write_bytes(raw)
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'dispatch'):
+                audit.audit(self.root)
+        meter.unlink()
+        (self.root / 'outside').write_bytes(b'53 0\n')
+        meter.symlink_to(self.root / 'outside')
+        with self.assertRaisesRegex(ValueError, 'dispatch'):
+            audit.audit(self.root)
+        meter.unlink()
+        with self.assertRaisesRegex(ValueError, 'dispatch'):
+            audit.audit(self.root)
+
     def test_individual_requests_replay_without_session_grades(self):
         sample = audit.audit(self.root)
         self.assertEqual(len(sample['requests']), 5)

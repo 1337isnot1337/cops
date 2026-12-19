@@ -1,6 +1,7 @@
-"""Derive per-session counts from the private event stream. Emit only numeric metrics."""
+"""Derive session counts without exporting commands, arguments or replies."""
 import json
 from pathlib import Path
+import re
 import sys
 
 PLAN = json.loads(Path(__file__).with_name('plan.json').read_text())
@@ -11,6 +12,29 @@ TOOLS = {'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'we
 
 def totals(data, keys):
     return {key: sum(row[key] for row in data) for key in keys}
+
+
+def shortcut_counts(meter, expected):
+    """The launcher records one alias and exit status per completed call."""
+    if meter.parent.is_symlink() or meter.is_symlink():
+        raise ValueError('invalid dispatch receipt path')
+    if not expected and not meter.exists():
+        return {}
+    # The longest possible line is b'cops 255\n'.
+    if not meter.is_file() or meter.stat().st_size > 9 * expected:
+        raise ValueError('missing or oversized dispatch receipts')
+    counts = {}
+    with meter.open('rb') as stream:
+        for line in stream:
+            match = re.fullmatch(rb'(g|c|cops|[1-9][0-9]{0,2}) (0|[1-9][0-9]{0,2})\n', line)
+            if not match or int(match[2]) > 255:
+                raise ValueError('invalid dispatch receipt')
+            item = counts.setdefault(match[1].decode('ascii'), dict(calls=0, nonzero=0))
+            item['calls'] += 1
+            item['nonzero'] += int(match[2] != b'0')
+    if sum(item['calls'] for item in counts.values()) != expected:
+        raise ValueError('incomplete dispatch receipts')
+    return counts
 
 
 def audit(folder):
@@ -72,10 +96,7 @@ def audit(folder):
                              updates=len(actual[turn])))
     edits = sum(r['edits'] for r in requests)
     dispatches = sum(r['dispatches'] for r in rows)
-    meter = folder / 'dispatch-meter/operations'
-    ops = [line.split()[0] for line in meter.read_text().splitlines()] if meter.is_file() else []
-    if len(ops) != dispatches:
-        raise ValueError('incomplete dispatch receipts')
+    shortcuts = shortcut_counts(folder / 'dispatch-meter/operations', dispatches)
     pytest = []
     for path in (folder / 'pytest-results').iterdir():
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
@@ -90,7 +111,8 @@ def audit(folder):
                 startup=round(record['startup'], 3), **totals(rows, ['tool_calls', 'shell_calls', 'successful_shell_calls']),
                 edits=edits, dispatches=dispatches, pytest=len(pytest), compact=sum(t['compact'] for t in pytest),
                 pytest_ok=sum(t['status'] == 0 for t in pytest), upstream=scores['upstream']['status'] == 0,
-                acceptance=contract['status'] == 0, requests=requests)
+                acceptance=contract['status'] == 0, requests=requests,
+                **({'shortcuts': shortcuts} if shortcuts else {}))
 
 
 if __name__ == '__main__':

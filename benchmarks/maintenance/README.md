@@ -88,6 +88,14 @@ Across both fmt pairs, Codex used 11.60% more tokens with cops. After we removed
 
 One of the two fmt sessions with cops ran `53` 23 times. The other ran it zero times. In the first session none of the 25 shell actions started with a numbered command. A single shell action can write and run a script, or call the same command in a loop. We used the launcher's counter to measure shortcut use. The [leading command count](../../docs/reference.md#compare-token-usage) in a transcript would miss all 23 calls.
 
+To see which shortcuts ran, run this from the repository root.
+
+```sh
+jq -c 'select(.dispatches > 0) | [.project, .ordinal, .shortcuts]' benchmarks/maintenance/results.jsonl
+```
+
+Each key in `shortcuts` is the name the agent ran, such as `53` or `g`. The launcher records each call and its exit status. The audit groups them into `calls` and `nonzero` and checks that the calls add up to `dispatches`. A nonzero exit can mean that a test failed or a search had no matches. The [public results](results.jsonl) omit arguments and output.
+
 In [a separate 16-session experiment](rules.md), asking Codex to run pytest directly raised the number of compact reports from five to eight out of eight. The revised rule used 15.48% fewer tokens overall and 29.47% more excluding cache hits. The 24-session comparison keeps the original rule in the cops arm.
 
 The arrows show stock followed by cops. The last column counts compact reports out of all observed pytest runs in the cops sessions.

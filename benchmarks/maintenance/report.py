@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 
 HERE = Path(__file__).resolve().parent
 PLAN = json.loads((HERE / 'plan.json').read_text())
@@ -35,6 +36,16 @@ def validate(rows, projects):
             raise ValueError('inconsistent tool counts')
         if row['policy'] == 'stock' and (row['dispatches'] or row['compact']):
             raise ValueError('unexpected feature use in control')
+        if 'shortcuts' in row:
+            counts = row['shortcuts']
+            if (not isinstance(counts, dict)
+                    or any(not re.fullmatch(r'g|c|cops|[1-9][0-9]{0,2}', name)
+                           or not isinstance(c, dict) or set(c) != {'calls', 'nonzero'}
+                           or any(type(n) is not int for n in c.values())
+                           or c['calls'] < 1 or not 0 <= c['nonzero'] <= c['calls']
+                           for name, c in counts.items())
+                    or sum(c['calls'] for c in counts.values()) != row['dispatches']):
+                raise ValueError('invalid or inconsistent shortcut counts')
         if 'requests' in row:
             parts = row['requests']
             keys = (*COUNTERS, 'edits')
