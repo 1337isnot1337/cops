@@ -47,7 +47,8 @@ def add_source(commands):
             p.add_argument('-p', '--per-name', type=positive_int, metavar='N',
                            help='show the first N definitions per name or prefix before applying --limit')
             p.add_argument('names', metavar='NAME[,NAME...]',
-                           help="exact or qualified names, with optional final *, e.g. 'Client.fetch,test_fetch_*'")
+                           help="names, prefixes ending in * or Python module assignments ending in =, "
+                                "e.g. 'Client.fetch,test_fetch_*,__all__='")
             refs = p.add_mutually_exclusive_group()
             refs.add_argument('-r', '--refs', type=int,
                               help=f'reference lines outside selected bodies (default {REF_LIMIT}, 0 for none)')
@@ -240,10 +241,12 @@ def python_parameters(params, ast, *, simple=False):
 
 
 def python_symbols(nodes, wanted, match, *, simple=False, prefetch=False):
+    import ast
     details = wanted is None or bool(wanted)
-    if details:
-        import ast
     for name, start, end, node in nodes:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            yield dict(name=name, kind='assignment', start=start, end=end, signature=name + ' =')
+            continue
         outside = match and match not in name.casefold()
         if (not details or node is None or wanted is not None and node.name not in wanted
                 or outside and not prefetch):
@@ -272,15 +275,15 @@ def python_symbols(nodes, wanted, match, *, simple=False, prefetch=False):
         yield dict(name=name, kind=kind, start=start, end=end, signature=sig)
 
 
-def document(path, wanted=None, batch=None, match='', *, focus_name='', ranges=()):
+def document(path, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=()):
     with open(path, 'rb') as stream:
         data = stream.read(65536)
         if len(data) == 65536:
             data += stream.read(MAX_BYTES + 1 - len(data))
-    return source_document(path, data, wanted, batch, match, focus_name=focus_name, ranges=ranges)
+    return source_document(path, data, wanted, batch, match, focus_name=focus_name, ranges=ranges, bindings=bindings)
 
 
-def source_document(path, data, wanted=None, batch=None, match='', *, focus_name='', ranges=()):
+def source_document(path, data, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=()):
     """The caller supplies the exact bytes being inspected, including Git blobs."""
     import cops_index
     lang = language(path)
@@ -299,6 +302,13 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
             return (), ()
     lines = text.split('\n')
     slot = cops_index.location(data, lang, batch)
+    # Python can normalize Unicode identifiers. Only rule out absent names
+    # in ASCII files so the ordinary index remains usable in mixed queries.
+    bindings = bool(bindings) and lang == 'python' and (not text.isascii() or any(k in text for k in bindings))
+    if bindings and slot:
+        # Ordinary outlines and line windows must never see the extra spans.
+        slot = cops_index.symbol_location(slot, '=')
+        focus_name = ''
     previous = cops_index.read(slot, len(lines)) if slot else None
     selector = '?' + match if batch and match else ':' + focus_name if focus_name else ''
     if slot and previous is None and ranges and len(ranges) <= 64:
@@ -306,7 +316,7 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
         selector = '@' + ','.join(f'{a}-{b}' for a, b in ranges)
     if previous is None and selector and slot and slot[2]:
         previous = cops_index.read(cops_index.symbol_location(slot, selector), len(lines))
-    if (previous is None and slot and lang == 'python' and wanted == set()
+    if (previous is None and slot and lang == 'python' and not bindings and wanted == set()
             and len(data) >= cops_index.COMPACT_MIN):
         previous = cops_index.read(slot, len(lines), compact=data)
     if previous is not None:
@@ -323,7 +333,7 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
             if focus_name:
                 return name == focus_name or name.endswith('.' + focus_name)
             return wanted is None or name.rsplit('.', 1)[-1] in wanted
-        records, slot = python_spans(path, lines, text, slot, keep=keep)
+        records, slot = python_spans(path, lines, text, slot, keep=keep, bindings=bindings)
         all_records = records
         oversized = slot and cops_index.oversize(records)
         if oversized and (selector and match or focus_name):
@@ -345,7 +355,7 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
             for s in items:
                 yield s['name'], s['start'], s['end'], cops_index.header_span(s, lines, lang == 'python')
         if oversized or not cops_index.write(slot, spans(symbols), previous):
-            if lang == 'python' and len(data) >= cops_index.COMPACT_MIN:
+            if lang == 'python' and not bindings and len(data) >= cops_index.COMPACT_MIN:
                 cops_index.write_compact(slot, all_records, data)
             if not selector:
                 return lines, symbols
@@ -794,11 +804,15 @@ def read_sources(args, plain_budget, candidates, git=None):
     locations = args.locations or grep is not None
     counting = args.count
     signatures = focus and args.signatures
-    names, terms, patterns = [], set(), {}
+    names, terms, patterns, bindings = [], set(), {}, set()
     if focus:
         names = list(dict.fromkeys(args.names.replace('::', '.').split(',')))
         prefixes = set()
         for key in names:
+            if key.endswith('=') and key[:-1].isidentifier():
+                bindings.add(key[:-1])
+                terms.add(key[:-1])
+                continue
             name = key.removesuffix('*')
             if any(not part.replace('$', '_').isidentifier() for part in name.split('.')):
                 raise ValueError('expected comma-separated symbol names, e.g. Client.fetch,parse')
@@ -850,16 +864,20 @@ def read_sources(args, plain_budget, candidates, git=None):
     for path in paths:
         try:
             if git and is_git_path(path):
-                lines, symbols = source_document(path, git(path), wanted, batch, match, focus_name=focus_name)
+                lines, symbols = source_document(path, git(path), wanted, batch, match,
+                                                 focus_name=focus_name, bindings=bindings)
             else:
-                lines, symbols = document(path, wanted, batch, match, focus_name=focus_name)
+                lines, symbols = document(path, wanted, batch, match, focus_name=focus_name, bindings=bindings)
         except (SyntaxError, ValueError, OSError, RecursionError) as error:
             if diff:
                 raise ValueError(f'{display(path)}: {error}') from None
             errors.append(f'{display(path)}: {error}')
             continue
         if diff:
-            matches = [s for s in symbols if s['name'] == focus_name or s['name'].endswith('.' + focus_name)]
+            if bindings:
+                matches = [s for s in symbols if s.get('kind') == 'assignment' and s['name'] in bindings]
+            else:
+                matches = [s for s in symbols if s['name'] == focus_name or s['name'].endswith('.' + focus_name)]
             if not matches:
                 print(f'{display(path)}: missing {focus_name}', file=sys.stderr)
                 return 1
@@ -883,9 +901,12 @@ def read_sources(args, plain_budget, candidates, git=None):
         for item in symbols:
             name = item['name']
             if focus:
-                matches = [key for key in names if name == key or name.endswith('.' + key)]
-                if patterns:
-                    matches.extend(key for key, hit in patterns.items() if hit(name))
+                if item.get('kind') == 'assignment':
+                    matches = [name + '='] if name in bindings else []
+                else:
+                    matches = [key for key in names if name == key or name.endswith('.' + key)]
+                    if patterns:
+                        matches.extend(key for key, hit in patterns.items() if hit(name))
                 if not matches:
                     continue
                 found.update(matches)

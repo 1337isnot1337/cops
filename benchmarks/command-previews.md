@@ -52,6 +52,28 @@ We also checked 662 bodies across 140 files in python-dotenv 1.0.1, [Click 8.2.1
 
 Use `-p1` when one group might crowd out another. Compared with setting `-n` just high enough to reach the last required example (omitting it when the default returns the same rows), `-p1` saved tokens on 47 files, tied on four and cost more on 89. Total o200k_base tokens fell from 181,211 to 155,677. This counts each full reply once. The terminal split 38 original replies and 26 sampled replies at the preview limit. These totals exclude the extra commands to read the rest.
 
+## Python exports and functions
+
+The [python-dotenv task](https://github.com/1337isnot1337/cops/issues/16) asked agents to export new helpers and add a CLI command. This read returns the existing `__all__` assignment, the file-opening helper, the `get` command and one example test on python-dotenv 1.0.1.
+
+```sh
+29 -r0 -p1 '__all__=,stream_file,get,test_get_*' src tests
+```
+
+| How the agent found the export list | Calls | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| Read the entire package initializer with `cat` | 2 | 594 | 594 |
+| Locate `__all__` with `rg -n`, then use `114 -C0` | 3 | 385 | 383 |
+| Already know lines 42–49 and use `114 -C0` | 2 | 362 | 360 |
+| Include `__all__=` in the function query | 1 | 358 | 356 |
+
+The first three rows omit `__all__=,` from the command above and read `src/dotenv/__init__.py` separately. We counted each command and reply. The search gives the start line, so the third call in the second row assumes we know where the list ends.
+
+In the same three checkouts as the prefix replay, 141 Python files had a direct assignment to one name at module level. We checked the first assignment in each file against Python's AST. Where there was also a top-level function, we included the first one and its decorators. No reply hit the preview limit.
+
+- In 52 files with both, `29 -r0 -p1 NAME=,FUNCTION FILE` cost 13,755 o200k_base tokens in total. Separate reads with `114 -C0 FILE:LINES` and `29 -r0 -n1 FUNCTION FILE` cost 14,321. Combining the reads saved tokens in all 52.
+- In the other 89 files we read only the assignment. Asking by name cost 2,830 tokens against 2,812 with known lines. There were 74 ties and 15 increases.
+
 ## When to ask for more
 
 **Changes to a function.** The replay applies the reported hunks to the old lines and checks the new definition. File-wide `git diff -U0` and `51 -U0` also show other changes. They cost 2,552 and 2,512 o200k_base tokens across these four files. On a control with one isolated edit, `29 -Gd` cost 165 tokens and `51 -U0` cost 174. Use the file review to catch unrelated edits.

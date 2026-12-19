@@ -29,6 +29,19 @@ class SourceIndexTests(unittest.TestCase):
                      b'        return "BODY_MARKER"\n')
         self.path.write_bytes(self.data)
 
+    def test_assignment_markers_survive_the_header_budget(self):
+        self.path.write_bytes(self.data + b'LIMIT = "PRIVATE_MARKER"\n')
+        with patch.object(cops_index, 'ROW_LIMIT', 53):
+            cold = cops_source.document('code.py', set(), bindings={'LIMIT'})
+            with patch.object(ast, 'parse', side_effect=AssertionError('expected a cache hit')):
+                warm = cops_source.document('code.py', set(), bindings={'LIMIT'})
+        self.assertEqual(cold[1][-1], warm[1][-1])
+        self.assertEqual(warm[1][-1]['kind'], 'assignment')
+        self.assertNotIn(b'PRIVATE_MARKER', Path(cops_index.location(self.path.read_bytes())[0]).read_bytes())
+        self.assertEqual(len(cops_source.document('code.py')[1]), 2)
+        with patch.object(ast, 'parse', side_effect=AssertionError('ordinary index should suffice')):
+            self.assertEqual(len(cops_source.document('code.py', set(), bindings={'ABSENT'})[1]), 2)
+
     def test_cross_command_hit_and_edit_with_same_timestamp_and_size(self):
         lines, symbols = cops_source.document('code.py')
         self.assertEqual(symbols[1]['name'], 'Client.fetch')

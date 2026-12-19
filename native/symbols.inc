@@ -18,7 +18,8 @@ static const char *source_language(const char *s) {
 /* The language parsers own all syntax decisions. A miss discards the
  * entire provisional response, including any earlier files in a group. */
 struct symbol_query {
-    bool focus, outline, locations, signatures, count, found[16], prefix[16], hidden, scan, partial, git;
+    bool focus, outline, locations, signatures, count, found[16], bindings, hidden, scan, partial, git;
+    char suffix[16][2]; /* empty, "*" for a prefix, or "=" for a module assignment */
     char selectors[1024];
     const char *names[16], *terms[16], *globs[16], **blobs;
     char *paths[512];
@@ -112,17 +113,19 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
             char *rest = strcpy(q->selectors, s);
             while (rest) {
                 char *name = strsep(&rest, ","), *dot = strrchr(name, '.');
-                char *star = q->focus ? strchr(name, '*') : NULL;
-                if (star) {
-                    if (star[1]) return false;
-                    *star = 0;  /* Use the literal stem for file discovery. */
+                char *mark = q->focus ? strpbrk(name, "*=") : NULL;
+                char suffix = mark ? *mark : 0;
+                if (mark) {
+                    if (mark[1] || (suffix == '=' && (dot || strchr(name, '$')))) return false;
+                    *mark = 0;  /* Use the literal stem for file discovery. */
                 }
                 if (!symbol_name(name, q->focus) || q->names_count == COUNT(q->names)) return false;
                 bool duplicate = false;
                 for (size_t j = 0; j < q->names_count; ++j)
-                    if (q->prefix[j] == (star != NULL) && !strcmp(q->names[j], name)) duplicate = true;
+                    if (q->suffix[j][0] == suffix && !strcmp(q->names[j], name)) duplicate = true;
                 if (duplicate) continue;
-                q->prefix[q->names_count] = star != NULL;
+                q->bindings |= suffix == '=';
+                q->suffix[q->names_count][0] = suffix;
                 q->names[q->names_count] = name;
                 q->terms[q->names_count++] = dot ? dot + 1 : name;
             }
@@ -360,7 +363,8 @@ static char *span_slot(int dir, hash_bytes_fn hash, const char *lang, const char
     if (!hash(data, size, key)) return NULL;
     if (strcmp(lang, "python") && !parser_key(hash, key, lang)) return NULL;
     size_t n = span_read(dir, key[0], blocks, slot);
-    char *rows = span_record(hash, key, slot, n);
+    bool bindings = selector && *selector == '=';
+    char *rows = bindings ? NULL : span_record(hash, key, slot, n);
     if (!rows && selector && n) {
         /* Keep per-query answers separate from whole documents. */
         unsigned char pair[32 + sizeof(((struct symbol_query *)0)->selectors)], selected[32];
@@ -373,7 +377,7 @@ static char *span_slot(int dir, hash_bytes_fn hash, const char *lang, const char
         rows = span_record(hash, selected, slot, n);
     }
     if (rows) return *rows == '^' ? NULL : rows;
-    if (size < SPAN_MIN || strcmp(lang, "python")) return NULL;
+    if (bindings || size < SPAN_MIN || strcmp(lang, "python")) return NULL;
     n = span_read(dir, key[0] ^ 64, blocks, slot);
     rows = span_record(hash, key, slot, n);
     return rows && *rows == '^' ? rows : NULL;
@@ -396,6 +400,10 @@ static bool nested_body(const struct declaration *outer, const struct declaratio
  * exclamation mark selects the parser's canonical single quotes. */
 static bool declaration_header(struct output *out, struct declaration *d, char **lines) {
     char *p = d->header;
+    if (p && !strcmp(p, "v")) {
+        append(out, out->json ? ",\"signature\":\"%s =\"" : " %s =\n", d->name);
+        return !out->overflow;
+    }
     if (!p || !*p || !strchr("tmacf", *p)) return false;
     char kind = *p++;
     bool quotes = *p == '!';
@@ -443,7 +451,8 @@ static bool declaration_json(struct output *out, const struct symbol_query *q, c
     write_json_string(out, path);
     append(out, ",\"name\":\"%s\"", d->name);
     if (details) {
-        const char *kind = *d->header == 'c' ? "class" : *d->header == 't' ? "type" : "function";
+        const char *kind = *d->header == 'c' ? "class" : *d->header == 't' ? "type" :
+                           *d->header == 'v' ? "assignment" : "function";
         append(out, ",\"kind\":\"%s\"", kind);
     }
     append(out, ",\"start\":%ld,\"end\":%ld", d->first, d->last);
@@ -461,17 +470,18 @@ static bool declaration_json(struct output *out, const struct symbol_query *q, c
 }
 
 /* Keep every matching selector. Apply per-name limits after sorting by source line. */
-static unsigned declaration_match(struct symbol_query *q, const char *name) {
+static unsigned declaration_match(struct symbol_query *q, const char *name, bool binding) {
     if (q->outline) return !q->match || strcasestr(name, q->match) != NULL;
     const char *dot = strrchr(name, '.');
     const char *leaf = dot ? dot + 1 : name;
     size_t len = strlen(name);
     unsigned matches = 0;
     for (size_t i = 0; i < q->names_count; ++i) {
+        if (binding != (q->suffix[i][0] == '=')) continue;
         const char *wanted = q->names[i];
         size_t n = strlen(wanted);
         /* A trailing star may extend the last component only. */
-        size_t end = q->prefix[i] ? (size_t)(leaf - name) + strlen(q->terms[i]) : len;
+        size_t end = q->suffix[i][0] == '*' ? (size_t)(leaf - name) + strlen(q->terms[i]) : len;
         if (end < n || end > len) continue;
         const char *start = name + end - n;
         if ((start == name || start == leaf || (q->focus && start[-1] == '.')) && !memcmp(start, wanted, n)) {
@@ -493,7 +503,7 @@ static int reference_hit(const struct symbol_query *q, const char *line, bool do
     for (size_t i = 0; i < q->names_count; ++i) {
         size_t len = strlen(q->terms[i]);
         for (const char *p = line; (p = strstr(p, q->terms[i])); ++p) {
-            unsigned char left = p == line ? 0 : (unsigned char)p[-1], right = q->prefix[i] ? 0 : p[len];
+            unsigned char left = p == line ? 0 : (unsigned char)p[-1], right = q->suffix[i][0] == '*' ? 0 : p[len];
             if (left >= 128 || right >= 128) return DEFER;
             if (dollar && (left == '$' || right == '$')) continue;
             if (!isalnum(left) && left != '_' && !isalnum(right) && right != '_') return 1;
@@ -574,7 +584,7 @@ static bool parse_declarations(struct symbol_query *q, const char *lang, char *d
         if (!symbol_name(d->name, !q || q->focus || q->outline) ||
             d->first < 1 || d->first > count || span > count - d->first + 1) return false;
         d->last = d->first + span - 1;
-        d->selected = q ? declaration_match(q, d->name) : 0;
+        d->selected = q ? declaration_match(q, d->name, d->header && !strcmp(d->header, "v")) : 0;
         /* Only references and line-to-scope lookups need nonmatching names. */
         if (q && !q->refs && !d->selected) --total;
     }
@@ -737,6 +747,15 @@ static int source_index_open(const char *root, hash_bytes_fn *hash) {
     return open(folder, O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
 }
 
+/* Reuse normal spans when no assignment name can occur. Python normalizes
+ * non-ASCII identifiers before comparing names. */
+static bool assignment_index(const struct symbol_query *q, const char *data) {
+    if (!ascii(data)) return true;
+    for (size_t i = 0; i < q->names_count; ++i)
+        if (q->suffix[i][0] == '=' && strstr(data, q->terms[i])) return true;
+    return false;
+}
+
 static bool indexed_files(const char *root, struct symbol_query *q, struct symbol_page *page, struct output *out) {
     char slot[SPAN_SLOT + SPAN_LIMIT + 1];
     hash_bytes_fn hash;
@@ -754,7 +773,7 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
         for (; q->match[j]; ++j) query[j + 1] = (char)tolower((unsigned char)q->match[j]);
         query[j + 1] = 0;
         selector = query;
-    } else if (!q->refs && q->names_count == 1 && !q->prefix[0]) {
+    } else if (!q->refs && q->names_count == 1 && !q->suffix[0][0]) {
         selector = q->names[0];
         if (q->focus) {
             query[0] = ':';
@@ -780,7 +799,9 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
                 continue;
             }
         }
-        char *rows = data && lang ? span_slot(dir, hash, lang, data, slot, blocks, selector) : NULL;
+        const char *key = selector;
+        if (q->bindings && data && lang && !strcmp(lang, "python") && assignment_index(q, data)) key = "=";
+        char *rows = data && lang ? span_slot(dir, hash, lang, data, slot, blocks, key) : NULL;
         ok = rows && symbol_file(q, lang, path, data, rows, page, out);
         free(data);
         if (q->outline && !q->count && page->definitions - q->skip > q->limit) break;
@@ -811,7 +832,7 @@ static int finish_symbol_json(struct output *out, const struct symbol_query *q, 
     bool missing = false;
     for (size_t i = 0; i < q->names_count; ++i) {
         if (q->found[i]) continue;
-        append(out, "%s\"%s%s\"", missing ? "," : ",\"missing\":[", q->names[i], q->prefix[i] ? "*" : "");
+        append(out, "%s\"%s%s\"", missing ? "," : ",\"missing\":[", q->names[i], q->suffix[i]);
         missing = true;
     }
     append(out, "%s}\n", missing ? "]" : "");
@@ -864,7 +885,7 @@ static int symbol_result(const char *root, int id, struct symbol_query *q, bool 
     for (size_t i = 0; i < q->names_count; ++i) {
         if (q->found[i]) continue;
         if (!q->focus && page.definitions) return SOURCE_READ;  /* 27 reports partial matches on stderr. */
-        if (q->focus) append(out, "%s%s%s", missing ? "," : "missing: ", q->names[i], q->prefix[i] ? "*" : "");
+        if (q->focus) append(out, "%s%s%s", missing ? "," : "missing: ", q->names[i], q->suffix[i]);
         missing = true;
     }
     if (missing && q->focus) append(out, "\n");

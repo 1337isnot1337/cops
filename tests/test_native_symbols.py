@@ -80,6 +80,24 @@ class NativeSymbols(unittest.TestCase):
         if shutil.which('rg'):
             self.compare('529', '-r0', 'fet*', '.')
 
+    def test_module_assignments_share_a_separate_index_across_queries(self):
+        self.main.write_text(self.code + "__all__ = [\n    'fetch',\n]\nLIMIT: int = 10\nprint(LIMIT)\n")
+        self.compare('28', '-l', 'first.py')
+        for args in [('529', '__all__=,fetch*,LIMIT=,absent='),
+                     ('29', '-sr0', 'LIMIT=,fetch_one'),
+                     ('529', '-lr0', 'LIMIT,LIMIT=,__all__='),
+                     ('29', '-p1', 'fetch*,__all__=,fetch='),
+                     ('529', '-c', 'LIMIT=,LIMIT=')]:
+            self.compare(*args, 'first.py')
+        self.compare('28', '-l', 'first.py')
+        self.compare('29', '-r0', '__all__', 'first.py')
+        self.main.write_text(self.main.read_text().replace('LIMIT: int = 10', 'LIMIT: int = 25'))
+        status, output, _ = self.compare('29', '-r0', 'LIMIT=', 'first.py')
+        self.assertEqual(status, 0)
+        self.assertIn(b'LIMIT: int = 25', output)
+        if shutil.which('rg'):
+            self.compare('529', '-p1', 'LIMIT=,fetch*', '.')
+
     def test_prefix_per_name_with_overlap_and_multiple_paths(self):
         files = ['first.py', 'second.py']
         for args in [('529', '-p1', 'fetch*,fetch_one,ex*'),

@@ -128,6 +128,38 @@ class NavigationTests(unittest.TestCase):
             self.invoke('29', bad, 'app.py', status=2)
         self.invoke('29', '-d', 'read*', 'app.py', 'more.py', status=2)
 
+    def test_module_assignments_with_functions_and_lexical_references(self):
+        Path('exports.py').write_text(
+            "raise RuntimeError('never import this file')\n"
+            "__all__: list[str] = [\n    'read',\n]\n"
+            "def read():\n    __all__ = []\n    return __all__\n"
+            "class Other:\n    __all__ = ['hidden']\n"
+            "print(__all__)\n")
+        args = ('__all__=,read', 'exports.py')
+        page = self.invoke('529', *args)
+        export, fn = page['definitions']
+        self.assertEqual((export['name'], export['kind'], export['start'], export['end']),
+                         ('__all__', 'assignment', 2, 4))
+        self.assertEqual(export['source'], "__all__: list[str] = [\n    'read',\n]")
+        self.assertEqual(fn['name'], 'read')
+        self.assertEqual([ref['line'] for ref in page['references']], [9, 10])
+        self.assertEqual(self.invoke('29', '-lr0', *args), '2-4 __all__\n5-7 read\n')
+        self.assertEqual(self.invoke('529', '-c', *args), {'definitions': 2, 'references': 2})
+        self.assertEqual(self.invoke('529', '-e', 'read', '__all__=', 'exports.py')['definitions'][0]['matches'],
+                         [dict(line=3, text="    'read',")])
+        self.assertEqual(self.invoke('529', '-r0', '__all__', 'exports.py', status=1)['missing'], ['__all__'])
+
+    def test_assignment_diffs_and_ambiguous_targets(self):
+        Path('old.py').write_text('LIMIT = 20\nleft, right = 1, 2\nno_value: int\n')
+        Path('new.py').write_text('LIMIT = 25\n')
+        diff = self.invoke('529', '-d', 'LIMIT=', 'old.py', 'new.py')
+        self.assertEqual(diff['hunks'][0]['added'], ['LIMIT = 25'])
+        self.assertEqual(self.invoke('529', '-p1', 'LIMIT=', 'old.py', 'new.py')['more_definitions'], 1)
+        miss = self.invoke('529', 'left=,no_value=', 'old.py', status=1)
+        self.assertEqual(miss['missing'], ['left=', 'no_value='])
+        for bad in ('=', 'A.b=', 'A*=', 'A=='):
+            self.invoke('29', bad, 'old.py', status=2)
+
     def test_prefix_per_name_samples_across_files_and_saves_all(self):
         Path('a.py').write_text(
             'def read_one(): pass\n'

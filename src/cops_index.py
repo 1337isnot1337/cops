@@ -100,7 +100,8 @@ def symbol_location(slot, name):
     Full-document keys always begin with their slot number. Flip that
     byte to keep partial answers out of outline and reference lookups.
     A bare Python selector is exact (27), '?' marks a casefolded outline
-    substring (28), ':' a qualified suffix with references off (29) and
+    substring (28), ':' a qualified suffix with references off (29),
+    '=' a Python index including module assignments (29), and
     '@' the exact sorted line ranges for a scope query (10, 51, 114).
     None of these prefixes can appear in a Python identifier.
     """
@@ -230,6 +231,9 @@ def symbols(records, lines, wanted, match):
     signatures only from checked coordinates in the current source bytes."""
     result = []
     for name, start, end, header in records:
+        if header == b'v':
+            result.append(dict(name=name, kind='assignment', start=start, end=end, signature=name + ' ='))
+            continue
         if (wanted is not None and name.rsplit('.', 1)[-1] not in wanted
                 or match and match not in name.casefold()):
             result.append(dict(name=name, start=start, end=end))
@@ -289,6 +293,8 @@ def header_parts(text, lines, start, end):
 
 def header_span(item, lines, python):
     """Verified slices of this file, never the signature itself."""
+    if item.get('kind') == 'assignment':
+        return ' v'
     text = item.get('signature')
     if not text:
         return ''
@@ -362,9 +368,6 @@ def write(location, records, previous=None, *, hints=()):
             return False
         # Lengths are usually short and repeat across adjacent declarations.
         row = f'{start} {end - start + 1} {name}'.encode()
-        required += len(row) + 1
-        if required > ROW_LIMIT:
-            return False
         hint = header.encode()
         # A different filter may have verified another header in this file.
         # Reuse only coordinates from the same key and declaration.
@@ -372,6 +375,12 @@ def write(location, records, previous=None, *, hints=()):
             prior = previous[len(rows)]
             if prior[3] and prior[:3] == (name, start, end):
                 hint = b' ' + prior[3]
+        # This type marker is mandatory even when signature hints do not fit.
+        if hint == b' v':
+            row, hint = row + hint, b''
+        required += len(row) + 1
+        if required > ROW_LIMIT:
+            return False
         rows.append((row, hint))
 
     # Optional coordinates for a body lookup cost time to compute. Reserve

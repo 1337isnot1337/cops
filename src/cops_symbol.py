@@ -100,7 +100,22 @@ def python_text(data, path=None):
     return data.decode(encoding).replace('\r\n', '\n').replace('\r', '\n')
 
 
-def section_spans(path, lines, keep):
+def module_bindings(tree, offset=0):
+    """Only simple module assignments. Keep the location, never the value AST."""
+    import ast
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            target = node.target
+        else:
+            continue
+        if isinstance(target, ast.Name):
+            node.value = None
+            yield target.id, offset + node.lineno, offset + node.end_lineno, node
+
+
+def section_spans(path, lines, keep, bindings=False):
     """Bound the live AST on large modules, keeping only declaration headers.
 
     A possible boundary can be inside a string or a continuation. Each
@@ -148,6 +163,8 @@ def section_spans(path, lines, keep):
         else:
             last, owner = None, None
         previous = len(records)
+        if bindings:
+            records.extend(module_bindings(tree, offset))
         for name, node in definition_nodes(tree):
             if node is wrapper:
                 continue
@@ -162,6 +179,8 @@ def section_spans(path, lines, keep):
             previous = 0
         for i in range(previous, len(records)):
             name, first, end, node = records[i]
+            if bindings and isinstance(node, (ast.Assign, ast.AnnAssign)):
+                continue
             if oversized and not keep(name):
                 records[i] = (name, first, end, None)
             else:
@@ -171,14 +190,14 @@ def section_spans(path, lines, keep):
     return records
 
 
-def python_spans(path, lines, text, slot, *, keep=None):
+def python_spans(path, lines, text, slot, *, keep=None, bindings=False):
     import ast
     if len(text) >= 65536 and len(lines) > 128:
         import warnings
         # Report any diagnostics once, against the complete source.
         with warnings.catch_warnings(record=True) as probe:
             try:
-                records = section_spans(path, lines, keep if slot else None)
+                records = section_spans(path, lines, keep if slot else None, bindings)
                 if records is not None and not probe:
                     return records, slot
                 del records
@@ -200,6 +219,8 @@ def python_spans(path, lines, text, slot, *, keep=None):
         tree = ast.parse(text, filename=path)
     records = [(name, decorator_start(node, lines, text), node.end_lineno, node)
                for name, node in definition_nodes(tree)]
+    if bindings:
+        records.extend(module_bindings(tree))
     return records, slot
 
 
