@@ -4,6 +4,8 @@ A short command can still add a model request. A request can include the task, e
 
 ## Live comparisons
 
+In the [six-project maintenance trial](maintenance/README.md), Codex makes its own edits and runs its own tests across five requests in the same checkout. The trial is in progress.
+
 In [six Claude Code sessions on NetworkX](claude-networkx/README.md), compact pytest alone cut total tokens by 16.2% and the CLI’s cost estimate by 4.1%. Adding a short introduction to three local commands gave 19.3% fewer tokens and a 16.3% lower estimate than stock. Only one of those two sessions used the commands.
 
 A [separate test of prepared reads](lookups.md) compares the same task with and without selected source. It includes the in-place edits that cost 24.1% more and the checked patches that took fewer calls.

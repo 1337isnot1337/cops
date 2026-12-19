@@ -1,0 +1,46 @@
+{
+  "model": "gpt-6.3-astra",
+  "effort": "low",
+  "client": "0.179.0",
+  "source": "750fa62d3ff1eb6037b5d9352a786828f46c29d8",
+  "turns": 5,
+  "timeout_per_turn": 1200,
+  "order": [
+    "stock",
+    "cops",
+    "cops",
+    "stock"
+  ],
+  "projects": {
+    "dotenv": [
+      "theskumar/python-dotenv",
+      "d6c0b9638349a7dd605d60ee555ff60421c1a594",
+      "Typed configuration and batch validation"
+    ],
+    "click": [
+      "pallets/click",
+      "fd183b2ced1cb5857784fe7fb22f4982f671f098",
+      "Migration aliases and help for an evolving CLI"
+    ],
+    "packaging": [
+      "pypa/packaging",
+      "d8e3b31b734926ebbcaff654279f6855a73e052f",
+      "Offline wheel selection for deployment targets"
+    ],
+    "wheel": [
+      "pypa/wheel",
+      "7855525de4093257e7bfb434877265e227356566",
+      "Archive inventory, verification and CI reporting"
+    ],
+    "fmt": [
+      "fmtlib/fmt",
+      "40626af88bd7df9a5fb80be7b25ac85b122d6c21",
+      "Format file sizes and transfer rates in a storage dashboard"
+    ],
+    "yaml": [
+      "jbeder/yaml-cpp",
+      "f7320141120f720aecc4c32be25586e7da9eb978",
+      "YAML configuration overlays and provenance"
+    ]
+  }
+}

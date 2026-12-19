@@ -53,7 +53,9 @@ We gave Codex the same issue twice on each of five projects, including Click, a 
 | Tokens excluding cache hits | 394,937 | 353,932 |
 | Completed `exec` calls | 78 | 16 |
 
-Cached input accounted for 97.7% of the tokens saved. The model produced 33.2% more output tokens and the runs took **17.3% longer**. In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent edited files directly, tool calls rose from 88 to 113 and cops used **31% more tokens**.
+Cached input accounted for 97.7% of the tokens saved. The model produced 33.2% more output tokens and the runs took **17.3% longer**. If output costs five times as much as uncached input, [these ten pairs break even](benchmarks/workloads.md#cache-read-break-even) when cache hits cost **4.21%** of the uncached input price. Cheaper cache hits favor the shell.
+
+In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent edited files directly, tool calls rose from 88 to 113 and cops used **31% more tokens**.
 
 In [two pairs of Claude Code runs](benchmarks/claude-networkx/README.md), sessions with compact pytest used **16.2% fewer tokens**. The CLI estimated a **4.1% lower cost** overall. One pair cost more. In [a reader’s four-agent test](https://github.com/1337isnot1337/cops/issues/16) on an earlier build, every agent used more tokens with cops. All 16 submissions passed the same 51 hidden checks.
 
