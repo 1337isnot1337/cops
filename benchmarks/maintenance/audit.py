@@ -46,6 +46,8 @@ def audit(folder):
     if len(actual) != len(rows):
         raise ValueError('repeated turn id')
     items = {key: {} for key in actual}
+    pending = {}
+    late = {key: [] for key in actual}
     total = dict.fromkeys(USAGE, 0)
     retries = 0
     finished = []
@@ -66,9 +68,27 @@ def audit(folder):
                     raise ValueError('usage increments disagree')
                 actual[turn].append(usage['last'])
                 total = current
+            elif method == 'item/started' and params['item']['type'] == 'commandExecution':
+                item = params['item']
+                key = (turn, item['id'])
+                if turn not in items or turn in finished or key in pending or item['id'] in items[turn]:
+                    raise ValueError('unexpected command start')
+                pending[key] = (params.get('threadId'), item.get('command'))
             elif method == 'item/completed':
                 item = params['item']
                 if item['type'] in TOOLS:
+                    start = pending.pop((turn, item['id']), None) if item['type'] == 'commandExecution' else None
+                    if turn in finished:
+                        # The live counters were saved before this command exited.
+                        if (not start or not start[0] or not start[1]
+                                or start != (params.get('threadId'), item.get('command'))
+                                or item.get('status') not in ('completed', 'failed')
+                                or type(item.get('exitCode')) is not int):
+                            raise ValueError('unmatched late command')
+                        late[turn].append(item)
+                        continue
+                    if item['id'] in items[turn]:
+                        raise ValueError('duplicate tool completion')
                     items[turn][item['id']] = item
             elif method == 'error':
                 retries += int(params.get('willRetry', False))
@@ -91,7 +111,8 @@ def audit(folder):
                 row['tool_calls'], row['shell_calls'], row['successful_shell_calls']):
             raise ValueError('tool item counts disagree')
         requests.append(dict(input=row['inputTokens'], cached=row['cachedInputTokens'], output=row['outputTokens'],
-                             tool_calls=row['tool_calls'], shell_calls=len(commands), dispatches=row['dispatches'],
+                             tool_calls=row['tool_calls'] + len(late[turn]), shell_calls=len(commands) + len(late[turn]),
+                             dispatches=row['dispatches'],
                              edits=sum(v['type'] == 'fileChange' for v in items[turn].values()),
                              updates=len(actual[turn])))
     edits = sum(r['edits'] for r in requests)
@@ -104,15 +125,24 @@ def audit(folder):
         pytest.append(json.loads(path.read_text()))
     scores = json.loads((folder / 'scores.json').read_text())
     contract = scores['acceptance']
+    extra = {}
+    if shortcuts:
+        extra['shortcuts'] = shortcuts
+    if pending:
+        extra['unfinished_commands'] = len(pending)
+    delayed = [item for group in late.values() for item in group]
+    if delayed:
+        extra['late_commands'] = len(delayed)
+    passed = sum(row['successful_shell_calls'] for row in rows) + sum(i['exitCode'] == 0 for i in delayed)
     return dict(project=record['project'], ordinal=record['ordinal'], policy=record['policy'],
                 turns=len(rows), updates=sum(map(len, actual.values())), retries=retries,
                 input=total['inputTokens'], cached=total['cachedInputTokens'], output=total['outputTokens'],
                 seconds=round(sum(row['seconds'] for row in rows), 3),
-                startup=round(record['startup'], 3), **totals(rows, ['tool_calls', 'shell_calls', 'successful_shell_calls']),
+                startup=round(record['startup'], 3), **totals(requests, ['tool_calls', 'shell_calls']),
+                successful_shell_calls=passed,
                 edits=edits, dispatches=dispatches, pytest=len(pytest), compact=sum(t['compact'] for t in pytest),
                 pytest_ok=sum(t['status'] == 0 for t in pytest), upstream=scores['upstream']['status'] == 0,
-                acceptance=contract['status'] == 0, requests=requests,
-                **({'shortcuts': shortcuts} if shortcuts else {}))
+                acceptance=contract['status'] == 0, requests=requests, **extra)
 
 
 if __name__ == '__main__':

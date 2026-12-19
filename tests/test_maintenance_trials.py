@@ -67,6 +67,40 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'increments'):
             audit.audit(self.root)
 
+    def test_late_command_is_credited_to_the_starting_request(self):
+        item = dict(id='late', type='commandExecution', command='private shell', status='inProgress')
+        info = dict(threadId='thread', turnId='private-turn-1')
+        begin = dict(method='item/started', params=dict(info, item=item))
+        end = dict(method='item/completed', params=dict(info, item=dict(item, status='failed', exitCode=130)))
+        self.events.insert(1, begin)
+        self.write_events()
+        row = audit.audit(self.root)
+        self.assertEqual((row['unfinished_commands'], row['shell_calls']), (1, 5))
+        self.events.insert(8, end)
+        self.write_events()
+        row = audit.audit(self.root)
+        self.assertEqual((row['late_commands'], row['shell_calls'], row['successful_shell_calls']), (1, 6, 5))
+        self.assertEqual([r['tool_calls'] for r in row['requests']], [2, 1, 1, 1, 1])
+        self.assertEqual([r['shell_calls'] for r in row['requests']], [2, 1, 1, 1, 1])
+        self.assertNotIn('private', json.dumps(row))
+        rows = [dict(row, policy=name, ordinal=n) for n, name in enumerate(report.PLAN['order'], 1)]
+        report.validate(rows, ['dotenv'])
+        rows[0]['late_commands'] = 7
+        with self.assertRaisesRegex(ValueError, 'command counts'):
+            report.validate(rows, ['dotenv'])
+        end['params']['item'].update(status='completed', exitCode=0)
+        self.write_events()
+        self.assertEqual(audit.audit(self.root)['successful_shell_calls'], 6)
+        self.events.append(end)
+        self.write_events()
+        with self.assertRaises(ValueError):
+            audit.audit(self.root)
+        self.events.pop()
+        end['params']['item']['command'] = 'other'
+        self.write_events()
+        with self.assertRaises(ValueError):
+            audit.audit(self.root)
+
     def test_shortcut_launches_inside_one_shell_call(self):
         sample = audit.audit(self.root)
         self.assertNotIn('shortcuts', sample)

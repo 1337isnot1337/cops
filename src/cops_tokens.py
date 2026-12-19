@@ -60,7 +60,9 @@ def usage(data, claude=False):
         incoming += cached + writes
     else:
         cached = count('cached_input_tokens')
-    if cached > incoming or incoming + outgoing == 0:
+        if 'cache_write_input_tokens' in data:
+            writes = count('cache_write_input_tokens')
+    if cached + writes > incoming or incoming + outgoing == 0:
         raise ValueError
     if 'total_tokens' in data and count('total_tokens') != incoming + outgoing:
         raise ValueError
@@ -220,18 +222,16 @@ def exec_item(row, counts, wrappers, nested):
 
 
 def app_usage(data):
-    values = usage(dict(input_tokens=data['inputTokens'], cached_input_tokens=data['cachedInputTokens'],
-                        output_tokens=data['outputTokens'], total_tokens=data['totalTokens']))
-    writes = data.get('cacheWriteInputTokens', 0)
-    if type(writes) is not int or not 0 <= writes <= values[0] - values[1]:
-        raise ValueError
-    return (*values[:3], writes)
+    return usage(dict(input_tokens=data['inputTokens'], cached_input_tokens=data['cachedInputTokens'],
+                      cache_write_input_tokens=data.get('cacheWriteInputTokens', 0),
+                      output_tokens=data['outputTokens'], total_tokens=data['totalTokens']))
 
 
 def app_log(rows, number, seen, detail):
     """One fresh app-server thread. Check each cumulative update against its increment."""
     thread = active = last = None
     turns, tools = set(), set()
+    pending = {}
     totals = (0, 0, 0, 0)
     counts = Counter()
     for line, row in rows:
@@ -255,6 +255,16 @@ def app_log(rows, number, seen, detail):
                 continue
             if method == 'error' and params.get('willRetry') is not True:
                 raise ValueError
+            if method == 'item/started':
+                item = params['item']
+                if item['type'] == 'commandExecution':
+                    key = (active, item['id'])
+                    if (not active or params['turnId'] != active or params['threadId'] != thread
+                            or not isinstance(item['id'], str) or not item['id'] or key in pending
+                            or item['id'] in tools):
+                        raise ValueError
+                    pending[key] = item.get('command')
+                continue
             if method not in ('turn/started', 'turn/completed', 'item/completed', 'thread/tokenUsage/updated'):
                 continue
             if not thread or params['threadId'] != thread:
@@ -267,6 +277,19 @@ def app_log(rows, number, seen, detail):
                 active, checkpoint = key, totals
                 turns.add(key)
                 tools.clear()
+            elif method == 'item/completed' and params['turnId'] != active:
+                # A shell process can end after its original turn. Only a matching
+                # start can authorize this exception to the active-turn check.
+                item = params['item']
+                command = pending.pop((params['turnId'], item['id']))
+                if (item['type'] != 'commandExecution' or not command or item.get('command') != command
+                        or item.get('status') not in ('completed', 'failed') or type(item.get('exitCode')) is not int):
+                    raise ValueError
+                counts['late_commands'] += 1
+                if detail:
+                    counts['calls'] += 1
+                    counts['command_execution'] += 1
+                    count_command(counts, leading_id(command))
             elif not active:
                 raise ValueError
             elif method == 'turn/completed':
@@ -285,10 +308,13 @@ def app_log(rows, number, seen, detail):
                     continue
                 if tuple(a - b for a, b in zip(current, totals)) != delta:
                     raise ValueError
+                counts['usage_updates'] += 1
                 totals, last = current, delta
             else:
                 item = params['item']
                 kind = item['type']
+                if kind == 'commandExecution':
+                    pending.pop((active, item['id']), None)
                 if kind == 'agentMessage' and item.get('phase') == 'final_answer':
                     # The final response has its own charge. There is no later
                     # increment to reveal a missing update on the last turn.
@@ -308,6 +334,7 @@ def app_log(rows, number, seen, detail):
             raise CopsError(f'input {number}, line {line}: invalid or conflicting usage record') from None
     if active or not turns:
         raise CopsError(f'input {number}: unfinished turn or missing usage')
+    counts['unfinished_commands'] = len(pending)
     return 'codex-app', totals, False, counts
 
 
@@ -463,8 +490,9 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
             mode = source
             if mode == 'codex-session':
                 if (any(new < old for new, old in zip(values, totals)) or
-                        values[0] - values[1] < totals[0] - totals[1]):
+                        values[0] - values[1] - values[3] < totals[0] - totals[1] - totals[3]):
                     raise ValueError
+                counts['usage_updates'] += int(values != totals)
                 totals = values
             else:
                 totals = tuple(a + b for a, b in zip(totals, values))
@@ -529,6 +557,10 @@ def group(files, detail, seen, *, breakdown=False, comparing=False):
             result.update(commands_with_text=recorded, numeric_commands=ids if recorded else None)
         if mode in ('codex-exec', 'codex-app'):
             result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
+        if breakdown and mode in ('codex-session', 'codex-app'):
+            result['usage_updates'] = counts['usage_updates']
+        if breakdown and mode == 'codex-app':
+            result.update(late_commands=counts['late_commands'], unfinished_commands=counts['unfinished_commands'])
         if results:
             turns, costs, result_only = zip(*results.values())
             result.update(num_turns=sum(turns) if None not in turns else None, result_only_runs=sum(result_only),
@@ -554,6 +586,12 @@ def details(*rows):
         line += f" {counts('result_only_runs')} result-only"
     if any('command_executions' in row for row in rows):
         line += f" {counts('command_executions')} commands {counts('file_change_items')} edit items"
+    if any('usage_updates' in row for row in rows):
+        line += f" {counts('usage_updates')} usage updates"
+    if any(row.get('late_commands') for row in rows):
+        line += f" {counts('late_commands')} late completions"
+    if any(row.get('unfinished_commands') for row in rows):
+        line += f" {counts('unfinished_commands')} commands without completion"
     if any('num_turns' in row for row in rows):
         line += f" {counts('num_turns')} turns {counts('reported_cost_usd', '.10g')} USD"
     return line

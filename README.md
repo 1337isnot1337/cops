@@ -51,10 +51,12 @@ Codex handled [five linked requests](benchmarks/maintenance/README.md) on each o
 | :--- | ---: | ---: |
 | Total tokens | 5,748,576 | 5,658,235 |
 | Tokens excluding cache hits | 338,060 | 318,336 |
-| Tool calls | 230 | 227 |
+| Completed tool calls | 230 | 227 |
 | Passed original and independent checks | 11/12 | 12/12 |
 
 The 24 sessions used **11.41 million tokens**. With cops, total use fell in **6 of 12 pairs**. Excluding cache hits, it fell in **10 of 12**. Four of the 12 agents with cops ran a shortcut. All 50 calls went to `53`, which keeps successful builds quiet.
+
+In three pairs, Codex [logged no exit status for a formatting command](benchmarks/maintenance/README.md#unfinished-commands). Totals across the other nine pairs were nearly tied (0.01% lower with cops). Excluding cache hits, cops used 4.75% fewer tokens.
 
 <details>
 <summary>Token changes by project</summary>

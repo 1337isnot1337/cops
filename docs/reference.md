@@ -225,9 +225,13 @@ When `thread.started` includes a thread ID, COPS also checks each Codex exec run
 
 - **Codex exec** logs from `codex exec --json` count each completed turn once. Include the start and completion records. A failed or unfinished turn prevents a comparison.
 - **Codex app-server** accepts the incoming JSONL stream for one fresh thread per file, as in the [maintenance trials](../benchmarks/maintenance/README.md). Run `56 -d stock/events.jsonl :: cops/events.jsonl` locally. Each change in cumulative usage must match the reported increment. Keep every turn and usage update. Resumed threads with prior usage, mixed threads, incomplete turns and overlapping session or exec logs fail the check. Commands and edits count separately.
-- **Codex sessions** use the last cumulative `total_token_usage` snapshot. Cached input is already part of input. A falling counter or repeated session ID is an error. An interrupted or open task flags the file as incomplete. You can inspect that group's recorded totals but cannot compare it.
+- **Codex sessions** use the last cumulative `total_token_usage` snapshot. Input already includes cache reads and any reported `cache_write_input_tokens`. Only reads come off the second total. Set a separate price for writes with the third weight in `-w READ,OUTPUT,WRITE`. A falling counter or repeated session ID is an error. An interrupted or open task flags the file as incomplete. You can inspect that group's recorded totals but cannot compare it.
 - **Claude Code session logs** can repeat the same assistant usage across content blocks. Each message ID counts once. Conflicting counts are an error. Input includes cache reads and writes. Only reads are subtracted on the second line.
 - **Claude Code CLI** uses the final `result.usage` for each invocation. Early assistant events can still have partial output counts. Repeated result IDs are an error. Failed or interrupted runs cannot be compared.
+
+For Codex sessions and app-server logs, `56 -d` also counts changes to cumulative usage. Repeated snapshots count once. In `556 -d`, look for `usage_updates`. A single update can include several tool calls or none.
+
+A Codex shell command can finish in a later turn. COPS matches it to the original thread, turn, item ID and command text. The detailed JSON counts it once in `command_executions` and once in the subset `late_commands`. Starts with no recorded completion appear under `unfinished_commands` and stay out of completed tool counts.
 
 | Claude Code flags | What `56 -d` can count |
 | --- | --- |

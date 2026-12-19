@@ -81,6 +81,24 @@ class TokenTotalsTests(unittest.TestCase):
         self.invoke('56', '-', data=events(snapshot(), snapshot(100, 49, 12)), error=True)
         self.invoke('56', '-', data=events(snapshot(100, 0), snapshot(101, 100)), error=True)
 
+    def test_codex_cache_writes_and_distinct_usage_updates(self):
+        def row(incoming, cached, writes):
+            event = snapshot(incoming, cached)
+            event['payload']['info']['total_token_usage']['cache_write_input_tokens'] = writes
+            return event
+
+        first, last = row(60, 45, 5), row(90, 50, 8)
+        data = events(first, first, last, last)
+        usage = json.loads(self.invoke('556', '-d', '-w.1,5,2', '-', data=data)[0])
+        self.assertEqual((usage['plain_input_tokens'], usage['cache_creation_input_tokens']), (32, 8))
+        self.assertEqual((usage['total_tokens'], usage['uncached_plus_output'], usage['weighted_tokens']),
+                         (100, 50, 103))
+        self.assertEqual(usage['usage_updates'], 2)
+        self.assertIn('2 usage updates', self.invoke('56', '-d', '-', data=data)[1])
+        self.assertEqual(self.invoke('56', '-', data=data), self.invoke('56', '-', data=events(snapshot())))
+        for bad in [row(90, 50, n) for n in (41, -1, True, '1', 4)] + [row(65, 50, 6)]:
+            self.invoke('56', '-', data=events(first, bad), error=True)
+
     def test_sessions_require_valid_ids_and_flag_incomplete_usage(self):
         def meta(key):
             return dict(type='session_meta', payload=dict(id=key))
@@ -135,8 +153,25 @@ class TokenTotalsTests(unittest.TestCase):
         row = json.loads(self.invoke('556', '-d', 'run.gz')[0])
         self.assertEqual((row['format'], row['total_tokens'], row['uncached_plus_output']), ('codex-app', 200, 100))
         self.assertEqual((row['plain_input_tokens'], row['cache_creation_input_tokens']), (74, 6))
+        self.assertEqual(row['usage_updates'], 2)
         self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (4, 2, 2))
         self.assertEqual(row['numeric_commands'], {'29': 2})
+        # An asynchronous command may finish during a later turn or after the last.
+        pending = notice('item/started', turnId='one', item=dict(type='commandExecution', id='c',
+                         command='53 TRANSCRIPT_CANARY_72a4', status='inProgress'))
+        done = notice('item/completed', turnId='one', item=dict(pending['params']['item'], status='failed',
+                                                              exitCode=130))
+        early = [*start, first[0], pending, *first[1:]]
+        for rows in [[*early, second[0], done, *second[1:]], [*early, *second, done]]:
+            row = json.loads(self.invoke('556', '-d', '-', data=events(*rows))[0])
+            self.assertEqual((row['command_executions'], row['tool_calls'], row['late_commands']), (3, 5, 1))
+            self.assertEqual(row['numeric_commands'], {'29': 2, '53': 1})
+            self.assertEqual(row['total_tokens'], 200)
+        unfinished = json.loads(self.invoke('556', '-d', '-', data=events(*early))[0])
+        self.assertEqual((unfinished['unfinished_commands'], unfinished['command_executions']), (1, 1))
+        changed = notice('item/completed', turnId='one', item=dict(done['params']['item'], command='8 other'))
+        for rows in [[*start, *first, done], [*early, done, done], [*early, changed], [*early, pending]]:
+            self.invoke('56', '-', data=events(*rows), error=True)
         retry = notice('error', willRetry=True)
         self.invoke('56', '-', data=events(*start, first[0], retry, *first[1:]))
         for other in [data, events(dict(type='session_meta', payload=dict(id='demo')), snapshot()),

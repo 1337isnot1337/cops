@@ -40,8 +40,9 @@ Across 120 requests, Codex used **1.57% fewer tokens with cops**. Excluding cach
 | Plain input | 225,804 | 211,957 | −6.13% |
 | Cache hits | 5,410,516 | 5,339,899 | −1.31% |
 | Output | 112,256 | 106,379 | −5.24% |
-| Tool calls | 230 | 227 | −1.30% |
-| Shell commands | 230 | 223 | −3.04% |
+| Completed tool calls | 230 | 227 | −1.30% |
+| Completed shell commands | 230 | 223 | −3.04% |
+| Shell commands without a recorded finish | 4 | 1 | −75.00% |
 | Usage updates | 325 | 327 | +0.62% |
 | Seconds | 3,363.776 | 3,234.304 | −3.85% |
 | Passed original tests | 12/12 | 12/12 | |
@@ -79,6 +80,18 @@ Each row pools one request from each of the 24 sessions. The last column prices 
 | 5 | 1,857,196 | 2,051,499 | +10.46% | −6.07% | 52 → 59 | −3.23% |
 
 The third and fourth requests account for the overall drop. The work changed with each request, so these figures can’t isolate the effect of conversation length.
+
+## Unfinished commands
+
+Codex reported 234 shell starts in the stock sessions and 224 with cops. Four starts in stock Packaging runs and one in a wheel run with cops had no matching completion. The table counts those starts separately. Both token totals include every usage update. In [the session data](results.jsonl), `unfinished_commands` gives the number of unmatched starts when nonzero.
+
+All five shell commands included a call to Black on several files. Both Packaging pairs and the second wheel pair had an unmatched start. We kept all three pairs in the main comparison.
+
+As a check, we set aside **both sessions** in each of those pairs. The other nine pairs used 4,346,909 tokens in stock Codex and 4,346,290 with cops (−0.01%). Excluding cache hits, the counts were 252,850 and 240,851 (−4.75%). Dropping these pairs also removes all the work on Packaging. We can't tell how the agents would have proceeded if those commands had finished.
+
+We reproduced a hang with Black 26.12.0 and Python 3.14.10 in the [sandbox for the user profile trial](#run-with-the-user-rule). We put `y=1` in two files and ran `black --no-cache -W 1 a.py b.py` three times per setup, resetting the files each time. All six runs changed both files but were still running at five seconds. Separate invocations on one file each finished in time in all six trials. In a follow-up in each setup, Black printed its success summary only after we sent SIGTERM.
+
+If a command finishes in a later turn, the audit counts it with the request that started it and records it in `late_commands`. The live counter for the original request has already stopped by then. None of these 24 sessions had a late completion.
 
 ## What the agents used
 

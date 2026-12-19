@@ -34,6 +34,10 @@ def validate(rows, projects):
             raise ValueError('invalid usage or incomplete session')
         if not 0 <= row['edits'] + row['shell_calls'] <= row['tool_calls']:
             raise ValueError('inconsistent tool counts')
+        if (any(type(row.get(k, 0)) is not int or row.get(k, 0) < 0
+                for k in ('late_commands', 'unfinished_commands'))
+                or row.get('late_commands', 0) > row['shell_calls']):
+            raise ValueError('invalid command counts')
         if row['policy'] == 'stock' and (row['dispatches'] or row['compact']):
             raise ValueError('unexpected feature use in control')
         if 'shortcuts' in row:
