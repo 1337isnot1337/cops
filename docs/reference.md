@@ -258,6 +258,8 @@ For a current definition in a known directory, use `29 -r0 NAME DIR`. For the Gi
 
 When two classes share a method, try [`52 -xr Writer.save_batch`](../benchmarks/command-previews.md#methods-shared-by-several-classes) or `52 -xr Writer::writeChunk`. In a sentence, put the full name in a single pair of backticks. Use a capitalized class name, optionally with leading underscores, or the `::` separator. Lowercase dotted names keep their module meaning. With no explicit file, this lookup requires a matching parsed declaration. A call site or a file named after the method cannot establish which class defines it. Use `--include` or `--excerpt` to choose a file yourself.
 
+To [read one pytest test](../benchmarks/command-previews.md#reading-a-pytest-node) from the Git index, use `52 -xr tests/test_cli.py::test_get_existing_value`. You can also paste a failure such as `52 -xr 'FAILED tests/test_api.py::TestAPI::test_save[json] - AssertionError'`. Include the full path relative to the current directory. A missing or ambiguous definition gives no excerpt.
+
 For [an error message](../benchmarks/command-previews.md#finding-an-error-message), put the exact text in one pair of backticks. Use single quotes around the task in the shell.
 
 ```sh

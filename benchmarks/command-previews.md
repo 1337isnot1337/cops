@@ -268,6 +268,22 @@ We indexed the `src` and `tests` trees in the three checkouts from the prefix re
 
 For every match in the last column, the file, line range and body agreed with Python's AST, including decorators. Three more Click names had multiple declarations. COPS reported every range and sent no source to standard output for those queries. This checks retrieval for shared method names. It does not measure how well an agent edits the code.
 
+## Reading a pytest node
+
+In [python-dotenv](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/tests/test_cli.py#L60-L65), `52 -xr tests/test_cli.py::test_get_existing_value` used to return the path. It now returns the six lines of the indexed test. It reads decorators too. Parameter IDs identify cases of the same function, so each case gets the same source.
+
+We tried 12 nodes per project. The old command returned the full requested definition in 0 of 48 cases. The new command matched the explicit `52 -x --excerpt PATH Class.method` output byte for byte on all 48. For a module-level function, omit the class.
+
+| Project | Previous `52 -xr` | Current `52 -xr` | Explicit excerpt |
+| --- | ---: | ---: | ---: |
+| [python-dotenv](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594) | 1,693 | 3,834 | 3,846 |
+| [Click](https://github.com/pallets/click/tree/fd183b2ced1cb5857784fe7fb22f4982f671f098) | 2,165 | 3,322 | 3,334 |
+| [packaging](https://github.com/pypa/packaging/tree/d8e3b31b734926ebbcaff654279f6855a73e052f) | 3,770 | 2,765 | 2,768 |
+| [wheel](https://github.com/pypa/wheel/tree/7855525de4093257e7bfb434877265e227356566) | 9,643 | 2,956 | 2,967 |
+| Total | 17,271 | 12,877 | 12,915 |
+
+Returning the actual tests cost more in the first two projects. The totals count the shell command, stdout and stderr separately with o200k_base. They exclude retries. To repeat, list tracked `tests/**/test_*.py` files including those directly under `tests`, in Git order. Walk top-level `test_*` functions and methods in `Test*` classes in source order, including async tests. Drop duplicate path and qualified name pairs. For each project take the zero-based positions `floor(i * count / 12)` for `i = 0 … 11`. Compare the complete body, starting with its first decorator, against the Git index. The previous version was [354d9c9](https://github.com/1337isnot1337/cops/commit/354d9c917770883590dd0b5715b1ffc68e7ded11).
+
 ## Finding an error message
 
 For each of 172 messages we ran ``52 -xr 'Fix `MESSAGE`'`` from the repository root. For example, [python-dotenv raises `Starting path not found`](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/src/dotenv/main.py#L262) on line 262. The command returns lines 256–268.

@@ -372,6 +372,49 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(lines[:1], [f'multiple indexed {kind} (untrusted paths)'.encode()])
         return lines[1:]
 
+    def test_related_pytest_node_selects_the_indexed_test_with_its_decorators(self):
+        path = 'tests/test_foo.py'
+        case = ('    @mark.parametrize("key", ["one", "two"])\n'
+                '    async def test_save(self, key):\n'
+                '        assert save(key)\n')
+        src = ('class Other:\n    def test_save(self): pass\n\nclass Group:\n' + case +
+               '\ndef test_save():\n    assert ready()\n')
+        (self.root / path).write_bytes(src.replace('\n', '\r\n').encode())
+        self.cmd('git', 'add', path)
+        (self.root / path).write_text('private local edit')
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        node = path + '::Group::test_save'
+        expected = self.cmd(*args, '--excerpt', path, 'Group.test_save')
+        self.assertIn('Group.test_save L5-7\n' + case, expected)
+        for task in (node, 'Fix `' + node + '`', 'FAILED ' + node + '[one - two] - AssertionError',
+                     'ERROR ' + node, node.replace('/', '\\')):
+            self.assertEqual(self.cmd(*args, task), expected)
+        plain = self.cmd(*args, path + '::test_save')
+        self.assertIn('test_save L9-10\ndef test_save()', plain)
+        self.assertNotIn('self', plain)
+        self.assertNotIn('private local edit', plain)
+        pinned = self.cmd(*args, '--excerpt', path, 'test_save', node)
+        self.assertIn('def test_save(self): pass', pinned)
+        self.assertIn('assert ready()', pinned)
+        summary = self.cmd(sys.executable, ROOT / 'cops.py', '52', '-r', '--summary', node)
+        self.assertIn('Python definitions ' + path, summary)
+        self.assertNotIn('assert save', summary)
+
+    def test_related_pytest_node_does_not_guess_or_leak_other_tests(self):
+        path = 'tests/test_foo.py'
+        (self.root / path).write_text('def test_a(): pass\ndef test_a(): pass\n'
+                                      'def test_b(): test_missing()\nclass Group:\n    def test_c(self): pass\n')
+        self.cmd('git', 'add', path)
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        for node in ('test_a', 'Missing::test_c', 'test_c', 'test_missing'):
+            self.assertEqual(self.cmd(*args, path + '::' + node, status=1), '')
+        self.assertEqual(self.cmd(*args, path + '::test_b', '-c10', status=1), '')
+        self.assertEqual(self.cmd(*args, 'missing/test_foo.py::test_b', status=1), '')
+        self.assertEqual(self.cmd(*args, 'foo.py::test_b', status=1), '')
+        self.cmd('git', 'update-index', '--add', '--cacheinfo', '120000',
+                 self.cmd('git', 'rev-parse', ':' + path).strip(), 'tests/test_link.py')
+        self.assertEqual(self.cmd(*args, 'tests/test_link.py::test_b', status=1), '')
+
     def test_quoted_message_prefers_the_indexed_line_to_a_matching_filename(self):
         args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
         task = 'Fix `read_regex: Pattern.py [a-z] not found`'

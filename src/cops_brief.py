@@ -591,6 +591,50 @@ def guide_excerpt(path, body, limit, related, task):
     return (text if len(text) <= limit else ''), 'first and last six lines'
 
 
+def pytest_context(task, chars):
+    """A pytest node identifies one test, even when other files use the same names."""
+    import ast
+    from pathlib import PurePosixPath
+    import re
+    from cops_review import review_blobs
+    from cops_symbol import decorator_start
+
+    task = task.strip()
+    report = task.startswith(('FAILED ', 'ERROR '))
+    if report or task.startswith(('Fix ', 'fix ')):
+        task = task.split(' ', 1)[1]
+    if task.startswith('`') and task.endswith('`'):
+        task = task[1:-1]
+    pattern = r'((?:[\w.-]+[/\\])*[\w.-]+\.py)((?:::\w+)+)(?:\[.*\])?'
+    match = re.fullmatch(pattern + (r'(?: - .*)?' if report else ''), task)
+    if not match or task.count('.py::') != 1:
+        return None
+    path = PurePosixPath(match[1].replace('\\', '/'))
+    name = match[2][2:].replace('::', '.')
+    missing = [], [], False
+    if '..' in path.parts:
+        return missing
+    path = str(path)
+    oid = None
+    for entry in index_entries([path]):
+        meta, _, raw = entry.partition(b'\t')
+        if raw == path.encode() and meta.startswith(b'100') and meta.endswith(b' 0'):
+            oid = meta.split()[1].decode('ascii')
+    if not oid or not (data := dict(review_blobs('.', [oid], 400000, require_all=True)).get(oid)):
+        return missing
+    try:
+        body = data.decode()
+        lines = source_lines(body)
+        spans = [(decorator_start(node, lines, body), node.end_lineno, key)
+                 for key, node in python_definitions(body)
+                 if key == name and not isinstance(node, ast.ClassDef)]
+    except (SyntaxError, ValueError, RecursionError, OverflowError):
+        return missing
+    if len(spans) != 1 or len(section := render_spans(lines, spans)) > chars:
+        return missing
+    return [path], [dict(path=path, text=section, partial='Python definitions')], False
+
+
 def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False, report_ambiguity=False):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
@@ -623,6 +667,8 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     if related:
         from cops_relevance import AmbiguousSource, implementation, related_sources, task_phrase, task_symbol
     loose = related and left and not pinned
+    if loose and '.py::' in text and (case := pytest_context(text, left)) is not None:
+        return case
     phrase = task_phrase(text) if loose else None
     # A filename inside a diagnostic is part of the message, not a path hint.
     hints = text.replace(f'`{phrase}`', ' ') if phrase else text
