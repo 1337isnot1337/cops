@@ -416,6 +416,20 @@ We used GCC 16.2.1, Clang 23.1.5, GNU ld 2.47 and LLD 23.1.5. The source files w
 
 We replayed the merged output through [the previous runner](https://github.com/1337isnot1337/cops/tree/7a4c0e556928664c10589a1d8886adbf83cf9ec5) and the current native, portable and JSON readers. We also checked that `-n8` kept the old tail. All 80 logs decompressed to the original bytes. We counted each command and response separately with a fixed log path. For the extra call we used `19 -C0 -n1 LOG.gz 'undefined reference'` or the matching phrase `multiple definition`, `undefined symbol` or `duplicate symbol`.
 
+## Pytest counts
+
+In a [python-dotenv session](maintenance/README.md#run-with-the-user-rule), Codex ran `53 env PYTHONPATH=src python -m pytest -q` and got `ok`. It said it wanted to verify the count and ran pytest again. We replayed the first command on the same edits with the updated runner. It ran pytest once and returned `ok (175 passed, 41 warnings)`.
+
+| Command and reply | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| First check with `ok` | 15 | 14 |
+| Repeat with `PYTHONPATH=src python -m pytest -q > "$d/log"; tail -3 "$d/log"` | 57 | 56 |
+| First check with counts | 22 | 21 |
+
+The repeat returned a blank line, the pytest warning documentation link and `175 passed, 41 warnings in 1.54s`. We counted each command line without a trailing newline and each reply with one. The count adds seven tokens up front. If it replaces the repeat, the two totals fall from 72 to 22 and from 70 to 21. The second shell call also checked the CLI and Git state, so we still count that call in the live trial. Use `53 -n0` when the exit status alone is enough.
+
+We saw the same sequence on Click. Replaying `PYTHONPATH=src 53 python -m pytest -q tests` on the agent’s first edit returned `ok (751 passed, 21 skipped, 1 xfailed)`. These counts add 12 tokens. In the original run, sending pytest to a file and reading its last three lines cost 64 tokens with o200k_base and 63 with cl100k_base.
+
 ## Check startup time
 
 We timed the same commands before and after moving `53 -n` and `53 -k` into the Linux C runner. Each number is the median wall time in milliseconds over 20 fresh processes after one warmup per build. We alternated the order of the two builds on one x86-64 laptop with zlib and Python 3.14.10.

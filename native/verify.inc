@@ -248,6 +248,31 @@ static bool verify_assignment(const char *arg) {
     return true;
 }
 
+/* The default success view can reuse the tail after the log has been written. */
+static const char *verify_pytest_summary(char **argv, struct verify_check *s) {
+    const char *slash = strrchr(*argv, '/');
+    const char *name = slash ? slash + 1 : *argv;
+    if (!strcmp(name, "env")) {
+        do ++argv; while (*argv && verify_assignment(*argv));
+        if (!*argv) return NULL;
+        slash = strrchr(*argv, '/');
+        name = slash ? slash + 1 : *argv;
+    }
+    if (strcmp(name, "pytest") && strcmp(name, "py.test") &&
+        (strncmp(name, "python", 6) || name[6 + strspn(name + 6, "0123456789.")] ||
+         !argv[1] || strcmp(argv[1], "-m") || !argv[2] || strcmp(argv[2], "pytest"))) return NULL;
+    if (!s->kept || memchr(s->tail, 0, s->kept)) return NULL;
+    s->tail[s->kept] = 0;
+    regex_t summary;
+    if (regcomp(&summary, PYTEST_SUMMARY, REG_EXTENDED)) return NULL;
+    regmatch_t m[3];
+    int rc = regexec(&summary, s->tail, COUNT(m), m, 0);
+    regfree(&summary);
+    if (rc || (!m[2].rm_so && s->clipped) || m[2].rm_eo - m[2].rm_so > 160) return NULL;
+    s->tail[m[2].rm_eo] = 0;
+    return s->tail + m[2].rm_so;
+}
+
 static int verify_run(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     if (json || !argc) return DEFER;
@@ -322,7 +347,9 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
         fprintf(stderr, "cops: cannot run or capture %s\n", program);
         status = rc == DEFER ? 2 : rc;
     } else if (ok) {
+        const char *counts = !status && tail < 0 && !edges ? verify_pytest_summary(argv + assignments, &s) : NULL;
         if (status) append(out, "exit %d\n", status);
+        else if (counts) append(out, "ok (%s)\n", counts);
         else if (tail < 0 && !edges && (verify_empty_ctest(program, &s) || verify_empty_gtest(&s)))
             append(out, "ok (0 tests)\n");
         else append(out, "ok\n");

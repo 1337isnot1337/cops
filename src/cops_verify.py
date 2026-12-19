@@ -23,6 +23,10 @@ EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-
                '\r?\n' r'\[  PASSED  \] 0 tests\.'
                '(\r?\nWARNING: filter "[^\r\n]*" did not match any test; no tests were run'
                '|(\r?\n){2}  YOU HAVE [1-9][0-9]* DISABLED TESTS?)?[\r\n]*$')
+# pytest -q ends in a duration. The compact reporter can add a separate log path.
+PYTEST_SUMMARY = ('(^|\n)' r'([1-9][0-9]* (passed|skipped|xfailed|xpassed)'
+                  r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*)'
+                  r'( in [0-9]+[.][0-9]+s)?' '(\r?\nlog [^\r\n]*cops-pytest-[a-zA-Z0-9_]+)?\r?\n$')
 
 
 def add_verify(commands):
@@ -133,6 +137,26 @@ def empty_tests(program, tail):
     return re.search(EMPTY_GTEST.encode(), re.sub(COLOR_ESCAPE.encode(), b'', tail)) is not None
 
 
+def pytest_summary(command, tail, size):
+    import re
+    if os.path.basename(command[0]) == 'env':
+        start = 1
+        while start < len(command) and re.match(r'[A-Za-z_][A-Za-z_0-9]*=', command[start]):
+            start += 1
+        command = command[start:]
+    if not command or b'\0' in tail:
+        return None
+    name = os.path.normcase(os.path.basename(command[0]))
+    if os.name == 'nt':
+        name = name.removesuffix('.exe')
+    if name not in ('pytest', 'py.test') and not (
+            re.fullmatch(r'python[0-9.]*', name) and command[1:3] == ['-m', 'pytest']):
+        return None
+    match = re.search(PYTEST_SUMMARY.encode(), tail)
+    if match and match.end() == len(tail) and (size == len(tail) or match.start(2)) and len(match[2]) <= 160:
+        return match[2].decode('ascii')
+
+
 def verify(args):
     env = None
     start = 0
@@ -205,9 +229,14 @@ def verify(args):
     code = 128 - status if os.name == 'posix' and status < 0 else status
     result = dict(exit_code=code, bytes=size, tail=preview, truncated=clipped, log=path)
     text = ['ok' if not code else f'exit {code}']
-    if not code and args.tail is None and not args.edges and empty_tests(command[0], tail):
-        result['no_tests'] = True
-        text[0] = 'ok (0 tests)'
+    if not code and args.tail is None and not args.edges:
+        summary = pytest_summary(command, tail, size)
+        if summary:
+            result['pytest_summary'] = summary
+            text[0] = f'ok ({summary})'
+        elif empty_tests(command[0], tail):
+            result['no_tests'] = True
+            text[0] = 'ok (0 tests)'
     if diagnostic:
         result['first_error'] = diagnostic
         text.append(diagnostic)

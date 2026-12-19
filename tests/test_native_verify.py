@@ -53,6 +53,15 @@ class NativeVerifyTests(unittest.TestCase):
             self.assertEqual((result.stdout, result.stderr), (b'ok\n', b''))
         self.assertFalse((self.root / 'state').exists())
 
+    def test_pytest_count_survives_env_without_a_second_run(self):
+        child = self.root / 'python'
+        child.write_text('#!/bin/sh\necho once >> ran\necho "175 passed, 41 warnings"\n'
+                         'echo "log /tmp/cops-pytest-private"\n')
+        child.chmod(0o755)
+        result = self.invoke('/usr/bin/env', 'PYTHONPATH=src', 'python', '-m', 'pytest', '-q')
+        self.assertEqual(result.stdout, b'ok (175 passed, 41 warnings)\n')
+        self.assertEqual((self.root / 'ran').read_text(), 'once\n')
+
     def test_explicit_tails_and_kept_logs_without_python_on_path(self):
         data = b'file.c:2:4: error: missing\nprogress\r\nfinal\xff\n'
         (self.root / 'data').write_bytes(data)

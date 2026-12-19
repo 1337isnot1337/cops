@@ -501,7 +501,9 @@ For [missing and duplicate symbols](../benchmarks/command-previews.md#missing-an
 
 `-n N` shows up to N lines from the 4,096-byte tail on either outcome and skips the extra diagnostic. Use `-n0` to hide output or `-kn1` to show the last line and keep the log even on success. `-k` alone keeps the log with the default preview.
 
-With the [compact pytest reporter](#compact-feedback-for-ordinary-pytest-commands) enabled, run `pytest -q` directly. On warnings or failures, `53 -n1 pytest -q` can show just the log path. The gzip file from `53 -k` holds what pytest printed. Follow the reporter’s `log` line for the full report.
+`53 python -m pytest -q` and `53 pytest -q` keep the counts from a successful pytest summary. In [a python-dotenv run](../benchmarks/command-previews.md#pytest-counts), the first reply would have been `ok (175 passed, 41 warnings)`. `553` puts the counts in `pytest_summary`. If the summary is missing or unrecognized, you get the usual `ok`. Use `-n0` to hide counts.
+
+With the [compact pytest reporter](#compact-feedback-for-ordinary-pytest-commands) enabled, run `pytest -q` directly to see the log path on warnings or failures. `53 -n1 pytest -q` can show just that path. The gzip file from `53 -k` holds what pytest printed. Follow the reporter’s `log` line for the full report.
 
 On Linux with zlib, `53` [runs in C](../benchmarks/command-previews.md#check-startup-time) with or without `-k` and `-n`. Samples and JSON use the portable CLI. `553` reports the status, byte count, preview, truncation flag and log path. Its optional `first_error` field holds the extra diagnostic when present.
 

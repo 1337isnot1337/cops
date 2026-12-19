@@ -55,6 +55,27 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()).splitlines(), [b'ran'])
         self.assertFalse((self.root / 'child').exists())
 
+    def test_only_pytest_counts_are_kept_from_passing_runs(self):
+        (self.root / 'pytest.py').write_text('import sys\nprint(sys.argv[1])\nsys.exit(int(sys.argv[2]))\n')
+        run = [sys.executable, '-m', 'pytest']
+        report = '175 passed, 41 warnings\nlog /tmp/cops-pytest-private'
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            def check(*args, status=0):
+                return self.invoke('53', *args, native=native, status=status).stdout.splitlines()
+            self.assertEqual(check('PYTHONPATH=.', *run, report, '0'), [b'ok (175 passed, 41 warnings)'])
+            self.assertEqual(check(*run, '...\n4 passed, 1 skipped in 1.23s', '0'), [b'ok (4 passed, 1 skipped)'])
+            self.assertEqual(check(*run, '4 passed\nnext stage', '0'), [b'ok'])
+            self.assertEqual(check(*run, '1 passed, private', '0'), [b'ok'])
+            self.assertEqual(check(*run, 'x' * 4100 + '\n12 passed', '0'), [b'ok (12 passed)'])
+            self.assertEqual(check(*run, '1 passed\n', '0'), [b'ok'])
+            self.assertEqual(check(*run, '1 passed', '1', status=1)[0], b'exit 1')
+            self.assertEqual(check(sys.executable, '-c', 'print("1 passed")'), [b'ok'])
+            self.assertEqual(check('-n0', *run, report, '0'), [b'ok'])
+            self.assertEqual(check('-n1', *run, '1 passed', '0'), [b'ok', b'1 passed'])
+        result = json.loads(self.invoke('553', *run, report, '0').stdout)
+        self.assertEqual(result['pytest_summary'], '175 passed, 41 warnings')
+        self.assertNotIn('private', json.dumps(result))
+
     @unittest.skipUnless(shutil.which('ctest'), 'requires CTest')
     def test_quiet_ctest_distinguishes_no_match_from_a_pass(self):
         (self.root / 'CTestTestfile.cmake').write_text(

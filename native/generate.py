@@ -14,7 +14,7 @@ from cops_github_reads import (PR_COUNT_FILTER, PR_COUNT_QUERY, PR_PATHS_FILTER,
 from cops_codes import command_metadata, flag_rows, signature, JSON_OFFSET, TOOL_NAMES
 from cops_index import COMPACT_LIMIT, COMPACT_MIN, COMPACT_ROWS, DIRECTORY, ROW_LIMIT, SLOT, PARSER_CORE
 from cops_source import FOCUS_LIMIT, OUTLINE_LIMIT, REF_LIMIT, SOURCE_SCAN, SOURCE_TYPES, LANGUAGES
-from cops_verify import EMPTY_GTEST, SOURCE_ERROR
+from cops_verify import EMPTY_GTEST, PYTEST_SUMMARY, SOURCE_ERROR
 
 def literal(s):
     return json.dumps(s, ensure_ascii=False)
@@ -68,6 +68,7 @@ if __name__ == '__main__':
     print('static const int json_offset =', JSON_OFFSET, ';')
     print('#define SOURCE_ERROR', literal(SOURCE_ERROR))
     print('#define EMPTY_GTEST', literal(EMPTY_GTEST))
+    print('#define PYTEST_SUMMARY', literal(PYTEST_SUMMARY))
     print('#define GH_VIEW_DEFAULTS', ', '.join(
         '{' + ', '.join(map(literal, (domain, *fields))) + ', NULL}' for domain, fields in VIEW_DEFAULTS.items()))
     print('#define GH_ISSUE_QUERY', literal('query=' + ISSUE_QUERY))
