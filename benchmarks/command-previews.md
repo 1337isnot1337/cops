@@ -89,6 +89,22 @@ For the assignments alone, `52 -x --excerpt "$file" __all__=` returned all 29 wi
 
 After tuning, we ran the same default-budget request on 23 other modules. We used the same search with `Lib/*.py`, excluded paths containing `/test` or ending in `/__init__.py`, and took every tenth file in Git order starting with the first. Hits rose from 8 to 23 and total reply tokens fell from 95,270 to 24,762. The explicit assignment query returned all 23 in 1,915 tokens.
 
+## Named excerpts from known files
+
+Run `52 -x --excerpt FILE NAME` on an indexed source file. We tried each name below separately with the optional parsers installed and checked the returned text against Git at the reported line numbers. All 14 matched. The line ranges let you check which definitions the parser chose.
+
+| File | First name and lines | Second name and lines |
+| --- | --- | --- |
+| [curl](https://github.com/curl/curl/blob/fdb8a789d2b446b77bd7cdd2eff95f6cbc814cf4/lib/url.c) · `lib/url.c` | `Curl_close` 224–344 | `Curl_open` 511–559 |
+| [fmt](https://github.com/fmtlib/fmt/blob/40626af88bd7df9a5fb80be7b25ac85b122d6c21/include/fmt/base.h) · `include/fmt/base.h` | `parse_width` 1416–1423 | `parse_precision` 1425–1439 |
+| [yaml-cpp](https://github.com/jbeder/yaml-cpp/tree/f7320141120f720aecc4c32be25586e7da9eb978/src) · `src/singledocparser.cpp`, `src/parser.cpp` | `SingleDocParser::HandleDocument` 30–48 | `Parser::Load` 22–25 |
+| [ripgrep](https://github.com/BurntSushi/ripgrep/blob/4649aa9700619f94cf9c66876e9549d83420e16c/crates/core/main.rs) · `crates/core/main.rs` | `run` 77–101 | `search_parallel` 160–229 |
+| [Gin](https://github.com/gin-gonic/gin/blob/75ccf94d605a05fe24817fc2f166f6f2959d5cea/gin.go) · `gin.go` | `Engine.Handler` 228–235 | `Engine.Delims` 244–247 |
+| [Vue](https://github.com/vuejs/core/blob/6eb29d345aa73746207f80c89ee8b37ff7b949c9/packages/reactivity/src/ref.ts) · `packages/reactivity/src/ref.ts` | `triggerRef` 186–200 | `isRef` 44–46 |
+| [Express](https://github.com/expressjs/express/tree/cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4/lib) · `lib/view.js`, `lib/express.js` | `tryStat` 197–205 | `createApplication` 36–56 |
+
+When you supply only file selections, COPS can ask Git for those paths directly. On a synthetic clean index containing `config.py` and 100,000 other entries marked skip-worktree, `52 -x --excerpt config.py LIMIT=` took 98 ms versus 230 ms before the change. On the 5,220-entry CPython checkout above, `52 -x --excerpt Lib/collections/__init__.py __all__=` took 100 ms versus 106 ms. Replies matched byte for byte. We timed 11 fresh Python processes per version after two warmups, alternating which ran first, and report medians on one Linux laptop.
+
 ## When to ask for more
 
 **Changes to a function.** The replay applies the reported hunks to the old lines and checks the new definition. File-wide `git diff -U0` and `51 -U0` also show other changes. They cost 2,552 and 2,512 o200k_base tokens across these four files. On a control with one isolated edit, `29 -Gd` cost 165 tokens and `51 -U0` cost 174. Use the file review to catch unrelated edits.

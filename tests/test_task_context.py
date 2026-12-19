@@ -679,6 +679,47 @@ class BriefTests(unittest.TestCase):
         self.assertIn('return "implementation"', pinned)
         self.assertIn('# extra', pinned)
 
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_cpp_excerpt_selects_indexed_overloads_and_merges_line_ranges(self):
+        name = 'src/detail.h'
+        source = ('// preface\nnamespace io {\n'
+                  'struct Reader { void close() {} };\n'
+                  'struct Writer {\n    void close(int code) { emit(code); }\n'
+                  '    void close() { emit(0); }\n};\n'
+                  'void caller() { Writer().close(); }\n}\n')
+        (self.root / name).write_bytes(source.replace('\n', '\r\n').encode())
+        self.cmd('git', 'add', name)
+        (self.root / name).write_text('private local edit')
+        args = (sys.executable, ROOT / 'cops.py', '52', '-x', '--excerpt', name)
+        for term in ('Writer::close', 'io.Writer.close'):
+            out = self.cmd(*args, term, '--excerpt', name, '1,5')
+            self.assertIn('L1-1\n// preface\nL5-6\n    void close(int code)', out)
+            self.assertEqual(out.count('emit('), 2)
+            for unwanted in ('Reader', 'caller', 'local edit'):
+                self.assertNotIn(unwanted, out)
+        self.assertIn('Reader', self.cmd(*args, 'close'))
+        for term in ('emit', 'Reader::open', 'Writer=', 'Writer.close*'):
+            self.assertEqual(self.cmd(*args, '1', '--excerpt', name, term, status=2), '')
+        self.assertEqual(self.cmd(*args, 'Writer.close', '-c20', status=2), '')
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for source excerpts')
+    def test_related_excerpts_require_a_complete_named_definition(self):
+        for name, term, definition in (
+                ('a.c', 'write_log', 'int write_log(void) { return 1; }'),
+                ('a.ts', 'writeLog', 'export const writeLog = () => 2;'),
+                ('a.go', 'Log.Write', 'func (l *Log) Write() int { return 3 }'),
+                ('a.rs', 'write_log', 'pub fn write_log() -> i32 { 4 }')):
+            with self.subTest(path=name):
+                (self.root / name).write_bytes(('// skip\n' + definition + '\n// skip\n').encode())
+                self.cmd('git', 'add', name)
+                out = self.cmd(sys.executable, ROOT / 'cops.py', '52', '-x', '--excerpt', name, term)
+                self.assertIn('L2-2\n' + definition, out)
+                self.assertNotIn('// skip', out)
+        (self.root / 'a.c').write_text('void bad(void) {\n    broken();\n')
+        self.cmd('git', 'add', 'a.c')
+        self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', '-x', '--excerpt', 'a.c', 'bad',
+                                  status=2), '')
+
     def test_excerpt_selects_module_assignments_in_source_order(self):
         name = 'src/project/foo.py'
         body = ('LIMIT: int = (\n    34\n)\n'
@@ -849,6 +890,18 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(excerpt.count('L1-1\ncafé = 2'), 1)
         self.cmd(*args, '--excerpt', native, '1', '--include', path, status=2)
         self.cmd(*args, '--include', 'src/../' + path, status=2)
+
+    def test_known_files_limit_the_index_read_without_filtering_task_matches(self):
+        name = 'src/config[1].py'
+        (self.root / name).write_bytes(b'LIMIT = 8\n')
+        self.cmd('git', 'add', name)
+        trace = self.root / 'index.trace'
+        self.env['GIT_TRACE'] = str(trace)
+        args = (sys.executable, ROOT / 'cops.py', '52', '-x', '--excerpt', name, 'LIMIT=')
+        self.assertIn('LIMIT = 8', self.cmd(*args))
+        listing = next(line for line in trace.read_text().splitlines() if 'ls-files --stage' in line)
+        self.assertIn(name, listing)
+        self.assertIn('café = 2', self.cmd(*args, 'project.foo'))
 
     def test_include_rejects_binary_untracked_and_missing_files(self):
         for name in ('project/foo.c', 'foo.py', 'no-such-file'):

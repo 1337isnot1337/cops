@@ -19,7 +19,7 @@ def add_task_brief(sub):
     p.add_argument('--include', metavar='PATH', action='append', default=[],
                    help='prioritize an exact indexed path, keeping its text whole (repeatable)')
     p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
-                   help='with --prompt, --summary or -x, select lines (1-4,9), Python names, NAME= or terms (repeatable)')
+                   help='with --prompt, --summary or -x, select lines (1-4,9), definitions or Python NAME= (repeatable)')
     p.add_argument('-r', '--related', action='store_true',
                    help='with --prompt, --summary or -x, follow imports and search indexed code for names or task words')
     mode = p.add_mutually_exclusive_group()
@@ -128,16 +128,42 @@ def source_lines(body):
     return lines
 
 
+def parsed_spans(path, lang, body, names):
+    """Select complete definitions by short name or qualified suffix, including overloads."""
+    from cops import CopsError
+    from cops_trees import tree_symbols
+    found, spans = set(), []
+    data = body.replace('\r\n', '\n').replace('\r', '\n').encode()
+    for item in tree_symbols(lang, data, allow_body_errors=lang in ('c', 'cpp', 'header')):
+        if item.get('incomplete'):
+            continue
+        name = item['name']
+        while name:
+            if name in names:
+                found.add(name)
+                spans.append((item['start'], item['end'], ''))
+            name = name.partition('.')[2]
+    if found != names:
+        missing = ', '.join(sorted(names - found))
+        raise CopsError(f'no complete definitions in {path!r} for {missing}')
+    return spans
+
+
 def indexed_excerpt(path, body, terms, *, inferred=None, parse=parse_python):
     """Combine explicit line ranges and declarations in original file order."""
     from cops import CopsError
+    from cops_source import language
     lines = source_lines(body)
     names = terms if inferred is not None else {t for t in terms if t[0].isidentifier()}
-    spans = definition_spans(path, body, lines, names, inferred is not None, parse) if names else []
+    lang = language(path) if names else None
+    if lang and lang != 'python':
+        spans = parsed_spans(path, lang, body, names)
+    else:
+        spans = definition_spans(path, body, lines, names, inferred is not None, parse) if names else []
     if inferred is not None:
         inferred.update(name for _, _, name in spans)
     label = 'Python definitions'
-    if names != terms:
+    if names != terms or lang != 'python':
         from cops_lookup import location
         label = 'selected lines'
         try:
@@ -572,7 +598,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     import re
     from cops import CopsError
     from cops_review import review_blobs
-    from cops_source import LANGUAGES
+    from cops_source import LANGUAGES, language
 
     left = chars
     if len(text) > 65536 or limit > 100 or left > 100000:
@@ -583,10 +609,13 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     selectors = {}
     for path, term in excerpt:
         path = PurePath(path).as_posix()
-        binding = term.endswith('=') and term[:-1].isidentifier()
+        lang = language(path)
+        if lang and lang != 'python':
+            term = term.replace('::', '.')
+        binding = lang == 'python' and term.endswith('=') and term[:-1].isidentifier()
         if path in pinned or not term or (term[0].isidentifier() and (
-                not path.endswith('.py') or not (binding or all(p.isidentifier() for p in term.split('.'))))):
-            raise CopsError('--excerpt needs a separate path and a line selection or Python name')
+                not lang or not (binding or all(p.isidentifier() for p in term.split('.'))))):
+            raise CopsError('--excerpt needs a separate path and a line selection or source name')
         selectors.setdefault(path, set()).add(term)
     pinned.update(selectors)
     if len(pinned) > limit:
@@ -622,7 +651,8 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     keywords = names | qualified
 
     def candidates():
-        for entry in index_entries():
+        # Without search terms only explicit paths can match.
+        for entry in index_entries(pinned if not keywords else ()):
             if not entry.startswith(b'100'):
                 continue
             meta, _, raw = entry.partition(b'\t')
