@@ -167,7 +167,7 @@ def flag_rows(menu):
 
 def signature(shown, command, leaf, options):
     if command == ('tokens',):
-        flag = ' [-d] [-w READ,OUTPUT[,WRITE]] [-m PERCENT]' if options else ''
+        flag = ' [-d] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT]' if options else ''
         return f'{shown}{flag} FILE... [:: FILE...] # tokens'
     if command == ('batch',):
         # Argparse renders REMAINDER as just "..." and hides the separator.

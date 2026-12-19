@@ -27,6 +27,26 @@ The first round ran stock, reporter, then helpers. The second reversed the order
 
 We checked all 30 saved snapshots against their original hashes after excluding generated Python and pytest caches. We then graded each final submission again offline. All six passed the same 13 behavioral checks. The starting tree passed none. All seven trees passed the same 733 tests from the upstream shortest-path suite and `test_simple_paths.py`. We mounted the original test files read-only so additions to a submission’s own tests could not change that count.
 
+## When fewer tokens cost more
+
+In round 2, moving from helpers to the reporter alone cut total tokens by 13.42%. Cache reads dropped by 276,801. Cache writes rose by 7,720 and generated output rose by 3,710. The CLI estimated a 4.30% increase in cost. Both patches passed the same checks.
+
+To reproduce in Bash with jq, run this from the repository root.
+
+```bash
+d=benchmarks/claude-networkx
+python3 cops.py 56 --usd -m0 \
+  <(jq -c 'select(.session_id=="helpers-2")' "$d/helpers.jsonl") :: \
+  <(jq -c 'select(.session_id=="reporter-2")' "$d/reporter.jsonl")
+```
+
+```text
+0.9358846→0.9761525 USD +4.30%
+fail 0% USD
+```
+
+The cost check exits 1 because the estimate went up. Replace `--usd` with `-d` to see the token breakdown. That check exits 0 because the total went down. The [comparison options](../../docs/reference.md#compare-token-usage) also support custom weights for other pricing.
+
 ## Replay the counts
 
 The three files keep usage counters, cost estimates, turn counts and tool names. We removed prompts, code, arguments, replies and original identifiers. The session, tool and result IDs are local labels. We checked each session’s totals, tool calls, turns and costs against the original stream.

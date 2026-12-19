@@ -165,6 +165,46 @@ class TokenTotalsTests(unittest.TestCase):
             self.assertIsNone(row['saved_percent']['reported_cost_usd'])
             self.assertIn('USD n/a', self.invoke('56', '-d', 'first', '::', '-', data=events(second))[-1])
 
+    def test_usd_can_fail_when_a_claude_run_uses_fewer_tokens(self):
+        data = CLI.parent / 'benchmarks/claude-networkx'
+        for name in ('helpers', 'reporter'):
+            rows = (data / (name + '.jsonl')).read_bytes().splitlines(keepends=True)
+            (self.path / name).write_bytes(b''.join(r for r in rows if json.loads(r)['session_id'] == name + '-2'))
+        pair = ('-m0', 'helpers', '::', 'reporter')
+        self.assertIn('1977483→1712096 total -13.42%', self.invoke('56', *pair))
+        self.assertEqual(self.invoke('56', '--usd', *pair, status=1),
+                         ['0.9358846→0.9761525 USD +4.30%', 'fail 0% USD'])
+        obj = json.loads(self.invoke('556', '--usd', '-d', *pair, status=1)[0])
+        self.assertEqual(obj['minimum_metric'], 'reported_cost_usd')
+        self.assertFalse(obj['meets_minimum'])
+        self.assertGreater(obj['saved_percent']['total_tokens'], 0)
+        self.assertLess(obj['saved_percent']['reported_cost_usd'], 0)
+
+    def test_usd_requires_complete_prices_and_checks_the_unrounded_sum(self):
+        (self.path / 'a').write_bytes(events(claude_result('a', 9, .5)))
+        pair = ('--usd', '-m40', 'a', '::', '-')
+        for cost, expected in ((.2, True), (.200001, False)):
+            data = events(claude_result('b', 6, .1), claude_result('c', 7, cost))
+            row = json.loads(self.invoke('556', *pair, data=data, status=int(not expected))[0])
+            self.assertIs(row['meets_minimum'], expected)
+        self.assertEqual(self.invoke('56', '--usd', 'a'), ['0.5 USD'])
+        no_cost = claude_result('missing', 10, .01)
+        del no_cost['modelUsage']
+        bad = claude_result('bad', 10, .01)
+        bad['modelUsage']['model']['outputTokens'] += 1
+        for data in (turn(), events(no_cost), events(claude_result('ok', 2, .01), bad)):
+            self.invoke('56', *pair, data=data, error=True)
+        self.invoke('56', '--usd', '-w.1,5', 'a', error=True)
+
+    def test_usd_zero_baseline_and_incomplete_attempts(self):
+        (self.path / 'free.gz').write_bytes(gzip.compress(events(claude_result('one', 12, 0))))
+        pair = ('--usd', 'free.gz', '::', '-')
+        free = claude_result('two', 8, 0)
+        self.assertEqual(self.invoke('56', '-m0', *pair, data=events(free)), ['0→0 USD n/a', 'pass 0% USD'])
+        self.invoke('56', '-m1', *pair, data=events(free), status=1)
+        self.invoke('56', '-m0', *pair, data=events(claude_result('paid', 8, .01)), status=1)
+        self.invoke('56', *pair, data=events(dict(free, is_error=True)), error=True)
+
     def test_replay_resumed_claude_sessions_including_multiple_results_in_one_stage(self):
         data = CLI.parent / 'benchmarks/claude-networkx'
         stock = data / 'stock.jsonl'
@@ -305,10 +345,17 @@ class TokenTotalsTests(unittest.TestCase):
     def test_duplicate_inputs_and_save_collisions(self):
         path = self.path / 'run'
         path.write_bytes(turn())
-        for args in (('run', './run'), ('run', '::'), ('::', 'run'), ('-', '::', '-'),
+        for args in (('run', './run'), ('run', '::', './run'), ('run', '::'), ('::', 'run'), ('-', '::', '-'),
                      ('run', '::', 'run', '::', 'run'), ('run', '--save', 'run')):
             self.invoke('56', *args, data=turn(), error=True)
         self.assertEqual(path.read_bytes(), turn())
         self.invoke('56', 'run', '--save-gz', 'total.gz')
         result = json.loads(gzip.decompress((self.path / 'total.gz').read_bytes()))
         self.assertEqual(result['total_tokens'], 100)
+
+    def test_comparison_rejects_reused_records_even_when_repacked(self):
+        for data in (events(assistant('TRANSCRIPT_CANARY_72a4')),
+                     events(claude_result('TRANSCRIPT_CANARY_72a4', 4, .1)),
+                     events(dict(type='session_meta', payload=dict(id='TRANSCRIPT_CANARY_72a4')), snapshot())):
+            (self.path / 'original.gz').write_bytes(gzip.compress(data))
+            self.invoke('556', 'original.gz', '::', '-', data=data, error=True)

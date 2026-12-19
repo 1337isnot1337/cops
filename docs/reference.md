@@ -186,19 +186,20 @@ For a single term with a short answer, a [single ripgrep call](../benchmarks/com
 56 before.jsonl :: after.jsonl repair.jsonl
 56 -d before.jsonl :: after.jsonl repair.jsonl
 56 -w.05,5,1.25 -m0 before.jsonl :: after.jsonl repair.jsonl
+56 --usd -m0 before.jsonl :: after.jsonl repair.jsonl
 ```
 
 In text output a negative change means fewer tokens. The first line includes cache hits and the second excludes them. `556` returns both groups as JSON. Its `saved_percent` uses positive numbers for savings. A zero denominator gives `n/a` in text and `null` in JSON.
 
-The source checkout adds `-d` and `-w` after v0.15.0. `-d` separates plain input, cache reads, cache writes and generated output. It counts each Claude tool-use ID once. In Codex session logs it counts function and custom tool calls. A log with only token counters has no recorded calls.
+The source checkout adds `-d`, `-w` and `--usd` after v0.15.0. `-d` separates plain input, cache reads, cache writes and generated output. It counts each Claude tool-use ID once. In Codex session logs it counts function and custom tool calls. A log with only token counters has no recorded calls.
 
 In `codex exec --json` logs, `tool_calls` counts completed tool calls and standalone commands and edits. A single `exec` can run several commands. COPS treats actions that start during an `exec` as part of that call. Overlapping independent calls can make this estimate low. For the [method used in issue #16](https://github.com/1337isnot1337/cops/issues/16), add `command_executions` and `file_change_items` from `556 -d`. That sum includes actions inside `exec`. Keep it separate from `tool_calls`.
 
 `-w READ,OUTPUT[,WRITE]` gives each plain input token weight 1. Use prices relative to that unit. The example above counts a cache hit as 0.05, an output token as 5 and a cache write as 1.25. These are example weights. Use your own rates. Writes default to 1. Claude reports writes separately. Codex includes all input outside the read cache in plain input. The same weights apply to both groups.
 
-`-m40` checks the unrounded total, using the weighted total when you supply `-w`. It returns 0 for at least 40% savings, 1 below that threshold and 2 on input errors. Use `-m0` to flag an increase. Two zero totals pass only `-m0`. Check that both runs finished the same work and passed the same tests. Weighted totals cannot predict subscription limits or account for different tokenizers.
+`-m40` checks total tokens by default. Supply `-w` to check weighted tokens or `--usd` to check Claude CLI cost estimates. The check uses the unrounded amounts. Exit code 0 means at least 40% savings, 1 means less and 2 means an input error. Use `-m0` to flag an increase. Two zero totals pass only `-m0`. JSON includes the chosen `minimum_metric`. Check that both runs finished the same work and passed the same tests. Weighted totals cannot predict subscription limits or account for different tokenizers.
 
-Use one format per group and supply disjoint logs.
+Use one format per group and supply disjoint logs. COPS rejects repeated files, including aliases, and checks for shared Codex session IDs, Claude message IDs or Claude CLI result IDs across groups. Separate copies of Codex exec logs can lack unique turn IDs. Check those inputs yourself.
 
 - **Codex exec** logs from `codex exec --json` count each completed turn once. Include the start and completion records. A failed or unfinished turn prevents a comparison.
 - **Codex sessions** use the last cumulative `total_token_usage` snapshot. Cached input is already part of input. A falling counter or repeated session ID is an error. An interrupted or open task flags the file as incomplete. You can inspect that group's recorded totals but cannot compare it.
@@ -215,7 +216,7 @@ For a long session, use streaming output. The 32 MiB record limit applies to a w
 
 For Claude CLI results, `-d` includes the number of turns and the CLI’s estimated USD cost. `556 -d` calls these fields `num_turns` and `reported_cost_usd`. A resumed run can include earlier charges in `total_cost_usd`. COPS adds each result’s per-model costs only when the input, cache and output counts match that result. Otherwise it shows `n/a` (`null` in JSON).
 
-Compare two Claude CLI groups with `56 -d` to see the percentage change after `USD`. In JSON, `saved_percent.reported_cost_usd` gives the percentage saved. The percentage needs both estimates and a positive baseline. The estimates may differ from your bill. `-m` still checks tokens or your supplied weights. [Replay six Claude Code sessions](../benchmarks/claude-networkx/README.md#replay-the-counts).
+Use `56 --usd` for the Claude CLI estimate alone. Every result must include model costs whose input, cache and output counts agree with usage. Missing or inconsistent estimates stop the check. You can add `-d` to see the token and call counts alongside the estimate. Choose either `--usd` or `-w`. In JSON, `saved_percent.reported_cost_usd` gives the percentage saved. The percentage needs both estimates and a positive baseline. The estimates may differ from your bill. [Replay a case where fewer tokens cost more](../benchmarks/claude-networkx/README.md#when-fewer-tokens-cost-more).
 
 To test a Claude setup, run the same task in three fresh sessions with COPS absent, installed but unused, then active. Hold the model, effort, inputs and grading fixed. Count retries and check the result independently. Compare each group with the first. From a source checkout without numeric links, run `python3 cops.py 56 -d off.jsonl :: on.jsonl`. Share just the totals if your logs contain private material.
 

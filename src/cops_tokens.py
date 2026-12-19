@@ -23,12 +23,14 @@ def token_weights(value):
 
 def add_tokens(commands):
     p = commands.add_parser('tokens', help='Codex/Claude totals',
-                            usage='%(prog)s [-d] [-w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
+                            usage='%(prog)s [-d] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
     p.add_argument('-d', '--detail', action='store_true', help='show calls, cache reads/writes and Claude CLI turns/cost')
-    p.add_argument('-w', '--weights', type=token_weights, metavar='READ,OUTPUT[,WRITE]',
-                   help='weight cache reads, output and cache writes relative to plain input (write defaults to 1)')
+    basis = p.add_mutually_exclusive_group()
+    basis.add_argument('--usd', action='store_true', help='report and check Claude CLI cost estimates in USD')
+    basis.add_argument('-w', '--weights', type=token_weights, metavar='READ,OUTPUT[,WRITE]',
+                       help='weight cache reads, output and cache writes relative to plain input (write defaults to 1)')
     p.add_argument('-m', '--min-saved', type=page_number, metavar='PERCENT',
-                   help='exit 1 below this total saving (weighted with -w, whole percent from 0 to 100)')
+                   help='exit 1 below this saving in total tokens, -w units or --usd (whole percent from 0 to 100)')
     p.add_argument('files', nargs='+', metavar='FILE',
                    help='JSONL logs or Claude CLI results, optionally gzipped. Use - for stdin, :: between groups')
     output_flags(p)
@@ -78,7 +80,9 @@ def claude_cost(row, values):
     costs = [m.get('costUSD') for m in models.values()]
     if any(type(c) not in (int, float) or not 0 <= c < 2**63 for c in costs):
         return None
-    return math.fsum(costs)
+    # Keep decimal sums exact for thresholds, e.g. 0.1 + 0.2 versus 0.3.
+    from fractions import Fraction
+    return sum(Fraction(str(c)) for c in costs)
 
 
 def log_rows(stream, number):
@@ -265,8 +269,8 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
     return mode, totals, pending or interrupted, counts
 
 
-def group(files, detail):
-    messages, sessions, identities, results = {}, set(), set(), {}
+def group(files, detail, seen):
+    messages, sessions, results = {}, set(), {}
     claude_tools = set() if detail else None
     mode = None
     counts = Counter()
@@ -275,9 +279,9 @@ def group(files, detail):
         with (nullcontext(sys.stdin.buffer) if name == '-' else open_input(Path(name))) as stream:
             st = os.fstat(stream.fileno())
             identity = st.st_dev, st.st_ino
-            if identity in identities:
+            if identity in seen:
                 raise CopsError(f'input {i}: repeated file')
-            identities.add(identity)
+            seen.add(identity)
             source, (a, b, c, w), partial, count = read_log(stream, i, messages, sessions, claude_tools, results)
         if mode and mode != source:
             raise CopsError('use one log format per group')
@@ -288,6 +292,13 @@ def group(files, detail):
         writes += w
         counts.update(count)
         incomplete += partial
+    # Within one group, a Claude message can span multiple records and files.
+    # Across groups, the same charge would contaminate both sides.
+    keys = {'codex-session': sessions, 'claude': messages, 'claude-cli': results}.get(mode, ())
+    for key in keys:
+        if (mode, key) in seen:
+            raise CopsError('comparison groups share a usage record')
+        seen.add((mode, key))
     result = dict(format=mode, files=len(files), incomplete=incomplete, input_tokens=incoming,
                   cached_input_tokens=cached, output_tokens=outgoing, total_tokens=incoming + outgoing,
                   uncached_plus_output=incoming - cached + outgoing)
@@ -299,7 +310,7 @@ def group(files, detail):
         if results:
             turns, costs, result_only = zip(*results.values())
             result.update(num_turns=sum(turns) if None not in turns else None, result_only_runs=sum(result_only),
-                          reported_cost_usd=math.fsum(costs) if None not in costs else None)
+                          reported_cost_usd=sum(costs) if None not in costs else None)
     return result
 
 
@@ -337,11 +348,23 @@ def tokens(args):
         dest = Path(args.save).expanduser()
         if '-' in files and dest.exists() and os.path.samestat(dest.stat(), os.fstat(0)):
             raise CopsError('--save must not overwrite an input file')
-    detail = args.detail or args.weights is not None
+    seen = set()
+
+    def collect(paths):
+        row = group(paths, args.detail or args.usd or args.weights is not None, seen)
+        cost = row.get('reported_cost_usd')
+        if cost is not None:
+            row['reported_cost_usd'] = float(cost)
+        elif args.usd:
+            raise CopsError('--usd requires a matching Claude CLI cost estimate for every result')
+        return row, cost
+
     if '::' not in files:
-        result = group(files, detail)
+        result, _ = collect(files)
         lines = ['{input_tokens} in {cached_input_tokens} cached {output_tokens} out '
                  '{total_tokens} total {uncached_plus_output} without cache'.format(**result)]
+        if args.usd and not args.detail:
+            lines = [f"{result['reported_cost_usd']:.10g} USD"]
         if result['incomplete']:
             lines[0] += f" incomplete {result['incomplete']}"
         if args.detail:
@@ -351,16 +374,22 @@ def tokens(args):
             lines.append(f"{result['weighted_tokens']} weighted")
     else:
         split = files.index('::')
-        before, after = group(files[:split], detail), group(files[split + 1:], detail)
+        before, before_cost = collect(files[:split])
+        after, after_cost = collect(files[split + 1:])
         if before['incomplete'] or after['incomplete']:
             raise CopsError('cannot compare incomplete sessions')
         saved, lines = {}, []
         metrics = [('total_tokens', 'total'), ('uncached_plus_output', 'without cache')]
-        base, candidate = before['total_tokens'], after['total_tokens']
+        metric = 'total_tokens'
+        base, candidate = before[metric], after[metric]
         if args.weights:
+            metric = 'weighted_tokens'
             base, candidate = weighted(before, args.weights), weighted(after, args.weights)
             before['weighted_tokens'], after['weighted_tokens'] = float(base), float(candidate)
             metrics.append(('weighted_tokens', 'weighted'))
+        elif args.usd:
+            metric = 'reported_cost_usd'
+            base, candidate = before_cost, after_cost
         for key, label in metrics:
             a, b = before[key], after[key]
             saved[key] = 100 * (a - b) / a if a else None
@@ -374,15 +403,20 @@ def tokens(args):
             if percent is not None and not math.isfinite(percent):
                 percent = None
             saved['reported_cost_usd'] = percent
+            change = f'{-percent:+.2f}%' if percent is not None else 'n/a'
             if args.detail:
-                lines[-1] += f' {-percent:+.2f}%' if percent is not None else ' n/a'
+                lines[-1] += ' ' + change
+            elif args.usd:
+                lines = [f'{a:.10g}→{b:.10g} USD {change}']
         result = dict(before=before, after=after, saved_percent=saved)
         if args.min_saved is not None:
+            result['minimum_metric'] = metric
             result['minimum_percent'] = args.min_saved
             # A free baseline can tie, but it cannot yield positive savings.
             result['meets_minimum'] = (100 * candidate <= (100 - args.min_saved) * base
                                        and (base > 0 or args.min_saved == 0))
-            lines.append(f"{'pass' if result['meets_minimum'] else 'fail'} {args.min_saved}%")
+            unit = 'USD' if args.usd else 'weighted' if args.weights else 'total'
+            lines.append(f"{'pass' if result['meets_minimum'] else 'fail'} {args.min_saved}% {unit}")
     if args.weights:
         result['weights'] = dict(zip(('cache_read', 'output', 'cache_write'), map(float, args.weights)))
     emit(args, result, lines)
