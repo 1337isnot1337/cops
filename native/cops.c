@@ -384,7 +384,17 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
             }
         }
     } else {
+        bool selected[COUNT(entries)] = {false};
+        bool by_tool = false;
+        if (count == 1) {
+            for (size_t i = 0; i < COUNT(tool_names); ++i) {
+                if (strcmp(words[0], tool_names[i].word)) continue;
+                selected[tool_names[i].index] = true;
+                by_tool = true;
+            }
+        }
         for (size_t i = 0; i < COUNT(entries); ++i) {
+            if (by_tool && !selected[i]) continue;
             const struct entry *e = &entries[i];
             bool found = true, name_match = true;
             for (size_t j = 0; j < count; ++j) {

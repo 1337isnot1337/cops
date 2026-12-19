@@ -11,7 +11,7 @@ from cops_frame import GUIDE, POSITIONAL_GUIDE
 from cops_github import ISSUE_QUERY, RUN_FIELDS, RUN_PRIORITY, comment_query
 from cops_github_reads import (PR_COUNT_FILTER, PR_COUNT_QUERY, PR_PATHS_FILTER, PR_PATHS_QUERY,
                                VIEW_DEFAULTS, recent_query)
-from cops_codes import command_metadata, flag_rows, signature, JSON_OFFSET
+from cops_codes import command_metadata, flag_rows, signature, JSON_OFFSET, TOOL_NAMES
 from cops_index import COMPACT_LIMIT, COMPACT_MIN, COMPACT_ROWS, DIRECTORY, ROW_LIMIT, SLOT, PARSER_CORE
 from cops_source import FOCUS_LIMIT, OUTLINE_LIMIT, REF_LIMIT, SOURCE_SCAN, SOURCE_TYPES, LANGUAGES
 from cops_verify import SOURCE_ERROR
@@ -112,7 +112,9 @@ if __name__ == '__main__':
             print('    {', literal(group), ',', literal(' '.join(sub.choices)), ',', literal(child.format_help()), '},')
     print('};')
     print('static const struct entry entries[] = {')
-    for number, command, description, leaf in command_metadata(menu):
+    tools = []
+    for index, (number, command, description, leaf) in enumerate(command_metadata(menu)):
+        tools.extend((name, index) for name in TOOL_NAMES.get(number, '').split())
         # The ID is supplied at dispatch so the two output modes share these bytes.
         texts = [' '.join(command), description,
                  signature(number, command, leaf, False).split(' ', 1)[1],
@@ -124,4 +126,8 @@ if __name__ == '__main__':
             offsets.append(offsets[-1] + len(text.encode()) + 1)
         packed = r' "\0" '.join([*map(literal, texts), help_text(leaf, number)])
         print('    {', ', '.join(map(str, (number, *offsets[1:]))), ',', packed, '},')
+    print('};')
+    print('static const struct { const char *word; size_t index; } tool_names[] = {')
+    for name, index in tools:
+        print('    {', literal(name), ',', index, '},')
     print('};')

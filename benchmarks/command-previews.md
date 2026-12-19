@@ -125,6 +125,19 @@ On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_ba
 
 When you know a term but need the function names, `10 -SC1` returns the names and nearby lines in one call. In [five searches](results/scoped-windows.json) on v0.14.2, it gave the same excerpts as discovering names with `10 -Sl` and passing them to `29 -C1 -e`. It cost 1,315 vs 1,537 o200k_base tokens including the discovery step. The search for `per_file` showed 15 lines around seven hits in a 253-line function. If names and function boundaries do not matter, ordinary `10 -C1` cost 1,243 tokens across the five searches. Run `python3 benchmarks/scoped_windows.py` to check all five.
 
+## Finding a shell shortcut
+
+At [03154a3](https://github.com/1337isnot1337/cops/commit/03154a35e0895a86318c3b66da673a30f431b80d), `8 rg` returned seven suggestions, starting with Git divergence. None was the search command. Now it returns one line, `10 pattern [PATH ...] # match`.
+
+| Queries | Expected ID first | Expected ID on first page | Command + reply tokens |
+| --- | ---: | ---: | ---: |
+| 12 selected shell queries | 4 → 12 | 4 → 12 | 443 → 170 |
+| 30 [existing probes](agent_discovery.py) with 26 labelled queries | 16 → 24 | 17 → 26 | 493 → 557 |
+
+For the first row, run `8` once per query. We looked for `rg` or `grep` (10), `cat` (11), `sed` (11 or 114), `jq` (3, 115, 116 or 118), `ls` (21 or 121), `du` or `df` (7), `wc` (125), `stat` (126), `ps` (132 or 133) and `list files` (21). These are related operations. For example, `121` lists recent entries and `125` counts lines.
+
+For the second row, run `python3 benchmarks/agent_discovery.py --bin-dir DIR` with each installation's command directory and compare `summary.baseline`. Five previously empty searches now return suggestions, which adds tokens. Both rows sum the command and stdout separately, including final newlines. The two tokenizers above gave identical counts. We used both sets to tune the results. The counts say nothing about how often agents will look up commands or how many tokens a finished task will use.
+
 ## How much of a command to show
 
 We [sampled two commands](results/short-reads.json), a search in a results ledger and a 30-entry commit history. Keeping only the first and last line with `53 -e1` cost 120 o200k_base tokens, against 208 for three lines at each end with `53 -p` and 599 for full output. Piping to `119 -n1 -t1` cost 94 and left no recovery log. The replay uses a fixed path length for both saved logs.

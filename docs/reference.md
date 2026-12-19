@@ -90,6 +90,8 @@ The suite finishes as soon as its tests exit. The default budget is 600 seconds.
 
 The model can call a known ID directly or search by topic. For example, `8 fs mode` returns three matches, starting with `123 file # fs mode`. Run `123 /dev/null` to get its permissions. Use `8 123` when you need additional options. In signatures, the text after `#` is the operation name.
 
+If you know the [shell tool](../benchmarks/command-previews.md#finding-a-shell-shortcut), try its name. `8 rg` finds `10 pattern [PATH ...] # match`. For a read like `sed -n '8,12p'`, `8 sed` suggests `11` for one range and `114` for several. Use the arguments in the returned signature. These lookups never run the tool.
+
 Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
 
 ```sh

@@ -81,26 +81,39 @@ def command_ids(args):
     return 0 if matches else 1
 
 
+# Exact tool names narrow a lookup. They never change command dispatch.
+TOOL_NAMES = {
+    3: 'jq', 7: 'du df', 10: 'rg grep ripgrep', 11: 'cat sed',
+    114: 'sed', 116: 'jq', 121: 'ls', 122: 'sha256sum', 125: 'wc',
+    126: 'stat', 132: 'ps', 133: 'ps',
+}
+
 # Query words agents use before they know the CLI spelling.
 SEARCH_HINTS = {
-    56: 'codex claude transcript logs jsonl compare token usage savings cost input output cache',
+    56: 'codex claude transcript logs jsonl compare token usage savings cost usd price input output cache',
     55: 'batch local reads prepare handoff task prompt combine commands multiple files frame',
     54: 'search multiple literal terms counts samples examples each first last matching lines files logs gzip pipe',
     53: 'run command test build check exit status failure log quiet tail peek preview first last edges',
     52: 'task prompt source files implementation documentation tests project context',
+    1: 'batch',
     4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
-    7: 'filesystem disk free space capacity usage du df',
-    10: 'grep ripgrep regex source code search context whole word count matches locations page scopes functions declarations per file examples files containing match column preview long lines tail last matching logs ranges',
+    6: 'code',
+    7: 'filesystem disk free space capacity usage',
+    10: 'regex source code search context whole word count matches locations page scopes functions declarations per file examples files containing match column preview long lines tail last matching logs ranges',
     11: 'source code read file single line range tail last lines numbered',
     12: 'github pull request pr commit changed files paths count page',
     13: 'git local revision tree paths files count page',
-    21: 'locate find files search filenames glob count paths page',
+    18: 'find',
+    20: 'crash',
+    21: 'list locate find files search filenames glob count paths page',
     27: 'python source code method definition git revision index',
     28: 'source code map methods functions classes symbols signatures api locations ranges count git revision index',
     29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff grep lines search inside declaration',
     30: 'git committed file lines range bytes',
+    32: 'staged changes',
     37: 'git resolve multiple revisions commits full hashes object ids',
     42: 'git log history commits hashes',
+    43: 'files',
     50: 'git staged unstaged changes diff check whitespace paths',
     51: 'git status review staged unstaged changes patch diff check whitespace history log paths locations changed lines ranges symbols functions methods declarations quiet clean',
     62: 'github remote file lines range source',
@@ -116,8 +129,12 @@ SEARCH_HINTS = {
     118: 'sum minimum maximum totals group numeric columns JSONL tokens costs',
     119: 'peek first last head tail cut logs sample long lines stdin pipe preview files gzip',
     121: 'newest recently changed modified files mtime timestamps size mode permissions hidden dotfiles',
-    125: 'wc line counts files',
-    126: 'stat file metadata batch mtime timestamps permissions mode size bytes lines sha256 checksum hash symlink',
+    122: 'checksum sha256',
+    123: 'permissions',
+    125: 'line counts files',
+    126: 'file metadata batch mtime timestamps permissions mode size bytes lines sha256 checksum hash symlink',
+    132: 'memory ram rss',
+    133: 'memory ram rss',
     144: 'service state units status usage pid memory ram cpu tasks',
     170: 'unread messages preview bodies peek',
 }
@@ -136,7 +153,8 @@ def command_metadata(root_menu):
         operands = ' '.join(str(a.metavar or a.dest) for a in leaf._actions if not a.option_strings)
         handler = leaf.get_default('handler').__name__.replace('_', ' ')
         description = f'{label} {operands} {handler} {leaf.description or ""} {hint or ""}'.casefold()
-        yield number, command, description + ' ' + SEARCH_HINTS.get(number, ''), leaf
+        hints = SEARCH_HINTS.get(number, '')
+        yield number, command, f'{description} {hints} {TOOL_NAMES.get(number, "")}', leaf
 
 
 def fixed_options(command, leaf):
@@ -216,7 +234,12 @@ def query_commands(args, root_menu):
             elif len(terms) > 1:
                 raise CopsError(f'unknown command ID: {term}')
     else:
+        tools = set()
+        if len(terms) == 1:
+            tools = {n for n, names in TOOL_NAMES.items() if terms[0] in names.split()}
         for number, command, description, leaf in command_metadata(root_menu):
+            if tools and number not in tools:
+                continue
             if not all(t in description for t in terms):
                 continue
             label = ' '.join(command)

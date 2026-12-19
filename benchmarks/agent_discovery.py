@@ -135,8 +135,9 @@ def audit(bins, encoding):
     example = []
     for argv in (('8', 'fs', 'mode'), ('8', '123'), ('123', '/dev/null')):
         status, output = invoke(bins, argv)
-        if status or (argv[0] == '8' and list(menu(output)) != [123]) or (
-                argv[0] == '123' and not re.fullmatch(r'[0-7]+\n', output)):
+        if (status or (argv[1] == 'fs' and rank(menu(output), (123,)) != 1)
+                or (argv[1] == '123' and list(menu(output)) != [123])
+                or (argv[0] == '123' and not re.fullmatch(r'[0-7]+\n', output))):
             raise ValueError(f'onboarding example failed: {argv}')
         example.append({'command': shlex.join(argv), 'output': output, 'command_tokens': tokens(shlex.join(argv)),
                         'output_tokens': tokens(output)})

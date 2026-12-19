@@ -30,6 +30,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install pytest
       - run: python -m unittest discover -s tests -p "test_portable*.py"
+      - run: python -m unittest discover -s tests -p test_help_cache.py -k test_short_searches
       - run: python -m unittest discover -s tests -p test_source.py -k test_prefix
       - name: Check plain pytest in a Claude Code capture and redirected reports
         if: runner.os != 'Windows'
@@ -56,6 +57,7 @@ jobs:
           build/cops --native-ids | tr ' ' '\n' | grep -x 116
           build/cops --native-ids | tr ' ' '\n' | grep -x 53
           python -m unittest discover -s tests -p test_native_verify.py
+          python -m unittest discover -s tests -p test_help_cache.py -k QueryTests
           build/cops --native-ids | tr ' ' '\n' | grep -x 114
           python -m unittest discover -s tests -p test_windows.py -k preview -k bounded_windows
           python -m unittest discover -s tests -p test_portable_width.py

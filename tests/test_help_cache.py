@@ -94,6 +94,31 @@ class QueryTests(unittest.TestCase):
                 self.assertEqual(cops.main(['8', term]), 0)
             self.assertIn(str(n), [line.split()[0] for line in out.getvalue().splitlines()])
 
+    def test_short_searches_by_tool_leave_other_substrings_intact(self):
+        def lookup(*args):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(cops.main(list(args)), 0, args)
+            if BINARY.is_file():
+                self.assertEqual(subprocess.check_output([BINARY, *args], env=dict(os.environ, PATH='')),
+                                 out.getvalue().encode())
+            return json.loads(out.getvalue())
+
+        for term, ids in [('RG', [10]), ('sed', [11, 114]), ('cat', [11]), ('ls', [121]),
+                          ('stat', [126]), ('du', [7]), ('ps', [132, 133]), ('jq', [3, 116]),
+                          ('wc', [125]), ('df', [7]), ('sha256sum', [122]), ('grep', [10]),
+                          ('ripgrep', [10]), ('usd', [56]), ('list files', [21]),
+                          ('grep lines', [10, 29]), ('process memory', [132, 133])]:
+            with self.subTest(term=term):
+                row = lookup('508', term)
+                self.assertEqual([int(s.split()[0]) for s in row['signatures']], ids)
+                self.assertEqual(row['more'], 0)
+        first = lookup('508', '-on1', 'sed')
+        self.assertEqual(first['more'], 1)
+        self.assertEqual(first['signatures'], lookup('508', '11')['signatures'])
+        self.assertTrue(any(s.startswith('29 ') for s in lookup('508', 'foc')['signatures']))
+        self.assertTrue(lookup('508', 'test')['signatures'][0].startswith('26 '))
+
 
 @unittest.skipUnless(BINARY.is_file(), 'build native COPS with make')
 class CachedHelp(unittest.TestCase):
