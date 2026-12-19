@@ -184,11 +184,21 @@ def count_command(counts, code):
             counts[code] += 1
 
 
-def claude_tool(tools, block):
+def tool_label(name):
     # Only expose fixed built-in labels, never custom tool or server names.
-    key, name, data = block['id'], block.get('name'), block.get('input')
-    if name not in ('Bash', 'Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit'):
-        name = 'other'
+    builtins = ('Bash', 'Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit')
+    return name if name in builtins else 'other'
+
+
+def claude_denials(row):
+    items = row.get('permission_denials')
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        return None
+    return Counter(tool_label(item.get('tool_name')) for item in items)
+
+
+def claude_tool(tools, block):
+    key, name, data = block['id'], tool_label(block.get('name')), block.get('input')
     code = leading_id(data.get('command')) if name == 'Bash' and isinstance(data, dict) else None
     previous = tools.get(key)
     if not previous or previous[0] == 'other' or (previous == ('Bash', None) and name == 'Bash'):
@@ -467,7 +477,8 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 turns = row.get('num_turns')
                 if turns is not None and (type(turns) is not int or not 0 <= turns < 2**63):
                     raise ValueError
-                results[key] = (turns, claude_cost(row, values) if detail else None, not saw_assistant)
+                results[key] = (turns, claude_cost(row, values) if detail else None, not saw_assistant,
+                                claude_denials(row) if detail else None)
                 saw_assistant = False
             elif kind == 'assistant':
                 message = row['message']
@@ -543,7 +554,7 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
                 raise CopsError('paired files share a usage record')
             messages.update(file_messages)
             results.update(file_results)
-            costs = [cost for _, cost, _ in file_results.values()]
+            costs = [cost for _, cost, _, _ in file_results.values()]
             samples.append(dict(total_tokens=a + c, uncached_plus_output=a - b + c,
                                 plain_input_tokens=a - b - w, cached_input_tokens=b,
                                 cache_creation_input_tokens=w, output_tokens=c,
@@ -589,7 +600,11 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
         if breakdown and mode == 'codex-app':
             result.update(late_commands=counts['late_commands'], unfinished_commands=counts['unfinished_commands'])
         if results:
-            turns, costs, result_only = zip(*results.values())
+            turns, costs, result_only, denials = zip(*results.values())
+            if breakdown:
+                by_tool = sum(denials, Counter()) if None not in denials else None
+                result.update(permission_denials=sum(by_tool.values()) if by_tool is not None else None,
+                              denied_tool_counts=dict(by_tool) if by_tool is not None else None)
             result.update(num_turns=sum(turns) if None not in turns else None, result_only_runs=sum(result_only),
                           reported_cost_usd=sum(costs) if None not in costs else None)
     return result

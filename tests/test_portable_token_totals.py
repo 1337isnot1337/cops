@@ -261,6 +261,29 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertIsNone(json.loads(self.invoke('556', '-d', '-', data=events(second))[0])['reported_cost_usd'])
         self.assertIn('n/a USD', self.invoke('56', '-d', 'first.gz', '-', data=events(second))[1])
 
+    def test_claude_permission_denials_are_separate_from_recorded_calls(self):
+        first, second = claude_result('a', 21, .04), claude_result('b', 22, .05)
+        first['permission_denials'] = [dict(tool_name='Bash', tool_input={'command': 'TRANSCRIPT_CANARY_72a4'}),
+                                      dict(tool_name='TRANSCRIPT_CANARY_72a4')]
+        second['permission_denials'] = [dict(tool_name='Bash')]
+        (self.path / 'a').write_bytes(events(first))
+        row = json.loads(self.invoke('556', '-d', 'a', '-', data=events(second))[0])
+        self.assertEqual(row['permission_denials'], 3)
+        self.assertEqual(row['denied_tool_counts'], {'Bash': 2, 'other': 1})
+        self.assertEqual((row['tool_calls'], row['result_only_runs']), (0, 2))
+        second['permission_denials'] = []
+        row = json.loads(self.invoke('556', '-d', 'a', '::', '-', data=events(second))[0])
+        self.assertEqual(row['before']['permission_denials'], 2)
+        self.assertEqual(row['after']['permission_denials'], 0)
+        self.assertEqual(row['after']['denied_tool_counts'], {})
+        for incomplete in ({}, {'permission_denials': [False]}, {'permission_denials': 'private'}):
+            data = events(first, dict(claude_result('c', 22, .05), **incomplete))
+            row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
+            self.assertIsNone(row['permission_denials'])
+            self.assertIsNone(row['denied_tool_counts'])
+            self.assertEqual(row['output_tokens'], 43)
+        self.assertNotIn('permission_denials', json.loads(self.invoke('556', '-', data=events(first))[0]))
+
     def test_claude_result_only_comparison_and_incomplete_streams(self):
         first, second = claude_result('a', 21, .04), claude_result('b', 22, .05)
         (self.path / 'first').write_bytes(events(first))
