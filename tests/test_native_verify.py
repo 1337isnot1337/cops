@@ -136,6 +136,8 @@ class NativeVerifyTests(unittest.TestCase):
                      b'cli.go:\x1b[34m2:6\x1b[0m: invalid operation\n' + b'note\n' * 10,
                      b'src/test.py:7: AssertionError\n' + b'next\n' * 10,
                      b'test.py:13: pkg.CustomException\n' + b'next\n' * 10,
+                     b'x' * 65510 + b'\nCMake Error at my install.cmake:7 (file):\r\n  missing library\n' + b'\n' * 10,
+                     b'progress\n' * 10 + b'CMake Error at file.cmake:1 (message):\n  stop\n',
                      b'warning: unused\n --> first.rs:7:9\nerror: invalid\n\n --> old.rs:1:2\n' + error + b'\n' * 10,
                      b'x' * 65499 + b'\n\x1b[1merror[E0308]\x1b[m: mismatch\r\n  --> src/a b.rs:1:2\r\n' + b'\n' * 10,
                      b'progress\n' * 10 + b'error: invalid syntax\n --> src/main.rs:1:2\n',

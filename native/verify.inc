@@ -56,19 +56,25 @@ static bool verify_diagnostic(struct verify_check *s) {
         if (regcomp(&s->location, SOURCE_ERROR, REG_EXTENDED)) return false;
         s->compiled = true;
     }
+    bool cmake = previous && !strncmp(s->header, "CMake ", 6);
+    bool detail = cmake && !strncmp(s->line, "  ", 2) && s->line[strspn(s->line, " \t")];
     regmatch_t m;
-    if (regexec(&s->location, s->line, 1, &m, 0)) return false;
+    if (!detail && regexec(&s->location, s->line, 1, &m, 0)) return false;
     const unsigned char *p = (const unsigned char *)s->line;
     while (*p) {
         unsigned c = path_point(&p);
         if (c != '\t' && !py_printable_point(c)) return false;
     }
+    if (detail) {
+        s->paired = true;
+        return true;
+    }
     if (m.rm_so) return true;
-    /* Rust prints the location on the line immediately after the error. */
-    if (!strncmp(s->line, "error", 5)) {
+    /* Rust follows the error with a location, CMake does the reverse. */
+    if (!strncmp(s->line, "error", 5) || !strncmp(s->line, "CMake ", 6)) {
         strcpy(s->header, s->line);
         s->pending = true;
-    } else if (previous && !strncmp(s->line + strspn(s->line, " "), "--> ", 4)) {
+    } else if (previous && !cmake && !strncmp(s->line + strspn(s->line, " "), "--> ", 4)) {
         s->paired = true;
     }
     return s->paired;
@@ -161,7 +167,10 @@ static void verify_preview(struct verify_check *s, struct output *out, long limi
             char joined[sizeof(s->header) + sizeof(s->line) + 1];
             const char *diagnostic = s->line;
             if (s->paired) {
-                snprintf(joined, sizeof(joined), "%s: %s", strstr(s->line, "--> ") + 4, s->header);
+                if (!strncmp(s->header, "CMake ", 6))
+                    snprintf(joined, sizeof(joined), "%s %s", s->header, s->line + strspn(s->line, " \t"));
+                else
+                    snprintf(joined, sizeof(joined), "%s: %s", strstr(s->line, "--> ") + 4, s->header);
                 diagnostic = joined;
             }
             const unsigned char *cursor = (const unsigned char *)diagnostic;

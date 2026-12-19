@@ -490,6 +490,8 @@ CTest can exit successfully when a filter matches nothing. If `53 ctest` ends wi
 
 If the first recognized error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It also recognizes [pytest exception locations and common Go compiler errors](../benchmarks/command-previews.md#failures-outside-the-tail). For Rust, an `error` heading must be immediately followed by a `--> FILE.rs:LINE:COLUMN` location. The extra line drops terminal colors and clips at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
 
+If a CMake call stack pushes the error out of view, `53` pairs a heading like `CMake Error at install.cmake:54 (file):` with the first indented line immediately below it. The full message stays in the log.
+
 For [missing and duplicate symbols](../benchmarks/command-previews.md#missing-and-duplicate-symbols), `53` recognizes GNU ld messages with a line number or section offset and `ld.lld` messages that name the symbol. If the line is already visible, it appears only once. In `553`, look for `first_error` when the tail missed it.
 
 `-n N` shows up to N lines from the 4,096-byte tail on either outcome and skips the extra diagnostic. Use `-n0` to hide output or `-kn1` to show the last line and keep the log even on success. `-k` alone keeps the log with the default preview.

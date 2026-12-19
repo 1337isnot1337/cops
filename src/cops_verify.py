@@ -7,14 +7,15 @@ import tempfile
 from cops import CopsError, emit, new_artifact, output_flags, page_number, positive_int
 
 
-# Shared with the native runner. Only the two Rust markers start at column zero.
+# Shared with the native runner. Rust and CMake diagnostics span two lines.
 SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]'
                 r'|:([0-9]+|\(\.[^()]+\)): (undefined reference to|multiple definition of) ' '[^ \t\r\n]'
                 r'|\.lld(-[0-9]+)?: error: (undefined|duplicate) symbol: ' '[^ \t\r\n]'
                 r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
                 r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
-                r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$')
+                r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$'
+                r'|^CMake Error at .+:[0-9]+ \([A-Za-z0-9_]+\):$')
 COLOR_ESCAPE = r'\x1b\[[0-9;]*[mK]'
 
 
@@ -71,17 +72,21 @@ def first_diagnostic(stream, copy=None):
             if not previous and not possible(raw):
                 continue
             row = color.sub(b'', raw[:4096].rstrip(b'\r'))
+            cmake = previous and previous.startswith('CMake ')
+            detail = cmake and row.startswith(b'  ') and row.strip(b' \t')
             match = location.search(row)
-            if not match:
+            if not detail and not match:
                 continue
             line = row.decode('utf-8', 'surrogateescape')
             if not line.expandtabs().isprintable():
                 continue
+            if detail:
+                return previous, line
             if not match.start():
-                if line.startswith('error'):
+                if line.startswith(('error', 'CMake ')):
                     header = line
                     continue
-                if not previous or not line.lstrip(' ').startswith('--> '):
+                if not previous or cmake or not line.lstrip(' ').startswith('--> '):
                     continue
                 return previous, line
             return (line,)
@@ -100,7 +105,10 @@ def hidden_diagnostic(found, preview):
     if len(found) == 2:
         if found in zip(visible, visible[1:]):
             return None
-        line = found[1].partition('--> ')[2] + ': ' + found[0]
+        if found[0].startswith('CMake '):
+            line = found[0] + ' ' + found[1].lstrip(' \t')
+        else:
+            line = found[1].partition('--> ')[2] + ': ' + found[0]
     else:
         if found[0] in visible:
             return None

@@ -102,6 +102,17 @@ class VerifyTests(unittest.TestCase):
             row = json.loads(self.invoke('553', flag, sys.executable, '-c', script, status=2).stdout)
             self.assertNotIn('first_error', row)
 
+    def test_cmake_install_failure_above_a_long_call_stack(self):
+        where = 'CMake Error at build with spaces/install.cmake:47 (file):'
+        why = 'file INSTALL cannot find "libgmock_main.a"'
+        data = (f'\x1b[31m{where}\r\n  {why}\x1b[0m\r\nCall Stack (most recent call first):\n'
+                + '  test/cmake_install.cmake:48 (include)\n' * 9).encode()
+        script = f'import os; os.write(1,{data!r}); raise SystemExit(1)'
+        row = json.loads(self.invoke('553', sys.executable, '-c', script, status=1).stdout)
+        self.assertEqual(row['first_error'], f'{where} {why}')
+        self.assertEqual(row['tail'], ['  test/cmake_install.cmake:48 (include)'] * 8)
+        self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
+
     def test_rust_location_belongs_to_the_immediately_preceding_error(self):
         header = b'\x1b[1;31merror[E0308]\x1b[0m: mismatched types\r\n'
         where = b'  \x1b[34m-->\x1b[0m src/my lib.rs:2:24\r\n'
@@ -125,6 +136,9 @@ class VerifyTests(unittest.TestCase):
     def test_no_duplicate_or_invented_diagnostics(self):
         for lines in (['progress'] * 12 + ['src/a.c:2: error: visible'],
                       ['progress'] * 12 + ['error: bad input', ' --> src/main.rs:2:5'],
+                      ['progress'] * 12 + ['CMake Error at CMakeLists.txt:7 (message):', '  stop'],
+                      ['CMake Error at file.cmake:8 (file):', 'unrelated', '  old error',
+                       'CMake Warning at file.cmake:5 (file):', '  ignore'] + ['done'] * 10,
                       ['warning: bad', ' --> src/main.rs:2:5', 'error: elsewhere', 'note',
                        ' --> src/old.rs:3:6', 'app.go:2:5: note: ok', 'x.py:2: UserWarning'] + ['ok'] * 10,
                       ['warning: expected error: x', 'ok.c:1: note: error: x'] + ['progress'] * 12,
