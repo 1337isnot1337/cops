@@ -1,9 +1,9 @@
-/* The plain 53 form can run without starting the portable CLI. Keep only a
+/* The tail forms of 53 can run without starting the portable CLI. Keep only a
  * bounded tail, one candidate diagnostic and an anonymous compressed spool. */
 struct verify_check {
     int fd;
     struct gzip_writer gzip;
-    bool failed, clipped, found, compiled, pending, paired;
+    bool failed, clipped, found, compiled, pending, paired, explicit_tail;
     regex_t location;
     char tail[4097], line[4097], header[4097];
     size_t kept, used;
@@ -81,6 +81,7 @@ static void verify_chunk(void *context, const char *data, size_t size) {
     memmove(s->tail, s->tail + s->kept - keep, keep);
     memcpy(s->tail + keep, data + size - take, take);
     s->kept = keep + take;
+    if (s->explicit_tail) return;
 
     /* Finish any split line. Skip whole runs of ordinary progress output. */
     bool check_block = true;
@@ -110,7 +111,7 @@ static void verify_chunk(void *context, const char *data, size_t size) {
 
 /* Match decode('utf-8', 'replace').splitlines(), including partial sequences
  * at either edge of the 4096-byte window and embedded NULs. */
-static void verify_preview(struct verify_check *s, struct output *out) {
+static void verify_preview(struct verify_check *s, struct output *out, long limit) {
     char rows[4096 * 3 + 1], *end = rows;
     const unsigned char *p = (const unsigned char *)s->tail, *stop = p + s->kept;
     while (p < stop) {
@@ -137,7 +138,7 @@ static void verify_preview(struct verify_check *s, struct output *out) {
     if (end > rows && end[-1] != '\n') *end++ = '\n';
     char *first = end;
     bool next_is_location = false;
-    for (int i = 0; i < 8 && first > rows; ++i) {
+    for (long i = 0; i < limit && first > rows; ++i) {
         char *lf = memrchr(rows, '\n', (size_t)(first - rows - 1));
         char *row = lf ? lf + 1 : rows;
         if (s->found) {
@@ -196,16 +197,34 @@ static bool verify_save(int spool, struct output *out) {
 static int verify_run(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     if (json || !argc) return DEFER;
-    if (!strcmp(argv[0], "--")) {
-        if (argc == 1) return DEFER;
-        ++argv;
-    } else if (argv[0][0] == '-') return DEFER;
+    bool keep = false;
+    long tail = -1;
+    int i = 0;
+    /* Everything after the first operand belongs to the child, even --json. */
+    for (; i < argc && argv[i][0] == '-'; ++i) {
+        const char *arg = argv[i];
+        if (!strcmp(arg, "--")) { ++i; break; }
+        if (!strcmp(arg, "-k") || !strcmp(arg, "--keep")) {
+            keep = true;
+            continue;
+        }
+        const char *value = numeric_option(argc, argv, &i, 'n', "--tail");
+        if (!value && !strncmp(arg, "-kn", 3)) {
+            keep = true;
+            value = arg[3] && arg[3] != '=' ? arg + 3 : numeric_option(argc, argv, &i, 0, "-kn");
+        }
+        if (!value) return DEFER;
+        if (!strcmp(value, "0")) tail = 0;
+        else if (!positive(value, &tail)) return DEFER;
+    }
+    if (i == argc) return DEFER;
+    argv += i;
     const char *state = getenv("XDG_STATE_HOME");
     if (!state) state = getenv("HOME");
     if (!state || *state != '/' || strlen(state) > PATH_MAX - 80 || !valid_utf8(state)) return DEFER;
     int in = capture_fd(open("/dev/null", O_RDONLY | O_CLOEXEC));
     if (in < 0) return DEFER;
-    struct verify_check s = {.fd = capture_file(), .gzip.enabled = true};
+    struct verify_check s = {.fd = capture_file(), .gzip.enabled = true, .explicit_tail = tail >= 0};
     if (s.fd < 0 || !gzip_begin(&s.gzip, s.fd)) {
         if (s.fd >= 0) close(s.fd);
         close(in);
@@ -226,17 +245,16 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
     if (rc) {
         fprintf(stderr, "cops: cannot run or capture %s\n", argv[0]);
         status = rc == DEFER ? 2 : rc;
-    } else if (!status) {
-        if (ok) append(out, "ok\n");
-    } else {
-        append(out, "exit %d\n", status);
-        if (s.kept && ok) {
-            verify_preview(&s, out);
-            ok = verify_save(s.fd, out);
-        }
+    } else if (ok) {
+        if (status) append(out, "exit %d\n", status);
+        else append(out, "ok\n");
+        if (tail < 0) tail = status ? 8 : 0;
+        if (s.kept && tail) verify_preview(&s, out, tail);
+        if (keep || (status && s.kept)) ok = verify_save(s.fd, out);
     }
     close(s.fd);
     if (!ok) {
+        if (!status) out->size = 0;  /* Don't print "ok" if -k failed. */
         fputs("cops: cannot save check output\n", stderr);
         return 2;
     }

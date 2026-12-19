@@ -451,7 +451,9 @@ Success prints `ok`. On failure you get the exit status, the last eight lines wi
 
 If the first recognized error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It also recognizes [pytest exception locations and common Go compiler errors](../benchmarks/command-previews.md#failures-outside-the-tail). For Rust, an `error` heading must be immediately followed by a `--> FILE.rs:LINE:COLUMN` location. The extra line drops terminal colors and clips at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
 
-`-n N` shows only the last N lines on either outcome, `-n0` hides them and `-k` keeps the log on success too. `553` reports the status, byte count, preview, truncation flag and log path. Its optional `first_error` field holds the extra diagnostic when present. On Linux with zlib the plain `53 COMMAND` runs in C. Options and JSON use the portable CLI.
+`-n N` shows up to N lines from the 4,096-byte tail on either outcome and skips the extra diagnostic. Use `53 -n1 pytest -q` for the final test count, `-n0` to hide output or `-kn1` to keep the log even on success. `-k` alone keeps the log with the default preview.
+
+On Linux with zlib, `53` [runs in C](../benchmarks/command-previews.md#check-startup-time) with or without `-k` and `-n`. Samples and JSON use the portable CLI. `553` reports the status, byte count, preview, truncation flag and log path. Its optional `first_error` field holds the extra diagnostic when present.
 
 Use `53 -p COMMAND` when you need a sample and may want the rest later. It shows the first and last three lines once, limits each to 160 characters and reports the number of skipped lines. Even on success, it keeps a log if it shortens the output, replaces invalid UTF-8 or removes a bare final carriage return. Read a missing range with `114 -b LOG.gz:4-10`. Use `53 -e1 COMMAND` for just the first and last lines, or `-e N` for any positive count. Choose one of `-e`, `-p` and `-n`. A short command like `git rev-parse HEAD` costs less on its own.
 

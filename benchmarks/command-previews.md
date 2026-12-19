@@ -251,6 +251,19 @@ These o200k_base counts use the same fixed log path as the compiler replay above
 
 The lookup column adds `19 -C0 -n1 LOG.gz ': TypeError'`, `19 -C1 -n1 LOG.gz 'error['` or `19 -C0 -n1 LOG.gz undefined:` to the original reply. Versions and output width can change these counts.
 
+## Check startup time
+
+We timed the same commands before and after moving `53 -n` and `53 -k` into the Linux C runner. Each number is the median wall time in milliseconds over 20 fresh processes after one warmup per build. We alternated the order of the two builds on one x86-64 laptop with zlib and Python 3.14.10.
+
+| Command | [c619ea8](https://github.com/1337isnot1337/cops/tree/c619ea8c25b6dd6347611b839e461cface433e5d) | With native options |
+| --- | ---: | ---: |
+| `53 /bin/true` (already native) | 1.7 | 1.5 |
+| `53 -n1 /bin/echo '51 passed'` | 79.6 | 2.2 |
+| `53 -k /bin/true` | 84.3 | 2.2 |
+| `53 -kn1 /bin/cat large` | 87.7 | 8.2 |
+
+The file `large` contained 131,072 copies of `build 3 of 4 ok` followed by a newline each (2 MiB). We checked each reply and decompressed each saved log outside the timed interval. Only the generated paths differed. These commands measure the cost of the wrapper and a small child process. A long test run would spend most of its time in the tests.
+
 ## Counting tokens in saved runs
 
 For the [ten paired coding runs](workloads.md#complete-workflow-comparison), the published counters cover 22 attempts. We put the counters back into minimal Codex start and completion events. `56 before :: after` reproduced the four totals and reported the percentage changes. The command and its reply cost 28 tokens in both encodings. A jq loop that printed the totals alone cost 64. Its reply was shorter, with 15 tokens against 24. The COPS command took four tokens to write, against 49 for the loop.

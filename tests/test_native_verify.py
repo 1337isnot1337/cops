@@ -40,6 +40,32 @@ class NativeVerifyTests(unittest.TestCase):
             self.assertEqual((result.stdout, result.stderr), (b'ok\n', b''))
         self.assertFalse((self.root / 'state').exists())
 
+    def test_explicit_tails_and_kept_logs_without_python_on_path(self):
+        data = b'file.c:2:4: error: missing\nprogress\r\nfinal\xff\n'
+        (self.root / 'data').write_bytes(data)
+        for options, status, shown, save in [
+            (['-n1'], 0, b'...\nfinal\xef\xbf\xbd\n', False),
+            (['--tail', '2'], 7, b'...\nprogress\nfinal\xef\xbf\xbd\n', True),
+            (['-kn1', '--'], 0, b'...\nfinal\xef\xbf\xbd\n', True),
+            (['-n0'], 7, b'', True),
+            (['--keep', '--tail=3'], 0, data.decode('utf-8', 'replace').replace('\r\n', '\n').encode(), True),
+            (['-k'], 0, b'', True),
+        ]:
+            with self.subTest(options=options):
+                script = 'echo once >> ran; /bin/cat data; exit "$1"'
+                result = self.invoke(*options, '/bin/sh', '-c', script, 'check', str(status), '--json', status=status)
+                self.assertEqual((self.root / 'ran').read_bytes(), b'once\n')
+                (self.root / 'ran').unlink()
+                output = result.stdout
+                if save:
+                    output, path, _ = output.rsplit(b'\n', 2)
+                    output += b'\n'
+                    self.assertEqual(gzip.decompress(Path(os.fsdecode(path)).read_bytes()), data)
+                self.assertEqual(result.stderr, b'')
+                self.assertEqual(output, (b'exit 7\n' if status else b'ok\n') + shown)
+        empty = self.invoke('-k', '/bin/true')
+        self.assertEqual(gzip.decompress(Path(os.fsdecode(empty.stdout.splitlines()[-1])).read_bytes()), b'')
+
     def test_failure_matches_portable_and_keeps_output_bytes(self):
         child = ("import os; open('ran','x').close(); "
                  "os.write(1,open('data','rb').read()); os.write(2,b'stderr\\n'); raise SystemExit(19)")
@@ -95,5 +121,11 @@ class NativeVerifyTests(unittest.TestCase):
     def test_output_failure_does_not_repeat_command(self):
         (self.root / 'state').touch()
         self.env['PATH'] = os.environ['PATH']
-        self.invoke('/bin/sh', '-c', 'echo 1 >> ran; echo broken; exit 7', status=2)
-        self.assertEqual((self.root / 'ran').read_text(), '1\n')
+        for options, code in [([], 7), (['-kn1'], 0)]:
+            with self.subTest(options=options):
+                script = 'echo 1 >> ran; echo broken; exit "$1"'
+                result = self.invoke(*options, '/bin/sh', '-c', script, 'check', str(code), status=2)
+                self.assertEqual((self.root / 'ran').read_text(), '1\n')
+                (self.root / 'ran').unlink()
+                self.assertEqual(result.stdout, b'exit 7\nbroken\n' if code else b'')
+                self.assertIn(b'cannot save check output', result.stderr)
