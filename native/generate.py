@@ -114,7 +114,7 @@ if __name__ == '__main__':
     print('static const struct entry entries[] = {')
     tools = []
     for index, (number, command, description, leaf) in enumerate(command_metadata(menu)):
-        tools.extend((name, index) for name in TOOL_NAMES.get(number, '').split())
+        tools.extend((name, index) for name in TOOL_NAMES.get(number, ()))
         # The ID is supplied at dispatch so the two output modes share these bytes.
         texts = [' '.join(command), description,
                  signature(number, command, leaf, False).split(' ', 1)[1],

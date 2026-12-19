@@ -94,6 +94,8 @@ The model can call a known ID directly or search by topic. For example, `8 fs mo
 
 If you know the [shell tool](../benchmarks/command-previews.md#finding-a-shell-shortcut), try its name. `8 rg` finds `10 pattern [PATH ...] # match`. For a read like `sed -n '8,12p'`, `8 sed` suggests `11` for one range and `114` for several. Use the arguments in the returned signature. These lookups never run the tool.
 
+You can also [look up a Git operation](../benchmarks/command-previews.md#finding-a-git-shortcut). Try `8 git diff` for a review, then use `51 -p` if you need patch hunks. `8 git diff --name-only` finds the path list. Quote the phrase when combining it with lookup options. Results point to related operations. Check their arguments and defaults before use.
+
 Use `c id job watch` to look up one operation, `c id job` to list a group, or `c id` for all IDs. Add 500 to a text ID to request JSON. Run the number directly, followed by the ordinary operands and options.
 
 ```sh

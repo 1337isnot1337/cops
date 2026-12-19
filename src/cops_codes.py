@@ -58,7 +58,7 @@ def expand_command(argv, executable):
     elif argv and argv[0].isascii() and argv[0].isdecimal():
         code, *argv = argv
     else:
-        return argv
+        return query_argv(argv)
     if len(code) > 3 or code.startswith('0'):
         raise CopsError(f'unknown command ID: {code}')
     number = int(code)
@@ -66,7 +66,18 @@ def expand_command(argv, executable):
     command = COMMANDS.get(number - JSON_OFFSET if json_mode else number)
     if command is None:
         raise CopsError(f'unknown command ID: {code}')
-    return [*(['--json'] if json_mode else []), *command, *argv]
+    return query_argv([*(['--json'] if json_mode else []), *command, *argv])
+
+
+def query_argv(argv):
+    """Keep a literal Git option inside a known query before argparse runs."""
+    if len(argv) >= 4 and argv[-1].startswith('-'):
+        start = 2 if argv[:2] == ['--json', 'q'] else 1
+        if argv[start - 1] == 'q':
+            phrase = ' '.join(argv[start:]).casefold()
+            if any(phrase in names for names in TOOL_NAMES.values()):
+                return [*argv[:start], phrase]
+    return argv
 
 
 def command_ids(args):
@@ -81,12 +92,18 @@ def command_ids(args):
     return 0 if matches else 1
 
 
-# Exact single-word searches narrow a lookup. They never change command dispatch.
+# Exact shell command searches narrow a lookup. They never change command dispatch.
 TOOL_NAMES = {
-    3: 'jq', 7: 'du df', 10: 'rg grep ripgrep', 11: 'cat sed',
-    26: 'test tests', 53: 'test tests',
-    114: 'sed', 116: 'jq', 121: 'ls', 122: 'sha256sum', 125: 'wc',
-    126: 'stat', 132: 'ps', 133: 'ps',
+    3: ('jq',), 7: ('du', 'df'), 10: ('rg', 'grep', 'ripgrep'), 11: ('cat', 'sed'),
+    26: ('test', 'tests'), 30: ('git show',), 32: ('git diff --name-only', 'git diff --name-status'),
+    33: ('git rev-parse --show-toplevel',), 34: ('git branch', 'git branch --show-current'),
+    36: ('git remote get-url origin',), 37: ('git rev-parse',), 38: ('git rev-list --count',),
+    39: ('git ls-tree',), 40: ('git show', 'git show --name-only'), 42: ('git log', 'git log --oneline'),
+    44: ('git branch',), 46: ('git worktree list',), 47: ('git ls-remote',),
+    48: ('git merge-base --is-ancestor',), 50: ('git diff --stat', 'git diff --check'),
+    51: ('git diff', 'git status', 'git status --short', 'git status -sb'), 53: ('test', 'tests'),
+    114: ('sed',), 116: ('jq',), 121: ('ls',), 122: ('sha256sum',), 125: ('wc',),
+    126: ('stat',), 132: ('ps',), 133: ('ps',), 153: ('git diff --cached', 'git diff --staged'),
 }
 
 # Query words agents use before they know the CLI spelling.
@@ -156,7 +173,9 @@ def command_metadata(root_menu):
         handler = leaf.get_default('handler').__name__.replace('_', ' ')
         description = f'{label} {operands} {handler} {leaf.description or ""} {hint or ""}'.casefold()
         hints = SEARCH_HINTS.get(number, '')
-        yield number, command, f'{description} {hints} {TOOL_NAMES.get(number, "")}', leaf
+        # A Git phrase must not add its flags to unrelated substring searches.
+        tools = ' '.join(name for name in TOOL_NAMES.get(number, ()) if ' ' not in name)
+        yield number, command, f'{description} {hints} {tools}', leaf
 
 
 def fixed_options(command, leaf):
@@ -237,13 +256,12 @@ def query_commands(args, root_menu):
             elif len(terms) > 1:
                 raise CopsError(f'unknown command ID: {term}')
     else:
-        tools = set()
-        if len(terms) == 1:
-            tools = {n for n, names in TOOL_NAMES.items() if terms[0] in names.split()}
+        phrase = ' '.join(terms)
+        tools = {n for n, names in TOOL_NAMES.items() if phrase in names}
         for number, command, description, leaf in command_metadata(root_menu):
             if tools and number not in tools:
                 continue
-            if not all(t in description for t in terms):
+            if not tools and not all(t in description for t in terms):
                 continue
             label = ' '.join(command)
             rank = 0 if terms == list(command) else 1 if all(t in label for t in terms) else 2

@@ -311,6 +311,17 @@ static int shell_frame(int id, int argc, char **argv, bool json, struct output *
     return 0;
 }
 
+/* In "8 git diff --stat" the final option belongs to the exact query. */
+static bool tool_option(const struct output *terms, const char *arg) {
+    if (terms->overflow || !terms->size) return false;
+    size_t n = terms->size - 1;  /* skip the initial space */
+    for (size_t i = 0; i < COUNT(tool_names); ++i) {
+        const char *s = tool_names[i].word;
+        if (!strncasecmp(s, terms->bytes + 1, n) && s[n] == ' ' && !strcasecmp(s + n + 1, arg)) return true;
+    }
+    return false;
+}
+
 static int query(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     struct output terms = {0};
@@ -318,7 +329,7 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
     long limit = 8;
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
-        if (*arg != '-') {
+        if (*arg != '-' || (i >= 2 && i + 1 == argc && !strcasecmp(argv[0], "git") && tool_option(&terms, arg))) {
             if (terms_done || !ascii(arg)) return DEFER;
             append(&terms, " %s", arg);
             continue;
@@ -386,19 +397,17 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
     } else {
         bool selected[COUNT(entries)] = {false};
         bool by_tool = false;
-        if (count == 1) {
-            for (size_t i = 0; i < COUNT(tool_names); ++i) {
-                if (strcmp(words[0], tool_names[i].word)) continue;
-                selected[tool_names[i].index] = true;
-                by_tool = true;
-            }
+        for (size_t i = 0; i < COUNT(tool_names); ++i) {
+            if (strcmp(phrase.bytes, tool_names[i].word)) continue;
+            selected[tool_names[i].index] = true;
+            by_tool = true;
         }
         for (size_t i = 0; i < COUNT(entries); ++i) {
             if (by_tool && !selected[i]) continue;
             const struct entry *e = &entries[i];
             bool found = true, name_match = true;
             for (size_t j = 0; j < count; ++j) {
-                if (!strstr(e->name + e->search, words[j])) {
+                if (!by_tool && !strstr(e->name + e->search, words[j])) {
                     found = false;
                     break;
                 }

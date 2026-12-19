@@ -110,14 +110,23 @@ class QueryTests(unittest.TestCase):
                           ('ripgrep', [10]), ('usd', [56]), ('list files', [21]),
                           ('grep lines', [10, 29]), ('process memory', [132, 133]),
                           ('test', [26, 53]), ('tests', [26, 53]), ('run tests', [26, 53]),
-                          ('run pytest', [26]), ('unittest', [53]), ('cops tests', [23])]:
+                          ('run pytest', [26]), ('unittest', [53]), ('cops tests', [23]),
+                          ('git diff', [51]), ('git diff --stat', [50]), ('git diff --name-only', [32]),
+                          ('git rev-parse', [37]), ('git rev-parse --show-toplevel', [33]),
+                          ('git worktree list', [46]), ('git branch', [34, 44]), ('git log', [42]),
+                          ('git show', [30, 40]), ('git show --name-only', [40])]:
             with self.subTest(term=term):
                 row = lookup('508', term)
                 self.assertEqual([int(s.split()[0]) for s in row['signatures']], ids)
                 self.assertEqual(row['more'], 0)
+                if term.startswith('git '):
+                    self.assertEqual(lookup('508', *term.split()), row)
         first = lookup('508', '-on1', 'sed')
         self.assertEqual(first['more'], 1)
         self.assertEqual(first['signatures'], lookup('508', '11')['signatures'])
+        self.assertEqual(lookup('508', 'Git', '  Diff  '), lookup('508', 'git diff'))
+        self.assertEqual(lookup('508', '-o', 'git', 'diff'), lookup('508', '51'))
+        self.assertEqual(lookup('508', '-n1', 'git', 'show')['more'], 1)
         self.assertTrue(any(s.startswith('29 ') for s in lookup('508', 'foc')['signatures']))
         for key in ('23', '523', 'cops tests'):
             self.assertIn('COPS only', lookup('508', key)['signatures'][0])

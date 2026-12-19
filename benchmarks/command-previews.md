@@ -316,6 +316,19 @@ On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_ba
 
 When you know a term but need the function names, `10 -SC1` returns the names and nearby lines in one call. In [five searches](results/scoped-windows.json) on v0.14.2, it gave the same excerpts as discovering names with `10 -Sl` and passing them to `29 -C1 -e`. It cost 1,315 vs 1,537 o200k_base tokens including the discovery step. The search for `per_file` showed 15 lines around seven hits in a 253-line function. If names and function boundaries do not matter, ordinary `10 -C1` cost 1,243 tokens across the five searches. Run `python3 benchmarks/scoped_windows.py` to check all five.
 
+## Finding a Git shortcut
+
+`8 git diff` used to return five suggestions, starting with a symbol search. Now it returns `51 [path] # repo review`. Use `51 -p` to include the patch. For a path list, `8 git diff --name-only` finds `32`. Both quoted and unquoted Git phrases work.
+
+We tried all 24 Git phrases in [the lookup table](../src/cops_codes.py) against the old and new commands. Each query had a target in that table. These are development examples. The test measures the cost of one lookup per phrase, without retries.
+
+| Queries | Before, o200k_base | After, o200k_base |
+| --- | ---: | ---: |
+| Seven that already had suggestions | 159 | 108 |
+| Seventeen that returned nothing | 121 | 254 |
+
+The intended command appeared first in 5 of 24 searches before and all 24 after. Answering the empty searches raised the total from 280 to 362 tokens. To reproduce, run `8` with each phrase beginning with `git `, quoting the entire phrase if it includes an option. Count the shell spelling and stdout separately. Without the quotes, the same 24 new lookups cost 334 tokens. All 30 [existing search probes](agent_discovery.py) kept the same output and status.
+
 ## Finding a shell shortcut
 
 At [03154a3](https://github.com/1337isnot1337/cops/commit/03154a35e0895a86318c3b66da673a30f431b80d), `8 rg` returned seven suggestions, starting with Git divergence. None was the search command. Now it returns one line, `10 pattern [PATH ...] # match`.
