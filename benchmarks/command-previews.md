@@ -30,6 +30,28 @@ We repeated the read for `list`, `set`, `unset` and `run`, covering all five com
 
 For the first route we ran `rg -o 'test_get\w*' tests/test_cli.py` and joined its output with commas. For the third we used `get,$(rg -o 'test_get\w*' tests/test_cli.py|paste -sd,)` in place of the quoted names. These are command and reply costs. [Issue #16](https://github.com/1337isnot1337/cops/issues/16) covers a full coding task, including edits and checks.
 
+## One example per prefix
+
+To see how python-dotenv tests each CLI command, ask for one example per prefix.
+
+```sh
+29 -r0 -p1 'test_list_*,test_get_*,test_unset_*,test_set_*,test_run_*' tests/test_cli.py
+```
+
+The first six matches cover only `list` and `get`. The first `run` example is match 15. Each route below returned the same five bodies, including decorators. The first route also returned ten other tests.
+
+| How the agent requested the examples | Calls | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| Replace `-p1` with `-n15` | 1 | 1,147 | 1,144 |
+| Run `29 -r0 -n1` separately for each prefix | 5 | 583 | 581 |
+| Combine those five reads with `55` | 1 | 593 | 591 |
+| Use `-p1` | 1 | 519 | 517 |
+| Supply all five exact names up front | 1 | 514 | 512 |
+
+We also checked 662 bodies across 140 files in python-dotenv 1.0.1, [Click 8.2.1](https://github.com/pallets/click/tree/fd183b2ced1cb5857784fe7fb22f4982f671f098) and [COPS](https://github.com/1337isnot1337/cops/tree/1324de7c8c500607256ce3e4e4e78077dc045e80). In each `tests/**/test_*.py`, take the first six distinct prefixes matching `^test_[a-zA-Z0-9]+_` on function names in source order. Keep files with at least two prefixes. Compare each first match against its Python AST line range, including decorators.
+
+Use `-p1` when one group might crowd out another. Compared with setting `-n` just high enough to reach the last required example (omitting it when the default returns the same rows), `-p1` saved tokens on 47 files, tied on four and cost more on 89. Total o200k_base tokens fell from 181,211 to 155,677. This counts each full reply once. The terminal split 38 original replies and 26 sampled replies at the preview limit. These totals exclude the extra commands to read the rest.
+
 ## When to ask for more
 
 **Changes to a function.** The replay applies the reported hunks to the old lines and checks the new definition. File-wide `git diff -U0` and `51 -U0` also show other changes. They cost 2,552 and 2,512 o200k_base tokens across these four files. On a control with one isolated edit, `29 -Gd` cost 165 tokens and `51 -U0` cost 174. Use the file review to catch unrelated edits.

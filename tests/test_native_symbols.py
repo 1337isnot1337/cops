@@ -80,6 +80,15 @@ class NativeSymbols(unittest.TestCase):
         if shutil.which('rg'):
             self.compare('529', '-r0', 'fet*', '.')
 
+    def test_prefix_per_name_with_overlap_and_multiple_paths(self):
+        files = ['first.py', 'second.py']
+        for args in [('529', '-p1', 'fetch*,fetch_one,ex*'),
+                     ('29', '-sp1', 'Client.f*,f*,ex*'),
+                     ('529', '--per-name=2', '-n3', 'fetch*,ex*,missing'),
+                     ('29', '-lp1', 'fetch*,fetch*,example'),
+                     ('529', '-cp1', 'fetch,ex*')]:
+            self.compare(*args, *files)
+
     def test_git_batch_passes_cold_sources_once_and_rechecks_moved_index(self):
         if b'114' not in subprocess.check_output([BINARY, '--native-ids']).splitlines():
             self.skipTest('native Git batch reader unavailable')

@@ -44,6 +44,8 @@ def add_source(commands):
                            help='numbered lines matching a Python regex in each definition (-le for numbers only)')
             p.add_argument('-C', '--context', type=page_number, metavar='N',
                            help='include N nearby lines within each definition selected by --grep')
+            p.add_argument('-p', '--per-name', type=positive_int, metavar='N',
+                           help='show the first N definitions per name or prefix before applying --limit')
             p.add_argument('names', metavar='NAME[,NAME...]',
                            help="exact or qualified names, with optional final *, e.g. 'Client.fetch,test_fetch_*'")
             refs = p.add_mutually_exclusive_group()
@@ -70,12 +72,12 @@ def plain_source(command, operands, json_mode):
                            signatures=False, count=False, git=False)
     if any(word.startswith('-') for word in argv):
         long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
-        long_flags += ['signatures', 'refs=', 'all-refs'] if focus else ['match=', 'skip=']
+        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name='] if focus else ['match=', 'skip=']
         allowed = {f.rstrip('=') for f in long_flags}
         if any(word.startswith('--') and word[2:].partition('=')[0] not in allowed for word in argv):
             return None
         from getopt import GetoptError, getopt
-        flags = ('Glcn:g:' + ('asr:' if focus else 'm:s:'), long_flags)
+        flags = ('Glcn:g:' + ('asr:p:' if focus else 'm:s:'), long_flags)
         try:
             options, argv = getopt(argv, *flags)
             if focus and argv:
@@ -92,7 +94,8 @@ def plain_source(command, operands, json_mode):
             options += tail
         except GetoptError:
             return None
-        short = {'--all-refs': '-a', '--refs': '-r', '--limit': '-n', '--match': '-m', '--skip': '-s'}
+        short = {'--all-refs': '-a', '--refs': '-r', '--limit': '-n', '--match': '-m', '--skip': '-s',
+                 '--per-name': '-p'}
         options = [(short.get(flag, flag), value) for flag, value in options]
         if {'-r', '-a'} <= {flag for flag, _ in options}:
             return None
@@ -119,9 +122,9 @@ def plain_source(command, operands, json_mode):
                 args.match = value
             elif value.isdecimal() and len(value) <= 10:
                 number = int(value)
-                if flag == '-n' and not number:
+                if flag in ('-n', '-p') and not number:
                     return None
-                setattr(args, {'-r': 'refs', '-s': 'skip', '-n': 'limit'}[flag], number)
+                setattr(args, {'-r': 'refs', '-s': 'skip', '-n': 'limit', '-p': 'per_name'}[flag], number)
             else:
                 return None
     if args.locations + args.signatures + args.count > 1:
@@ -757,6 +760,8 @@ def source_read(args, *, plain_budget=0, candidates=None):
     if getattr(args, 'grep', None) is not None and (args.diff or args.signatures or args.count):
         raise ValueError('--grep does not accept --diff, --signatures or --count')
     if getattr(args, 'diff', False):
+        if getattr(args, 'per_name', None):
+            raise ValueError('--diff does not accept --per-name')
         if (',' in args.names or '*' in args.names or len(args.paths) != 2 or args.paths[0] == args.paths[1]
                 or args.glob or args.hidden or (not args.git and any(map(os.path.isdir, args.paths)))):
             raise ValueError('--diff requires one name and two distinct files OLD NEW')
@@ -826,6 +831,9 @@ def read_sources(args, plain_budget, candidates, git=None):
         print(f'cops: {exc}', file=sys.stderr)
         return 124
     rows, refs, errors, found = [], [], [], set()
+    per_name = getattr(args, 'per_name', None)
+    remaining = dict.fromkeys(names, per_name) if per_name else {}
+    sample = []
     total_rows = total_refs = 0
     wanted = terms if save or signatures or getattr(args, 'json', False) else set()
     if diff or locations or (counting and not save):
@@ -883,7 +891,14 @@ def read_sources(args, plain_budget, candidates, git=None):
                 found.update(matches)
                 chosen.add(id(item))
                 total_rows += 1
-                if not save and (counting or total_rows > args.limit):
+                if per_name:
+                    eligible = [key for key in matches if remaining[key]]
+                    for key in eligible:
+                        remaining[key] -= 1
+                    show = bool(eligible) and len(sample) < args.limit
+                else:
+                    show = total_rows <= args.limit
+                if not save and (counting or not show):
                     continue
                 if not locations and not signatures:
                     item['source'] = '\n'.join(lines[item['start'] - 1:item['end']])
@@ -904,6 +919,8 @@ def read_sources(args, plain_budget, candidates, git=None):
                 else:
                     item['matches'] = [dict(line=n, text=lines[n - 1]) for n in matches]
             rows.append(dict(path=path, **item))
+            if per_name and show:
+                sample.append(rows[-1])
         if focus and args.refs:
             expr = dollar if language(path) in ('javascript', 'typescript', 'tsx', 'java') else pattern
             limit = sys.maxsize if save else 0 if counting else args.refs
@@ -915,7 +932,7 @@ def read_sources(args, plain_budget, candidates, git=None):
         return focus_diff(args, rows)
     single = len(args.paths) == 1 and (git is not None or os.path.isfile(args.paths[0]))
     offset = 0 if focus else args.skip
-    shown = rows[offset:offset + args.limit]
+    shown = sample if per_name else rows[offset:offset + args.limit]
     field = 'definitions' if focus else 'symbols'
     if counting:
         result = {field: total_rows}

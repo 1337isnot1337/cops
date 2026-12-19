@@ -128,6 +128,36 @@ class NavigationTests(unittest.TestCase):
             self.invoke('29', bad, 'app.py', status=2)
         self.invoke('29', '-d', 'read*', 'app.py', 'more.py', status=2)
 
+    def test_prefix_per_name_samples_across_files_and_saves_all(self):
+        Path('a.py').write_text(
+            'def read_one(): pass\n'
+            'def read_two(): pass\n'
+            'def read_more(): return read_one()\n')
+        Path('b.py').write_text(
+            'def read_last(): pass\n'
+            'def run_case(): pass\n'
+            'def run_more(): pass\n'
+            'read_one()\n')
+        files = ['a.py', 'b.py']
+        names = 'read*,read_two,run*'
+        page = self.invoke('529', '-p1', names, *files, '--save', 'all.json')
+        self.assertEqual([d['name'] for d in page['definitions']], ['read_one', 'read_two', 'run_case'])
+        self.assertEqual(page['more_definitions'], 3)
+        self.assertEqual([r['text'] for r in page['references']], ['read_one()'])
+        self.assertEqual(len(json.loads(Path('all.json').read_text())['definitions']), 6)
+        self.assertEqual(self.invoke('529', '-cp1', names, *files), {'definitions': 6, 'references': 1})
+        capped = self.invoke('529', '-n2', '--per-name=1', names + ',absent*', *files, status=1)
+        self.assertEqual([d['name'] for d in capped['definitions']], ['read_one', 'read_two'])
+        self.assertEqual(capped['missing'], ['absent*'])
+        self.assertEqual(capped['more_definitions'], 4)
+        grep = self.invoke('529', '-p1', '-e', 'pass', 'read*,run*', *files)
+        self.assertEqual([d['name'] for d in grep['definitions']], ['read_one', 'run_case'])
+        for flag in ('-p0', '-p-1'):
+            with self.assertRaises(SystemExit) as error:
+                self.invoke('29', flag, names, *files)
+            self.assertEqual(error.exception.code, 2)
+        self.invoke('29', '-dp1', 'read_one', *files, status=2)
+
     def test_all_references_language_boundaries_and_fast_cli(self):
         Path('use.py').write_text('pattern = r"read$"\n' + 'read()\n' * 11)
         args = ['read', 'app.py', 'use.py']

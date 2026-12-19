@@ -25,7 +25,7 @@ struct symbol_query {
     size_t names_count, paths_count, globs_count;
     const char *match;
     const char *candidates;
-    long skip, limit, refs;
+    long skip, limit, refs, per_name;
 };
 
 static bool symbol_name(const char *name, bool dollar) {
@@ -67,6 +67,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                 else if ((arg = numeric_option(argc, argv, &i, 0, "--limit"))) flags = "n";
                 else if ((arg = numeric_option(argc, argv, &i, 0, "--glob"))) flags = "g";
                 else if (q->focus && (arg = numeric_option(argc, argv, &i, 0, "--refs"))) flags = "r";
+                else if (q->focus && (arg = numeric_option(argc, argv, &i, 0, "--per-name"))) flags = "p";
                 else if (q->outline && (arg = numeric_option(argc, argv, &i, 0, "--skip"))) flags = "s";
                 else if (q->outline && (arg = numeric_option(argc, argv, &i, 0, "--match"))) flags = "m";
                 else return false;
@@ -94,6 +95,8 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                         q->globs[q->globs_count++] = arg;
                     } else if (*p == 'n') {
                         if (!positive(arg, &q->limit)) return false;
+                    } else if (q->focus && *p == 'p') {
+                        if (!positive(arg, &q->per_name)) return false;
                     } else if (q->focus && *p == 'r') {
                         refs = true;
                         if (!context_size(arg, &q->refs)) return false;
@@ -380,8 +383,7 @@ struct declaration {
     long first, last;
     const char *name;
     char *header;
-    unsigned order;
-    bool selected;
+    unsigned order, selected;
 };
 
 /* Both declarations use the same per-file line buffer. Keep equal spans. */
@@ -458,12 +460,13 @@ static bool declaration_json(struct output *out, const struct symbol_query *q, c
     return !out->overflow;
 }
 
-static bool declaration_match(struct symbol_query *q, const char *name) {
+/* Keep every matching selector. Apply per-name limits after sorting by source line. */
+static unsigned declaration_match(struct symbol_query *q, const char *name) {
     if (q->outline) return !q->match || strcasestr(name, q->match) != NULL;
     const char *dot = strrchr(name, '.');
     const char *leaf = dot ? dot + 1 : name;
     size_t len = strlen(name);
-    bool any = false;
+    unsigned matches = 0;
     for (size_t i = 0; i < q->names_count; ++i) {
         const char *wanted = q->names[i];
         size_t n = strlen(wanted);
@@ -471,10 +474,12 @@ static bool declaration_match(struct symbol_query *q, const char *name) {
         size_t end = q->prefix[i] ? (size_t)(leaf - name) + strlen(q->terms[i]) : len;
         if (end < n || end > len) continue;
         const char *start = name + end - n;
-        if ((start == name || start == leaf || (q->focus && start[-1] == '.')) && !memcmp(start, wanted, n))
-            any = q->found[i] = true;
+        if ((start == name || start == leaf || (q->focus && start[-1] == '.')) && !memcmp(start, wanted, n)) {
+            matches |= 1u << i;
+            q->found[i] = true;
+        }
     }
-    return any;
+    return matches;
 }
 
 static int declaration_order(const void *lhs, const void *rhs) {
@@ -500,7 +505,7 @@ static int reference_hit(const struct symbol_query *q, const char *line, bool do
 struct symbol_page {
     struct output references;
     const char *first_ref, *prev_ref, *prev_def;
-    long definitions, refs;
+    long definitions, shown, refs, picked[16];
     bool many_defs;
 };
 
@@ -569,7 +574,7 @@ static bool parse_declarations(struct symbol_query *q, const char *lang, char *d
         if (!symbol_name(d->name, !q || q->focus || q->outline) ||
             d->first < 1 || d->first > count || span > count - d->first + 1) return false;
         d->last = d->first + span - 1;
-        d->selected = q && declaration_match(q, d->name);
+        d->selected = q ? declaration_match(q, d->name) : 0;
         /* Only references and line-to-scope lookups need nonmatching names. */
         if (q && !q->refs && !d->selected) --total;
     }
@@ -598,10 +603,21 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     const struct declaration *shown = NULL;
     for (size_t i = 0; i < total && !out->overflow; ++i) {
         struct declaration *d = &spans[i];
-        if (!d->selected || ++page->definitions <= q->skip || q->count || page->definitions - q->skip > q->limit)
+        if (!d->selected || ++page->definitions <= q->skip || q->count || page->shown >= q->limit)
             continue;
+        if (q->per_name) {
+            bool take = false;
+            for (size_t k = 0; k < q->names_count; ++k) {
+                if ((d->selected & (1u << k)) && page->picked[k] < q->per_name) {
+                    ++page->picked[k];
+                    take = true;
+                }
+            }
+            if (!take) continue;
+        }
+        ++page->shown;
         if (out->json) {
-            if (page->definitions - q->skip > 1) append(out, ",");
+            if (page->shown > 1) append(out, ",");
             if (!declaration_json(out, q, path, d, lines)) {
                 free(lines);
                 return false;
@@ -784,7 +800,8 @@ static int finish_symbol_json(struct output *out, const struct symbol_query *q, 
     } else if (q->focus) {
         struct output *refs = &page->references;
         append(out, "],\"references\":[%s]", refs->large ? refs->large : refs->bytes);
-        if (page->definitions > q->limit) append(out, ",\"more_definitions\":%ld", page->definitions - q->limit);
+        if (page->definitions > page->shown)
+            append(out, ",\"more_definitions\":%ld", page->definitions - page->shown);
         if (page->refs > q->refs) append(out, ",\"more_references\":%ld", page->refs - q->refs);
     } else {
         append(out, "]");
@@ -840,8 +857,8 @@ static int symbol_result(const char *root, int id, struct symbol_query *q, bool 
     }
     if (!q->count && q->outline && page.definitions - q->skip > q->limit)
         append(out, "+ -s %ld\n", q->skip + q->limit);
-    else if (!q->count && q->focus && page.definitions > q->limit)
-        append(out, "+%ld definitions\n", page.definitions - q->limit);
+    else if (!q->count && q->focus && page.definitions > page.shown)
+        append(out, "+%ld definitions\n", page.definitions - page.shown);
     if (!q->count && page.refs > q->refs) append(out, "+%ld references\n", page.refs - q->refs);
     bool missing = false;
     for (size_t i = 0; i < q->names_count; ++i) {
