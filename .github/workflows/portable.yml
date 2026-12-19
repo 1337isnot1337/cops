@@ -72,10 +72,10 @@ jobs:
           test -f build/hash.so
           python -m unittest discover -s tests -p test_native_symbols.py -k test_prefix -k assignment
           python -m unittest discover -s tests -p test_source_index.py -k assignment
-      - run: python -m unittest discover -s tests -p test_tables.py
-      - run: python -m unittest discover -s tests -p test_tally.py
           python -m unittest discover -s tests -p test_watch_errors.py
           python -m unittest discover -s tests -p test_native_jobs.py -k midstream_format_change
+      - run: python -m unittest discover -s tests -p test_tables.py
+      - run: python -m unittest discover -s tests -p test_tally.py
       - name: Check token accounting and new-file review
         if: runner.os == 'Linux' && matrix.python == '3.14'
         run: |
