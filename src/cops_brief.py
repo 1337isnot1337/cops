@@ -8,6 +8,7 @@ from posixpath import dirname
 
 from cops import emit, output_flags, page_number, positive_int, run
 from cops_github import tsv_cell
+from cops_symbol import decorator_start
 
 
 def add_task_brief(sub):
@@ -93,11 +94,11 @@ def definition_spans(path, body, lines, terms, inferred, parse):
     found = set()
     parts = []
     for name, node in nodes:
-        start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
-        end = node.end_lineno
         hits = exact.intersection((name, node.name))
         if not hits and (not words or isinstance(node, ast.ClassDef)):
             continue
+        start = decorator_start(node, lines, body)
+        end = node.end_lineno
         if words and not isinstance(node, ast.ClassDef):
             source = '\n'.join(lines[start - 1:end])
             hits.update(term for term, pattern in words.items() if pattern.search(source))
@@ -183,8 +184,8 @@ def python_outline(body, limit, parse=parse_python):
             symbol = next(python_symbols([(name, start, end, node)], None, ''))
             signature = symbol['signature']
             row = f'{start}-{end} ' + (signature if len(signature) <= 200 else name + ' …')
-            if node.decorator_list and end - node.decorator_list[0].lineno < 12:
-                first = node.decorator_list[0].lineno
+            first = decorator_start(node, lines, body)
+            if node.decorator_list and end - first < 12:
                 for decorator in node.decorator_list:
                     target = decorator.func if isinstance(decorator, ast.Call) else decorator
                     if (isinstance(target, ast.Name) and target.id == 'fixture' or
@@ -469,9 +470,10 @@ def scope_imports(files, data, dependencies, inferred, parse):
                     keep[path] = names
                     # Importing "write" must not select every class's write method.
                     wanted = python_neighbors(nodes, names)
-                    spans = ((node.decorator_list[0].lineno if node.decorator_list else node.lineno,
-                              node.end_lineno, name) for name, node in definitions if name in wanted)
-                    text = render_spans(source_lines(body), spans, join_neighbors=True)
+                    lines = source_lines(body)
+                    spans = ((decorator_start(node, lines, body), node.end_lineno, name)
+                             for name, node in definitions if name in wanted)
+                    text = render_spans(lines, spans, join_neighbors=True)
                     item = dict(path=path, text=text, partial='Python definitions')
             out.append(item)
         # When the package re-exports these definitions, retain their public bindings.
@@ -584,7 +586,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
     keywords = names | qualified
     if related:
-        from cops_relevance import AmbiguousSymbol, implementation, related_sources
+        from cops_relevance import AmbiguousSymbol, implementation, related_sources, task_symbol
 
     def candidates():
         for entry in index_entries():
@@ -647,13 +649,21 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         # Prefer implementation and test evidence when the budget is tight.
         selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))
     blob_limit = 400000 if selectors or related else left * 4
-    loose = related and left and not pinned and not any(
-        not vendor and not test and path.rpartition('.')[2].casefold() in LANGUAGES
-        and (score <= 2 or path.endswith('/__init__.py')) for vendor, score, test, _, path, _ in selected)
+    loose = related and left and not pinned
+    symbol = task_symbol(text) if loose else None
+    member = symbol and '.' in symbol
+    if member:
+        # An explicit filename such as README.md wins. A directory and
+        # stem that resemble Class.method do not prove a declaration.
+        loose = not any(tuple(path.rpartition('/')[2].casefold().rsplit('.', 1)) in modules for path in paths)
+    elif loose:
+        loose = not any(not vendor and not test and path.rpartition('.')[2].casefold() in LANGUAGES
+                        and (score <= 2 or path.endswith('/__init__.py'))
+                        for vendor, score, test, _, path, _ in selected)
     if loose:
         location_limit = limit if report_ambiguity else 1
         try:
-            for path, body, ranges, window in related_sources(text, index_entries, blob_limit, location_limit):
+            for path, body, ranges, window in related_sources(text, index_entries, blob_limit, location_limit, symbol):
                 section, label = indexed_excerpt(path, body, ranges) if ranges else (body, None)
                 if len(section) > left:
                     section, label = indexed_excerpt(path, body, {window})
@@ -677,6 +687,11 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                         break
                     print(location, file=sys.stderr)
             return [], [], False
+        if member:
+            # A path named after a method is no evidence of its owner.
+            if not files:
+                return [], [], False
+            selected = []
         if files:
             focused = [item['path'] for item in files]
             selected = [row for row in selected if row[1] <= 2 and row[-2] not in focused][:limit - len(files)]

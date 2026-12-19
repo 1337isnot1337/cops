@@ -176,6 +176,20 @@ Both follow-up reads matched the indexed bytes. We knew which file we wanted. Th
 
 To repeat the selection, take C functions directly under `Objects` using Universal Ctags 6.2.1 (`--options=NONE --output-format=json --fields=+neK --kinds-C=f`) and top-level functions directly under `Lib` using Python 3.14's AST. Drop names repeated in this pool and the 12 names above. Keep ASCII identifiers of at least three characters containing an underscore, spanning 4–100 lines in files of at most 400,000 bytes. Count from the name line in C or the first decorator or definition line in Python. In each language, sort by the SHA-256 digest of the name without a newline and take the first 25. We searched the full index, which also contains other directories.
 
+## Methods shared by several classes
+
+In [Click 8.2.1](https://github.com/pallets/click/tree/fd183b2ced1cb5857784fe7fb22f4982f671f098), `52 -xr Command.get_help` returns [lines 1058–1065](https://github.com/pallets/click/blob/fd183b2ced1cb5857784fe7fb22f4982f671f098/src/click/core.py#L1058-L1065). A class name can still leave several choices. For `52 -xr Context.invoke`, the two overloads and the implementation occupy [lines 740–743, 745–746 and 748–794](https://github.com/pallets/click/blob/fd183b2ced1cb5857784fe7fb22f4982f671f098/src/click/core.py#L740-L794). COPS lists all three ranges and exits 1. To read the implementation, use `114 -Gb :src/click/core.py:748-794`.
+
+We indexed the `src` and `tests` trees in the three checkouts from the prefix replay. For each top-level Python class with a capitalized name after any leading underscores, we collected its directly defined methods. We kept method names that occurred in at least two classes in that project. Each query passed the words “Fix” and a backtick-quoted `Class.method` to `52 -xr`.
+
+| Project | Names with one definition | [Earlier build](https://github.com/1337isnot1337/cops/tree/9beb8aeec6257e653e48e6ba9c54776785afcd11) returned the file and body | With class matching |
+| --- | ---: | ---: | ---: |
+| Click | 220 | 49 | 220 |
+| python-dotenv | 14 | 1 | 14 |
+| COPS | 3 | 0 | 3 |
+
+For every match in the last column, the file, line range and body agreed with Python's AST, including decorators. Three more Click names had multiple declarations. COPS reported every range and sent no source to standard output for those queries. This checks retrieval for shared method names. It does not measure how well an agent edits the code.
+
 ## Search inside definitions
 
 On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_base tokens. Looking up the definition ranges, finding all matching line numbers and reading the selected rows cost 596. A tailored awk command took 387. It assumes undecorated top-level Python functions and does not identify functions without hits. With headers the awk version took 440. On the shortest query a file search with `10` already gave the one desired line and cost 29 tokens against 37 for the scoped answer.

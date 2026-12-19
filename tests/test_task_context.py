@@ -391,6 +391,61 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.ambiguous('-n1', 'normalize_record'), [b'src/left.py:1-2', b'+ more'])
         self.assertIn('return "right" + row', self.cmd(*cli, '-x', '--excerpt', 'src/right.py', '1-2'))
 
+    def test_quoted_method_uses_its_owner_despite_misleading_paths(self):
+        cli = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        writer = ('class Writer:\n    @(\n        wrap\n    )\n'
+                  '    def save_batch(self):\n        return "indexed writer"\n')
+        (self.root / 'src/shared.py').write_text(writer.replace('Writer', 'Reader').replace('writer', 'reader') + writer)
+        (self.root / 'src/save_batch.py').write_text('MISLEADING = True\n')
+        self.cmd('git', 'add', 'src/shared.py', 'src/save_batch.py')
+        (self.root / 'src/shared.py').write_text('UNSTAGED\n')
+        for task in ('Writer.save_batch', 'Fix `Writer.save_batch`', 'Inspect `Writer.save_batch()`'):
+            out = self.cmd(*cli, task)
+            self.assertIn('Writer.save_batch L8-12\n' + writer.partition('\n')[2].rstrip(), out)
+            for other in ('MISLEADING', 'indexed reader', 'UNSTAGED'):
+                self.assertNotIn(other, out)
+        self.assertIn('MISLEADING', self.cmd(*cli, '--include', 'src/save_batch.py', task))
+        self.assertEqual(self.ambiguous('save_batch'), [b'src/shared.py:2-6', b'src/shared.py:8-12'])
+        (self.root / 'src/copy.py').write_text(writer)
+        self.cmd('git', 'add', 'src/copy.py')
+        self.assertEqual(self.ambiguous(task), [b'src/copy.py:2-6', b'src/shared.py:8-12'])
+
+    def test_quoted_method_distinguishes_private_classes_from_file_names(self):
+        (self.root / 'src/writer').mkdir()
+        (self.root / 'src/writer/load.py').write_text('def load(): return "path only"\n')
+        (self.root / 'src/impl.py').write_text(
+            'class Writer:\n    def load(self): return "public"\n'
+            'class _Writer:\n    def load(self): return "private"\n')
+        (self.root / 'README.md').write_text('Project instructions\n')
+        self.cmd('git', 'add', 'src/impl.py', 'src/writer/load.py', 'README.md')
+        cli = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        for owner, value in (('Writer', 'public'), ('_Writer', 'private')):
+            out = self.cmd(*cli, f'Fix `{owner}.load`')
+            self.assertIn(f'def load(self): return "{value}"', out)
+            self.assertNotIn('path only', out)
+        self.assertEqual(self.cmd(*cli, 'Fix `Unknown.load`', status=1), '')
+        self.assertIn('Project instructions', self.cmd(*cli, 'Edit `README.md`'))
+        self.assertIn('path only', self.cmd(*cli, 'Edit `src/writer/load.py`'))
+
+    def test_indexed_decorator_keeps_the_opening_line(self):
+        name = 'src/other.py'
+        source = '@(\n    decorate\n)\ndef dispatch_event(x):\n    return x'
+        (self.root / name).write_bytes(source.replace('\n', '\r\n').encode())
+        self.cmd('git', 'add', name)
+        cli = (sys.executable, ROOT / 'cops.py', '52', '-x')
+        for args in (('-r', 'Fix dispatch_event()'), ('--excerpt', name, 'dispatch_event')):
+            self.assertIn('dispatch_event L1-5\n' + source, self.cmd(*cli, *args))
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_quoted_method_uses_qualified_cpp_definitions(self):
+        (self.root / 'src/dispatch.cpp').write_text(
+            'void Reader::writeChunk(int x) { read(x); }\nvoid Writer::writeChunk(int x) { store(x); }\n')
+        self.cmd('git', 'add', 'src/dispatch.cpp')
+        cli = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        out = self.cmd(*cli, 'Check `Writer::writeChunk`')
+        self.assertIn('void Writer::writeChunk(int x) { store(x); }', out)
+        self.assertNotIn('read(x)', out)
+
     def test_ambiguous_methods_in_one_file_and_long_candidate_lists(self):
         body = ''.join(f'class {name}:\n    def save_batch(self): pass\n' for name in ('One', 'Two'))
         (self.root / 'src/common.py').write_text(body)

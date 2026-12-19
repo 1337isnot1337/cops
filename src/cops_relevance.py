@@ -21,6 +21,14 @@ def implementation(path, languages):
 
 def task_symbol(task):
     """In longer requests, require an explicitly quoted code identifier."""
+    code = task.split('`')[1] if task.count('`') == 2 else task.strip()
+    name = code.removesuffix('()').replace('::', '.')
+    # Lowercase dotted names normally refer to modules. Leave them to
+    # path matching unless the request uses an explicit scope operator.
+    if ('.' in name and (name.lstrip('_')[:1].isupper() or '::' in code)
+            and all(part.isidentifier() for part in name.split('.'))):
+        return name
+
     def distinctive(name):
         return '_' in name or re.search('[a-z][A-Z]', name)
 
@@ -42,23 +50,25 @@ def named_spans(path, body, symbol):
     """Use the same parsers as source reads, but only on the indexed bytes."""
     from cops_source import language
     lang = language(path)
+    leaf = symbol.rsplit('.', 1)[-1]
     if lang == 'python':
         from cops_brief import python_definitions
-        if re.search(r'\b(?:def|class)\s+' + symbol + r'\b', body):
-            for _, node in python_definitions(body):
-                if node.name == symbol:
-                    start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
-                    yield start, node.end_lineno, symbol
+        from cops_symbol import decorator_start
+        if re.search(r'\b(?:def|class)\s+' + re.escape(leaf) + r'\b', body):
+            lines = body.split('\n')
+            for name, node in python_definitions(body):
+                if symbol in (name, node.name):
+                    yield decorator_start(node, lines, body), node.end_lineno, symbol
     elif lang:
         if lang in ('c', 'cpp'):
             # A simple call or prototype ending in ';' cannot define a body.
             # Leave comments, nested declarators and other syntax to the parser.
             simple = r'[ \t]*\([\w \t,.*&<>+\-]*\)[ \t]*;'
-            if not re.search(r'\b' + re.escape(symbol) + r'\b(?!' + simple + ')', body):
+            if not re.search(r'\b' + re.escape(leaf) + r'\b(?!' + simple + ')', body):
                 return
         from cops_trees import tree_symbols
-        for node in tree_symbols(lang, body.encode(), needle=symbol.encode(), allow_body_errors=lang in ('c', 'cpp')):
-            if node['name'].rsplit('.', 1)[-1] == symbol and not node.get('incomplete'):
+        for node in tree_symbols(lang, body.encode(), needle=leaf.encode(), allow_body_errors=lang in ('c', 'cpp')):
+            if symbol in (node['name'], node['name'].rsplit('.', 1)[-1]) and not node.get('incomplete'):
                 start, end = node['start'], node['end']
                 yield start, end, f'{start}-{end}'
 
@@ -69,8 +79,9 @@ class AmbiguousSymbol(Exception):
 
 def symbol_source(symbol, sources, limit):
     """Prefer one parsed definition, otherwise a single exact location."""
-    word = re.compile(r'\b' + re.escape(symbol) + r'\b')
-    needle = symbol.encode()
+    leaf = symbol.rsplit('.', 1)[-1]
+    word = re.compile(r'\b' + re.escape(leaf) + r'\b')
+    needle = leaf.encode()
     literal = definition = None
     locations = []
     hits = 0
@@ -85,7 +96,7 @@ def symbol_source(symbol, sources, limit):
         if not match:
             continue
         hits += 1
-        if hits == 1 and not word.search(body, match.end()):
+        if symbol == leaf and hits == 1 and not word.search(body, match.end()):
             line = body.count('\n', 0, match.start()) + 1
             end = body.count('\n') + int(not body.endswith('\n'))
             window = f'{max(1, line - 8)}-{min(end, line + 23)}'
@@ -103,7 +114,7 @@ def symbol_source(symbol, sources, limit):
     return definition or (literal if hits == 1 else None)
 
 
-def related_sources(task, entries, blob_limit, limit):
+def related_sources(task, entries, blob_limit, limit, symbol):
     """Bound indexed reads. Never hydrate a partial clone."""
     from cops import run
     from cops_review import blob_sizes, read_blobs
@@ -112,7 +123,6 @@ def related_sources(task, entries, blob_limit, limit):
     if run(['git', 'config', '--name-only', '--get-regexp', r'^(extensions\.partialclone|remote\..*\.promisor)$'],
            check=False).returncode != 1:
         return
-    symbol = task_symbol(task)
     ids, blobs = {}, {}
     for entry in entries():
         meta, _, raw = entry.partition(b'\t')
@@ -130,7 +140,7 @@ def related_sources(task, entries, blob_limit, limit):
     if total > (128 if symbol else 4) * MIB:
         return
     rank = len(ids) <= 256 and total <= 4 * MIB
-    needle = symbol.encode() if symbol else None
+    needle = symbol.rsplit('.', 1)[-1].encode() if symbol else None
     matched = 0
     for oid, data in read_blobs('.', sizes, 4 * MIB):
         if needle and needle in data:
@@ -148,7 +158,7 @@ def related_sources(task, entries, blob_limit, limit):
     if symbol and (match := symbol_source(symbol, sources(), limit)):
         yield match
         return
-    if rank:
+    if rank and not (symbol and '.' in symbol):
         for path, ranges, window in rank_sources(task, sources()):
             yield path, blobs[ids[path]].decode(), ranges, window
 
