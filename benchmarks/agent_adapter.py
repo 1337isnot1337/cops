@@ -58,10 +58,20 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
     # The account's global AGENTS.md is loaded even with project_doc_max_bytes=0.
     empty = Path(private_directory).resolve(strict=True) / "empty-config"
     empty.write_bytes(b"")
+    instructions = empty
+    if context and context.get("profile_rule"):
+        # Only mount over an existing file. Creating a new mount point here
+        # could also create a file on the host's writable account directory.
+        target = account / "AGENTS.md"
+        if not target.is_file() or target.is_symlink():
+            raise ValueError("profile trials require a regular AGENTS.md in CODEX_HOME")
+        if arm == "treatment":
+            instructions = empty.with_name("profile-instructions")
+            instructions.write_text(context["profile_rule"])
     for name in ("AGENTS.md", "AGENTS.override.md", "config.toml"):
         src = account / name
         if src.is_file():
-            args.extend(["--ro-bind", str(empty), str(src)])
+            args.extend(["--ro-bind", str(instructions if name == "AGENTS.md" else empty), str(src)])
     for name in ("skills", "plugins", "memories", "rules", "sessions", "tmp"):
         src = account / name
         if src.is_dir():

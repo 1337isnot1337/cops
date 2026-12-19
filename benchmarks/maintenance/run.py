@@ -84,7 +84,12 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(project, ordinal, cases, output):
+def profile_rule():
+    short = (ROOT / 'prompts/cops-rules.md').read_text().strip()
+    return short + '\nUse g for numbered searches and g --paths for file lists.\n'
+
+
+def run(project, ordinal, cases, output, *, profile_source=None):
     repo, revision, _ = PLAN['projects'][project]
     policy = PLAN['order'][ordinal - 1]
     arm = 'control' if policy == 'stock' else 'treatment'
@@ -93,12 +98,13 @@ def run(project, ordinal, cases, output):
     prompts = task.read_text().strip().split('\n---\n')
     if len(prompts) != PLAN['turns']:
         raise ValueError('unexpected number of turns')
-    if arm == 'treatment':
+    if arm == 'treatment' and profile_source is None:
         prompts[0] += '\n\n' + rules.read_text().strip()
 
     engine = Path(os.environ['COPS_BENCH_CODEX']).resolve(strict=True)
     version = subprocess.check_output([engine, '--version'], text=True).strip().split()[-1]
-    if version != PLAN['client'] or git(ROOT, 'rev-parse', 'HEAD') != PLAN['source']:
+    expected = PLAN['source'] if profile_source is None else profile_source
+    if version != PLAN['client'] or git(ROOT, 'rev-parse', 'HEAD') != expected:
         raise ValueError('wrong client or source revision')
     if Path(os.environ['COPS_BENCH_SOURCE']).resolve() != ROOT:
         raise ValueError('adapter points at a different source tree')
@@ -108,6 +114,8 @@ def run(project, ordinal, cases, output):
              rules, HERE.parent / 'agent_adapter.py', HERE.parent / 'pytest_observer.py',
              HERE.parent / 'warm_session.py', ROOT / 'build/cops', ROOT / 'build/cops-context']
     inputs = {path.name: digest(path) for path in paths}
+    if profile_source is not None:
+        inputs['profile_source'] = profile_source
     deps = Path(os.environ['COPS_BENCH_DEPS']) / project
     inputs['dependencies'] = {str(p.relative_to(deps)): digest(p) for p in sorted(deps.rglob('*'))
                               if p.is_file() and p.suffix != '.pyc'}
@@ -120,6 +128,8 @@ def run(project, ordinal, cases, output):
     work = private / 'work'
     tree = fixture(cases / project, work, revision)
     context = environment(private, arm, project)
+    if profile_source is not None:
+        context['profile_rule'] = profile_rule()
     record = dict(project=project, repo=repo, tree=tree, ordinal=ordinal, policy=policy,
                   inputs=inputs, status='running', turns=[])
     target = private / 'record.json'
@@ -155,5 +165,7 @@ if __name__ == '__main__':
     parser.add_argument('ordinal', type=int, choices=range(1, len(PLAN['order']) + 1))
     parser.add_argument('--cases', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--profile-source', metavar='COMMIT',
+                        help='use this full source revision and the saved user rule with compact search')
     args = parser.parse_args()
-    run(args.project, args.ordinal, args.cases.resolve(), args.output.resolve())
+    run(args.project, args.ordinal, args.cases.resolve(), args.output.resolve(), profile_source=args.profile_source)

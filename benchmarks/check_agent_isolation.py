@@ -60,13 +60,20 @@ class Provider(BaseHTTPRequestHandler):
         pass
 
 
-def check_arm(arm, root, server, read_only=False):
-    work = root / arm
+def check_arm(arm, root, server, read_only=False, *, profile_rule=None):
+    name = arm if profile_rule is None else arm + "-profile"
+    work = root / name
     work.mkdir()
-    private = root / f"{arm}-private"
+    private = root / f"{name}-private"
     private.mkdir()
     (work / "datum").write_text("fixture-ok\n")
-    args, env = launch(arm, work, private, PROMPT, MODEL, "low", read_only=read_only)
+    context = None
+    if profile_rule is not None:
+        overlay, receipts = private / "overlay", private / "pytest-results"
+        overlay.mkdir()
+        receipts.mkdir()
+        context = dict(kind="maintenance", overlay=overlay, receipts=receipts, profile_rule=profile_rule)
+    args, env = launch(arm, work, private, PROMPT, MODEL, "low", context=context, read_only=read_only)
     options = ['model_provider="fixture"', 'model_providers.fixture.name="Local fixture"',
                f'model_providers.fixture.base_url="http://127.0.0.1:{server.server_port}/v1"',
                'model_providers.fixture.wire_api="responses"', 'model_providers.fixture.requires_openai_auth=false',
@@ -123,7 +130,7 @@ def check_arm(arm, root, server, read_only=False):
     return schemas, text if messages else ""
 
 
-def main(read_only=False):
+def main(read_only=False, *, profile=False):
     binary = os.environ.get("COPS_BENCH_CODEX") or shutil.which("codex")
     if not binary:
         raise SystemExit("standalone Codex CLI required")
@@ -161,10 +168,35 @@ def main(read_only=False):
                 if not before or before != after:
                     raise RuntimeError("initial prompt messages differ between ordinary arms")
                 print("Matching tool schemas:", ", ".join(tool.get("name", tool["type"]) for tool in control))
+                if profile:
+                    from maintenance.run import profile_rule
+                    rule = profile_rule()
+                    control, before = check_arm("control", root, server, read_only, profile_rule=rule)
+                    treatment, after = check_arm("treatment", root, server, read_only, profile_rule=rule)
+                    # Codex can group the instructions and environment together in one user message.
+                    def parts(messages):
+                        return [(role, part) for role, content in json.loads(messages) for part in content]
+
+                    needle = rule.strip()
+                    additions = [item for item in parts(after) if needle in item[1].get("text", "")]
+                    if (control != treatment or len(additions) != 1
+                            or additions[0][1]["text"].count(needle) != 1
+                            or [item for item in parts(after) if item not in additions] != parts(before)):
+                        raise RuntimeError("profile rule isolation failed")
+                    if (account / "AGENTS.md").read_text() != CANARY:
+                        raise RuntimeError("host instructions changed")
+                    print("Profile rule appeared once in treatment only")
         finally:
             server.shutdown()
             thread.join()
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", action="store_true", help="also check the maintenance user rule")
+    args = parser.parse_args()
+    if args.profile:
+        from maintenance.run import PLAN
+        MODEL = PLAN['model']
+    main(profile=args.profile)

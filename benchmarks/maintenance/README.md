@@ -150,6 +150,36 @@ done
 
 Each session gets a new directory. The runner refuses to overwrite one or change the recorded inputs between repetitions. Inspect any failed or interrupted run before proceeding. A failed independent check stays in the totals. An incomplete session blocks the complete comparison.
 
+## Run with the user rule
+
+To test the [recommended Linux setup](../../llms.txt), start with a clean current checkout and a new private output directory. Use the same client, dependencies and release trees as above. Both agents receive the same five requests. The equipped agent gets the numbered commands, compact search and the pytest reporter. Its user profile contains the three-line rule and the instruction to use `g`.
+
+The launcher mounts a temporary instruction file read-only over the existing regular `AGENTS.md` in `CODEX_HOME` inside the sandbox. If that file is missing or is a symlink, the benchmark stops before the first live request. The local check uses a synthetic account and a loopback server. It checks that only the equipped agent sees the rule and that the other message parts and tool definitions match.
+
+From the repository root, run the local check first.
+
+```bash
+export COPS_BENCH_SOURCE="$PWD"
+make -s all build/cops-context
+python3 benchmarks/check_agent_isolation.py --profile
+```
+
+The following loop uses model quota. Keep all four sessions on one source revision. The launcher records that revision and checks the input hashes between sessions.
+
+```bash
+set -eu
+umask 077
+source_commit=$(git rev-parse HEAD)
+cd benchmarks/maintenance
+project=dotenv
+for n in 1 2 3 4; do
+    python3 run.py "$project" "$n" --cases "$CASES" --output "$TRIAL/profile" --profile-source "$source_commit"
+    python3 grade.py "$project" --cases "$CASES" --private "$TRIAL/profile/$project/$n"
+done
+python3 audit.py "$TRIAL/profile/$project/"{1,2,3,4} > "$TRIAL/profile-rows.jsonl"
+python3 report.py --project "$project" "$TRIAL/profile-rows.jsonl"
+```
+
 ## Replay the counts
 
 For the published data, run `python3 report.py` from this directory. Add `--project fmt` for a single project. To check the full comparison with the [token reader](../../docs/reference.md#compare-token-usage) in Bash, run
