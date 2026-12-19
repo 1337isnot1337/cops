@@ -172,9 +172,12 @@ class InstalledClient(unittest.TestCase):
             if client == 'claude':
                 self.assertEqual((row['input_tokens'], row['output_tokens'], row['num_turns']), (40, 28, 4))
                 self.assertEqual((row['tool_calls'], row['result_only_runs']), (0, 1) if output == 'json' else (3, 0))
+                self.assertEqual(row['tool_counts'], {} if output == 'json' else {'Write': 1, 'Edit': 2})
+                self.assertIsNone(row['numeric_commands'])
             else:
                 self.assertEqual((row['input_tokens'], row['output_tokens']), (600, 78))
                 self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (5, 2, 2))
+                self.assertEqual((row['commands_with_text'], row['numeric_commands']), (2, {}))
 
     def test_codex(self):
         self.smoke('COPS_TEST_CODEX_RELEASE', 'codex')

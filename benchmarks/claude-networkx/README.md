@@ -61,4 +61,14 @@ python3 cops.py 56 -d "$d/stock.jsonl" :: "$d/helpers.jsonl"
 
 The last lines show `USD -4.14%` and `USD -16.26%`. The [regression test](../../tests/test_portable_token_totals.py) checks the unrounded estimates. The CLI recorded one-hour cache writes and list-price estimates. A subscription bill can differ.
 
+Both COPS setups used 65 calls. Run `python3 cops.py 556 -d "$d/reporter.jsonl" :: "$d/helpers.jsonl"` and compare `tool_counts` to see which tools Claude used.
+
+| Setup | Bash | Read | Grep |
+| --- | ---: | ---: | ---: |
+| Stock | 66 | 6 | 2 |
+| Compact pytest | 61 | 3 | 1 |
+| Compact pytest and helper instructions | 64 | 1 | 0 |
+
+The public logs omit command text, so `numeric_commands` is `null` in all three cases. We can count Bash calls here. We cannot tell how often Claude used a particular shortcut.
+
 There are 32 results for 30 milestones. Round 1 helpers returned two results in milestone 5. Round 2 stock did the same in milestone 3. Keeping only the last result per milestone drops 677,713 tokens. Adding every cumulative `total_cost_usd` instead counts earlier charges again and gives $17.4884. Adding the [per-result model costs](../../docs/reference.md#compare-token-usage) gives $5.9032, which matches the sum of the six final session estimates.

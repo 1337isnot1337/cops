@@ -24,7 +24,8 @@ def token_weights(value):
 def add_tokens(commands):
     p = commands.add_parser('tokens', help='Codex/Claude totals',
                             usage='%(prog)s [-d] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
-    p.add_argument('-d', '--detail', action='store_true', help='show calls, cache reads/writes and Claude CLI turns/cost')
+    p.add_argument('-d', '--detail', action='store_true',
+                   help='show calls, cache reads/writes and Claude CLI turns/cost. JSON adds tool and command counts')
     basis = p.add_mutually_exclusive_group()
     basis.add_argument('--usd', action='store_true', help='report and check Claude CLI cost estimates in USD')
     basis.add_argument('-w', '--weights', type=token_weights, metavar='READ,OUTPUT[,WRITE]',
@@ -110,6 +111,46 @@ def log_rows(stream, number):
             raise CopsError(f'input {number}, line {line}: invalid or conflicting usage record') from None
 
 
+def leading_id(command):
+    """None for missing text, '' for other commands. Never retain operands."""
+    if isinstance(command, list) and all(isinstance(arg, str) for arg in command):
+        from shlex import join
+        command = join(command)
+    if not isinstance(command, str) or not command.strip():
+        return None
+    import re
+    # Codex often records the login shell around a literal command.
+    text = command.strip()
+    shell = re.fullmatch(r'''(?:/(?:usr/)?bin/)?(?:bash|sh|zsh|fish) +-(?:lc|cl|c) +(?:(["'])(.*)\1|(\S+))''',
+                         text, re.S)
+    if shell:
+        text = (shell[3] or shell[2]).lstrip()
+    match = re.match(r'(?:(?:command|exec)[ \t]+)?(?:cops[ \t]+)?([1-9][0-9]{0,2})(?=\s|$)', text)
+    if match:
+        from cops_codes import COMMANDS, JSON_OFFSET
+        if int(match[1]) % JSON_OFFSET in COMMANDS:
+            return match[1]
+    return ''
+
+
+def count_command(counts, code):
+    if code is not None:
+        counts['commands_with_text'] += 1
+        if code:
+            counts[code] += 1
+
+
+def claude_tool(tools, block):
+    # Only expose fixed built-in labels, never custom tool or server names.
+    key, name, data = block['id'], block.get('name'), block.get('input')
+    if name not in ('Bash', 'Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit'):
+        name = 'other'
+    code = leading_id(data.get('command')) if name == 'Bash' and isinstance(data, dict) else None
+    previous = tools.get(key)
+    if not previous or previous[0] == 'other' or (previous == ('Bash', None) and name == 'Bash'):
+        tools[key] = name, code
+
+
 def exec_item(row, counts, wrappers, nested):
     """Count a Codex exec wrapper once, or the standalone action when there is none."""
     item = row.get('item')
@@ -125,12 +166,16 @@ def exec_item(row, counts, wrappers, nested):
             wrappers.discard(key)
             counts['calls'] += 1
     elif kind in ('command_execution', 'file_change'):
+        code = leading_id(item.get('command')) if kind == 'command_execution' else None
         if started:
             # A command can outlive the wrapper that launched it.
-            nested[key] = bool(wrappers)
+            nested[key] = bool(wrappers), code
         else:
             counts[kind] += 1
-            if not nested.pop(key, bool(wrappers)):
+            wrapped, first = nested.pop(key, (bool(wrappers), None))
+            if kind == 'command_execution':
+                count_command(counts, first if code is None else code)
+            if not wrapped:
                 counts['calls'] += 1
 
 
@@ -198,6 +243,10 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
                 source, values = 'codex-exec', usage(row['usage'])
             elif kind == 'event_msg':
                 tag = row['payload']['type']
+                if detail and tag == 'item_completed':
+                    item = row['payload'].get('item')
+                    if isinstance(item, dict) and item.get('type') == 'CommandExecution':
+                        count_command(counts, leading_id(item.get('command')))
                 if tag == 'task_started':
                     interrupted |= pending
                     pending = True
@@ -230,7 +279,7 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
                 if detail and isinstance(content, list):
                     for block in content:
                         if isinstance(block, dict) and block.get('type') == 'tool_use' and block.get('id'):
-                            claude_tools.add(block['id'])
+                            claude_tool(claude_tools, block)
                 if mode == 'claude-cli':
                     saw_assistant = True
                     continue  # Streaming assistant usage can precede the final output count.
@@ -269,9 +318,9 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
     return mode, totals, pending or interrupted, counts
 
 
-def group(files, detail, seen):
+def group(files, detail, seen, *, breakdown=False):
     messages, sessions, results = {}, set(), {}
-    claude_tools = set() if detail else None
+    claude_tools = {} if detail else None
     mode = None
     counts = Counter()
     incoming = cached = outgoing = writes = incomplete = 0
@@ -305,6 +354,14 @@ def group(files, detail, seen):
     if detail:
         result.update(plain_input_tokens=incoming - cached - writes, cache_creation_input_tokens=writes,
                       tool_calls=counts['calls'] + len(claude_tools))
+        if breakdown and mode in ('claude', 'claude-cli'):
+            result['tool_counts'] = dict(Counter(name for name, _ in claude_tools.values()))
+            for _, code in claude_tools.values():
+                count_command(counts, code)
+        if breakdown:
+            recorded = counts['commands_with_text']
+            ids = {key: n for key, n in counts.items() if key.isdecimal()}
+            result.update(commands_with_text=recorded, numeric_commands=ids if recorded else None)
         if mode == 'codex-exec':
             result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
         if results:
@@ -351,7 +408,7 @@ def tokens(args):
     seen = set()
 
     def collect(paths):
-        row = group(paths, args.detail or args.usd or args.weights is not None, seen)
+        row = group(paths, args.detail or args.usd or args.weights is not None, seen, breakdown=args.detail)
         cost = row.get('reported_cost_usd')
         if cost is not None:
             row['reported_cost_usd'] = float(cost)

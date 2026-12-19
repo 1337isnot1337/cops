@@ -215,6 +215,11 @@ class TokenTotalsTests(unittest.TestCase):
             before, after = row['before'], row['after']
             self.assertEqual((before['total_tokens'], before['tool_calls']), (4332142, 74))
             self.assertEqual((after['total_tokens'], after['tool_calls']), (tokens, 65))
+            self.assertEqual(before['tool_counts'], {'Bash': 66, 'Read': 6, 'Grep': 2})
+            tools = {'Bash': 61, 'Read': 3, 'Grep': 1} if label == 'reporter' else {'Bash': 64, 'Read': 1}
+            self.assertEqual(after['tool_counts'], tools)
+            self.assertEqual(after['commands_with_text'], 0)
+            self.assertIsNone(after['numeric_commands'])
             self.assertAlmostEqual(before['reported_cost_usd'], 2.1112951)
             self.assertAlmostEqual(after['reported_cost_usd'], cost)
             self.assertEqual(round(row['saved_percent']['reported_cost_usd'], 2), float(percent))
@@ -316,6 +321,55 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (4, 2, 2))
         self.assertNotIn('command_executions', json.loads(self.invoke('556', '-', data=data)[0]))
         self.assertIn('4 tool calls', self.invoke('56', '-d', '-', data=data)[1])
+
+    def test_claude_tool_mix_uses_ids_and_keeps_unknown_names_and_operands_private(self):
+        def tool(key, name, command=None):
+            return dict(type='tool_use', id=key, name=name, input={'command': command})
+
+        early = assistant('m')
+        early['message']['content'] = [tool('a', 'Bash'), tool('b', 'Read')]
+        full = assistant('m')
+        full['message']['content'] = [
+            tool('a', 'Bash', '8 TRANSCRIPT_CANARY_72a4'), tool('b', 'Read'), tool('c', 'Bash', 'cops 8 rg'),
+            tool('d', 'Bash', 'echo "8 rg"'), tool('e', 'Bash', '9999 arg'), tool('f', 'Grep'),
+            tool('g', 'TRANSCRIPT_CANARY_72a4', '29 private'), tool('h', 'Bash', '29 -r0 x src'),
+        ]
+        data = events(early, full, early, full)
+        row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
+        self.assertEqual(row['tool_calls'], 8)
+        self.assertEqual(row['tool_counts'], {'Bash': 5, 'Read': 1, 'Grep': 1, 'other': 1})
+        self.assertEqual(row['commands_with_text'], 5)
+        self.assertEqual(row['numeric_commands'], {'8': 2, '29': 1})
+        self.assertNotIn('tool_counts', json.loads(self.invoke('556', '-', data=data)[0]))
+
+    def test_codex_numeric_commands_include_completed_actions_inside_wrappers(self):
+        def item(phase, key, **fields):
+            return dict(type='item.' + phase, item=dict(type='command_execution', id=key, **fields))
+
+        wrapper = dict(type='tool_call', tool='exec', id='tool')
+        data = events(dict(type='turn.started'), dict(type='item.started', item=wrapper),
+                      item('started', 'a', command="/usr/bin/bash -lc '508 TRANSCRIPT_CANARY_72a4'"),
+                      item('completed', 'bare', command='/usr/bin/bash -c 33'),
+                      item('completed', 'b', command='command 114 -C0 x:1'),
+                      item('completed', 'c', command='echo 8'), item('completed', 'd', command='999 x'),
+                      dict(type='item.completed', item=wrapper), item('completed', 'a'),
+                      item('completed', 'no-command'), dict(type='turn.completed', usage=usage()))
+        row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
+        self.assertEqual((row['tool_calls'], row['command_executions'], row['commands_with_text']), (2, 6, 5))
+        self.assertEqual(row['numeric_commands'], {'508': 1, '114': 1, '33': 1})
+        self.assertNotIn('tool_counts', row)
+
+    def test_codex_session_counts_completed_commands_separately_from_tool_calls(self):
+        def action(command, kind='item_completed'):
+            return dict(type='event_msg', payload=dict(type=kind, item=dict(type='CommandExecution', command=command)))
+
+        data = events(snapshot(), dict(type='response_item', payload=dict(type='custom_tool_call', name='exec')),
+                      action(['/usr/bin/bash', '-c', '8 rg'], 'item_started'),
+                      action(['/usr/bin/bash', '-c', '8 rg']), action(['8', 'grep']),
+                      action(['cat', 'TRANSCRIPT_CANARY_72a4']), action(['sh', '-lc', 'cops 33']), action(None))
+        row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
+        self.assertEqual((row['tool_calls'], row['commands_with_text']), (1, 4))
+        self.assertEqual(row['numeric_commands'], {'8': 2, '33': 1})
 
     def test_claude_cache_writes_and_repeated_tool_blocks(self):
         first, second = assistant('m'), assistant('m')
