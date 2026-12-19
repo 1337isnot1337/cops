@@ -40,6 +40,8 @@ def add_lookups(commands):
     size = p.add_mutually_exclusive_group()
     size.add_argument('-C', '--context', type=int, metavar='N',
                       help='lines on each side (default 2, use -C0 for exact ranges)')
+    size.add_argument('-u', '--up-to', action='store_true',
+                      help='stop ranges at EOF without added context, requiring each starting line')
     size.add_argument('-b', '--bare', action='store_true',
                       help='exact lines without text labels, merged in file order (JSON keeps labels)')
     size.add_argument('-p', '--preview', type=positive_int, metavar='N',
@@ -290,7 +292,7 @@ def windows(args):
     if args.width and args.scope:
         raise CopsError('choose --width or enclosing declarations')
     if args.context is None:
-        args.context = 0 if args.bare or args.preview else 2
+        args.context = 0 if args.bare or args.preview or args.up_to else 2
     if args.context < 0:
         raise CopsError('context must be nonnegative')
     if args.git:
@@ -470,7 +472,7 @@ def read_windows(args, grouped, git=None):
                 if start <= stop:
                     lines.append(f'... {start}-{stop}')
                     blocks[-1]['omitted'] = [start, stop]
-        requested = max(end for _, end in ranges)
+        requested = max(start if args.up_to else end for start, end in ranges)
         if number < requested:
             errors.append(f'{display(str(path))}: {number} lines (requested {requested})')
     if errors and args.bare and not getattr(args, 'json', False):

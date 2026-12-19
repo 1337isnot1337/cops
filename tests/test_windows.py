@@ -320,6 +320,36 @@ class WindowTests(unittest.TestCase):
             self.assertIn(extra.split(':')[0].encode(), err)
         self.assertEqual(self.run_cli('114', '-b', '-C2', 'other:1', fast=False)[0], 2)
 
+    def test_bounded_windows_up_to_requires_every_start_before_merging(self):
+        args = ('other:3-9', 'a:b:9-30', 'other:2-3')
+        code, data, err = self.run_cli('114', '-u', *args)
+        self.assertEqual((code, data, err), (0, b'other\n@@2-5\n2\n3\n4\n5\na:b\n@@9-10\n9\nlast\n', b''))
+        info = json.loads(self.run_cli('614', '--up-to', *args)[1])
+        self.assertEqual([(b['first'], b['last']) for b in info['blocks']], [(2, 5), (9, 10)])
+        self.assertNotIn('partial', info)
+        self.assertEqual(self.run_cli('114', '-uW2', 'a:b:10-30,-2'),
+                         (0, '@@9-10\n9\nla…\n'.encode(), b''))
+        for spec in ('other:1-20,6-9', 'other:1-20,6', 'other:6-9,-2'):
+            code, out, err = self.run_cli('614', '-u', spec, fast=False)
+            self.assertEqual(code, 2)
+            self.assertIn(b'5 lines (requested 6)', err)
+            self.assertTrue(json.loads(out)['partial'])
+        self.assertEqual(self.run_cli('114', '-C0', *args, fast=False)[0], 2)
+        for flag in ('-C1', '-b', '-p2', '-s', '-l'):
+            self.assertEqual(self.run_cli('114', flag, '-u', 'other:1', fast=False)[0], 2)
+
+    def test_bounded_windows_up_to_keeps_git_blobs_separate(self):
+        self.revisions()
+        (self.base / 'git').symlink_to(shutil.which('git'))
+        args = ('HEAD:a:b:9-200', ':file name.py:3-50', 'other:5-6')
+        code, out, err = self.run_cli('614', '-Gu', *args)
+        self.assertEqual((code, err), (0, b''))
+        blocks = json.loads(out)['blocks']
+        self.assertEqual([b['lines'] for b in blocks], [['9', 'last'], ['        return 2'], ['5']])
+        saved = self.run_cli('614', '-Gu', *args, '--save', 'saved', fast=False)
+        self.assertEqual(saved[0], 0)
+        self.assertEqual(json.loads((self.base / 'saved').read_bytes()), json.loads(out))
+
     def test_file_order_unions_and_context_clipped_at_eof(self):
         args = ('./a:b:10,2', 'other:4-5', 'a:b:1,5,2', '-C1')
         code, data, errors = self.run_cli('114', *args)

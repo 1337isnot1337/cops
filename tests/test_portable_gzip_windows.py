@@ -39,6 +39,7 @@ class GzipWindows(unittest.TestCase):
         self.assertEqual(self.cli('114', '-bW3', 'run.GZ:9501-9503,-2'), 'fir…\nsec…\n\nlas…\n')
         self.assertEqual(self.cli('114', '-p1', 'run.GZ:9501-9503,-2'),
                          '@@9501-9501\nfirst\n... 9502-9503\n@@9504-9504\nlast 界\n')
+        self.assertEqual(self.cli('114', '-u', 'run.GZ:9503-9999'), '@@9503-9504\n\nlast 界\n')
         data = json.loads(self.cli('614', '-C0', '-W2', 'run.GZ:-1'))['blocks']
         self.assertEqual((data[0]['first'], data[0]['lines']), (9504, ['last 界']))
 

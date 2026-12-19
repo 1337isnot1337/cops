@@ -44,6 +44,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Count matching lines or paths without a preview | `10 -n0 PATTERN DIR` or `21 -n0 PATTERN DIR` |
 | Count matching lines and get locations | `10 -lc WORD DIR` |
 | Read several locations, merging overlap | `114 FILE:3,7-12 OTHER:26` |
+| Read up to a line limit in each file | `114 -u FILE:1-80 OTHER:20-50` stops at EOF. Each starting line must exist. |
 | Preview just the edges of each range | `114 -p3 FILE:10-900` shows the first and last three lines. `... 13-897` identifies the gap. |
 | Compare a commit, index and working file in one read | `114 -G HEAD:FILE:42 :FILE:43 FILE:43` |
 | Count matching filenames and show the first page | `21 -cn20 PATTERN DIR` |

@@ -4,7 +4,7 @@
 struct window_file {
     char *path, *blob;
     size_t count, length;
-    long tail;
+    long tail, last_start;
     uint64_t gaps;
     struct range spans[64];
 };
@@ -356,13 +356,15 @@ done:
 }
 #endif
 
-static bool prepare_windows(struct window_file *file, long context) {
+static bool prepare_windows(struct window_file *file, long context, bool up_to) {
     if (file->tail) {
         if (file->tail >= LONG_MAX - context || file->count == COUNT(file->spans)) return false;
         file->tail += context;
     }
     for (size_t i = 0; i < file->count; ++i) {
         struct range *span = &file->spans[i];
+        /* An overlapping request may hide a missing start once we merge. */
+        if (up_to && span->first > file->last_start) file->last_start = span->first;
         if (span->last >= LONG_MAX - context) return false;
         span->first = span->first > context ? span->first - context : 1;
         span->last += context;
@@ -453,9 +455,8 @@ static bool read_windows(struct window_file *file, long context, bool bare, long
             ssize_t length = width ? window_prefix(stream, line, (size_t)width) : getline(&line, &capacity, stream);
             if (length == -2) goto done;
             if (length < 0) {
-                /* Only trailing context may extend past the last line.
-                 * Defer partial results and diagnostics to the reference. */
-                if (ferror(stream) || !feof(stream) || number < r.last - context) goto done;
+                long required = file->last_start ? file->last_start : r.last - context;
+                if (ferror(stream) || !feof(stream) || number < required) goto done;
                 break;
             }
             if (length && line[length - 1] == '\n') line[--length] = 0;
@@ -482,7 +483,7 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
     size_t count = 0;
     long context = 2, width = 0, edge = 0;
     enum window_scope scope = NO_SCOPE;
-    bool trailing = false, explicit_context = false, git = false, captured = false, bare = false;
+    bool trailing = false, explicit_context = false, git = false, captured = false, bare = false, up_to = false;
 #ifdef COPS_CRYPTO
     int dir = -1;
     hash_bytes_fn hash = NULL;
@@ -496,10 +497,21 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
             git = true;
             continue;
         }
+        bool git_up_to = !strcmp(arg, "-Gu") || !strcmp(arg, "-uG");
+        bool up_to_width = !strncmp(arg, "-uW", 3) && arg[3];
+        if (up_to_width || git_up_to || !strcmp(arg, "-u") || !strcmp(arg, "--up-to")) {
+            if (explicit_context || scope || edge || bare) goto done;
+            if (count) trailing = true;
+            git |= git_up_to;
+            up_to = true;
+            context = 0;
+            if (up_to_width && !positive(arg + 3, &width)) goto done;
+            continue;
+        }
         bool git_bare = !strcmp(arg, "-Gb") || !strcmp(arg, "-bG");
         bool bare_width = !strncmp(arg, "-bW", 3) && arg[3];
         if (bare_width || git_bare || !strcmp(arg, "-b") || !strcmp(arg, "--bare")) {
-            if (explicit_context || scope || edge) goto done;
+            if (explicit_context || scope || edge || up_to) goto done;
             if (count) trailing = true;
             git |= git_bare;
             bare = true;
@@ -524,7 +536,7 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
         }
         if (preview) {
             if (count) trailing = true;
-            if (bare || explicit_context || scope || !positive(preview, &edge)) goto done;
+            if (bare || up_to || explicit_context || scope || !positive(preview, &edge)) goto done;
             context = 0;
             continue;
         }
@@ -540,10 +552,10 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
         if (value || body || locations || !strcmp(arg, "--json")) {
             if (count) trailing = true;
             if (value) {
-                if (bare || edge || scope || !context_size(value, &context)) goto done;
+                if (bare || up_to || edge || scope || !context_size(value, &context)) goto done;
                 explicit_context = true;
             } else if (body || locations) {
-                if (scope || bare || explicit_context || width || edge) goto done;
+                if (scope || bare || up_to || explicit_context || width || edge) goto done;
                 scope = body ? SCOPE_BODY : SCOPE_LOCATION;
             } else json = true;
             continue;
@@ -586,7 +598,7 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
         status = SOURCE_READ;
     } else {
         for (size_t i = 0; i < count; ++i)
-            if (!prepare_windows(&files[i], context) ||
+            if (!prepare_windows(&files[i], context, up_to) ||
                 (!files[i].tail && !preview_windows(&files[i], edge))) goto done;
     }
     if (git) {
