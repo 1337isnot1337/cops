@@ -362,6 +362,35 @@ class ContextOutput(unittest.TestCase):
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
 
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_closed_reader_preserves_ripgrep_search_status(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / 'small').write_text('target\n')
+            (root / 'large').write_text('target\n' * 20000)
+            read_fd, write_fd = os.pipe()
+            os.close(read_fd)
+
+            def run(cmd, query):
+                p = subprocess.run([cmd, *query], cwd=root, stdout=write_fd,
+                                   stderr=subprocess.PIPE, timeout=10)
+                return p.returncode, p.stderr
+
+            try:
+                for query in (['target', 'small'], ['-n', 'target', 'large'],
+                              ['missing', 'small'], ['target', 'absent', 'small']):
+                    self.assertEqual(run(BINARY, query), run('rg', query), query)
+            finally:
+                os.close(write_fd)
+
+    @unittest.skipUnless(pathlib.Path('/dev/full').exists(), 'requires /dev/full')
+    def test_output_errors_still_fail_with_an_unbounded_producer(self):
+        with open('/dev/full', 'wb') as full:
+            cmd = [BINARY, '--exec', 'yes', 'target']
+            result = subprocess.run(cmd, stdout=full, stderr=subprocess.PIPE, timeout=5)
+            self.assertEqual(result.returncode, 2)
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
     def test_file_matches_no_match_diagnostics_and_pipeline_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

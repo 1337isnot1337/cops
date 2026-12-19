@@ -77,8 +77,9 @@ static bool plain_match(struct row *r) {
     return r->path != 0;
 }
 
-/* In --paths, let rg observe a closed reader and return its own exit status. */
+/* Let rg observe a closed reader and return its own exit status. */
 static volatile sig_atomic_t closed_pipe;
+static bool running_child, write_failed;
 
 static void path_pipe_closed(int signo) {
     (void)signo;
@@ -86,7 +87,12 @@ static void path_pipe_closed(int signo) {
 }
 
 static void write_bytes(const char *p, size_t n) {
-    if (!closed_pipe && fwrite(p, 1, n, stdout) != n && !closed_pipe) exit(2);
+    if (!closed_pipe && fwrite(p, 1, n, stdout) != n && !closed_pipe) {
+        if (!running_child) exit(2);
+        /* Stop reading, close the pipe and reap the child before reporting the error. */
+        write_failed = true;
+        closed_pipe = 1;
+    }
 }
 
 static void literal(const char *p, size_t n) {
@@ -163,7 +169,7 @@ static int pack(FILE *input) {
     struct group g = {0};
     struct range_path previous = {0};
     bool only_matches = true;
-    while ((length = line_piece(input, data, sizeof(data), getc_unlocked(input)))) {
+    while (!closed_pipe && (length = line_piece(input, data, sizeof(data), getc_unlocked(input)))) {
         struct row row = {.data = data, .length = length};
         /* A final "file:17:" has no bytes to stand for its body in a range. */
         bool large = length == sizeof(data) && data[length - 1] != '\n';
@@ -185,7 +191,7 @@ static int pack(FILE *input) {
         if (!match && !join) {
             if (!gap) previous.length = 0;
             literal(data, length);
-            if (large) copy_line(input, getc_unlocked(input));
+            if (large && !closed_pipe) copy_line(input, getc_unlocked(input));
         } else {
             row.data = malloc(length);
             if (!row.data) {
@@ -199,7 +205,7 @@ static int pack(FILE *input) {
         }
     }
     flush(&g, only_matches, &previous);
-    return ferror(input) || fflush(stdout) ? 2 : 0;
+    return ferror(input) || (fflush(stdout) && !closed_pipe) ? 2 : 0;
 }
 
 /* Keep a dash on empty rows and before punctuation used by the format. */
@@ -637,6 +643,7 @@ int main(int argc, char **argv) {
     bool line_mode = !strcmp(mode, "---") || !strcmp(mode, "--pack-paths");
     bool blocks = !strcmp(mode, "----") || !strcmp(mode, "--blocks");
     bool listing = !strcmp(mode, "--ls");
+    bool explicit_cmd = !strcmp(mode, "--exec");
     if (listing && !run_ls && argc == first)
         return signal(SIGPIPE, path_pipe_closed) == SIG_ERR ? 2 : pack_ls(stdin);
     if (blocks && argc == first)
@@ -659,7 +666,7 @@ int main(int argc, char **argv) {
         cmd[2] = "--null";
         cmd[3] = "--color=never";
         memcpy(cmd + 4, argv + 2, ((size_t)argc - 1) * sizeof(*cmd));
-    } else if (listing || blocks || line_mode || !strcmp(mode, "--exec")) {
+    } else if (listing || blocks || line_mode || explicit_cmd) {
         if (argc <= first) return 2;
         cmd = argv + first;
     } else {
@@ -674,10 +681,11 @@ int main(int argc, char **argv) {
     if (paths) free(cmd);
     close(ends[1]);
     if (started) { close(ends[0]); return started; }
+    running_child = true;
     FILE *in = fdopen(ends[0], "r");
     int rc = 2;
     if (in) {
-        if ((!paths && !line_mode && !blocks && !listing) || signal(SIGPIPE, path_pipe_closed) != SIG_ERR) {
+        if (explicit_cmd || signal(SIGPIPE, path_pipe_closed) != SIG_ERR) {
             if (listing) rc = pack_ls(in);
             else if (blocks) rc = pack_blocks(in);
             else rc = paths || line_mode ? pack_paths(in, line_mode) : pack(in);
@@ -689,6 +697,6 @@ int main(int argc, char **argv) {
     }
     int status;
     while (waitpid(child, &status, 0) < 0) if (errno != EINTR) return 2;
-    if (rc) return rc;
+    if (rc || write_failed) return 2;
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
