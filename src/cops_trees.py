@@ -93,11 +93,42 @@ TYPES = set('''class_declaration abstract_class_declaration interface_declaratio
 
 def node_name(node):
     name = node.child_by_field_name('name')
+    if name and name.type == 'template_type':
+        name = name.child_by_field_name('name')
     if node.type == 'function_definition' and name is None:  # C pointers and function declarators
         name = node.child_by_field_name('declarator')
-        while name and name.child_by_field_name('declarator'):
-            name = name.child_by_field_name('declarator')
-    return name.text.decode().replace('::', '.') if name else ''
+        while name:
+            if name.type == 'operator_cast':
+                suffix = name.child_by_field_name('declarator')
+                while suffix and suffix.type != 'abstract_function_declarator':
+                    suffix = suffix.child_by_field_name('declarator')
+                if suffix:
+                    return ' '.join(name.text[:suffix.start_byte - name.start_byte].decode().split())
+                break
+            if name.type == 'reference_declarator' and name.named_child_count:
+                name = name.named_child(name.named_child_count - 1)
+            elif inner := name.child_by_field_name('declarator'):
+                name = inner
+            else:
+                break
+    if not name:
+        return ''
+    if name.type != 'qualified_identifier':
+        return name.text.decode().replace('::', '.')
+    # Use Box.method both inside Box<T> and in a separate Box<T>::method
+    # definition. The original template arguments remain in the signature.
+    parts = []
+    while name.type == 'qualified_identifier':
+        scope = name.child_by_field_name('scope')
+        leaf = name.child_by_field_name('name')
+        if not scope or not leaf:
+            break
+        if scope.type == 'template_type':
+            scope = scope.child_by_field_name('name') or scope
+        parts.append(scope.text.decode())
+        name = leaf
+    parts.append(name.text.decode())
+    return '.'.join(parts).replace('::', '.')
 
 
 def bounded_function(node, body):
@@ -110,8 +141,104 @@ def bounded_function(node, body):
     return first.type == '{' and last.type == '}' and not first.is_missing and not last.is_missing
 
 
+def recover_cpp_macros(data):
+    """Recover declaration syntax without expanding macros or changing byte offsets."""
+    import re
+
+    def blank(match):
+        return match[1] + b' ' * len(match[2])
+
+    def attribute(match):
+        word = match[3].lower()
+        if word in (b'noreturn', b'nodiscard'):
+            word = b'[[' + word + b']]'
+        return match[1] + word.ljust(len(match[2])) if len(word) <= len(match[2]) else match[0]
+
+    # Limit the guesses to declaration positions. Keep the type name even
+    # when it is uppercase, and never consume the final specifier.
+    data = re.sub(rb'(\b(?:class|struct)[ \t]+)((?:[A-Z_][A-Z0-9]*_[A-Z0-9_]+[ \t]+)+)'
+                  rb'(?=(?!final\b)[a-zA-Z_]\w*(?:\s+final\b|\s*[<:{]))', blank, data)
+    data = re.sub(rb'((?:\)|\bconst|\bnoexcept|\boverride|\bfinal)\s+)'
+                  rb'([A-Z_][A-Z0-9_]*_(?:NOEXCEPT|FINAL|OVERRIDE|ATTRIBUTE_[A-Z0-9_]+))(?=\s*[;{])', blank, data)
+    data = re.sub(rb'(?m)^([ \t]+)([A-Z_][A-Z0-9_]*_(?:DECLARE|DEFINE)_[A-Z0-9_]+)(?=[ \t]*\r?\n[ \t]*};)',
+                  blank, data)
+    data = re.sub(rb'(?m)^([ \t]*(?:(?:static|explicit|friend|virtual)[ \t]+)*)'
+                  rb'([A-Z_][A-Z0-9_]*_(CONSTEXPR|INLINE|NORETURN|NODISCARD)[0-9]*)(?=[ \t]+[A-Za-z_~])',
+                  attribute, data)
+    # A nullability annotation between a pointer and its declarator can
+    # otherwise become part of a qualified name, even across a newline.
+    data = re.sub(rb'(\*[ \t]+)([a-zA-Z_]\w*_(?i:nonnull|nullable))(?=\s+[a-zA-Z_])', blank, data)
+    if b'_BEGIN' not in data or b'_END' not in data:
+        return data
+    # Without preprocessing, a wrapper above "namespace detail {" can turn
+    # the entire namespace into a function named "namespace".
+    marker = re.compile(rb'(?m)^([A-Z_][A-Z0-9_]+)[ \t]*\r?$')
+    begin = re.compile(rb'_BEGIN(?=_|$)')
+    pending, paired = {}, set()
+    for match in marker.finditer(data):
+        word = match[1]
+        if pending.get(word):
+            paired.update((match.start(), pending[word].pop()))
+        elif begin.search(word):
+            pending.setdefault(begin.sub(b'_END', word, count=1), []).append(match.start())
+    if not paired:
+        return data
+    return marker.sub(lambda m: b' ' * len(m[0]) if m.start() in paired else m[0], data)
+
+
+def has_cpp_declaration(cpp, data):
+    # Macros can confuse both grammars. Require a real declaration here,
+    # not a keyword in a comment, string or ordinary C identifier.
+    import re
+    for match in re.finditer(rb'\b(?:class|namespace|template)\b|::', data):
+        token = cpp.descendant_for_byte_range(*match.span())
+        if not token or not token.parent:
+            continue
+        if token.type in ('class', 'namespace', 'template') and token.parent.type in (
+                'class_specifier', 'enum_specifier', 'namespace_definition', 'template_declaration'):
+            return True
+        if token.type == '::' and token.parent.type == 'qualified_identifier':
+            owner = token.parent
+            while owner.parent and owner.parent.type == 'qualified_identifier':
+                owner = owner.parent
+            if owner.parent and owner.parent.type == 'function_declarator':
+                return True
+    return False
+
+
+def source_root(lang, data):
+    if lang not in ('header', 'cpp'):
+        return tree_parser(lang).parse(data).root_node
+    c = None
+    if lang == 'header' and not any(word in data for word in (b'namespace', b'class', b'template', b'::')):
+        c = tree_parser('c').parse(data).root_node
+        if not c.has_error:
+            return c
+    try:
+        parser = tree_parser('cpp')
+    except ValueError:
+        if lang == 'header':
+            return c or tree_parser('c').parse(data).root_node
+        raise
+    cpp = parser.parse(data).root_node
+    # A .h file without C++ markers can only qualify via a clean parse.
+    # Don't run macro recovery or scan for declarations a second time.
+    if c is not None:
+        return c if cpp.has_error else cpp
+    clean = not cpp.has_error
+    if not clean:
+        repaired = recover_cpp_macros(data)
+        if repaired != data:
+            cpp = parser.parse(repaired).root_node
+    if lang == 'cpp' or has_cpp_declaration(cpp, data):
+        return cpp
+    # Only a clean parse of the unmodified bytes can break a tie by itself.
+    c = tree_parser('c').parse(data).root_node
+    return cpp if clean and c.has_error else c
+
+
 def tree_symbols(lang, data, *, allow_body_errors=False, needle=None):
-    root = tree_parser(lang).parse(data).root_node
+    root = source_root(lang, data)
     todo = [(root, '')]
     while todo:
         node, scope = todo.pop()

@@ -71,6 +71,20 @@ class NativeSymbols(unittest.TestCase):
                      ('29', '-a', 'Client.fetch'), ('29', 'fetch.inner')]:
             self.compare(*args, 'first.py')
 
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C and C++')
+    def test_header_cache_does_not_reuse_c_ranges_for_identical_bytes(self):
+        source = 'int keep(void) { return 1; }\ntemplate<class T>\nint fetch(T x) { return 1; }\n'
+        for path in ('lib.c', 'lib.h'):
+            (self.directory / path).write_text(source)
+        self.compare('28', '-l', 'lib.c')
+        code, out, _ = self.compare('29', '-r0', 'fetch', 'lib.h')
+        self.assertEqual(code, 0)
+        self.assertEqual(out, b'2-3\ntemplate<class T>\nint fetch(T x) { return 1; }\n')
+        self.compare('28', '-l', 'lib.h')
+        self.compare('28', '-l', 'lib.c')
+        if b'114' in subprocess.check_output([BINARY, '--native-ids']).splitlines():
+            self.compare('614', '-s', 'lib.h:3')
+
     def test_prefix_queries_share_the_index_but_keep_exact_names_distinct(self):
         self.main.write_text(self.code + 'def fetch_next(): pass\nfetch_later()\nunfetch_later()\n')
         for flags in [('29', '-r0', 'Client.f*'), ('529', '-a', 'fetch,fetch*,missing*'),

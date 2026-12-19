@@ -60,14 +60,15 @@ def named_spans(path, body, symbol):
                 if symbol in (name, node.name):
                     yield decorator_start(node, lines, body), node.end_lineno, symbol
     elif lang:
-        if lang in ('c', 'cpp'):
+        c_family = lang in ('c', 'cpp', 'header')
+        if c_family:
             # A simple call or prototype ending in ';' cannot define a body.
             # Leave comments, nested declarators and other syntax to the parser.
             simple = r'[ \t]*\([\w \t,.*&<>+\-]*\)[ \t]*;'
             if not re.search(r'\b' + re.escape(leaf) + r'\b(?!' + simple + ')', body):
                 return
         from cops_trees import tree_symbols
-        for node in tree_symbols(lang, body.encode(), needle=leaf.encode(), allow_body_errors=lang in ('c', 'cpp')):
+        for node in tree_symbols(lang, body.encode(), needle=leaf.encode(), allow_body_errors=c_family):
             if symbol in (node['name'], node['name'].rsplit('.', 1)[-1]) and not node.get('incomplete'):
                 start, end = node['start'], node['end']
                 yield start, end, f'{start}-{end}'

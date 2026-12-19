@@ -279,6 +279,8 @@ static struct parser_tag *parser_tag_for(const char *lang) {
 }
 
 static bool parser_key(hash_bytes_fn hash, unsigned char key[32], const char *lang) {
+    /* Match the two parser identities used for .h in cops_index.location. */
+    if (!strcmp(lang, "header")) return parser_key(hash, key, "c") && parser_key(hash, key, "cpp");
     struct parser_tag *tag = parser_tag_for(lang);
     if (!tag || (!tag->lang && !parser_identity(tag, lang))) return false;
     memcpy(tag->data, key, 32);

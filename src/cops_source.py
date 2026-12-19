@@ -7,7 +7,7 @@ OUTLINE_LIMIT, FOCUS_LIMIT, REF_LIMIT = 60, 6, 8
 
 LANGUAGES = {
     ext: language for language, extensions in {
-        'python': 'py pyi pyw', 'c': 'c h inc', 'cpp': 'cc cpp cxx hpp hxx hh',
+        'python': 'py pyi pyw', 'c': 'c inc', 'header': 'h', 'cpp': 'cc cpp cxx hpp hxx hh',
         'javascript': 'js jsx cjs mjs', 'typescript': 'ts cts mts', 'tsx': 'tsx',
         'java': 'java', 'go': 'go', 'rust': 'rs', 'c_sharp': 'cs', 'ruby': 'rb', 'bash': 'sh bash',
     }.items() for ext in extensions.split()

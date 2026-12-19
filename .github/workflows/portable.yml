@@ -84,4 +84,6 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_pytest_agent.py -k long_messages_group_before_truncation -k parametrized_failures -k shared_helper_callers
           make parsers
-          python -m unittest discover -s tests -p test_task_context.py -k related
+          python -m unittest discover -s tests -p test_task_context.py -k related -k cpp
+          python -m unittest discover -s tests -p test_source.py
+          python -m unittest discover -s tests -p test_native_symbols.py -k header_cache

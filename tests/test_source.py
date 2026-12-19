@@ -407,11 +407,74 @@ class NavigationTests(unittest.TestCase):
             self.assertEqual(result['symbols'], page['symbols'])
             self.assertEqual([e.split(':')[0] for e in result['errors']], ['other.ts', 'bad.py'])
 
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C and C++')
+    def test_inline_macro_and_commented_class_do_not_switch_c_headers(self):
+        code = '/* class Demo {}; */\nstatic LIB_INLINE void lock(int *p) { *p = 1; }\n'
+        for path in ('lock.c', 'lock.h'):
+            Path(path).write_text(code)
+        c, header = self.invoke('528', 'lock.c', 'lock.h')['symbols']
+        self.assertEqual(c['name'], 'lock')
+        self.assertEqual(header, dict(c, path='lock.h'))
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_cpp_declaration_names_exclude_templates_and_reference_parameters(self):
+        source = ('LIB_BEGIN_NAMESPACE\nnamespace detail {\n'
+                  'template <class T> struct Box;\n'
+                  'template <class T>\nstruct Box<\n    T*> {\n'
+                  '  T& get(\n      int i) { return rows[i]; }\n};\n}\nLIB_END_NAMESPACE\n')
+        for path in ('decl.h', 'decl.hpp'):
+            with self.subTest(path=path):
+                Path(path).write_text(source)
+                symbols = self.invoke('528', '-l', path)['symbols']
+                self.assertIn('detail.Box.get', [row['name'] for row in symbols])
+                self.assertFalse(any('\n' in row['name'] for row in symbols))
+                row, = self.invoke('529', '-r0', 'detail.Box.get', path)['definitions']
+                self.assertEqual((row['start'], row['end'], row['source']),
+                                 (7, 8, '  T& get(\n      int i) { return rows[i]; }'))
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_cpp_header_with_only_out_of_class_definitions(self):
+        declaration = 'LIB_INLINE void lib::Box::reset() { clear(); }'
+        pointer = 'inline lib::Item* api_nonnull\nlib::Box::first() { return items; }'
+        Path('ops.h').write_text('LIB_NAMESPACE_BEGIN\n' + declaration + '\n' + pointer + '\nLIB_NAMESPACE_END\n')
+        row, second = self.invoke('529', '-r0', 'lib.Box.reset,lib.Box.first', 'ops.h')['definitions']
+        self.assertEqual((row['start'], row['end'], row['source']), (2, 2, declaration))
+        self.assertEqual((second['start'], second['end'], second['source']), (3, 4, pointer))
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_template_owner_is_searchable_outside_the_class(self):
+        source = 'template<typename T>\nvoid lib::Box<T>::reset() { clear(); }'
+        Path('ops.hpp').write_text(source + '\n')
+        row, = self.invoke('529', '-r0', 'lib.Box.reset', 'ops.hpp')['definitions']
+        self.assertEqual((row['name'], row['source']), ('lib.Box.reset', source))
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_annotated_class_keeps_method_positions_and_original_spelling(self):
+        method = ('  static Node* API_NONNULL\n'
+                  '  first() API_ATTRIBUTE_BOUND { return item; }\n')
+        text = ('class API_EXPORT API_WARN_UNUSED Table final {\n public:\n' + method +
+                '  bool empty() const API_NOEXCEPT { return !item; }\n'
+                '  API_DECLARE_MEMBERS\n};\ninline int after() { return 1; }\n')
+        Path('table.h').write_bytes(text.replace('\n', '\r\n').encode())
+        rows = self.invoke('529', '-r0', 'Table.first,Table.empty,after', 'table.h')['definitions']
+        self.assertEqual([(r['name'], r['start'], r['end']) for r in rows],
+                         [('Table.first', 3, 4), ('Table.empty', 5, 5), ('after', 8, 8)])
+        self.assertEqual(rows[0]['source'], method.replace('\n', '\r\n').removesuffix('\n'))
+        self.assertFalse(any(r.get('incomplete') for r in rows))
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_conversion_operator_name_excludes_qualifiers_and_parameters(self):
+        Path('flag.hpp').write_text('class Flag {\n operator bool()\n const { return value; }\n};\n')
+        rows = self.invoke('528', '-l', 'flag.hpp')['symbols']
+        self.assertEqual([r['name'] for r in rows], ['Flag', 'Flag.operator bool'])
+
     @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for non-Python syntax trees')
     def test_syntax_tree_ranges_cover_complete_bodies_and_scopes(self):
         cases = [
             ('a.c', 'pick', 'static const char *pick(void) {\n    return "}";\n}', 1, 3),
             ('a.cpp', 'Box.pick', 'struct Box {\n int pick() {\n   return 2;\n }\n};', 2, 4),
+            ('inline.h', 'Box.pick', 'struct Box {\n int pick() const {\n   return 2;\n }\n};', 2, 4),
+            ('types.h', 'pick', 'static int pick(int class) {\n return class;\n}', 1, 3),
             ('a.go', 'Box.Pick', 'package hello\nfunc (b *Box) Pick() int {\n  return 2\n}', 2, 4),
             ('a.rs', 'Box.pick', 'impl Box {\n pub fn pick(&self) -> i32 {\n  2\n }\n}', 2, 4),
             ('a.js', 'pick', 'export const pick = x => {\n  return x + 1;\n};', 1, 3),

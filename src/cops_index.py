@@ -16,7 +16,7 @@ COMPACT_LIMIT = 98304
 COMPACT_ROWS = 4096
 COMPACT_MIN = 16384
 HEADER_LIMIT = 64
-DIRECTORY = 'cops-spans-v5-' + str(sys.implementation.cache_tag)
+DIRECTORY = 'cops-spans-v6-' + str(sys.implementation.cache_tag)
 PARSER_CORE = 'tree_sitter/_binding' + extension_suffixes()[0]
 
 
@@ -86,8 +86,12 @@ def location(data, lang='python', batch=None):
     try:
         key = sha256(data).digest()
         if lang != 'python':
-            tag = batch.parser(lang) if batch else parser_identity(lang)
-            key = sha256(key + tag).digest()
+            # A .h lookup depends on both grammars, even if a .c file
+            # with the same bytes already has a cached result.
+            grammars = ('c', 'cpp') if lang == 'header' else (lang,)
+            for grammar in grammars:
+                tag = batch.parser(grammar) if batch else parser_identity(grammar)
+                key = sha256(key + tag).digest()
         path = os.path.join(directory, key[:1].hex())
         return path, key, batch.current(path) if batch else read_slot(path), batch
     except OSError:

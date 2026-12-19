@@ -446,6 +446,25 @@ class BriefTests(unittest.TestCase):
         self.assertIn('void Writer::writeChunk(int x) { store(x); }', out)
         self.assertNotIn('read(x)', out)
 
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_cpp_header_with_an_unrelated_macro_error(self):
+        path = self.root / 'src/detail.h'
+        method = '  auto size() const -> int {\n    return count;\n  }\n'
+        path.write_text('template<class T>\nclass Box {\n' + method + '};\nMACRO(type, name) { ??? }\n')
+        self.cmd('git', 'add', 'src/detail.h')
+        path.write_text('private working edit\n')
+        out = self.cmd(sys.executable, ROOT / 'cops.py', '52', '-xr', 'Box::size')
+        self.assertIn('@@ src/detail.h (selected lines, partial)\nL3-5\n' + method, out)
+        self.assertNotIn('MACRO', out)
+
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
+    def test_cpp_annotation_recovery_keeps_the_original_declaration(self):
+        method = '  static DEMO_CONSTEXPR20 void reset() {\n    clear();\n  }\n'
+        (self.root / 'src/ops.h').write_text('class Box {\n' + method + '};\n')
+        self.cmd('git', 'add', 'src/ops.h')
+        out = self.cmd(sys.executable, ROOT / 'cops.py', '52', '-xr', 'Box::reset')
+        self.assertIn('L2-4\n' + method, out)
+
     def test_ambiguous_methods_in_one_file_and_long_candidate_lists(self):
         body = ''.join(f'class {name}:\n    def save_batch(self): pass\n' for name in ('One', 'Two'))
         (self.root / 'src/common.py').write_text(body)

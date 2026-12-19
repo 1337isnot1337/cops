@@ -317,6 +317,10 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 ### Declarations and references
 
+For a C++ method in a header, try [`29 -r0 format_int.size include/fmt/format.h`](../benchmarks/command-previews.md#method-ranges-in-header-files). In `.h` files, the optional parsers look for a C++ class, namespace, template or out-of-class method. They also use C++ when it parses the original bytes cleanly and C fails. Otherwise the file stays in C. The language of `.c` and `.cpp` files still follows the extension.
+
+Use `Box.get` for a method of `Box<T>`. Multiple specializations can share that name. Check the signatures with `29 -sr0 Box.get PATH` before choosing one. If C++ parsing fails, cops can retry with spaces or keywords in place of some declaration macros. It reads the original bytes for signatures and bodies. It never runs a preprocessor, so a macro that generates a method can still hide it.
+
 - Append `=` to read a Python assignment at module level. [`29 -r0 __all__=,get src`](../benchmarks/command-previews.md#python-exports-and-functions) asks for the export list and the function without importing the package. Use one simple name per assignment, such as `LIMIT = 5` or `LIMIT: int = 5`. This returns the source of direct assignments. It skips unpacking, chained targets, conditional blocks, class attributes, local variables and later mutations such as `__all__ += names`. A bare name or prefix still selects ordinary definitions.
 - `29 -e 'raise|return' read,write src/io.py` matches a Python regular expression against each physical line of the named definitions. Text keeps the original line numbers. A header with no rows means the definition was found with no hits. Use `-le PATTERN` for line numbers only or `-C2 -e PATTERN` to merge nearby matches with context inside the declaration. `529` reports `matches`, `lines` or `blocks` respectively. Explicit reference flags, counts, signatures and diffs cannot be combined with this search.
 - `29 -d NAME OLD NEW` compares a single definition. For a staged edit use `29 -Gd Client.read HEAD:src/io.py :src/io.py`. Text shows file coordinates and up to six changed hunks. `-n` changes the hunk limit, `529` returns structured changes and `--save` keeps every hunk. An unchanged definition succeeds. Missing definitions return 1. Ambiguous or incomplete matches and definitions over 4,096 lines return 2.
@@ -337,7 +341,7 @@ The local `27`, `28`, `29`, `10 -S`, `51 -S` and `114 -s` or `-l` readers can re
 
 If a whole document is too large for one entry, the index can keep complete matches for one `27` name, one `28 -m` filter, one `29 -r0` name or up to 64 exact line ranges for a scope query. For large Python files, a compact entry can also cover all names and line ranges for up to 4,096 declarations, so changing the query can reuse the same parse. It stores distances between declarations and can recover names from the verified source. Requests that need uncached signatures still use the parser.
 
-The index uses up to 256 files of 8 KiB each under `$XDG_RUNTIME_DIR`, in a directory named for the index format and Python implementation, such as `cops-spans-v5-cpython-314`. If the runtime directory is missing, shared or unsafe, the reader parses directly.
+The index uses up to 256 files of 8 KiB each under `$XDG_RUNTIME_DIR`, in a directory named for the index format and Python implementation, such as `cops-spans-v6-cpython-314`. If the runtime directory is missing, shared or unsafe, the reader parses directly.
 
 Set `COPS_SOURCE_CACHE=0` to disable reads and writes. Removing the index only makes the next lookup cold.
 
