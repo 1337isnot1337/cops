@@ -22,7 +22,7 @@ def token_weights(value):
 
 
 def add_tokens(commands):
-    p = commands.add_parser('tokens', help='Codex/Claude totals',
+    p = commands.add_parser('tokens', help='Codex/Claude/Gemini totals',
                             usage='%(prog)s [-dp] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
     p.add_argument('-p', '--paired', action='store_true',
                    help='pair files in order across :: and count how often usage fell')
@@ -35,7 +35,7 @@ def add_tokens(commands):
     p.add_argument('-m', '--min-saved', type=page_number, metavar='PERCENT',
                    help='exit 1 below this saving in total tokens, -w units or --usd (whole percent from 0 to 100)')
     p.add_argument('files', nargs='+', metavar='FILE',
-                   help='JSONL logs or Claude CLI results, optionally gzipped. Use - for stdin, :: between groups')
+                   help='JSONL or Claude/Gemini CLI JSON, optionally gzipped. Use - for stdin, :: between groups')
     output_flags(p)
     p.set_defaults(handler=tokens)
 
@@ -47,12 +47,15 @@ def unique(pairs):
     return record
 
 
+def token_count(n):
+    if type(n) is not int or not 0 <= n < 2**63:
+        raise ValueError
+    return n
+
+
 def usage(data, claude=False):
     def count(key):
-        n = data[key]
-        if type(n) is not int or not 0 <= n < 2**63:
-            raise ValueError
-        return n
+        return token_count(data[key])
 
     incoming, outgoing = count('input_tokens'), count('output_tokens')
     writes = 0
@@ -69,6 +72,34 @@ def usage(data, claude=False):
     if 'total_tokens' in data and count('total_tokens') != incoming + outgoing:
         raise ValueError
     return incoming, cached, outgoing, writes
+
+
+def gemini_log(row, rows, seen):
+    # Gemini CLI's full JSON report includes per-role copies of the model
+    # counters. Only the per-model totals partition the session.
+    session = row['session_id']
+    key = 'gemini-cli', session
+    if not isinstance(session, str) or not session.strip() or key in seen or next(rows, None) is not None:
+        raise ValueError
+    seen.add(key)
+    stats = row['stats']
+    counts = Counter(calls=token_count(stats['tools']['totalCalls']))
+    incoming = cached = outgoing = 0
+    for model in stats['models'].values():
+        t = model['tokens']
+        prompt, read, plain, answer, thoughts, tool, total = (
+            token_count(t[k]) for k in ('prompt', 'cached', 'input', 'candidates', 'thoughts', 'tool', 'total'))
+        if plain + read != prompt or prompt + tool + answer + thoughts != total:
+            raise ValueError
+        incoming += prompt + tool
+        cached += read
+        outgoing += answer + thoughts
+        counts['thoughts'] += thoughts
+        counts['tool_input'] += tool
+    if not incoming + outgoing:
+        raise ValueError
+    incomplete = 'error' in row or not isinstance(row.get('response'), str)
+    return 'gemini-cli', (incoming, cached, outgoing, 0), incomplete, counts
 
 
 def claude_counters(models):
@@ -129,9 +160,9 @@ def check_claude_overlap(row, cli, seen):
 
 
 def log_rows(stream, number):
-    """Claude's verbose JSON wraps the events for one invocation in an array."""
+    """Read JSONL or a pretty-printed Claude array or Gemini object."""
     for line, raw in enumerate(iter(lambda: stream.readline(MAX_JSON_BYTES + 1), b''), 1):
-        if raw.strip() == b'[':
+        if raw.strip() in (b'[', b'{'):
             raw += stream.read(MAX_JSON_BYTES + 1 - len(raw))
         if len(raw) > MAX_JSON_BYTES:
             raise CopsError(f'input {number}, line {line}: exceeds 32 MiB')
@@ -377,9 +408,13 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
     for i, (line, row) in enumerate(rows):
         try:
             if i == 0 and isinstance(row, dict) and 'type' not in row:
+                if 'stats' in row:
+                    return gemini_log(row, rows, seen)
                 from itertools import chain
                 return app_log(chain([(line, row)], rows), number, seen, detail)
             kind = row['type']
+            if i == 0 and kind == 'init' and 'model' in row and 'session_id' in row:
+                raise CopsError(f'input {number}: use Gemini CLI -o json for thought and tool token counts')
             if kind == 'thread.started':
                 if waiting or active or mode not in (None, 'codex-exec'):
                     raise ValueError
@@ -587,6 +622,8 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
             recorded = counts['commands_with_text']
             ids = {key: n for key, n in counts.items() if key.isdecimal()}
             result.update(commands_with_text=recorded, numeric_commands=ids if recorded else None)
+        if mode == 'gemini-cli':
+            result.update(thought_tokens=counts['thoughts'], tool_input_tokens=counts['tool_input'])
         if mode in ('codex-exec', 'codex-app'):
             result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
         if breakdown and mode in ('codex-session', 'codex-app'):
@@ -626,6 +663,8 @@ def details(*rows):
             f"{counts('tool_calls')} {label}")
     if missing:
         line += f" {counts('result_only_runs')} result-only"
+    if any('thought_tokens' in row for row in rows):
+        line += f" {counts('tool_input_tokens')} tool input {counts('thought_tokens')} thoughts"
     if any('command_executions' in row for row in rows):
         line += f" {counts('command_executions')} commands {counts('file_change_items')} edit items"
     if any('usage_updates' in row for row in rows):

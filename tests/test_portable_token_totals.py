@@ -41,6 +41,14 @@ def claude_result(key, generated, cost):
                 modelUsage={'model': model}, total_cost_usd=cost)
 
 
+def gemini_result(session, **overrides):
+    tokens = dict(input=38, prompt=110, cached=72, candidates=6, thoughts=8, tool=3, total=127)
+    tokens.update(overrides)
+    model = dict(tokens=tokens, roles={'primary': dict(tokens=tokens)})
+    return dict(session_id=session, response='TRANSCRIPT_CANARY_72a4',
+                stats=dict(models={'TRANSCRIPT_CANARY_72a4': model}, tools=dict(totalCalls=2)))
+
+
 class TokenTotalsTests(unittest.TestCase):
     def setUp(self):
         self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -57,6 +65,39 @@ class TokenTotalsTests(unittest.TestCase):
         else:
             self.assertFalse(proc.stderr)
         return proc.stdout.decode().splitlines()
+
+    def test_gemini_counts_each_model_once_and_prices_thoughts_as_output(self):
+        report = gemini_result('TRANSCRIPT_CANARY_72a4')
+        report['stats']['models']['second'] = dict(tokens=dict(
+            input=40, prompt=50, cached=10, candidates=7, thoughts=0, tool=0, total=57))
+        (self.path / 'full.gz').write_bytes(gzip.compress(json.dumps(report, indent=2).encode()))
+        self.assertEqual(self.invoke('56', '-d', 'full.gz'),
+                         ['163 in 82 cached 21 out 184 total 102 without cache',
+                          '81 plain 82 read 0 write 21 out 2 tool calls 3 tool input 8 thoughts'])
+        out = json.loads(self.invoke('556', '-dp', '-w.05,5', 'full.gz', '::', '-',
+                                     data=events(gemini_result('other')))[0])
+        before = out['before']
+        self.assertEqual(before['format'], 'gemini-cli')
+        self.assertEqual(before['tool_input_tokens'], 3)
+        self.assertEqual(before['thought_tokens'], 8)
+        self.assertEqual(before['weighted_tokens'], 190.1)
+        self.assertEqual(out['pairs']['weighted_tokens']['lower'], 1)
+
+    def test_gemini_rejects_overlaps_inconsistent_counters_and_incomplete_comparisons(self):
+        good = gemini_result('a')
+        (self.path / 'a').write_bytes(events(good))
+        self.invoke('56', 'a', '::', '-', data=events(good), error=True)
+        self.invoke('56', '-', data=events(good, gemini_result('b')), error=True)
+        for change in (dict(total=120), dict(input=39), dict(cached=111), dict(candidates=True),
+                       dict(tool=-1), dict(thoughts=2**63)):
+            self.invoke('56', '-', data=events(gemini_result('b', **change)), error=True)
+        failed = dict(gemini_result('b'), error={'message': 'TRANSCRIPT_CANARY_72a4'})
+        self.assertIn('incomplete 1', self.invoke('56', '-', data=events(failed))[0])
+        self.invoke('56', 'a', '::', '-', data=events(failed), error=True)
+        self.invoke('56', '--usd', 'a', error=True)
+        stream = events(dict(type='init', session_id='b', model='TRANSCRIPT_CANARY_72a4'),
+                        dict(type='result', status='success', stats=dict(total_tokens=127)))
+        self.invoke('56', '-', data=stream, error=True)
 
     def test_complete_turns_include_all_supplementary_runs(self):
         (self.path / 'one.gz').write_bytes(gzip.compress(turn() + turn()))
