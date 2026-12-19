@@ -66,6 +66,60 @@ class NativeVerifyTests(unittest.TestCase):
         empty = self.invoke('-k', '/bin/true')
         self.assertEqual(gzip.decompress(Path(os.fsdecode(empty.stdout.splitlines()[-1])).read_bytes()), b'')
 
+    def test_edge_previews_run_once_and_keep_lossy_success(self):
+        for options, data, status, shown, save in [
+            (['-p'], b'one\r\ntwo\n', 0, b'one\ntwo\n', False),
+            (['--peek'], b'\n\nthree\r', 0, b'\n\nthree\n', True),
+            (['-e1'], b'a\nb\nc\nd\n', 0, b'a\n... 2 more\nd\n', True),
+            (['-ke1'], b'\xef\xbf\xbd\n', 0, b'\xef\xbf\xbd\n', True),
+            (['--edges=2'], b'\xef\xbf\xbd\n', 0, b'\xef\xbf\xbd\n', False),
+            (['--edges', '2'], b'\xf0\x9f\n\xff\n', 0, b'\xef\xbf\xbd\n\xef\xbf\xbd\n', True),
+            (['-p'], b'bad\0input\n', 7, b'bad\0input\n', True),
+            (['-p'], b'a\n' + '字'.encode() * 90000 + b'\nz', 0, ('a\n' + '字' * 160 + '…\nz\n').encode(), True),
+        ]:
+            with self.subTest(flags=options, size=len(data)):
+                (self.root / 'data').write_bytes(data)
+                script = 'echo once >> ran; /bin/cat data; exit "$1"'
+                result = self.invoke(*options, '/bin/sh', '-c', script, 'check', str(status), '--json', status=status)
+                self.assertEqual((self.root / 'ran').read_bytes(), b'once\n')
+                (self.root / 'ran').unlink()
+                output = result.stdout
+                if save:
+                    output, path, _ = output.rsplit(b'\n', 2)
+                    output += b'\n'
+                    self.assertEqual(gzip.decompress(Path(os.fsdecode(path)).read_bytes()), data)
+                self.assertEqual(output, (b'exit 7\n' if status else b'ok\n') + shown)
+
+    def test_edge_reads_from_pipe_files_and_gzip_without_python(self):
+        data = b'a\r\n\n' + b'padding\n' * 32768 + b'\xf0\x9f\r\n' + '🍊😀x'.encode()
+        (self.root / 'text').write_bytes(data)
+        (self.root / 'text.gz').write_bytes(gzip.compress(data))
+        for args in (['-n2', '-t2', '-W2'], ['--head=0', '--tail', '1'], ['-n1', '-t0'], ['-n0', '-t0']):
+            for paths in ([], ['text'], ['text.gz'], ['text', 'text.gz']):
+                with self.subTest(args=args, paths=paths):
+                    options = dict(cwd=self.root, env=self.env, capture_output=True, input=data, timeout=15)
+                    cmd = ['119', *args, *paths]
+                    native = subprocess.run([BINARY, *cmd], **options)
+                    portable = subprocess.run([sys.executable, '-BS', ROOT / 'cops.py', *cmd], **options)
+                    self.assertEqual(portable.returncode, 0, portable.stderr)
+                    self.assertEqual((native.returncode, native.stdout, native.stderr), (0, portable.stdout, b''))
+
+    def test_edge_preview_counts_past_nul_and_preserves_the_rest(self):
+        self.env['COPS_TEXT_GZIP'] = '1'
+        row = b'\0' + 'π'.encode() + b'\xff' * 50
+        data = (row + b'\n') * 32
+        result = subprocess.run([BINARY, '119', '-n16', '-t16'], cwd=self.root, env=self.env,
+                                input=data, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.decode()), 6000)
+        expected = b'\n'.join([row.decode('utf-8', 'surrogateescape').encode('utf-8', 'backslashreplace')] * 32)
+        prefix, footer = result.stdout.split(b'\n[Rendered output: ')
+        self.assertTrue(footer.startswith(f'{len(expected.decode())} characters.'.encode()))
+        path = Path(os.fsdecode(footer.split(b'\nFull text: ')[1].rstrip(b'\n')))
+        self.assertEqual(gzip.decompress(path.read_bytes()), expected)
+        offset = int(footer.split(b'tail -c+')[1].split(b']')[0])
+        self.assertEqual(prefix, expected[:offset - 1])
+
     def test_failure_matches_portable_and_keeps_output_bytes(self):
         child = ("import os; open('ran','x').close(); "
                  "os.write(1,open('data','rb').read()); os.write(2,b'stderr\\n'); raise SystemExit(19)")
@@ -121,7 +175,7 @@ class NativeVerifyTests(unittest.TestCase):
     def test_output_failure_does_not_repeat_command(self):
         (self.root / 'state').touch()
         self.env['PATH'] = os.environ['PATH']
-        for options, code in [([], 7), (['-kn1'], 0)]:
+        for options, code in [([], 7), (['-kn1'], 0), (['-p'], 7)]:
             with self.subTest(options=options):
                 script = 'echo 1 >> ran; echo broken; exit "$1"'
                 result = self.invoke(*options, '/bin/sh', '-c', script, 'check', str(code), status=2)

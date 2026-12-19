@@ -584,6 +584,7 @@ static char *small_text(const char *path, size_t limit) {
 #include "capture.inc"
 #include "gzip.inc"
 #include "render.inc"
+#include "edges.inc"
 #ifdef COPS_ZLIB
 #include "verify.inc"
 #endif
@@ -1100,6 +1101,8 @@ static handler implementation(int id) {
     case 37:
     case 38:
         return git_scalar;
+    case 119:
+        return peek;
     case 120:
     case 121:
         return fs_scan;

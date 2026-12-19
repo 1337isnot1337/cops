@@ -487,7 +487,9 @@ For several questions in one shell call, preview only the noisy operation. For e
 
 Local `.gz` logs work with `11` (lines), `19` (anchor), `20` and `25` (Python tracebacks), `24` (fold repeated lines), `114` (text ranges) and `119` (preview). Line numbers refer to the decompressed content. A tail scans the entire compressed stream. A short range can finish before the reader reaches a damaged trailer, so use `gzip -t LOG.gz` to check integrity.
 
-On Linux with zlib, the [native reader](../benchmarks/command-previews.md#reading-a-saved-check-log) handles common `11`, `19`, `20`, `24`, `25` and `114` reads on single-member logs up to 4 MiB both compressed and expanded. It checks the member before reading lines. Larger logs, concatenated streams and unsupported options use the portable reader.
+On Linux with zlib, the [native reader](../benchmarks/command-previews.md#reading-a-saved-check-log) handles common `11`, `19`, `20`, `24`, `25`, `114` and `119` reads on single-member logs up to 4 MiB both compressed and expanded. It checks the member before reading lines. Larger logs, concatenated streams and unsupported options use the portable reader.
+
+The [C preview](../benchmarks/command-previews.md#previewing-both-ends-in-c) handles `119` on regular files and pipes for up to 32 lines total and up to 160 characters per line. With zlib it also handles `53 -p` and `53 -e N` for up to 16 lines per end. Larger requests still work through the portable reader.
 
 ## Compact feedback for ordinary pytest commands
 

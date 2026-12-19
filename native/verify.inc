@@ -3,6 +3,7 @@
 struct verify_check {
     int fd;
     struct gzip_writer gzip;
+    struct edge_rows *edges;
     bool failed, clipped, found, compiled, pending, paired, explicit_tail;
     regex_t location;
     char tail[4097], line[4097], header[4097];
@@ -75,6 +76,10 @@ static bool verify_diagnostic(struct verify_check *s) {
 static void verify_chunk(void *context, const char *data, size_t size) {
     struct verify_check *s = context;
     if (!s->failed && !write_block(&s->gzip, s->fd, data, size)) s->failed = true;
+    if (s->edges) {
+        edge_feed(s->edges, data, size);
+        return;
+    }
     size_t take = size < 4096 ? size : 4096;
     size_t keep = s->kept < 4096 - take ? s->kept : 4096 - take;
     if (keep < s->kept || take < size) s->clipped = true;
@@ -118,13 +123,7 @@ static void verify_preview(struct verify_check *s, struct output *out, long limi
         const unsigned char *start = p;
         unsigned c = path_point(&p);
         if (c >= 0xdc80 && c <= 0xdcff) {
-            unsigned a = *start;
-            if (a >= 0xe0 && a <= 0xf4 && (*p & 0xc0) == 0x80 &&
-                !(a == 0xe0 && *p < 0xa0) && !(a == 0xed && *p >= 0xa0) &&
-                !(a == 0xf0 && *p < 0x90) && !(a == 0xf4 && *p >= 0x90)) {
-                ++p;
-                if (a >= 0xf0 && (*p & 0xc0) == 0x80) ++p;
-            }
+            p = replacement_end(start);
             memcpy(end, "\xef\xbf\xbd", 3);
             end += 3;
         } else if ((c >= 10 && c <= 13) || (c >= 28 && c <= 30) || c == 0x85 || c == 0x2028 || c == 0x2029) {
@@ -194,11 +193,19 @@ static bool verify_save(int spool, struct output *out) {
     return ok;
 }
 
+static const char *verify_count(int argc, char **argv, int *index, char flag, const char *name, bool *keep) {
+    const char *arg = argv[*index];
+    const char *joined = flag == 'e' ? "-ke" : "-kn";
+    if (strncmp(arg, joined, 3)) return numeric_option(argc, argv, index, flag, name);
+    *keep = true;
+    return arg[3] && arg[3] != '=' ? arg + 3 : numeric_option(argc, argv, index, 0, joined);
+}
+
 static int verify_run(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     if (json || !argc) return DEFER;
     bool keep = false;
-    long tail = -1;
+    long tail = -1, edges = 0;
     int i = 0;
     /* Everything after the first operand belongs to the child, even --json. */
     for (; i < argc && argv[i][0] == '-'; ++i) {
@@ -208,16 +215,24 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
             keep = true;
             continue;
         }
-        const char *value = numeric_option(argc, argv, &i, 'n', "--tail");
-        if (!value && !strncmp(arg, "-kn", 3)) {
-            keep = true;
-            value = arg[3] && arg[3] != '=' ? arg + 3 : numeric_option(argc, argv, &i, 0, "-kn");
+        if (edges) return DEFER;
+        bool keep_peek = !strcmp(arg, "-kp") || !strcmp(arg, "-pk");
+        if (keep_peek || !strcmp(arg, "-p") || !strcmp(arg, "--peek")) {
+            keep |= keep_peek;
+            edges = 3;
+            continue;
         }
+        const char *value = verify_count(argc, argv, &i, 'e', "--edges", &keep);
+        if (value) {
+            if (!positive(value, &edges) || edges > EDGE_LINES / 2) return DEFER;
+            continue;
+        }
+        value = verify_count(argc, argv, &i, 'n', "--tail", &keep);
         if (!value) return DEFER;
         if (!strcmp(value, "0")) tail = 0;
         else if (!positive(value, &tail)) return DEFER;
     }
-    if (i == argc) return DEFER;
+    if (i == argc || (edges && tail >= 0)) return DEFER;
     argv += i;
     const char *state = getenv("XDG_STATE_HOME");
     if (!state) state = getenv("HOME");
@@ -225,6 +240,13 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
     int in = capture_fd(open("/dev/null", O_RDONLY | O_CLOEXEC));
     if (in < 0) return DEFER;
     struct verify_check s = {.fd = capture_file(), .gzip.enabled = true, .explicit_tail = tail >= 0};
+    struct edge_rows view;
+    if (edges) {
+        view.head = view.tail = edges;
+        view.width = EDGE_WIDTH;
+        view.used = view.total = 0;
+        s.edges = &view;
+    }
     if (s.fd < 0 || !gzip_begin(&s.gzip, s.fd)) {
         if (s.fd >= 0) close(s.fd);
         close(in);
@@ -249,8 +271,9 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
         if (status) append(out, "exit %d\n", status);
         else append(out, "ok\n");
         if (tail < 0) tail = status ? 8 : 0;
-        if (s.kept && tail) verify_preview(&s, out, tail);
-        if (keep || (status && s.kept)) ok = verify_save(s.fd, out);
+        if (edges) keep |= edge_print(&view, out, true);
+        else if (s.kept && tail) verify_preview(&s, out, tail);
+        if (keep || (status && (edges ? view.total : s.kept))) ok = verify_save(s.fd, out);
     }
     close(s.fd);
     if (!ok) {

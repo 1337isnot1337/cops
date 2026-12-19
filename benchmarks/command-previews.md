@@ -378,6 +378,20 @@ check([1])
 
 This measures startup and reading a small log. It excludes the original check and any agent calls.
 
+## Previewing both ends in C
+
+We timed fresh processes on one Linux laptop. Each number is the median in milliseconds over 17 runs per build after two warmups. We alternated which build ran first, allowed Python to cache bytecode and sent stdout to `/dev/null`. We compared the replies and decompressed the saved check log separately.
+
+| Command | [38de3d3](https://github.com/1337isnot1337/cops/tree/38de3d36e21c68e9ea86b8c2d65e4d1d4b32e594) | C preview |
+| --- | ---: | ---: |
+| `119 short.txt` | 27.96 | 0.84 |
+| `119 long.txt` | 28.44 | 1.43 |
+| `119 long.txt.gz` | 32.74 | 3.80 |
+| `53 -p /bin/cat long.txt` | 50.99 | 9.63 |
+| `53 /bin/true` | 1.31 | 1.32 |
+
+The short file contained `first` and `last` on separate lines. To reproduce the 1 MiB case, run `awk 'BEGIN {for (i=1;i<=65536;i++) printf "line %010d\n",i}' > long.txt` and `gzip -n -1 -c long.txt > long.txt.gz`. The `53 -p` measurement includes starting `cat` and saving the full log. The last row checks a command that already ran in C. These timings measure local commands only.
+
 ## Counting tokens in saved runs
 
 For the [ten paired coding runs](workloads.md#complete-workflow-comparison), the published counters cover 22 attempts. We put the counters back into minimal Codex start and completion events. `56 before :: after` reproduced the four totals and reported the percentage changes. The command and its reply cost 28 tokens in both encodings. A jq loop that printed the totals alone cost 64. Its reply was shorter, with 15 tokens against 24. The COPS command took four tokens to write, against 49 for the loop.

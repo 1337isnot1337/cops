@@ -153,9 +153,17 @@ static bool render_preview(struct output *out) {
     char *data = out->large;
     size_t trim = out->verbatim ? 0 : 1;
     if (trim && (!out->size || data[out->size - 1] != '\n')) return false;
-    bool plain = ascii_bytes(data, out->size);
-    if (!plain && !valid_utf8(data)) return false;
-    size_t length = plain ? out->size : render_chars(data);
+    size_t length = out->size;
+    if (!ascii_bytes(data, out->size)) {
+        /* A sampled log may contain NULs before the rest of its text. */
+        const unsigned char *p = (const unsigned char *)data, *end = p + out->size;
+        length = 0;
+        while (p < end) {
+            unsigned c = path_point(&p);
+            if (c >= 0xdc80 && c <= 0xdcff) return false;
+            ++length;
+        }
+    }
     if (length <= TEXT_LIMIT) return true;
     struct render_file file = {.chars = length - trim};
     if (!render_open(&file, false)) return false;
