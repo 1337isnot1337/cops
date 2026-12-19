@@ -158,6 +158,10 @@ class VerifyTests(unittest.TestCase):
                      "src/my app.cpp:17: undefined reference to `open_db()'",
                      'ld.lld: error: undefined symbol: parse(int)',
                      'ld.lld: error: duplicate symbol: parse(int)',
+                     '/usr/bin/ld.bfd: cannot find -lwidgets: No such file or directory',
+                     'ld: cannot find -l:libwidgets.so',
+                     '/usr/bin/ld.gold: error: cannot find libwidgets.so',
+                     'ld.lld-20: error: unable to find library -lwidgets',
                      'test/round trip.cc:71: Failure',
                      'demo.c:(.text+0x1): multiple definition of main',
                      'main.go:3:13: undefined: noStart', 'pkg/cli.go:14:8: cannot use nil as int',
@@ -220,6 +224,10 @@ class VerifyTests(unittest.TestCase):
                       ['note: undefined reference to start', 'demo.o: multiple definition of',
                        'help: error: undefined symbol: demo', 'foo.c:2: undefined reference to '] + ['done'] * 10,
                       ['progress'] * 12 + ['ld.lld: error: undefined symbol: parse(int)'],
+                      ['progress'] * 12 + ['ld: cannot find -lwidgets'],
+                      ['build: cannot find -lwidgets', 'warning: cannot find -lwidgets',
+                       'ld: cannot find -l', 'ld.lld: error: unable to find library -l',
+                       'ld: warning: cannot find entry symbol _start'] + ['done'] * 10,
                       ['Readme:1: Failure', 'check.cc:8: Failure expected here'] + ['done'] * 10,
                       ['x.c:2: error: repeat'] * 12):
             output = ('\n'.join(lines) + '\n').encode()

@@ -11,7 +11,9 @@ from cops import CopsError, emit, new_artifact, output_flags, page_number, posit
 SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]'
                 r'|:([0-9]+|\(\.[^()]+\)): (undefined reference to|multiple definition of) ' '[^ \t\r\n]'
-                r'|\.lld(-[0-9]+)?: error: (undefined|duplicate) symbol: ' '[^ \t\r\n]'
+                r'|(^|[/\\-])ld(\.bfd)?: cannot find -l' '[^ \t\r\n]'
+                r'|\.gold: error: cannot find ' '[^ \t\r\n]'
+                r'|\.lld(-[0-9]+)?: error: ((undefined|duplicate) symbol: |unable to find library -l)' '[^ \t\r\n]'
                 r'|\.(c|cc|cpp|cxx|h|hh|hpp|hxx):[0-9]+: Failure$'
                 r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
                 r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
@@ -60,9 +62,9 @@ def first_diagnostic(stream, copy=None):
     color = re.compile(COLOR_ESCAPE.encode())
 
     def possible(data):
-        # GNU ld uses "undefined reference" or "multiple definition" without "error".
+        # GNU ld can report a missing symbol or library without the word "error".
         return (b'rror' in data or b'Exception' in data or b'.go' in data
-                or b'defin' in data or b': Failure' in data)
+                or b'defin' in data or b'find -l' in data or b': Failure' in data)
 
     def read(method, limit):
         block = method(limit)
@@ -108,7 +110,7 @@ def first_diagnostic(stream, copy=None):
                     paragraph = previous, paragraph[1], reason
                 header = previous
                 continue
-            if not match.start():
+            if not match.start() and not line.lstrip('/\\-').startswith('ld'):
                 if line.startswith(('error', 'CMake ')):
                     header = line
                     continue

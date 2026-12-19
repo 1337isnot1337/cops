@@ -521,7 +521,7 @@ If the first recognized error fell outside that tail, `53` shows it above the ta
 
 If a CMake call stack pushes the error out of view, `53` joins the heading and the first indented paragraph. A wrapped filename such as `build with spaces/missing.a` can then appear beside `file INSTALL cannot find`. The extra line uses the same 240-character limit as other diagnostics. The log keeps the original line breaks.
 
-For [missing and duplicate symbols](../benchmarks/command-previews.md#missing-and-duplicate-symbols), `53` recognizes GNU ld messages with a line number or section offset and `ld.lld` messages that name the symbol. If the line is already visible, it appears only once. In `553`, look for `first_error` when the tail missed it.
+For [missing and duplicate symbols](../benchmarks/command-previews.md#missing-and-duplicate-symbols), `53` recognizes GNU ld messages with a line number or section offset and `ld.lld` messages that name the symbol. When a long Make log hides a missing library, `53` can show the original `-l` option from GNU ld or LLD, or the filename that gold reported. If the line is already visible, it appears only once. In `553`, look for `first_error` when the tail missed it.
 
 `-n N` shows up to N lines from the 4,096-byte tail on either outcome and skips the extra diagnostic. Use `-n0` to hide output or `-kn1` to show the last line and keep the log even on success. `-k` alone keeps the log with the default preview.
 

@@ -30,6 +30,7 @@ static bool verify_hint(const char *data, size_t n) {
      * file, and ordinary Go logs commonly have a line but no column. */
     if (memmem(data, n, "rror", 4) || (memchr(data, 'E', n) && memmem(data, n, "Exception", 9))) return true;
     if (memmem(data, n, "defin", 5)) return true;  /* GNU ld: undefined or multiple definition */
+    if (memmem(data, n, "find -l", 7)) return true;  /* GNU ld: cannot find -lNAME */
     if (memmem(data, n, ": Failure", 9)) return true;
     if (!memchr(data, '.', n)) return false;
     const char *end = data + n;
@@ -84,7 +85,8 @@ static bool verify_diagnostic(struct verify_check *s) {
         s->pending = true;
         return false;
     }
-    if (m.rm_so) return true;
+    /* A bare ld diagnostic starts at column zero but needs no second line. */
+    if (m.rm_so || !strncmp(s->line + strspn(s->line, "/\\-"), "ld", 2)) return true;
     /* Rust follows the error with a location, CMake does the reverse. */
     if (!strncmp(s->line, "error", 5) || !strncmp(s->line, "CMake ", 6)) {
         strcpy(s->header, s->line);
