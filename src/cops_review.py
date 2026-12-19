@@ -24,6 +24,8 @@ def add_review(sub):
     p.add_argument('-n', '--limit', type=positive_int, default=20, help='rows per group (default 20)')
     p.add_argument('-l', '--log', type=positive_int, metavar='N',
                    help='newest N commits on the reviewed head, excluding the range base and its ancestors')
+    p.add_argument('-s', '--short', action='store_true',
+                   help='show only short worktree status when whitespace checks pass')
     p.add_argument('-q', '--quiet', action='store_true',
                    help='show only clean and requested history for a clean scope unless --full')
     p.add_argument('-f', '--full', action='store_true', help='show full commit IDs in the heading and history')
@@ -347,6 +349,9 @@ def review(args):
         raise CopsError('--untracked cannot be combined with --staged or --range')
     context = args.unified if args.unified is not None else 2 if args.patch else None
     locate = args.locations or args.symbols
+    if args.short and (args.staged or args.rev_range is not None or args.untracked or args.full
+                       or context is not None or locate):
+        raise CopsError('--short requires a worktree review without patches, locations, --untracked or --full')
     if locate:
         if context is not None:
             raise CopsError('choose line ranges or patch context')
@@ -483,6 +488,15 @@ def review(args):
     quiet = args.quiet and clean and passed and not args.full
     if quiet:
         lines = ['clean']
+    elif args.short and passed and (clean or changes):
+        lines = ['clean'] if clean else []
+        for change in changes[:args.limit]:
+            name = display(change['path'])
+            if 'original_path' in change:
+                name = display(change['original_path']) + ' -> ' + name
+            lines.append(change['status'].replace('.', ' ') + ' ' + name)
+        if len(changes) > args.limit:
+            lines.append(f'+{len(changes) - args.limit} files')
     if args.log:
         from cops_local_reads import history_rows
         ref = revisions['base'] + '..' + revisions['head'] if revisions else branch['oid']

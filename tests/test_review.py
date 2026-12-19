@@ -62,6 +62,45 @@ class ReviewTests(unittest.TestCase):
         if index.is_file():
             return (index.stat().st_mtime_ns, index.read_bytes())
 
+    def test_short_review_keeps_both_status_columns_and_renames(self):
+        self.assertEqual(self.invoke('51', '-s'), 'clean\n')
+        Path('a').write_text('before\n')
+        Path('old').write_text('rename\n')
+        self.commit()
+        self.git('mv', 'old', 'renamed')
+        Path('a').write_text('staged\n')
+        self.git('add', 'a')
+        Path('a').write_text('unstaged\n')
+        Path('new\nname').touch()
+        self.assertEqual(self.invoke('51', '--short'), 'MM a\nR  old -> renamed\n?? "new\\nname"\n')
+        self.assertEqual(self.invoke('51', '-s', '-n1'), 'MM a\n+2 files\n')
+        self.assertEqual(self.invoke('51', '-s', '-g', 'a'), 'paths ["a"]\nMM a\n')
+        self.assertEqual(self.invoke('551', '-s'), self.invoke('551'))
+        if self.native:
+            trace = self.base / 'trace'
+            subprocess.check_output([BINARY, '51', '-s'], env=dict(os.environ, PATH=str(self.deps), GIT_TRACE=str(trace)))
+            commands = trace.read_text()
+            self.assertNotIn('--numstat', commands)
+            self.assertEqual(commands.count('--check'), 2)
+        self.invoke('51', '-s', '-n1', '--save', '../full', native=False)
+        self.assertEqual(len(json.loads(Path('../full').read_text())['changes']), 3)
+
+    def test_short_review_keeps_full_diagnostics_even_beyond_limit(self):
+        Path('a').write_text('one\n')
+        Path('b').write_text('two\n')
+        self.commit()
+        Path('a').write_text('change\n')
+        Path('b').write_text('bad  \n')
+        for staged in (False, True):
+            if staged:
+                self.git('add', 'b')
+            full = self.invoke('51', '-n1', status=1)
+            self.assertIn('b:1:', full)
+            self.assertEqual(self.invoke('51', '-s', '-n1', status=1), full)
+        self.assertEqual(self.invoke('51', '-s', '-g', 'a'), 'paths ["a"]\n M a\n')
+        for flag in ('--staged', '-p', '-L', '-S', '-u', '-f', '-U0'):
+            self.invoke('51', '-s', flag, status=2, native=False)
+
     def test_quiet_clean_scope_keeps_history_and_structured_output(self):
         Path('a').write_text('before\n')
         self.commit()

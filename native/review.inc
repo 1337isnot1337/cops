@@ -220,7 +220,8 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
             const char *code = row.code;
             if (opts.staged && (*code == '.' || *code == '?')) continue;
             if (strchr(code, 'U') || !strcmp(code, "DD") || !strcmp(code, "AA")) return DEFER;
-            if (++total <= opts.limit && json && !repo_add_change(changes, &row)) return DEFER;
+            if (++total <= opts.limit && (json || opts.short_status) && !repo_add_change(changes, &row))
+                return DEFER;
             if (!strcmp(code, "??")) {
                 if (++unknown <= opts.limit && !json) {
                     if (!valid_utf8(row.path)) return DEFER;
@@ -244,14 +245,26 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
     REPO_DATA(second);
     struct repo_data *captures[] = {&first, &second};
     const char *patches[2] = {0};
+    /* Passing short reviews need no line counts. Reuse both check
+     * results if either side needs a full diagnostic. */
+    bool short_text = opts.short_status && !json;
+    if (short_text) {
+        for (int i = 0; i < 2; ++i) {
+            if (!sides[i]) continue;
+            rc = repo_whitespace(root, i ? NULL : "--cached", &opts, captures[i]);
+            if (rc) return rc;
+            passed &= captures[i]->status == 0;
+        }
+    }
     for (int i = 0; i < 2; ++i) {
-        if (!sides[i]) continue;
+        if (!sides[i] || (short_text && passed)) continue;
         const char *scope = opts.range ? opts.range : i ? "unstaged" : "staged";
         const char *spec = opts.range ? refs.spec : i ? NULL : "--cached";
         OUTPUT_BUFFER(raw);
         size_t index = json_array_size(diffs);
         struct repo_data *patch = opts.context >= 0 ? captures[index] : NULL;
-        rc = repo_diff(root, scope, spec, &opts, true, &raw, &passed, patch);
+        rc = repo_diff(root, scope, spec, &opts, true, &raw, &passed, patch,
+                       short_text ? captures[i] : NULL);
         if (rc) return rc;
         json_auto_t *group = json_loadb(output_text(&raw), raw.size, 0, NULL);
         if (!group || json_array_append(diffs, group)) return DEFER;
@@ -301,6 +314,24 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
         append(out, "\n");
     } else if (opts.quiet && clean && passed && !opts.full) {
         append(out, "clean\n");
+        if (opts.log) append_bytes(out, output_text(&log), log.size);
+    } else if (opts.short_status && passed && (clean || total)) {
+        repo_paths(&opts, out);
+        if (clean) append(out, "clean\n");
+        size_t i;
+        json_t *change;
+        json_array_foreach(changes, i, change) {
+            const char *code = json_string_value(json_object_get(change, "status"));
+            const char *old = json_string_value(json_object_get(change, "original_path"));
+            append(out, "%c%c ", code[0] == '.' ? ' ' : code[0], code[1] == '.' ? ' ' : code[1]);
+            if (old) {
+                review_name(out, old);
+                append(out, " -> ");
+            }
+            review_name(out, json_string_value(json_object_get(change, "path")));
+            append(out, "\n");
+        }
+        if (total > opts.limit) append(out, "+%ld files\n", total - opts.limit);
         if (opts.log) append_bytes(out, output_text(&log), log.size);
     } else {
         if (!review_codes(&status, diffs, tracked)) return DEFER;

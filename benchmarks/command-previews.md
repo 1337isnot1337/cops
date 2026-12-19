@@ -349,6 +349,20 @@ On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_ba
 
 When you know a term but need the function names, `10 -SC1` returns the names and nearby lines in one call. In [five searches](results/scoped-windows.json) on v0.14.2, it gave the same excerpts as discovering names with `10 -Sl` and passing them to `29 -C1 -e`. It cost 1,315 vs 1,537 o200k_base tokens including the discovery step. The search for `per_file` showed 15 lines around seven hits in a 253-line function. If names and function boundaries do not matter, ordinary `10 -C1` cost 1,243 tokens across the five searches. Run `python3 benchmarks/scoped_windows.py` to check all five.
 
+## Short Git status
+
+We replayed a final Git check on 64 worktrees from [24 maintenance sessions](maintenance/README.md#results), [24 saved-rule sessions](maintenance/profile.md#results) and the first 16 sessions of the [batching comparison](maintenance/profile.md#compare-two-saved-rules). The first two studies covered python-dotenv, Click, Packaging, wheel, fmt and yaml-cpp. The 16 additional sessions covered the four Python projects.
+
+All 64 checks passed. `51 -s` printed the same 352 status rows as `git status --short`. We checked that the C and portable results matched and the index stayed unchanged. None of the checkouts had staged edits.
+
+| Command plus reply across 64 checkouts | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| `git diff --check && git status --short` | 3,276 | 3,208 |
+| `51` | 4,580 | 4,569 |
+| `51 -s` | 2,892 | 2,824 |
+
+We counted the command and its stdout separately on each checkout, including the final newline in stdout. The six tokens saved per call against the Git commands came entirely from the shorter command. Regular `51` includes the branch, commit and line counts. Both forms of `51` also check staged changes when present.
+
 ## Finding a Git shortcut
 
 `8 git diff` used to return five suggestions, starting with a symbol search. Now it returns `51 [path] # repo review`. Use `51 -p` to include the patch. For a path list, `8 git diff --name-only` finds `32`. Both quoted and unquoted Git phrases work.

@@ -6,7 +6,7 @@ struct repo_options {
     const char *pathspecs[64];
     size_t npaths;
     long limit, log, context;
-    bool staged, full, quiet, patch_page, locations;
+    bool staged, full, quiet, short_status, patch_page, locations;
 };
 
 static bool repo_options(int id, int argc, char **argv, struct repo_options *opts) {
@@ -16,6 +16,8 @@ static bool repo_options(int id, int argc, char **argv, struct repo_options *opt
         const char *a = argv[i];
         if (id == 51 && (!strcmp(a, "--full") || !strcmp(a, "-f"))) {
             opts->full = true;
+        } else if (id == 51 && (!strcmp(a, "--short") || !strcmp(a, "-s"))) {
+            opts->short_status = true;
         } else if (id == 51 && (!strcmp(a, "--quiet") || !strcmp(a, "-q"))) {
             opts->quiet = true;
         } else if (id != 49 && !strcmp(a, "--staged")) {
@@ -56,6 +58,8 @@ static bool repo_options(int id, int argc, char **argv, struct repo_options *opt
         }
     }
     if (opts->staged && opts->range) return false;
+    if (opts->short_status && (opts->staged || opts->range || opts->full ||
+                               opts->context >= 0 || opts->locations)) return false;
     if (opts->locations) {
         if (opts->context >= 0) return false;
         opts->context = 0;
@@ -313,8 +317,16 @@ static int repo_patch_page(const char *const cmd[], long limit, struct repo_data
     return 0;
 }
 
+static int repo_whitespace(const char *root, const char *spec, const struct repo_options *opts,
+                           struct repo_data *check) {
+    const char *cmd[] = {"git", "-C", root, "-c", "diff.autoRefreshIndex=false", "diff",
+                         "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+                         "--check", spec ? spec : "--", spec ? "--" : NULL, NULL};
+    return repo_scoped(cmd, opts, check, true);
+}
+
 static int repo_diff(const char *root, const char *name, const char *spec, const struct repo_options *opts,
-                     bool json, struct output *out, bool *passed, struct repo_data *patch) {
+                     bool json, struct output *out, bool *passed, struct repo_data *patch, struct repo_data *check) {
     long limit = opts->limit;
     char unified[40];
     const char *cmd[] = {"git", "-C", root, "-c", "diff.autoRefreshIndex=false", "diff",
@@ -358,17 +370,14 @@ static int repo_diff(const char *root, const char *name, const char *spec, const
     OUTPUT_BUFFER(preview);
     if (!repo_files(table, limit, json, &stats, &files)) return DEFER;
     bool truncated = false;
-    if (stats.count) {
-        n = options;
-        cmd[n++] = "--check";
-        if (spec) cmd[n++] = spec;
-        cmd[n++] = "--";
-        cmd[n] = NULL;
-        rc = repo_scoped(cmd, opts, &data, true);
+    if (stats.count && !check) {
+        check = &data;
+        rc = repo_whitespace(root, spec, opts, check);
         if (rc) return rc;
-        if ((data.status && !data.len) || !repo_diagnostic(&data, limit, &preview, &truncated)) return DEFER;
     }
-    bool ok = data.status == 0;
+    if (check && ((check->status && !check->len) || !repo_diagnostic(check, limit, &preview, &truncated)))
+        return DEFER;
+    bool ok = !check || check->status == 0;
     *passed &= ok;
     if (json) {
         append(out, "{\"scope\":");
@@ -404,11 +413,11 @@ static int repo_check(int id, int argc, char **argv, bool json, struct output *o
     OUTPUT_BUFFER(groups);
     bool passed = true;
     rc = repo_diff(root, opts.range ? opts.range : "staged", opts.range ? refs.spec : "--cached",
-                   &opts, json, &groups, &passed, NULL);
+                   &opts, json, &groups, &passed, NULL, NULL);
     if (rc) return rc;
     if (!opts.staged && !opts.range) {
         if (json) append(&groups, ",");
-        rc = repo_diff(root, "unstaged", NULL, &opts, json, &groups, &passed, NULL);
+        rc = repo_diff(root, "unstaged", NULL, &opts, json, &groups, &passed, NULL, NULL);
         if (rc) return rc;
     }
     if (json) {
