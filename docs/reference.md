@@ -205,6 +205,8 @@ To check for repeated lookups, run `556 -d run.jsonl`. Look for `"8"` in `numeri
 
 `-w READ,OUTPUT[,WRITE]` gives each plain input token weight 1. Use prices relative to that unit. The example above counts a cache hit as 0.05, an output token as 5 and a cache write as 1.25. These are example weights. Use your own rates. Writes default to 1. Claude reports writes separately. Codex includes all input outside the read cache in plain input. The same weights apply to both groups.
 
+Use `56 -d -w.025,5 before.jsonl :: after.jsonl` to find the [cache-read weight where the two totals tie](../benchmarks/workloads.md#cache-read-break-even). The output and write weights stay fixed. When there is one nonnegative answer, the last comparison line names the cheaper group above that weight. In `556`, `read_break_even` gives `weight` and `cheaper_above`, or `null` for equal read counts or a negative crossing. The minimum check still uses the weights you supplied.
+
 `-m40` checks total tokens by default. Supply `-w` to check weighted tokens or `--usd` to check Claude CLI cost estimates. The check uses the unrounded amounts. Exit code 0 means at least 40% savings, 1 means less and 2 means an input error. Use `-m0` to flag an increase. Two zero totals pass only `-m0`. JSON includes the chosen `minimum_metric`. Check that both runs finished the same work and passed the same tests. Weighted totals cannot predict subscription limits or account for different tokenizers.
 
 Use one format per group and supply disjoint logs. COPS rejects repeated files, including aliases, and checks for shared Codex session IDs, Claude message IDs or Claude CLI result IDs across groups.

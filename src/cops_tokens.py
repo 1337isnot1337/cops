@@ -534,6 +534,17 @@ def tokens(args):
             elif args.usd:
                 lines = [f'{a:.10g}→{b:.10g} USD {change}']
         result = dict(before=before, after=after, saved_percent=saved)
+        if args.detail and args.weights:
+            # Only the read component changes. Solve for equal weighted totals
+            # using the exact fractions, independent of the requested minimum.
+            reads_saved = before['cached_input_tokens'] - after['cached_input_tokens']
+            rate = args.weights[0] + (candidate - base) / reads_saved if reads_saved else None
+            result['read_break_even'] = None
+            if rate is not None and rate >= 0:
+                cheaper = 'after' if reads_saved > 0 else 'before'
+                result['read_break_even'] = dict(weight=float(rate), cheaper_above=cheaper)
+                side = 'second' if cheaper == 'after' else 'first'
+                lines.append(f'Break-even read weight ≈{float(rate):.8g}. Higher weights favor the {side} group.')
         if args.min_saved is not None:
             result['minimum_metric'] = metric
             result['minimum_percent'] = args.min_saved
