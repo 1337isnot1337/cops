@@ -160,6 +160,25 @@ class NavigationTests(unittest.TestCase):
         for bad in ('=', 'A.b=', 'A*=', 'A=='):
             self.invoke('29', bad, 'old.py', status=2)
 
+    def test_skip_overloads_before_paging_and_comparing_python_bodies(self):
+        api = ('class Group:\n'
+               '    @overload\n    def add(self, name: str): ...\n'
+               '    @t.overload  # numeric\n    def add(self, name: int): ...\n'
+               '    def add(self, name): return str(name)\n'
+               '    @overload_extra\n    def other(self): return 1\n'
+               'Group().add(1)\n')
+        Path('api.py').write_text(api)
+        self.assertEqual(self.invoke('529', '-cr0', 'Group.add', 'api.py'), {'definitions': 3})
+        page = self.invoke('529', '-ip1', 'Group.add,other', 'api.py', '--save', 'api.json')
+        self.assertEqual([d['start'] for d in page['definitions']], [6, 7])
+        self.assertEqual([r['text'] for r in page['references']], ['Group().add(1)'])
+        self.assertEqual(len(json.loads(Path('api.json').read_text())['definitions']), 2)
+        self.assertIn('6 Group.add', self.invoke('29', '--no-overloads', '-lr0', 'Group.add', 'api.py'))
+        Path('new.py').write_text(api.replace('return str(name)', 'return name'))
+        diff = self.invoke('29', '-id', 'Group.add', 'api.py', 'new.py')
+        self.assertIn('return str(name)', diff)
+        self.assertIn('return name', diff)
+
     def test_prefix_per_name_samples_across_files_and_saves_all(self):
         Path('a.py').write_text(
             'def read_one(): pass\n'

@@ -112,6 +112,35 @@ class NativeSymbols(unittest.TestCase):
         if shutil.which('rg'):
             self.compare('529', '-p1', 'LIMIT=,fetch*', '.')
 
+    def test_cached_python_overloads_do_not_consume_the_implementation_limit(self):
+        self.main.write_text('# cache\n' * 300 +
+                             '@overload\ndef item(a: int): ...\n'
+                             '@typing.overload   # alternative\ndef item(a: str): ...\n'
+                             'def item(a): return a\n'
+                             '@t.overload\ndef only(a): ...\n'
+                             '@overloads\ndef another(): return item(3)\n')
+        self.compare('28', '-l', 'first.py')
+        for args in [('529', '-ir0', 'item,another'), ('29', '--no-overloads', '-p1', 'item*'),
+                     ('529', '-ic', 'item,only'), ('29', '-ilr0', 'only'),
+                     ('529', '-is', 'item'), ('29', '-r0', 'item')]:
+            self.compare(*args, 'first.py')
+
+    def test_large_python_implementation_can_be_read_without_restarting_python(self):
+        body = 'def item(a):\n' + '    # café\n' * 700 + '    return a\n'
+        self.main.write_text('@overload\ndef item(a: str): ...\n' + body)
+        self.compare('28', '-l', 'first.py')
+        for opts in ('-ir0', '-r0'):
+            args = ['29', opts, 'item', 'first.py']
+            code, out, err = self.command(args, native=True)
+            self.assertEqual(code, 0, err)
+            prefix, footer = out.split(b'\n[Rendered output: ')
+            path = Path(os.fsdecode(footer.split(b'\nFull text: ')[1].rstrip(b'\n')))
+            complete = path.read_bytes()
+            self.assertEqual(complete[:int(footer.split(b'tail -c+')[1].split()[0]) - 1], prefix)
+            self.assertTrue(complete.endswith(body.rstrip().encode()))
+            self.assertEqual(b'@overload' in complete, opts == '-r0')
+            self.assertEqual(len(out.decode()), 6000)
+
     def test_prefix_per_name_with_overlap_and_multiple_paths(self):
         files = ['first.py', 'second.py']
         for args in [('529', '-p1', 'fetch*,fetch_one,ex*'),

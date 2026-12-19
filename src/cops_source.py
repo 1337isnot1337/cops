@@ -44,6 +44,8 @@ def add_source(commands):
                            help='numbered lines matching a Python regex in each definition (-le for numbers only)')
             p.add_argument('-C', '--context', type=page_number, metavar='N',
                            help='include N nearby lines within each definition selected by --grep')
+            p.add_argument('-i', '--no-overloads', action='store_true',
+                           help='skip Python @overload declarations before applying limits')
             p.add_argument('-p', '--per-name', type=positive_int, metavar='N',
                            help='show the first N definitions per name or prefix before applying --limit')
             p.add_argument('names', metavar='NAME[,NAME...]',
@@ -73,12 +75,12 @@ def plain_source(command, operands, json_mode):
                            signatures=False, count=False, git=False)
     if any(word.startswith('-') for word in argv):
         long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
-        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name='] if focus else ['match=', 'skip=']
+        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else ['match=', 'skip=']
         allowed = {f.rstrip('=') for f in long_flags}
         if any(word.startswith('--') and word[2:].partition('=')[0] not in allowed for word in argv):
             return None
         from getopt import GetoptError, getopt
-        flags = ('Glcn:g:' + ('asr:p:' if focus else 'm:s:'), long_flags)
+        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'm:s:'), long_flags)
         try:
             options, argv = getopt(argv, *flags)
             if focus and argv:
@@ -111,6 +113,8 @@ def plain_source(command, operands, json_mode):
                 args.locations = True
             elif flag in ('-c', '--count'):
                 args.count = True
+            elif focus and flag in ('-i', '--no-overloads'):
+                args.no_overloads = True
             elif focus and flag in ('-s', '--signatures'):
                 args.signatures = True
             elif flag == '--hidden':
@@ -764,6 +768,19 @@ def grep_blocks(path, start, end, lines, matches, radius):
     return blocks
 
 
+def python_overload(lines, item):
+    # Inspect decorator lines even when the definition came from a cached range.
+    for index in range(item['start'] - 1, item['end']):
+        text = lines[index].strip(' \t\f')
+        if not text or text.startswith('#'):
+            continue
+        if not text.startswith('@'):
+            break
+        if text[1:].partition('#')[0].strip(' \t\f').split('.')[-1] == 'overload':
+            return True
+    return False
+
+
 def source_read(args, *, plain_budget=0, candidates=None):
     if getattr(args, 'context', None) is not None and (getattr(args, 'grep', None) is None or args.locations):
         raise ValueError('--context requires --grep without --locations')
@@ -873,11 +890,14 @@ def read_sources(args, plain_budget, candidates, git=None):
                 raise ValueError(f'{display(path)}: {error}') from None
             errors.append(f'{display(path)}: {error}')
             continue
+        skip_overloads = getattr(args, 'no_overloads', False) and language(path) == 'python'
         if diff:
             if bindings:
                 matches = [s for s in symbols if s.get('kind') == 'assignment' and s['name'] in bindings]
             else:
                 matches = [s for s in symbols if s['name'] == focus_name or s['name'].endswith('.' + focus_name)]
+            if skip_overloads:
+                matches = [s for s in matches if not python_overload(lines, s)]
             if not matches:
                 print(f'{display(path)}: missing {focus_name}', file=sys.stderr)
                 return 1
@@ -909,8 +929,10 @@ def read_sources(args, plain_budget, candidates, git=None):
                         matches.extend(key for key, hit in patterns.items() if hit(name))
                 if not matches:
                     continue
-                found.update(matches)
                 chosen.add(id(item))
+                if skip_overloads and python_overload(lines, item):
+                    continue
+                found.update(matches)
                 total_rows += 1
                 if per_name:
                     eligible = [key for key in matches if remaining[key]]

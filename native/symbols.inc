@@ -18,7 +18,8 @@ static const char *source_language(const char *s) {
 /* The language parsers own all syntax decisions. A miss discards the
  * entire provisional response, including any earlier files in a group. */
 struct symbol_query {
-    bool focus, outline, locations, signatures, count, found[16], bindings, hidden, scan, partial, git;
+    bool focus, outline, locations, signatures, count, no_overloads, bindings, hidden, scan, partial, git;
+    unsigned found;
     char suffix[16][2]; /* empty, "*" for a prefix, or "=" for a module assignment */
     char selectors[1024];
     const char *names[16], *terms[16], *globs[16], **blobs;
@@ -64,6 +65,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                 if (!strcmp(s, "--locations")) flags = "l";
                 else if (!strcmp(s, "--count")) flags = "c";
                 else if (q->focus && !strcmp(s, "--signatures")) flags = "s";
+                else if (q->focus && !strcmp(s, "--no-overloads")) flags = "i";
                 else if (q->focus && !strcmp(s, "--all-refs")) flags = "a";
                 else if ((arg = numeric_option(argc, argv, &i, 0, "--limit"))) flags = "n";
                 else if ((arg = numeric_option(argc, argv, &i, 0, "--glob"))) flags = "g";
@@ -79,6 +81,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                 else if (*p == 'l') q->locations = true;
                 else if (*p == 'c') q->count = true;
                 else if (q->focus && *p == 's') q->signatures = true;
+                else if (q->focus && *p == 'i') q->no_overloads = true;
                 else if (q->focus && *p == 'a') {
                     all = true;
                     q->refs = LONG_MAX;
@@ -486,10 +489,8 @@ static unsigned declaration_match(struct symbol_query *q, const char *name, bool
         size_t end = q->suffix[i][0] == '*' ? (size_t)(leaf - name) + strlen(q->terms[i]) : len;
         if (end < n || end > len) continue;
         const char *start = name + end - n;
-        if ((start == name || start == leaf || (q->focus && start[-1] == '.')) && !memcmp(start, wanted, n)) {
+        if ((start == name || start == leaf || (q->focus && start[-1] == '.')) && !memcmp(start, wanted, n))
             matches |= 1u << i;
-            q->found[i] = true;
-        }
     }
     return matches;
 }
@@ -597,6 +598,19 @@ static bool parse_declarations(struct symbol_query *q, const char *lang, char *d
     return true;
 }
 
+static bool python_overload(char **lines, const struct declaration *d) {
+    for (long i = d->first; i <= d->last; ++i) {
+        const char *p = lines[i] + strspn(lines[i], " \t\f");
+        if (!*p || *p == '#') continue;
+        if (*p++ != '@') break;
+        p += strspn(p, " \t\f");
+        size_t n = strcspn(p, "#");
+        while (n && strchr(" \t\f", p[n - 1])) --n;
+        if (n >= 8 && (n == 8 || p[n - 9] == '.') && !memcmp(p + n - 8, "overload", 8)) return true;
+    }
+    return false;
+}
+
 static bool symbol_file(struct symbol_query *q, const char *lang, const char *path, char *data, char *rows,
                         struct symbol_page *page, struct output *out) {
     struct declaration spans[SPAN_ROWS];
@@ -604,8 +618,9 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     long count;
     if (!parse_declarations(q, lang, data, rows, spans, &total, &count)) return false;
     if (!total && !q->refs) return true;
+    bool skip_overloads = q->no_overloads && !strcmp(lang, "python");
     char **lines = NULL;
-    if (!q->locations && !q->count) {
+    if (skip_overloads || (!q->locations && !q->count)) {
         lines = malloc((count + 1) * sizeof(*lines));
         if (!lines) return false;
         for (long i = 1; i <= count; ++i) lines[i] = strsep(&data, "\n");
@@ -615,8 +630,9 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     const struct declaration *shown = NULL;
     for (size_t i = 0; i < total && !out->overflow; ++i) {
         struct declaration *d = &spans[i];
-        if (!d->selected || ++page->definitions <= q->skip || q->count || page->shown >= q->limit)
-            continue;
+        if (!d->selected || (skip_overloads && python_overload(lines, d))) continue;
+        q->found |= d->selected;
+        if (++page->definitions <= q->skip || q->count || page->shown >= q->limit) continue;
         if (q->per_name) {
             bool take = false;
             for (size_t k = 0; k < q->names_count; ++k) {
@@ -833,7 +849,7 @@ static int finish_symbol_json(struct output *out, const struct symbol_query *q, 
     }
     bool missing = false;
     for (size_t i = 0; i < q->names_count; ++i) {
-        if (q->found[i]) continue;
+        if (q->found & (1u << i)) continue;
         append(out, "%s\"%s%s\"", missing ? "," : ",\"missing\":[", q->names[i], q->suffix[i]);
         missing = true;
     }
@@ -843,6 +859,8 @@ static int finish_symbol_json(struct output *out, const struct symbol_query *q, 
 
 static int symbol_result(const char *root, int id, struct symbol_query *q, bool json, struct output *out) {
     struct symbol_page page = {0};
+    /* A single implementation can exceed the preview. Use the normal recovery file. */
+    if (q->focus && !q->refs) out->capacity = 8192;
     if (json) {
         out->json = true;
         out->capacity = page.references.capacity = 8192;
@@ -861,7 +879,10 @@ static int symbol_result(const char *root, int id, struct symbol_query *q, bool 
         if (source_candidates_fd >= 0) close(source_candidates_fd);
         return rc;
     }
-    if (!ok) return SOURCE_READ;
+    if (!ok) {
+        free(out->large);
+        return SOURCE_READ;
+    }
     if (id == 27 && out->size > 4600) return SOURCE_READ;
     if (q->count) {
         append(out, "%ld", page.definitions);
@@ -885,13 +906,16 @@ static int symbol_result(const char *root, int id, struct symbol_query *q, bool 
     if (!q->count && page.refs > q->refs) append(out, "+%ld references\n", page.refs - q->refs);
     bool missing = false;
     for (size_t i = 0; i < q->names_count; ++i) {
-        if (q->found[i]) continue;
+        if (q->found & (1u << i)) continue;
         if (!q->focus && page.definitions) return SOURCE_READ;  /* 27 reports partial matches on stderr. */
         if (q->focus) append(out, "%s%s%s", missing ? "," : "missing: ", q->names[i], q->suffix[i]);
         missing = true;
     }
     if (missing && q->focus) append(out, "\n");
-    if (out->overflow) return SOURCE_READ;
+    if (out->overflow) {
+        free(out->large);
+        return SOURCE_READ;
+    }
     if (source_candidates_fd >= 0) close(source_candidates_fd);
     return !missing && page.definitions > (q->count ? 0 : q->skip) ? 0 : 1;
 }

@@ -52,6 +52,23 @@ We also checked 662 bodies across 140 files in python-dotenv 1.0.1, [Click 8.2.1
 
 Use `-p1` when one group might crowd out another. Compared with setting `-n` just high enough to reach the last required example (omitting it when the default returns the same rows), `-p1` saved tokens on 47 files, tied on four and cost more on 89. Total o200k_base tokens fell from 181,211 to 155,677. This counts each full reply once. The terminal split 38 original replies and 26 sampled replies at the preview limit. These totals exclude the extra commands to read the rest.
 
+## Python implementations without overloads
+
+Click declares several ways to call `Group.command` before it defines the method. When you want to change how it works, `29 -ir0 Group.command src/click/core.py` skips the two overloads and returns the implementation. Leave out `-i` when you need the accepted types too.
+
+We checked every overloaded function and method under [Click’s source directory](https://github.com/pallets/click/tree/fd183b2ced1cb5857784fe7fb22f4982f671f098/src). Both lookups returned all 696 lines of the 13 implementations. We checked the line numbers against Python’s AST and the text against the source. `-i` skipped 31 declarations.
+
+| File under `src/click` | Names, one lookup each | o200k_base | cl100k_base |
+| --- | --- | ---: | ---: |
+| `_termui_impl.py` | Editor.edit | 446 → 387 | 441 → 383 |
+| `core.py` | Context.lookup_default, Context.invoke, Command.main, Group.command, Group.group, Parameter.get_default, Option.get_default | 3,363 → 2,660 | 3,358 → 2,655 |
+| `decorators.py` | command, group | 1,284 → 954 | 1,278 → 946 |
+| `globals.py` | get_current_context | 289 → 235 | 287 → 233 |
+| `termui.py` | progressbar, edit | 2,663 → 2,108 | 2,646 → 2,094 |
+| **Total** | **13 lookups per option** | **8,045 → 6,344** | **8,010 → 6,311** |
+
+To repeat this comparison, run `29 -r0 NAME FILE` and `29 -ir0 NAME FILE` from the root of that Click revision with each name and its full relative path. Count the command and stdout separately with tiktoken 0.14.0. Both `progressbar` replies exceeded the 6,000-character preview, so for those two count the saved text once in place of stdout. This excludes the footer and the command to recover the text. We measured these lookups separately from the live sessions.
+
 ## Python exports and functions
 
 The [python-dotenv task](https://github.com/1337isnot1337/cops/issues/16) asked agents to export new helpers and add a CLI command. This read returns the existing `__all__` assignment, the file-opening helper, the `get` command and one example test on python-dotenv 1.0.1.
