@@ -76,9 +76,11 @@ jobs:
       - name: Check token accounting and new-file review
         if: runner.os == 'Linux' && matrix.python == '3.14'
         run: |
-          for check in paired_usage call_costs efficiency_gate workflow_tokens handoff_report review_new; do
+          for check in paired_usage call_costs efficiency_gate workflow_tokens maintenance_trials handoff_report review_new; do
             python -m unittest discover -s tests -p "test_${check}.py"
           done
+          python benchmarks/maintenance/report.py --request 1
+          python benchmarks/maintenance/report.py benchmarks/maintenance/profile-results.jsonl --request 1
           python benchmarks/token_receipts.py --check
       - name: Check long pytest failures and indexed definitions with native parsers
         if: runner.os == 'Linux' && matrix.python == '3.14'
