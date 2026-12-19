@@ -247,6 +247,8 @@ When `thread.started` includes a thread ID, COPS also checks each Codex exec run
 
 For Codex sessions and app-server logs, `56 -d` also counts changes to cumulative usage. Repeated snapshots count once. In `556 -d`, look for `usage_updates`. A single update can include several tool calls or none.
 
+To see how much context was already cached at the start, check `first_update.cached_input_tokens` in `556 -d`. The `first_update` object sums the first recorded usage snapshot in each Codex session or app-server file. Those counts are part of the totals. Subtract `first_update.uncached_plus_output` from `uncached_plus_output` for later updates. In [eight python-dotenv pairs](../benchmarks/maintenance/profile.md#repeat-the-first-dotenv-request), this separated the initial cache difference from the cost of later calls. A partial session log can start after the first model call.
+
 A Codex shell command can finish in a later turn. COPS matches it to the original thread, turn, item ID and command text. The detailed JSON counts it once in `command_executions` and once in the subset `late_commands`. Starts with no recorded completion appear under `unfinished_commands` and stay out of completed tool counts.
 
 | Claude Code flags | What `56 -d` can count |

@@ -229,6 +229,12 @@ def app_usage(data):
                       output_tokens=data['outputTokens'], total_tokens=data['totalTokens']))
 
 
+def count_update(counts, values):
+    if not counts['usage_updates']:
+        counts['first_input'], counts['first_cached'], counts['first_output'], counts['first_writes'] = values
+    counts['usage_updates'] += 1
+
+
 def app_log(rows, number, seen, detail):
     """One fresh app-server thread. Check each cumulative update against its increment."""
     thread = active = last = None
@@ -310,7 +316,7 @@ def app_log(rows, number, seen, detail):
                     continue
                 if tuple(a - b for a, b in zip(current, totals)) != delta:
                     raise ValueError
-                counts['usage_updates'] += 1
+                count_update(counts, current)
                 totals, last = current, delta
             else:
                 item = params['item']
@@ -494,7 +500,8 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 if (any(new < old for new, old in zip(values, totals)) or
                         values[0] - values[1] - values[3] < totals[0] - totals[1] - totals[3]):
                     raise ValueError
-                counts['usage_updates'] += int(values != totals)
+                if values != totals:
+                    count_update(counts, values)
                 totals = values
             else:
                 totals = tuple(a + b for a, b in zip(totals, values))
@@ -573,6 +580,12 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
             result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
         if breakdown and mode in ('codex-session', 'codex-app'):
             result['usage_updates'] = counts['usage_updates']
+            result['first_update'] = dict(input_tokens=counts['first_input'],
+                                          cached_input_tokens=counts['first_cached'],
+                                          cache_creation_input_tokens=counts['first_writes'],
+                                          output_tokens=counts['first_output'],
+                                          uncached_plus_output=counts['first_input'] - counts['first_cached']
+                                          + counts['first_output'])
         if breakdown and mode == 'codex-app':
             result.update(late_commands=counts['late_commands'], unfinished_commands=counts['unfinished_commands'])
         if results:

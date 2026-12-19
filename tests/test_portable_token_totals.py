@@ -135,6 +135,18 @@ class TokenTotalsTests(unittest.TestCase):
         for bad in [row(90, 50, n) for n in (41, -1, True, '1', 4)] + [row(65, 50, 6)]:
             self.invoke('56', '-', data=events(first, bad), error=True)
 
+    def test_first_update_is_counted_once_per_codex_file(self):
+        cold, warm = snapshot(80, 0, 4), snapshot(80, 64, 4)
+        (self.path / 'a').write_bytes(events(cold, cold, snapshot(180, 80, 11)))
+        data = events(warm, warm, snapshot(150, 104, 9))
+        row = json.loads(self.invoke('556', '-d', 'a', '-', data=data)[0])
+        self.assertEqual(row['usage_updates'], 4)
+        self.assertEqual(row['first_update'], dict(input_tokens=160, cached_input_tokens=64,
+                         cache_creation_input_tokens=0, output_tokens=8, uncached_plus_output=104))
+        self.assertEqual(row['uncached_plus_output'] - row['first_update']['uncached_plus_output'], 62)
+        self.assertNotIn('first_update', json.loads(self.invoke('556', '-', data=data)[0]))
+        self.assertNotIn('first_update', json.loads(self.invoke('556', '-d', '-', data=turn())[0]))
+
     def test_sessions_require_valid_ids_and_flag_incomplete_usage(self):
         def meta(key):
             return dict(type='session_meta', payload=dict(id=key))
@@ -190,6 +202,8 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual((row['format'], row['total_tokens'], row['uncached_plus_output']), ('codex-app', 200, 100))
         self.assertEqual((row['plain_input_tokens'], row['cache_creation_input_tokens']), (74, 6))
         self.assertEqual(row['usage_updates'], 2)
+        self.assertEqual(row['first_update'], dict(input_tokens=90, cached_input_tokens=50,
+                         cache_creation_input_tokens=3, output_tokens=10, uncached_plus_output=50))
         self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (4, 2, 2))
         self.assertEqual(row['numeric_commands'], {'29': 2})
         # An asynchronous command may finish during a later turn or after the last.

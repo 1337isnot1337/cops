@@ -132,6 +132,10 @@ def audit(folder):
     if contract.get('opening', False) is not opening:
         raise ValueError('acceptance scope mismatch')
     extra = {}
+    if opening:
+        first = actual[rows[0]['turn_id']][0]
+        extra.update(first_input=first['inputTokens'], first_cached=first['cachedInputTokens'],
+                     first_output=first['outputTokens'])
     if 'profile_source' in inputs:
         source = inputs['profile_source']
         if not isinstance(source, str) or not re.fullmatch(r'[0-9a-f]{40}', source):

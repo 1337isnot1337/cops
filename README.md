@@ -85,6 +85,8 @@ In three pairs, Codex [logged no exit status for a formatting command](benchmark
 
 In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent edited files directly, tool calls rose from 88 to 113 and cops used **31% more tokens**. In [a reader’s four-agent test](https://github.com/1337isnot1337/cops/issues/16) on an earlier build, every agent used more tokens with cops. All 16 submissions passed the same 51 hidden checks.
 
+We repeated [one python-dotenv request in 16 fresh Codex sessions](benchmarks/maintenance/profile.md#repeat-the-first-dotenv-request). With the four-line rule and tools, Codex used **53.5% more tokens** and **31.3% more excluding cache hits**. It made 28 shell calls against 16 for stock. All 16 solutions passed our checks.
+
 To [compare your own runs](docs/reference.md#compare-token-usage), give both agents the same task and tests. Include retries. Ask your agent to run `56 -d before.jsonl :: after.jsonl` on local Codex or Claude Code logs from the two setups. With v0.15.0, omit `-d`.
 
 <details>

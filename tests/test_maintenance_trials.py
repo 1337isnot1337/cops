@@ -192,6 +192,11 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual((row['turns'], row['input'], row['acceptance']), (1, 100, False))
         rows = [dict(row, ordinal=n, policy=p) for n, p in enumerate(['stock', 'cops', 'cops', 'stock'] * 4, 1)]
         report.validate(rows, ['dotenv'], opening=True)
+        self.assertEqual(report.compare(rows)['first_excluding'][:2], [216, 216])
+        self.assertEqual(report.compare(rows)['later_excluding'][:2], [0, 0])
+        for changes in ({'first_cached': 70}, {'first_input': 79}, {'first_output': None}):
+            with self.assertRaisesRegex(ValueError, 'first call'):
+                report.validate([dict(rows[0], **changes), *rows[1:]], ['dotenv'], opening=True)
         for bad in (rows + [dict(rows[0], policy=None)], [dict(rows[0], ordinal=True)] + rows[1:]):
             with self.assertRaisesRegex(ValueError, 'order'):
                 report.validate(bad, ['dotenv'], opening=True)

@@ -7,6 +7,7 @@ import re
 HERE = Path(__file__).resolve().parent
 PLAN = json.loads((HERE / 'plan.json').read_text())
 COUNTERS = ('input', 'cached', 'output', 'tool_calls', 'shell_calls', 'dispatches', 'updates')
+FIRST = ('first_input', 'first_cached', 'first_output')
 
 
 def totals(rows):
@@ -19,6 +20,11 @@ def totals(rows):
     data['total'] = data['input'] + data['output']
     data['plain'] = data['input'] - data['cached']
     data['excluding'] = data['plain'] + data['output']
+    if 'first_input' in rows[0]:
+        for key in FIRST:
+            data[key] = sum(r[key] for r in rows)
+        data['first_excluding'] = data['first_input'] - data['first_cached'] + data['first_output']
+        data['later_excluding'] = data['excluding'] - data['first_excluding']
     # Keep comparisons exact in fortieths of one plain input token.
     for weight in (1, 2):
         data['weighted' + str(weight)] = 40 * (data['plain'] + 5 * data['output']) + weight * data['cached']
@@ -29,6 +35,7 @@ def validate(rows, projects, *, opening=False):
     order = PLAN['order'] * (4 if opening else 1)
     turns = 1 if opening else PLAN['turns']
     expected = {(p, n): policy for p in projects for n, policy in enumerate(order, 1)}
+    first_calls = any(k in row for row in rows for k in FIRST)
     for row in rows:
         source = row.get('profile_source')
         if opening and (row['project'] != 'dotenv' or source is None):
@@ -43,6 +50,12 @@ def validate(rows, projects, *, opening=False):
         if (type(row['turns']) is not int or row['turns'] != turns
                 or not 0 <= row['cached'] <= row['input'] or row['output'] <= 0):
             raise ValueError('invalid usage or incomplete session')
+        if first_calls:
+            if (any(type(row.get(k)) is not int for k in FIRST)
+                    or not 0 <= row['first_cached'] <= row['cached']
+                    or not 0 <= row['first_input'] - row['first_cached'] <= row['input'] - row['cached']
+                    or not 0 <= row['first_output'] <= row['output']):
+                raise ValueError('missing or inconsistent first call')
         if not 0 <= row['edits'] + row['shell_calls'] <= row['tool_calls']:
             raise ValueError('inconsistent tool counts')
         if (any(type(row.get(k, 0)) is not int or row.get(k, 0) < 0

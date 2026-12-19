@@ -103,7 +103,61 @@ The trials kept the original build. Since then, [leading assignments](https://gi
 
 Across the two python-dotenv pairs in this study, the [first dotenv request](dotenv.txt) took 63,968 tokens with stock Codex and 97,264 with cops. Subtracting cache hits gives 12,678 and 12,469. The agents made four shell calls with stock Codex and seven with cops. One agent retried the failed assignment. Another ran pytest again after `53` returned only `ok`.
 
-To see how often those extra calls recur, run eight pairs on a newer build. Each run starts a fresh session. The order is stock, cops, cops, stock, repeated four times so each setup goes first in four pairs. Count every attempt, including retries, and compare total tokens, tokens excluding hits, tool calls and pytest runs. Each submission gets all 152 release tests and the [three checks for this request](dotenv_check.py). These runs cover a single task. The model can choose a different sequence of commands on each attempt, so a change in the totals can't tell us how much either fix saved.
+We repeated just that request in **16 fresh sessions** using [the build and plan in 0cdaa8a](https://github.com/1337isnot1337/cops/tree/0cdaa8a47404e9c0a3f6fc4c6ab531987f6b59a8). We kept the model, effort, client, release tree and four-line profile rule from the six-project comparison. The order was stock, cops, cops, stock, repeated four times. Each setup went first in four pairs.
+
+**All eight pairs used more total tokens with cops.** Every solution passed all 152 release tests and [the three checks for this request](dotenv_check.py). We adapted the task from [issue #16](https://github.com/1337isnot1337/cops/issues/16). We didn't have the reader's 51 hidden tests.
+
+| Eight sessions per setup | Stock | cops | Change |
+| --- | ---: | ---: | ---: |
+| Total tokens | 253,477 | 389,181 | +53.54% |
+| Excluding cache hits | 49,025 | 64,390 | +31.34% |
+| Cache hits | 204,452 | 324,791 | +58.86% |
+| Plain input | 37,342 | 52,206 | +39.81% |
+| Output | 11,683 | 12,184 | +4.29% |
+| Shell calls | 16 | 28 | +75.00% |
+| Seconds in the request | 303.5 | 339.4 | +11.80% |
+
+Every agent ran pytest once. Five agents used `53` and saw the test count. One used the leading assignment that failed in the earlier study. Two agents used `g`. The reporter shortened six of the eight pytest runs with cops.
+
+Stock Codex made two shell calls in every session. With cops, one session took two calls, two took three and five took four. Six of the eight agents with cops ran a separate shell command that included Git after running pytest. Stock Codex made no calls after the one that ran pytest. We counted Git checks inside a longer shell command as part of that call.
+
+### Where the difference came from
+
+The first model call in each session happened before the agent saw any tool output. Across the eight sessions, the first calls with cops took 600 more input tokens. They also had 14,464 fewer cache hits. Two sessions with cops started with zero hits. We don't know why those prompts missed the cache.
+
+| Tokens excluding cache hits | Stock | cops |
+| --- | ---: | ---: |
+| First model call | 6,504 | 21,575 |
+| All later calls | 42,521 | 42,815 |
+
+The first calls account for 15,071 of the 15,365 extra tokens excluding hits. Across the five pairs with the same starting hit count, cops used 57.56% more tokens in total and 2.11% more excluding hits. That subset still includes every call in those sessions.
+
+Across all eight pairs the [weighted totals](#cache-prices) rose 20.20% at a 2.5% cache read price and 22.07% at 5%. Output had a weight of five in both calculations. Each pair cost more at both weights.
+
+| Pair, stock → cops | Total tokens | Excluding cache hits | Cache hits on first call | Shell calls |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 31,747 → 53,218 | 6,147 → 13,277 | 7,296 → 0 | 2 → 4 |
+| 2 | 31,725 → 54,446 | 6,131 → 6,483 | 7,296 → 7,296 | 2 → 4 |
+| 3 | 31,499 → 43,298 | 5,954 → 5,903 | 7,296 → 7,296 | 2 → 3 |
+| 4 | 31,689 → 43,509 | 6,140 → 6,058 | 7,296 → 7,296 | 2 → 3 |
+| 5 | 31,858 → 55,565 | 6,260 → 6,549 | 7,296 → 7,296 | 2 → 4 |
+| 6 | 31,373 → 31,823 | 5,965 → 13,306 | 7,296 → 0 | 2 → 2 |
+| 7 | 31,890 → 53,164 | 6,245 → 6,385 | 7,296 → 7,296 | 2 → 4 |
+| 8 | 31,696 → 54,158 | 6,183 → 6,429 | 7,168 → 7,296 | 2 → 4 |
+
+### Check the 16 sessions
+
+We checked the [published counts](opening-results.jsonl) against 60 usage updates in 16 distinct event logs. The fields `first_input`, `first_cached` and `first_output` cover the first model call. The session totals already include that call.
+
+From the repository root in Bash, replay the counts without a model.
+
+```bash
+cd benchmarks/maintenance
+python3 report.py --opening opening-results.jsonl
+python3 ../../cops.py 56 -d -w.025,5 \
+  <(python3 report.py --opening opening-results.jsonl --replay stock) :: \
+  <(python3 report.py --opening opening-results.jsonl --replay cops)
+```
 
 Follow the [profile setup and local check](README.md#run-with-the-user-rule) on the revision you want to test. From the repository root, the following Bash loop uses model quota.
 
