@@ -286,8 +286,34 @@ class TokenTotalsTests(unittest.TestCase):
         row = json.loads(self.invoke('556', *args, data=data, status=1)[0])
         self.assertFalse(row['meets_minimum'])
         self.assertEqual(row['before']['weighted_tokens'], 309474 + 2216416 * .025 + 85463 * 5)
+        self.assertNotIn('read_break_even', row)
+        detail = json.loads(self.invoke('556', '-d', *args, data=data, status=1)[0])
+        self.assertEqual(detail['read_break_even'], dict(weight=72355 / 1719936, cheaper_above='after'))
+        text = '\n'.join(self.invoke('56', '-d', *args, data=data, status=1))
+        self.assertIn('0.0420684', text)
+        self.assertIn('second group', text)
+        for weight, status in [('.0420684', 1), ('.0420685', 0)]:
+            self.invoke('56', '-d', '-w' + weight + ',5', '-m0', 'shell', '::', '-', data=data, status=status)
         for bad in ('5', '-1,2', '1,nan', '1,2,3,4', '1e1000,2'):
             self.invoke('56', '-w' + bad, '-', data=data, error=True)
+
+    def test_read_break_even_includes_writes_and_does_not_guess_a_price(self):
+        # Twenty extra reads displace four writes. Each write costs 1.25.
+        first, second = assistant('one'), assistant('two')
+        second['message']['usage'].update(cache_read_input_tokens=50, cache_creation_input_tokens=5)
+        (self.path / 'first').write_bytes(events(first))
+        args = ('-d', '-w.25,5,1.25', 'first', '::', '-')
+        row = json.loads(self.invoke('556', '-m0', *args, data=events(second))[0])
+        self.assertEqual(row['read_break_even'], dict(weight=.25, cheaper_above='before'))
+        self.assertTrue(row['meets_minimum'])
+        self.invoke('556', '-m1', *args, data=events(second), status=1)
+        for reads, writes in [(30, 6), (30, 9), (50, 10), (10, 4)]:
+            second['message']['usage'].update(cache_read_input_tokens=reads, cache_creation_input_tokens=writes)
+            row = json.loads(self.invoke('556', *args, data=events(second))[0])
+            self.assertIsNone(row['read_break_even'])
+        second['message']['usage'].update(cache_read_input_tokens=50, cache_creation_input_tokens=9)
+        row = json.loads(self.invoke('556', *args, data=events(second))[0])
+        self.assertEqual(row['read_break_even'], dict(weight=0, cheaper_above='before'))
 
     def test_details_count_model_tool_calls_once(self):
         data = events(snapshot(), dict(type='response_item', payload=dict(type='function_call', call_id='a')),

@@ -61,6 +61,12 @@ To compare other token weights, give each uncached input token a weight of 1. Le
 | Verification (last 10) | 1.61% | −3.71% |
 | All 18 | 11.04% | 6.25% |
 
+#### Cache-read break-even
+
+For the last ten pairs, COPS used 69,345 fewer plain input tokens and generated 28,340 more output tokens. At 5 units per output token, that leaves 72,355 extra units before cache reads. Divide by the 1,719,936 reads saved to get the tie at **0.04207** per read, about 4.21% of the plain input price. Below that price shell costs less. Above it COPS costs less.
+
+You can repeat the calculation on your own logs with `56 -d -w.025,5 shell.jsonl :: cops.jsonl`. The answer depends on the tasks. The eight automatic selection pairs break even near 0.07968. Across all 18 pairs COPS costs less even if reads are free, at the same output weight.
+
 The [per-run CSV](results/long-workflows.csv) includes model launches, retries, time and tokens. `ok` requires a clean exit and a passing grade. `other` adds uncached input and output. Run `python -m unittest discover -s tests -p test_paired_attempts.py` to reconcile every row against the published task and launch counts and check the 40% calculation.
 
 Of the 78 calls in the shell group, 34 only edited files, 41 only ran shell commands and three did other work. The COPS workers returned patches, so all 16 of their calls ran shell commands. The records for [automatic selection](results/attempts-auto.json) and [directory totals](results/attempts-count.json) include retries.
