@@ -13,11 +13,12 @@
 
 **cops** (Compact Operations) gives your agent [137 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
-## 67.4% fewer tokens in 10 paired Codex patch trials
+<a name="674-fewer-tokens-in-10-paired-codex-patch-trials"></a>
+## 75.7% median token savings in 10 paired Codex patch trials
 
-We gave Codex the same issue twice on each of [five projects](benchmarks/workloads.md#complete-workflow-comparison). In each pair, one agent found the code and edited files with shell tools. The other got [source selected by cops](docs/checked-tasks.md) and returned a patch. All 20 submissions passed independent checks.
+Codex used fewer tokens with cops in **all 10 pairs**. Across the ten, it saved **1,760,941 tokens (67.4%)**. All 20 submissions passed independent checks.
 
-Codex used fewer tokens with cops in **all 10 pairs**. Excluding cache hits, token use fell **10.4%** across the five projects, with savings in **8 of 10 pairs**.
+We ran the same issue twice on each of [five projects](benchmarks/workloads.md#complete-workflow-comparison), reversing the order the second time. In each pair, one agent used the shell to find and edit files. The other got [source selected by cops](docs/checked-tasks.md) and returned a patch.
 
 | GPT-6.3 Astra on Linux | Shell | cops |
 | :--- | ---: | ---: |
@@ -25,11 +26,20 @@ Codex used fewer tokens with cops in **all 10 pairs**. Excluding cache hits, tok
 | Tokens excluding cache hits | 394,937 | 353,932 |
 | Completed `exec` calls | 78 | 16 |
 
-Cache hits accounted for 97.7% of the reduction. Codex produced 33.2% more output tokens and took **17.3% longer** with cops. If output costs five times as much as uncached input, [these ten pairs break even](benchmarks/workloads.md#cache-read-break-even) when cache hits cost **4.21%** of the uncached input price. Cheaper cache hits favor the shell.
+Excluding cache hits, Codex used **10.4% fewer tokens** overall and saved tokens in **8 of 10 pairs**. Cache hits accounted for 97.7% of the total reduction. The cops runs took **17.3% longer**.
+
+<details>
+<summary>How cache prices affect the cost</summary>
+
+Codex used 22.4% fewer uncached input tokens and generated 33.2% more output tokens with cops. If output costs five times as much as uncached input, [these ten pairs break even](benchmarks/workloads.md#cache-read-break-even) when cache hits cost **4.21%** of the uncached input price. Above that rate, cops costs less. Below it, the shell costs less.
+
+</details>
 
 ## 19.3% fewer tokens in two Claude Code pairs on NetworkX
 
-Claude Code worked through [five requests about shortest paths](benchmarks/claude-networkx/README.md) twice per setup. With compact pytest and helper instructions, Claude Code used **15.6% fewer tokens excluding cache reads**. Its cost estimate fell **16.3%** and the runs took **18.1% longer**. Only one of the two sessions used a numbered command.
+Claude Code worked through [five requests about shortest paths](benchmarks/claude-networkx/README.md) twice per setup. All six submissions passed **733 upstream tests and 13 independent checks**.
+
+With compact pytest and helper instructions, Claude Code used **15.6% fewer tokens excluding cache reads**. Its cost estimate fell **16.3%** and the runs took **18.1% longer**. Only one of those two sessions used a numbered command.
 
 | Claude Code on NetworkX | Total tokens | CLI estimate |
 | :--- | ---: | ---: |
