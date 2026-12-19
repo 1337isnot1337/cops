@@ -65,6 +65,22 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertNotIn('UserWarning', quiet.stdout)
         self.assertNotIn('eg ', quiet.stdout)
 
+    def test_quiet_check_keeps_counts_with_warning_examples(self):
+        self.test.write_text(
+            'import warnings\ndef test_two():\n'
+            '    warnings.warn("private example")\n'
+            '    warnings.warn("another example", DeprecationWarning)\n')
+        commands = [[sys.executable, ROOT / 'cops.py']]
+        if (ROOT / 'build/cops').is_file():
+            commands.append([ROOT / 'build/cops'])
+        for cli in commands:
+            for mode in ('warnings', 'detail'):
+                with self.subTest(cli=cli, mode=mode):
+                    self.env['COPS_PYTEST'] = mode
+                    p = self.invoke('-q', command=[*cli, '53', sys.executable, '-m', 'pytest'])
+                    self.assertEqual(p.returncode, 0, p.stderr)
+                    self.assertEqual(p.stdout, 'ok (1 passed, 2 warnings)\n')
+
     def test_many_failures_execute_once_and_recover_full_report(self):
         self.test.write_text(
             'from pathlib import Path\nimport pytest\n'
