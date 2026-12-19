@@ -162,15 +162,25 @@ class NativeJobTests(unittest.TestCase):
         self.assertEqual([(r['event'], r['summary']['progress']) for r in records], [('change', 2)])
 
     def test_midstream_format_change_keeps_the_deadline_and_snapshot(self):
+        # Hold the Python fallback until the watch has expired. A restarted
+        # timeout would read the newly completed job and report success.
+        launcher = self.no_python / 'python3'
+        launcher.write_text(
+            f'#!{sys.executable}\nimport os, sys, time\nfrom pathlib import Path\n'
+            'Path("resume").write_text(os.environ["_COPS_NATIVE_JOB_RESUME"])\n'
+            'time.sleep(.85)\nos.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n')
+        launcher.chmod(0o755)
         self.write({'status': 'running', 'progress': 1})
-        started = time.monotonic()
-        process = self.stream(502, '--interval', '.02', '--timeout', '.85', native_only=False)
+        started = time.clock_gettime(time.CLOCK_MONOTONIC)
+        process = self.stream(502, '--interval', '.02', '--timeout', '.85')
         first = self.initial(process)
-        time.sleep(.60)
-        self.write({'status': 'running', 'progress': 1}, encoding='utf-16')
+        observed = time.clock_gettime(time.CLOCK_MONOTONIC)
+        self.write({'status': 'done', 'progress': 2}, encoding='utf-16')
         out, err = process.communicate(timeout=3)
         self.assertEqual((process.returncode, err), (124, ''))
-        self.assertLess(time.monotonic() - started, 1.30)
+        deadline, _ = json.loads((self.root / 'resume').read_text())
+        self.assertLessEqual(started + .85, deadline)
+        self.assertLessEqual(deadline, observed + .85)
         snapshot = json.loads(out)
         self.assertEqual((snapshot['event'], snapshot['summary']), ('timeout', first['summary']))
 

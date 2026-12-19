@@ -7,7 +7,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -36,15 +35,37 @@ class WatchErrorTests(unittest.TestCase):
 
     def test_watch_deadline_bounds_process_checks(self):
         ps = self.root / 'ps'
-        ps.write_text(f'#!{sys.executable}\nimport time\ntime.sleep(1)\nprint("1 S 00:01 0.0 100")\n')
+        # Check that ps is cut short, independent of CLI startup and host load.
+        ps.write_text(f'#!{sys.executable}\nimport time\ntime.sleep(1)\n'
+                      'open(__file__ + ".finished", "w").close()\nprint("1 S 00:01 0.0 100")\n')
         ps.chmod(0o755)
-        start = time.monotonic()
         result = self.invoke('job', 'watch', self.source, '--pid', 1, '--timeout', '.03', '--json',
                              env={**os.environ, 'PATH': str(self.root)})
-        elapsed = time.monotonic() - start
         self.assertEqual(result.returncode, 124, result.stderr)
-        self.assertLess(elapsed, .8)
+        self.assertFalse((self.root / 'ps.finished').exists())
         self.assertEqual(json.loads(result.stdout.splitlines()[-1])['event'], 'timeout')
+
+    def test_watch_process_check_uses_time_left_after_reading_snapshot(self):
+        read = cops.read_json
+        for delay in (.25, 1, 2):
+            with self.subTest(delay=delay), \
+                    patch.object(cops.time, 'monotonic', return_value=0.) as clock, \
+                    patch.object(cops.subprocess, 'run', side_effect=subprocess.TimeoutExpired('ps', 1)) as run, \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                def slow_read(*args, **kwargs):
+                    clock.return_value = delay
+                    return read(*args, **kwargs)
+
+                with patch.object(cops, 'read_json', side_effect=slow_read):
+                    code = cops.main(['job', 'watch', str(self.source), '--pid', '1', '--timeout', '1', '--json'])
+                self.assertEqual(code, 124)
+                self.assertEqual(json.loads(out.getvalue())['event'], 'timeout')
+                if delay < 1:
+                    run.assert_called_once()
+                    self.assertEqual(run.call_args.args[0][0], 'ps')
+                    self.assertEqual(run.call_args.kwargs['timeout'], 1 - delay)
+                else:
+                    run.assert_not_called()
 
     def test_partial_write_retry_respects_watch_deadline(self):
         self.source.write_text('{"status":')

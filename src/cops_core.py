@@ -510,7 +510,7 @@ def job_summary(raw):
     return summary
 
 
-def job_snapshot(path, pid=None, *, process_timeout=30):
+def job_snapshot(path, pid=None, *, process_timeout=30, deadline=None):
     from datetime import datetime, timezone
     path = Path(path).expanduser().absolute()
     if path.is_dir():
@@ -528,7 +528,13 @@ def job_snapshot(path, pid=None, *, process_timeout=30):
               'updated_at': datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
               'age_seconds': round(max(0, time.time() - stamp), 1),
               'summary': {k: bounded(v, 1200 if k == 'error' else 400) for k, v in summary.items()}, 'terminal': status in SUCCESS | FAILED,
-              'failed': status in FAILED, 'process': process_status(pid, timeout=process_timeout) if pid else None}
+              'failed': status in FAILED, 'process': None}
+    if pid:
+        if deadline is not None:
+            process_timeout = min(process_timeout, deadline - time.monotonic())
+            if process_timeout <= 0:
+                raise subprocess.TimeoutExpired('ps', 0)
+        result['process'] = process_status(pid, timeout=process_timeout)
     return result, {'snapshot': result, 'result': raw}
 
 
@@ -591,11 +597,10 @@ def job_watch(args):
         previous = json.dumps([result['summary'], None], sort_keys=True)
     while True:
         for attempt in range(2):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
+            if time.monotonic() >= deadline:
                 return watch_timeout(args, result, raw)
             try:
-                result, raw = job_snapshot(args.path, args.pid, process_timeout=min(30, remaining))
+                result, raw = job_snapshot(args.path, args.pid, deadline=deadline)
                 break
             except json.JSONDecodeError:
                 if attempt:
