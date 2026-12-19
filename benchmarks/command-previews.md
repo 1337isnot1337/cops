@@ -241,7 +241,7 @@ For every match in the last column, the file, line range and body agreed with Py
 
 For each of 172 messages we ran ``52 -xr 'Fix `MESSAGE`'`` from the repository root. For example, [python-dotenv raises `Starting path not found`](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/src/dotenv/main.py#L262) on line 262. The command returns lines 256–268.
 
-At [38de3d3](https://github.com/1337isnot1337/cops/commit/38de3d36e21c68e9ea86b8c2d65e4d1d4b32e594), 165 calls exited successfully. Only eight showed the message in its original file. With literal matching, 100 messages had one matching line in eligible source. All 1,299 returned lines agreed with the index. The other 72 calls exited 1 with candidate locations on stderr. The target line appeared among the first ten locations in 72 cases.
+At [38de3d3](https://github.com/1337isnot1337/cops/commit/38de3d36e21c68e9ea86b8c2d65e4d1d4b32e594), 165 calls exited successfully. Only nine showed the message in its original file with the optional parsers installed. With literal matching, 100 requests had one matching line in eligible source. All 1,299 returned lines agreed with the index. The other 72 calls exited 1 with candidate locations on stderr. The target line appeared among the first ten locations in all 72 cases.
 
 | Project and files sampled | Calls | One match | Several matches |
 | --- | ---: | ---: | ---: |
@@ -259,7 +259,23 @@ For each file we took the first single-line call matching the pattern below with
 
 We checked the full index with `git grep --cached -nF` and the [same file filters](../src/cops_relevance.py). We used these cases to tune the ranking. In path order, four target lines fell outside the ten results. Showing whole quoted strings first helps this sample by construction. A message assembled at runtime may never appear in the source.
 
-The shell commands and both output streams took 95,501 o200k_base tokens before and 18,029 after. These counts cover one lookup per request. They exclude follow-up reads for ambiguous matches and any agent work.
+The commands and both output streams took 95,691 o200k_base tokens before and 18,029 after. We counted each shell command with Python's `shlex.join` and encoded stdout and stderr separately. These counts cover one lookup per request. They exclude follow-up reads for ambiguous matches and any agent work.
+
+We then tried 42 more requests from five other projects. We used the first qualifying message per file, cutting off format substitutions at the first `%`, `{` or `${` and trimming surrounding spaces. This time 15 old replies showed the target message in its original file. The new replies showed 31 unique matches (396 lines checked against source) and listed the target in all 11 ambiguous cases. The same token counts were 11,850 before and 4,716 after.
+
+| Additional project | Calls | One match | Several matches |
+| --- | ---: | ---: | ---: |
+| [ripgrep 14.1.1](https://github.com/BurntSushi/ripgrep/tree/4649aa9700619f94cf9c66876e9549d83420e16c) | 13 | 7 | 6 |
+| [Gin 1.10.0](https://github.com/gin-gonic/gin/tree/75ccf94d605a05fe24817fc2f166f6f2959d5cea) | 11 | 8 | 3 |
+| [Express 5.1.0](https://github.com/expressjs/express/tree/cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4) | 5 | 5 | 0 |
+| [Vue 3.5.13](https://github.com/vuejs/core/tree/6eb29d345aa73746207f80c89ee8b37ff7b949c9) | 11 | 9 | 2 |
+| [yaml-cpp 0.8.0](https://github.com/jbeder/yaml-cpp/tree/f7320141120f720aecc4c32be25586e7da9eb978) | 2 | 2 | 0 |
+
+For this second sample we searched tracked `.rs`, `.go`, `.js`, `.ts`, `.h`, `.cc` and `.cpp` files outside test, example, documentation, vendor, benchmark and hidden directories. We skipped `_test`, `.test` and `.spec` suffixes and used the pattern below. Each trimmed fragment had to contain at least six printable ASCII characters and match `\w.* .*\w`.
+
+```regex
+(?:panic!?|bail!|err!|format!|Errorf|errors\.New|warn|throw(?: new)? [a-zA-Z_:]+|new (?:Type|Range|Syntax)?Error|runtime_error|invalid_argument|assert!?|fprintf|printf)\s*\([^"']{0,30}(["'])([^\x00-\x1f'"\\\x60]{6,160})\1
+```
 
 ## Search inside definitions
 

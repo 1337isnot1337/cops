@@ -379,9 +379,11 @@ class BriefTests(unittest.TestCase):
         message = 'fail("read_regex: Pattern.py [a-z] not found");'
         target.write_bytes(('// before\r\n' * 20 + message + '\r\n' + '// after\r\n' * 20).encode())
         (self.root / 'src/pattern.py').write_text('def read_regex(): pass\n')
+        (self.root / 'fix').mkdir()
+        (self.root / 'fix/__init__.py').write_text('INCIDENTAL = True\n')
         for path in ('vendor/copy.c', 'tests/copy.c', 'docs/copy.md'):
             (self.root / path).write_bytes(target.read_bytes())
-        self.cmd('git', 'add', 'src/misc.c', 'src/pattern.py', 'vendor', 'tests', 'docs')
+        self.cmd('git', 'add', 'src/misc.c', 'src/pattern.py', 'fix', 'vendor', 'tests', 'docs')
         target.write_text('private local edit')
         for large in (False, True):
             if large:
@@ -392,6 +394,7 @@ class BriefTests(unittest.TestCase):
             self.assertIn('@@ src/misc.c (selected lines, partial)\nL15-27\n', text)
             self.assertIn('// before\n' + message + '\n// after', text)
             self.assertNotIn('pattern.py', text)
+            self.assertNotIn('INCIDENTAL', text)
             self.assertNotIn('private', text)
             self.assertIn('L21-21\n' + message, self.cmd(*args, task, '-c60'))
             self.assertEqual(self.cmd(*args, task, '-c10', status=1), '')

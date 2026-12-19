@@ -655,14 +655,16 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     blob_limit = 400000 if selectors or related else left * 4
     symbol = task_symbol(text) if loose and not phrase else None
     member = symbol and '.' in symbol
-    if member:
+    if phrase:
+        # Only an explicit file or qualified module can outrank a diagnostic.
+        loose = not any(score == 0 for _, score, *_ in selected)
+    elif member:
         # An explicit filename such as README.md wins. A directory and
         # stem that resemble Class.method do not prove a declaration.
         loose = not any(tuple(path.rpartition('/')[2].casefold().rsplit('.', 1)) in modules for path in paths)
     elif loose:
-        loose = not any((phrase and score == 0) or
-                        (not vendor and not test and path.rpartition('.')[2].casefold() in LANGUAGES
-                         and (score <= 2 or path.endswith('/__init__.py')))
+        loose = not any(not vendor and not test and path.rpartition('.')[2].casefold() in LANGUAGES
+                        and (score <= 2 or path.endswith('/__init__.py'))
                         for vendor, score, test, _, path, _ in selected)
     if loose:
         location_limit = limit if report_ambiguity else 1
