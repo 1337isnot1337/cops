@@ -364,6 +364,45 @@ class BriefTests(unittest.TestCase):
         self.cmd('git', 'update-index', '--index-info', stdin=f'100644 {oid}\tsrc/rival.py\n')
         self.assertEqual(self.cmd(*args, 'normalize_record', status=1), '')
 
+    def ambiguous(self, *args):
+        proc = subprocess.run([sys.executable, ROOT / 'cops.py', '52', '-xr', *args],
+                              capture_output=True, cwd=self.root, env=self.env, timeout=15)
+        self.assertEqual((proc.returncode, proc.stdout), (1, b''))
+        lines = proc.stderr.splitlines()
+        self.assertEqual(lines[:1], [b'multiple indexed definitions (untrusted paths)'])
+        return lines[1:]
+
+    def test_related_reports_conflicting_definitions_without_ranking_one_as_the_answer(self):
+        cli = (sys.executable, ROOT / 'cops.py', '52')
+        for side in ('left', 'right'):
+            (self.root / f'src/{side}.py').write_text(
+                f'def normalize_record(row):\n    return "{side}" + row\n')
+        self.cmd('git', 'add', 'src/left.py', 'src/right.py')
+        (self.root / 'src/right.py').write_text('private unstaged text')
+        filler = self.cmd('git', 'hash-object', '-w', '--stdin', stdin='pass\n').strip()
+        for count in (40, 300):
+            self.cmd('git', 'update-index', '--index-info',
+                     stdin=''.join(f'100644 {filler}\tsrc/item{i}.py\n' for i in range(count)))
+            with self.subTest(filler=count):
+                self.assertEqual(self.ambiguous('normalize_record'), [b'src/left.py:1-2', b'src/right.py:1-2'])
+                prompt = self.cmd(*cli, '--prompt', '--related', 'normalize_record')
+                self.assertNotIn('def normalize_record', prompt)
+                self.assertNotIn('src/left.py', prompt)
+        self.assertEqual(self.ambiguous('-n1', 'normalize_record'), [b'src/left.py:1-2', b'+ more'])
+        self.assertIn('return "right" + row', self.cmd(*cli, '-x', '--excerpt', 'src/right.py', '1-2'))
+
+    def test_ambiguous_methods_in_one_file_and_long_candidate_lists(self):
+        body = ''.join(f'class {name}:\n    def save_batch(self): pass\n' for name in ('One', 'Two'))
+        (self.root / 'src/common.py').write_text(body)
+        self.cmd('git', 'add', 'src/common.py')
+        self.assertEqual(self.ambiguous('save_batch'), [b'src/common.py:2-2', b'src/common.py:4-4'])
+        oid = self.cmd('git', 'rev-parse', ':src/common.py').strip()
+        self.cmd('git', 'update-index', '--index-info',
+                 stdin=''.join(f'100644 {oid}\tsrc/{i}_{"x" * 116}.py\n' for i in range(20)))
+        locations = self.ambiguous('-n80', 'save_batch')
+        self.assertEqual(locations[-1], b'+ more')
+        self.assertLessEqual(sum(len(s) + 1 for s in locations[:-1]), 2048)
+
     def test_related_counts_copies_against_the_matched_source_budget(self):
         name = 'normalize_record'
         match = self.cmd('git', 'hash-object', '-w', '--stdin', stdin='# normalize_record\n' * 18000).strip()

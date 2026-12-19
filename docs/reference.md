@@ -236,6 +236,8 @@ For a current definition in a known directory, use `29 -r0 NAME DIR`. For the Gi
 
 The identifier search checks sizes first. It skips indexes with more than 16,384 eligible paths or 128 MiB of eligible source. It reads up to 4 MiB per batch and stops if files containing the name exceed 16 MiB. Repeated copies count toward both limits. [Twelve lookups in CPython](../benchmarks/command-previews.md#finding-definitions-in-cpython)
 
+If the identifier search finds [several definitions with that name](../benchmarks/command-previews.md#several-definitions-with-one-name), `52 -xr` exits 1 with empty stdout. It lists indexed paths and line ranges on stderr. The list stops at `-n` locations (default 10) or 2,048 characters. A final `+ more` marks omissions. For example, after `52 -xr _escape` in CPython, `114 -Gb :Lib/plistlib.py:165-175` reads just the version in `plistlib`. Use `52 -x --excerpt Lib/plistlib.py 165-175` to include the file and range labels.
+
 In C and C++, macros inside a function can confuse the parser. For an indexed excerpt, cops can use a clean function declaration with both braces present even when the body has parse errors. Direct source reads still flag an incomplete parse with `?`. [Comparison on C functions](../benchmarks/command-previews.md#finding-a-c-function)
 
 For other requests or ambiguous names, `--related` can suggest up to three files from clusters of task words in indexes with up to 256 eligible paths and 4 MiB. Both searches skip partial clones, common test and vendor folders and files over 400,000 bytes. Short requests can yield only paths. In a long guide, quoting an exact command in backticks can locate an example. Check the selection before sending a prompt. Use `--include` or `--excerpt` to require a file.

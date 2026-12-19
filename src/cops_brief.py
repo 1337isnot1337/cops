@@ -546,7 +546,7 @@ def guide_excerpt(path, body, limit, related, task):
     return (text if len(text) <= limit else ''), 'first and last six lines'
 
 
-def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False):
+def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False, report_ambiguity=False):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
     from pathlib import PurePath
@@ -584,7 +584,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
     keywords = names | qualified
     if related:
-        from cops_relevance import implementation, related_sources
+        from cops_relevance import AmbiguousSymbol, implementation, related_sources
 
     def candidates():
         for entry in index_entries():
@@ -651,18 +651,32 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         not vendor and not test and path.rpartition('.')[2].casefold() in LANGUAGES
         and (score <= 2 or path.endswith('/__init__.py')) for vendor, score, test, _, path, _ in selected)
     if loose:
-        for path, body, ranges, window in related_sources(text, index_entries, blob_limit):
-            section, label = indexed_excerpt(path, body, ranges) if ranges else (body, None)
-            if len(section) > left:
-                section, label = indexed_excerpt(path, body, {window})
-            if len(section) > left:
-                continue
-            files.append(dict(path=path, text=section))
-            if label:
-                files[-1]['partial'] = label
-            left -= len(section)
-            if len(files) == limit:
-                break
+        location_limit = limit if report_ambiguity else 1
+        try:
+            for path, body, ranges, window in related_sources(text, index_entries, blob_limit, location_limit):
+                section, label = indexed_excerpt(path, body, ranges) if ranges else (body, None)
+                if len(section) > left:
+                    section, label = indexed_excerpt(path, body, {window})
+                if len(section) > left:
+                    continue
+                files.append(dict(path=path, text=section))
+                if label:
+                    files[-1]['partial'] = label
+                left -= len(section)
+                if len(files) == limit:
+                    break
+        except AmbiguousSymbol as error:
+            if report_ambiguity:
+                import sys
+                print('multiple indexed definitions (untrusted paths)', file=sys.stderr)
+                remaining = 2048
+                for i, location in enumerate(error.args):
+                    remaining -= len(location) + 1
+                    if i >= limit or remaining < 0:
+                        print('+ more', file=sys.stderr)
+                        break
+                    print(location, file=sys.stderr)
+            return [], [], False
         if files:
             focused = [item['path'] for item in files]
             selected = [row for row in selected if row[1] <= 2 and row[-2] not in focused][:limit - len(files)]
@@ -786,7 +800,7 @@ def task_brief(args):
         text = ' '.join(args.words)
     compact = args.summary or args.context or args.compact or args.related or bool(args.excerpt)
     paths, files, more = task_context(text, limit, left, compact=compact, include=args.include,
-                                      excerpt=args.excerpt, related=args.related)
+                                      excerpt=args.excerpt, related=args.related, report_ambiguity=args.context)
     if args.summary:
         clean = clean_worktree()
         request = (compact_prompt(text, paths, files, clean=clean) + '\n').encode()

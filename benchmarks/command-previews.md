@@ -117,6 +117,21 @@ We chose six Python and six C definitions and supplied only their names. At `9ae
 
 To repeat the check, install the [C parser](../docs/reference.md#optional-parsers-and-rebuilds) and use a fresh clone of [CPython v3.14.0](https://github.com/python/cpython/tree/ebf955df7a89ed0c7968f79faec1de49f61ed7cb). We used `git clone --depth 1 --branch v3.14.0 --no-checkout https://github.com/python/cpython.git` and ran `git read-tree HEAD` inside that empty clone to populate only the index. Of 5,220 indexed paths, 1,951 files totaling 38,202,878 bytes passed the path and size filters. For each row, compare the text after the three header lines of `52 -xr NAME` with the indicated range from `git show :PATH`.
 
+## Several definitions with one name
+
+In a small test repository, two modules defined `normalize_record`. Adding 40 unrelated files made the keyword search pick one module even though the parser had found both definitions. The selector now stops on that conflict. `52 -xr` shows the possible locations on stderr and leaves stdout empty. Generated prompts omit the disputed source.
+
+We picked 50 more functions in the CPython index above, 25 per language. For 48 of them, `52 -xr NAME` returned the same source before and after this fix. All 1,057 lines we checked matched the index. The other two names had several definitions. At [f3e6903](https://github.com/1337isnot1337/cops/commit/f3e6903c1acabc05e6082ed9c9efe527208ed6c3) both calls exited 1 with no explanation.
+
+| Lookup | Locations reported | Follow-up read for the sampled definition |
+| --- | ---: | --- |
+| `52 -xr _escape` | 2 | `114 -Gb :Lib/plistlib.py:165-175` |
+| `52 -xrn20 module_traverse` | 11 | `114 -Gb :Objects/moduleobject.c:1146-1162` |
+
+Both follow-up reads matched the indexed bytes. We knew which file we wanted. The names alone don't identify it.
+
+To repeat the selection, take C functions directly under `Objects` using Universal Ctags 6.2.1 (`--options=NONE --output-format=json --fields=+neK --kinds-C=f`) and top-level functions directly under `Lib` using Python 3.14's AST. Drop names repeated in this pool and the 12 names above. Keep ASCII identifiers of at least three characters containing an underscore, spanning 4–100 lines in files of at most 400,000 bytes. Count from the name line in C or the first decorator or definition line in Python. In each language, sort by the SHA-256 digest of the name without a newline and take the first 25. We searched the full index, which also contains other directories.
+
 ## Search inside definitions
 
 On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_base tokens. Looking up the definition ranges, finding all matching line numbers and reading the selected rows cost 596. A tailored awk command took 387. It assumes undecorated top-level Python functions and does not identify functions without hits. With headers the awk version took 440. On the shortest query a file search with `10` already gave the one desired line and cost 29 tokens against 37 for the scoped answer.

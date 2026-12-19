@@ -63,11 +63,16 @@ def named_spans(path, body, symbol):
                 yield start, end, f'{start}-{end}'
 
 
-def symbol_source(symbol, sources):
+class AmbiguousSymbol(Exception):
+    """Parsed definitions disagree. Do not fall back to keyword ranking."""
+
+
+def symbol_source(symbol, sources, limit):
     """Prefer one parsed definition, otherwise a single exact location."""
     word = re.compile(r'\b' + re.escape(symbol) + r'\b')
     needle = symbol.encode()
     literal = definition = None
+    locations = []
     hits = 0
     for path, data in sources:
         if needle not in data or b'\0' in data:
@@ -87,15 +92,18 @@ def symbol_source(symbol, sources):
             literal = path, body, {window}, window
         try:
             for start, end, term in named_spans(path, body, symbol):
-                if definition:
-                    return None
+                locations.append(f'{path}:{start}-{end}')
+                if len(locations) > limit:
+                    raise AmbiguousSymbol(*locations)
                 definition = path, body, {term}, f'{start}-{min(start + 31, end)}'
         except (SyntaxError, ValueError, RecursionError, OverflowError):
             continue  # Missing optional grammar or invalid source.
+    if len(locations) > 1:
+        raise AmbiguousSymbol(*locations)
     return definition or (literal if hits == 1 else None)
 
 
-def related_sources(task, entries, blob_limit):
+def related_sources(task, entries, blob_limit, limit):
     """Bound indexed reads. Never hydrate a partial clone."""
     from cops import run
     from cops_review import blob_sizes, read_blobs
@@ -137,7 +145,7 @@ def related_sources(task, entries, blob_limit):
     def sources():
         return ((path, blobs[oid]) for path, oid in ids.items() if oid in blobs)
 
-    if symbol and (match := symbol_source(symbol, sources())):
+    if symbol and (match := symbol_source(symbol, sources(), limit)):
         yield match
         return
     if rank:
