@@ -1,6 +1,7 @@
 """Windows drive boundaries and non-UTF-8 pipes in the pytest reporters."""
 from importlib.util import find_spec
 from io import StringIO
+import json
 import ntpath
 import os
 from pathlib import Path
@@ -93,6 +94,42 @@ class PortablePytestTests(unittest.TestCase):
         log = StringIO(f'{path} . [100%]\n')
         with patch.object(cops_pytest, 'os', SimpleNamespace(path=ntpath)):
             self.assertTrue(_ordinary_pass(log, session, terminal, '1 passed'))
+
+    @unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
+    def test_collection_errors_point_to_the_imported_module(self):
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(temp)
+        env = dict(os.environ, PYTHONPATH=str(SRC), PYTEST_PLUGINS='cops_pytest_agent', COPS_PYTEST='1',
+                   PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTEST_ADDOPTS='', TMPDIR=temp, TEMP=temp, TMP=temp)
+        for name in ('test_one.py', 'test_two.py'):
+            (root / name).write_text('import broken_converter\n')
+        for source, error in [('if value = 1:', 'SyntaxError'),
+                              ('import missing_converter_dependency', 'ModuleNotFoundError')]:
+            with self.subTest(error=error):
+                (root / 'broken_converter.py').write_text('# converter\n' + source + '\n')
+                for args in (['-m', 'pytest'], [str(SRC.parent / 'cops.py'), '526']):
+                    p = subprocess.run([sys.executable, *args, '-q'], cwd=root, env=env,
+                                       text=True, capture_output=True, timeout=30)
+                    self.assertEqual(p.returncode, 2, (p.stdout, p.stderr))
+                    if args[0] == '-m':
+                        diagnostic, summary, log = p.stdout.splitlines()
+                        self.assertIn(f'2x test_one.py test_two.py broken_converter.py:2 {error}', diagnostic)
+                        self.assertEqual(summary, '2 errors')
+                        path = log.removeprefix('log ')
+                    else:
+                        payload = json.loads(p.stdout)
+                        locations = [r['location'] for r in payload['failures']]
+                        self.assertEqual(locations, ['broken_converter.py:2'] * 2)
+                        path = payload['log']
+                    report = Path(path).read_text(encoding='utf-8')
+                    self.assertIn('ERROR collecting test_two.py', report)
+                    self.assertIn(error, report)
+        (root / 'test_one.py').write_text('from broken_converter import missing\n')
+        (root / 'broken_converter.py').write_text('# importable now\n')
+        p = subprocess.run([sys.executable, '-m', 'pytest', '-q', 'test_one.py'], cwd=root,
+                           env=env, text=True, capture_output=True, timeout=30)
+        self.assertEqual(p.returncode, 2, (p.stdout, p.stderr))
+        self.assertTrue(p.stdout.startswith('test_one.py:1 ImportError:'), p.stdout)
 
     @unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
     def test_narrow_pipe_keeps_status_and_utf8_log(self):

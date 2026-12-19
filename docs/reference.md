@@ -455,7 +455,9 @@ Success prints `ok`. On failure you get the exit status, the last eight lines wi
 
 If the first recognized error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It also recognizes [pytest exception locations and common Go compiler errors](../benchmarks/command-previews.md#failures-outside-the-tail). For Rust, an `error` heading must be immediately followed by a `--> FILE.rs:LINE:COLUMN` location. The extra line drops terminal colors and clips at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
 
-`-n N` shows up to N lines from the 4,096-byte tail on either outcome and skips the extra diagnostic. Use `53 -n1 pytest -q` for the final test count, `-n0` to hide output or `-kn1` to keep the log even on success. `-k` alone keeps the log with the default preview.
+`-n N` shows up to N lines from the 4,096-byte tail on either outcome and skips the extra diagnostic. Use `-n0` to hide output or `-kn1` to show the last line and keep the log even on success. `-k` alone keeps the log with the default preview.
+
+With the [compact pytest reporter](#compact-feedback-for-ordinary-pytest-commands) enabled, run `pytest -q` directly. On warnings or failures, `53 -n1 pytest -q` can show just the log path. The gzip file from `53 -k` holds what pytest printed. Follow the reporter’s `log` line for the full report.
 
 On Linux with zlib, `53` [runs in C](../benchmarks/command-previews.md#check-startup-time) with or without `-k` and `-n`. Samples and JSON use the portable CLI. `553` reports the status, byte count, preview, truncation flag and log path. Its optional `first_error` field holds the extra diagnostic when present.
 
@@ -482,6 +484,8 @@ Set `COPS_PYTEST=detail` to add the run time to the count line and up to two gro
 The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m pytest`. A passing run returns the pytest counts when the output goes to an agent: a pipe, the output file of a Claude Code command, or the terminal Antigravity gives a command (`TERM=dumb`). Reporting defaults from the project configuration, such as `-v`, `-ra`, `--durations` or `--color=yes`, are compacted too. The same options given on the command line, in `PYTEST_ADDOPTS` or in an `@FILE` argument file keep pytest's report. A project `-r` setting that requests skip, xfail or xpass reasons keeps the full report when such a test occurs.
 
 On failure it shows up to five distinct diagnostics and the private log path for the complete report. A count such as `8x` counts failed reports, including repeats of the same test. The [source checkout lists up to eight test names per group](../benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together), omitting repeated file paths or showing just the remaining parameter IDs. Extra names get 160 characters per group. An ellipsis means you can find more in the log. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
+
+If pytest fails during collection, the source checkout can [locate a broken import](../benchmarks/PYTEST_FEEDBACK.md#finding-a-broken-import) in the working directory. Syntax errors use the parser’s line. Import errors use the innermost project line in the traceback. `26` and the reporter group repeated errors there, while `526` keeps the individual records up to its usual limit.
 
 To read a full report directly in that session, run `python -m pytest -p no:cops_pytest_agent -q`. Explicit reporting modes, interactive terminals and redirected log files use pytest's regular reporter.
 

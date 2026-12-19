@@ -28,6 +28,42 @@ For the third row we ran [Ajju’s test command](https://github.com/1337isnot133
 
 We counted UTF-8 bytes of the second request’s `tool_result` content up to the CLI’s appended system reminder, including the exit code and any log path. The server returned scripted responses and synthetic usage. This checks what the client sends back. It cannot tell us how often a model would reopen the log or what the task would cost. [Compare real CLI results](../docs/reference.md#compare-token-usage)
 
+### Finding a broken import
+
+Five test files imported the same broken module. The [previous reporter](https://github.com/1337isnot1337/cops/tree/4c5dda6) repeated the syntax error five times without showing which line to fix. With the same command, the [source checkout](../docs/reference.md#compact-feedback-for-ordinary-pytest-commands) shows all five files and points to `src/dotenv/convert.py:2`.
+
+| Fault introduced in python-dotenv 1.0.1 | Previous reply | Current reply | Location shown now |
+| --- | ---: | ---: | --- |
+| Invalid assignment in a condition | 143 | 62 | `convert.py:2` |
+| Import from a missing module | 118 | 57 | `convert.py:1` |
+| Missing export | 178 | 70 | `__init__.py:1` |
+| A function raises `ValueError` on import | 50 | 50 | `convert.py:2` |
+
+The counts cover piped stdout in `o200k_base` tokens, with the random log name replaced by `/tmp/cops-pytest-example`. All eight runs returned 2. The saved reports matched stock pytest after removing elapsed times. We measured no model requests.
+
+To repeat, start from [this revision](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594) in `/work`. Prepend `from .convert import as_bool` to `src/dotenv/__init__.py`. Use each block below in turn as the entire contents of `src/dotenv/convert.py`. Run `PYTHONPATH=src python -m pytest -q` with the reporter enabled. We used Python 3.14, pytest 9.2.0, Click 8.5.1, sh 2.4.0 and IPython 9.18.1 on Linux.
+
+```python
+def as_bool(value):
+    if value = 1:
+        return True
+```
+
+```python
+from .missing import as_bool
+```
+
+```python
+def as_int(value): pass
+```
+
+```python
+def broken():
+    raise ValueError("expected type")
+
+broken()
+```
+
 ### Repair the same broken code
 
 Four agents started at the same failing release candidate. Both conditions used automatic pytest output. The intervention was whether the compact failure exposed the child exception and application source frame. Both reporters had the same visible module names, and all four agents saw the same repair request. We reversed run order in pair two.

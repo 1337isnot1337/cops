@@ -134,6 +134,24 @@ def child_trace_plugin(pytest):
     class ChildTracePlugin:
         matched = None
 
+        def pytest_exception_interact(self, call, report):
+            # Collection can turn the traceback into plain text. Keep only a
+            # workspace location from the original exception while it exists.
+            if call.when != 'collect' or not isinstance(call.excinfo.value, pytest.Collector.CollectError):
+                return
+            cause = call.excinfo.value.__cause__
+            cwd_prefix = os.getcwd().rstrip(os.sep) + os.sep
+            if isinstance(cause, SyntaxError):
+                if (isinstance(cause.filename, str) and cause.lineno
+                        and _is_workspace_frame(cause.filename, cwd_prefix)):
+                    report.cops_collect_location = f'{report_path(cause.filename)}:{cause.lineno}'
+            elif isinstance(cause, ImportError):
+                from traceback import walk_tb
+                for frame, lineno in walk_tb(cause.__traceback__):
+                    path = frame.f_code.co_filename
+                    if lineno and _is_workspace_frame(path, cwd_prefix):
+                        report.cops_collect_location = f'{report_path(path)}:{lineno}'
+
         def pytest_assertrepr_compare(self, op, left, right):
             self.matched = None
             # Common subprocess assertion: (returncode, stderr) == (expected, "").
@@ -210,7 +228,11 @@ def failure_lines(failures):
             prefix = f'{count}x ' if count > 1 else ''
             indent = '  ' if index else ''
             where = '' if index else ' ' + location
-            lines.append(f'{indent}{prefix}{grouped_names(failure)}{where}{via} {detail}')
+            names = grouped_names(failure)
+            if (not index and failure.get('phase') == 'collect'
+                    and (location == names or location.startswith(names + ':'))):
+                where = location[len(names):]
+            lines.append(f'{indent}{prefix}{names}{where}{via} {detail}')
     return lines
 
 
@@ -248,7 +270,7 @@ class Reports:
             location = f'{path}:{crash.lineno}'
             message = child_status_message(crash.message) if self.groups is not None else crash.message
         else:
-            location = report.nodeid.split('::', 1)[0]
+            location = getattr(report, 'cops_collect_location', None) or report.nodeid.split('::', 1)[0]
             message = str(report.longrepr)
         # Collection errors can include import advice and a traceback in the
         # message. Pytest's final E line names the underlying exception.
