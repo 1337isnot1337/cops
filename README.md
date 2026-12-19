@@ -68,7 +68,7 @@ The 24 sessions used **11.41 million tokens**. With cops, total use fell in **6 
 | [fmt](benchmarks/maintenance/fmt.txt) | +11.6% | −0.5% |
 | [yaml-cpp](benchmarks/maintenance/yaml.txt) | +1.1% | −4.4% |
 
-[Both rounds, cache prices and session counts](benchmarks/maintenance/README.md#results)
+[Both rounds and cache prices](benchmarks/maintenance/README.md#results) · [Tokens by request](benchmarks/maintenance/README.md#tokens-per-request)
 
 </details>
 

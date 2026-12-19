@@ -5,14 +5,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PLAN = json.loads((HERE / 'plan.json').read_text())
+COUNTERS = ('input', 'cached', 'output', 'tool_calls', 'shell_calls', 'dispatches', 'updates')
 
 
 def totals(rows):
-    data = {k: sum(r[k] for r in rows) for k in (
-        'input', 'cached', 'output', 'tool_calls', 'shell_calls', 'dispatches', 'updates',
-        'pytest', 'compact', 'seconds', 'upstream', 'acceptance', 'turns')}
-    data['seconds'] = round(data['seconds'], 3)
-    data['both'] = sum(r['upstream'] and r['acceptance'] for r in rows)
+    data = {k: sum(r[k] for r in rows) for k in COUNTERS}
+    if 'turns' in rows[0]:
+        for k in ('pytest', 'compact', 'seconds', 'upstream', 'acceptance', 'turns'):
+            data[k] = sum(r[k] for r in rows)
+        data['seconds'] = round(data['seconds'], 3)
+        data['both'] = sum(r['upstream'] and r['acceptance'] for r in rows)
     data['total'] = data['input'] + data['output']
     data['plain'] = data['input'] - data['cached']
     data['excluding'] = data['plain'] + data['output']
@@ -33,12 +35,29 @@ def validate(rows, projects):
             raise ValueError('inconsistent tool counts')
         if row['policy'] == 'stock' and (row['dispatches'] or row['compact']):
             raise ValueError('unexpected feature use in control')
+        if 'requests' in row:
+            parts = row['requests']
+            keys = (*COUNTERS, 'edits')
+            if (not isinstance(parts, list) or len(parts) != row['turns']
+                    or any(not isinstance(r, dict) or set(r) != set(keys) for r in parts)
+                    or any(type(v) is not int or v < 0 for r in parts for v in r.values())
+                    or any(r['cached'] > r['input'] or r['edits'] + r['shell_calls'] > r['tool_calls']
+                           or not r['updates'] for r in parts)
+                    or any(sum(r[k] for r in parts) != row[k] for k in keys)):
+                raise ValueError('invalid or inconsistent request counts')
     if expected:
         raise ValueError('missing planned runs')
 
 
+def select_request(rows, number):
+    if any('requests' not in r for r in rows):
+        raise ValueError('request counts unavailable in this report')
+    return [dict(r['requests'][number - 1], project=r['project'], ordinal=r['ordinal'], policy=r['policy'])
+            for r in rows]
+
+
 def replay(rows, policy):
-    # Only counters. The generated turn aggregates a complete five-request session.
+    # One anonymous turn per session or selected request.
     for r in rows:
         if r['policy'] != policy:
             continue
@@ -64,6 +83,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('results', type=Path, nargs='?', default=HERE / 'results.jsonl')
     parser.add_argument('--project', choices=PLAN['projects'])
+    parser.add_argument('--request', type=int, choices=range(1, PLAN['turns'] + 1),
+                        help='compare just this request in each session')
     parser.add_argument('--replay', choices=['stock', 'cops'])
     options = parser.parse_args()
     projects = [options.project] if options.project else list(PLAN['projects'])
@@ -71,6 +92,8 @@ def main():
     if options.project:
         rows = [r for r in rows if r['project'] == options.project]
     validate(rows, projects)
+    if options.request:
+        rows = select_request(rows, options.request)
     if options.replay:
         replay(rows, options.replay)
         return

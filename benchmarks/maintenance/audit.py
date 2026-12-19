@@ -54,6 +54,7 @@ def audit(folder):
                 finished.append(params['turn']['id'])
     if finished != list(actual):
         raise ValueError('turn mismatch')
+    requests = []
     for row in rows:
         turn = row['turn_id']
         if row['status'] != 'completed' or not actual[turn]:
@@ -65,7 +66,11 @@ def audit(folder):
         if (len(items[turn]), len(commands), passed) != (
                 row['tool_calls'], row['shell_calls'], row['successful_shell_calls']):
             raise ValueError('tool item counts disagree')
-    edits = sum(item['type'] == 'fileChange' for group in items.values() for item in group.values())
+        requests.append(dict(input=row['inputTokens'], cached=row['cachedInputTokens'], output=row['outputTokens'],
+                             tool_calls=row['tool_calls'], shell_calls=len(commands), dispatches=row['dispatches'],
+                             edits=sum(v['type'] == 'fileChange' for v in items[turn].values()),
+                             updates=len(actual[turn])))
+    edits = sum(r['edits'] for r in requests)
     dispatches = sum(r['dispatches'] for r in rows)
     meter = folder / 'dispatch-meter/operations'
     ops = [line.split()[0] for line in meter.read_text().splitlines()] if meter.is_file() else []
@@ -85,7 +90,7 @@ def audit(folder):
                 startup=round(record['startup'], 3), **totals(rows, ['tool_calls', 'shell_calls', 'successful_shell_calls']),
                 edits=edits, dispatches=dispatches, pytest=len(pytest), compact=sum(t['compact'] for t in pytest),
                 pytest_ok=sum(t['status'] == 0 for t in pytest), upstream=scores['upstream']['status'] == 0,
-                acceptance=contract['status'] == 0)
+                acceptance=contract['status'] == 0, requests=requests)
 
 
 if __name__ == '__main__':

@@ -67,11 +67,42 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'increments'):
             audit.audit(self.root)
 
+    def test_individual_requests_replay_without_session_grades(self):
+        sample = audit.audit(self.root)
+        self.assertEqual(len(sample['requests']), 5)
+        self.assertEqual(sample['requests'][0], dict(input=100, cached=80, output=7, updates=1,
+                                                    tool_calls=1, shell_calls=1, edits=0, dispatches=0))
+        rows = [dict(sample, policy=name, ordinal=n) for n, name in enumerate(report.PLAN['order'], 1)]
+        rows[1]['requests'] = [dict(r) for r in sample['requests']]
+        rows[1]['requests'][4]['cached'] -= 20
+        with self.assertRaisesRegex(ValueError, 'request'):
+            report.validate(rows, ['dotenv'])
+        rows[1]['cached'] -= 20
+        report.validate(rows, ['dotenv'])
+        last = report.select_request(rows, 5)
+        values = report.compare(last)
+        self.assertEqual(values['total'][:2], [214, 214])
+        self.assertEqual(values['excluding'][:2], [54, 74])
+        self.assertNotIn('both', values)
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            report.replay(last, 'cops')
+        replay = subprocess.run([sys.executable, ROOT / 'cops.py', '556', '-d', '-'],
+                                text=True, input=stream.getvalue(), capture_output=True, check=True)
+        self.assertEqual(json.loads(replay.stdout)['uncached_plus_output'], 74)
+        rows[1]['requests'][4]['cached'] = 101
+        rows[1]['requests'][0]['cached'] -= 41
+        with self.assertRaisesRegex(ValueError, 'request'):
+            report.validate(rows, ['dotenv'])
+
     def test_order_and_pooled_weighting(self):
         sample = audit.audit(self.root)
+        sample.pop('requests')  # Older reports only have session totals.
         rows = [dict(sample, policy=name, ordinal=n) for n, name in enumerate(report.PLAN['order'], 1)]
         rows[1].update(input=600, cached=550, acceptance=True)
         report.validate(rows, ['dotenv'])
+        with self.assertRaisesRegex(ValueError, 'request'):
+            report.select_request(rows, 1)
         pooled = report.compare(rows)
         self.assertEqual(pooled['total'][:2], [1070, 1170])
         self.assertEqual(pooled['excluding'][:2], [270, 220])

@@ -64,6 +64,22 @@ Total tokens fell in six of 12 pairs. Excluding cache hits, they fell in ten. Wi
 
 One stock wheel submission passed the original tests and failed the independent check for summary mode. It rejected a wheel with a bad hash even when verification was off. All four submissions count toward that project's totals.
 
+## Tokens per request
+
+The fifth request used **10.46% more tokens** with cops. Cache hits rose by 199,249 tokens. Excluding them, usage fell by 4,946 tokens. Both C++ projects asked the agent to check a downstream build at that point. The [yaml-cpp](yaml.txt) sessions used 138,385 more tokens and [fmt](fmt.txt) used 58,958 more. The four Python projects together used 3,040 fewer.
+
+Each row pools one request from each of the 24 sessions. The last column prices a cache hit at 2.5% of plain input and output at five times plain input.
+
+| Request | Stock tokens | With cops | Change | Excluding cache hits | Tool calls, stock → cops | Weighted change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 683,688 | 715,455 | +4.65% | −4.98% | 47 → 51 | −3.82% |
+| 2 | 816,594 | 817,198 | +0.07% | −8.24% | 44 → 39 | −5.76% |
+| 3 | 1,051,227 | 867,232 | −17.50% | −6.14% | 43 → 37 | −7.19% |
+| 4 | 1,339,871 | 1,206,851 | −9.93% | −4.02% | 44 → 41 | −5.12% |
+| 5 | 1,857,196 | 2,051,499 | +10.46% | −6.07% | 52 → 59 | −3.23% |
+
+The third and fourth requests account for the overall drop. The work changed with each request, so these figures can’t isolate the effect of conversation length.
+
 ## What the agents used
 
 Agents ran shortcuts in four of the 12 sessions with cops available. All 50 calls went to [`53`](../../docs/reference.md#run-a-quiet-local-check), which runs a command and keeps its output on failure. They used it once on python-dotenv, 23 times on fmt and 26 times on yaml-cpp. Three of the 50 checks returned a nonzero status. The pytest observer recorded 49 test runs with the plugin loaded, of which 23 used compact output. File redirection can preserve the full pytest report.
@@ -141,6 +157,8 @@ For the published data, run `python3 report.py` from this directory. Add `--proj
 ```bash
 python3 ../../cops.py 56 -d -w.025,5 <(python3 report.py --replay stock) :: <(python3 report.py --replay cops)
 ```
+
+Add `--request 5` to both `report.py` calls in the replay to select just the final request. For example, `python3 report.py --project yaml --request 5` compares the downstream build on yaml-cpp. The [session records](results.jsonl) list the five requests in order. The report checks that their counters add up to the session totals. Grades apply to the finished checkout and appear only in the full report.
 
 We also ran `556 -d` on the incoming app-server streams. Its input, cache, output, command, edit and tool counts matched the audit for each session across 652 usage updates. The streams stay private.
 
