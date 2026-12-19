@@ -2,6 +2,10 @@
   "sessions": 88,
   "sessions_with_filters": 14,
   "unique_queries": 11,
+  "sha256": {
+    "filters.tsv": "cd6c8d6a1a73bf9e4a2dd6c5c0c29a4ad0436ae4f67e971ca653d4dfde0c962e",
+    "sorted_paths": "27e14fac786518e8019e7d917998f4a0cb649978a24ed3ce774eb592d5f7aaf1"
+  },
   "projects": {
     "click": [
       "pallets/click",

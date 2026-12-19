@@ -81,7 +81,7 @@ We replayed the [11 distinct filters](filters.tsv) on the [pinned Click, Packagi
 
 Both commands returned the same paths after sorting. The 80-token difference in each encoding came from the commands. The totals include stdout and exclude the replay’s extra `--sort path` option. No query returned more than five paths. Filtering the sorted `g --paths` output directly gave 43 rows without a single complete path.
 
-Run [the replay](check-filters.sh) with `bash check-filters.sh DIR --tokens` from this directory. Under `DIR`, use clean checkouts named `click`, `packaging` and `wheel` at the listed commits. Omit `--tokens` to check just the paths without tiktoken.
+Run [the replay](check-filters.sh) with `bash check-filters.sh DIR --tokens` from this directory. Under `DIR`, use clean checkouts named `click`, `packaging` and `wheel` at the listed commits. The replay uses `sha256sum` or `shasum` to check the filter list and the sorted results. Omit `--tokens` to run it without tiktoken.
 
 ### Which search instruction worked for Codex?
 
@@ -101,7 +101,7 @@ We kept the usual rule. Filter used 79.7% more tokens excluding cache reads. The
 
 [Questions, answer keys, revisions and run order](search-rules.json) · [Session counts](sessions.jsonl) · [Arithmetic checks](check-rules.jq)
 
-Run the command below here for totals by project, task type and round. It checks the published counters. It cannot regrade private transcripts. We compared exact JSON objects after removing an optional leading `./` from path fields. A single shell call can invoke several shortcuts. `piped_matcher` counts direct `g --paths` pipelines into a text matcher regardless of exit code.
+Run this in the same directory for totals by project, task type and round. It checks the published counters. It cannot regrade private transcripts. We compared exact JSON objects after removing an optional leading `./` from path fields. A single shell call can invoke several shortcuts. `piped_matcher` counts direct `g --paths` pipelines into a text matcher regardless of exit code.
 
 ```sh
 jq -es --slurpfile study search-rules.json -f check-rules.jq sessions.jsonl

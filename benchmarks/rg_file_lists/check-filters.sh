@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# check-filters.sh CHECKOUT_PARENT [--tokens] needs g, 21, rg, jq and Git. --tokens also uses tiktoken.
+# check-filters.sh CHECKOUT_PARENT [--tokens] needs g, 21, rg, jq, Git and sha256sum or shasum.
+# --tokens also uses tiktoken.
 set -euo pipefail
 export LC_ALL=C GIT_OPTIONAL_LOCKS=0
 unset RIPGREP_CONFIG_PATH
@@ -15,6 +16,19 @@ cleanup() {
     rmdir "$tmp"
 }
 trap cleanup EXIT
+
+check_digest() {
+    local digest
+    if command -v sha256sum >/dev/null; then
+        digest=$(sha256sum <"$2")
+    else
+        digest=$(shasum -a 256 <"$2")
+    fi
+    jq -e --arg key "$1" --arg digest "${digest%% *}" \
+        '.sha256[$key] == $digest' "$here/measurements.json" >/dev/null ||
+        { echo "Changed $1" >&2; exit 1; }
+}
+check_digest filters.tsv "$here/filters.tsv"
 
 for project in click packaging wheel; do
     pin=$(jq -er --arg p "$project" '.projects[$p][1]' "$here/measurements.json")
@@ -37,10 +51,14 @@ i=0 calls=0 paths=0 rows=0
         grep "${flags[@]}" -- "$pattern" "$tmp/raw" >"$tmp/$i.rg"
         grep "${flags[@]}" -- "$pattern" "$tmp/packed" >"$tmp/$i.g"
         21 "$pattern" "$dir" >"$tmp/$i.21"
+        # sort supplies a missing final newline.
+        [[ $(wc -l <"$tmp/$i.21") -eq $count ]] ||
+            { echo "Incomplete reply for query $i" >&2; exit 1; }
         sort "$tmp/$i.rg" >"$tmp/expected"
         sort "$tmp/$i.g" >"$tmp/grouped"
         sort "$tmp/$i.21" | diff -u "$tmp/expected" -
         [[ $(wc -l <"$tmp/expected") -eq $count && $(wc -l <"$tmp/grouped") -eq $lines ]]
+        cat "$tmp/expected" "$tmp/grouped" >>"$tmp/paths"
         comm -12 "$tmp/expected" "$tmp/grouped" >"$tmp/common"
         [[ ! -s "$tmp/common" ]]
         calls=$((calls + n))
@@ -48,6 +66,7 @@ i=0 calls=0 paths=0 rows=0
         rows=$((rows + n * lines))
     done
 } <"$here/filters.tsv"
+check_digest sorted_paths "$tmp/paths"
 
 jq -e --argjson values "[$i,$calls,$paths,$rows]" \
     '[.unique_queries, (.weighted_totals | .repeats,.count,.grouped_rows)] == $values' "$here/measurements.json" >/dev/null
