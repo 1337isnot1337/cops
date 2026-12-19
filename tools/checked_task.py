@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cops import CopsError, parse_status, positive_int, run
 from cops_brief import clean_worktree, compact_prompt, prompt_summary, task_context
+from cops_verify import first_diagnostic, hidden_diagnostic, strip_color
 
 
 GUIDE = (
@@ -70,27 +71,41 @@ def check_log(root, target):
             yield archive
 
 
-def evidence(command, archive=None, *, quiet=False):
-    """Archive or print the merged output, retaining only its last 4 KiB for diagnostics."""
+def evidence(command, archive=None, *, quiet=False, first_error=False):
+    """Keep the last 4 KiB and, on request, one source error outside that tail."""
+    found = None
     if archive is not None or quiet:
         size, tail = 0, b''
+
+        def keep(block):
+            nonlocal size, tail
+            if archive is not None:
+                archive.write(block)
+            size += len(block)
+            tail = (tail + block[-4096:])[-4096:]
+
         with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT) as proc:
+            if first_error:
+                found = first_diagnostic(proc.stdout, keep)
             while block := proc.stdout.read(65536):
-                if archive is not None:
-                    archive.write(block)
-                size += len(block)
-                tail = (tail + block[-4096:])[-4096:]
-        return proc.returncode, tail.decode('utf-8', 'replace'), size
-
-    with tempfile.TemporaryFile() as log:
-        result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
-        size = log.tell()
-        log.seek(0)
-        shutil.copyfileobj(log, sys.stdout.buffer)
-        sys.stdout.buffer.flush()
-        log.seek(max(0, size - 4096))
-        return result.returncode, log.read().decode('utf-8', 'replace'), size
+                keep(block)
+        status = proc.returncode
+    else:
+        with tempfile.TemporaryFile() as log:
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            status, size = result.returncode, log.tell()
+            log.seek(0)
+            shutil.copyfileobj(log, sys.stdout.buffer)
+            sys.stdout.buffer.flush()
+            log.seek(max(0, size - 4096))
+            tail = log.read()
+            if first_error and status and size > len(tail):
+                log.seek(0)
+                found = first_diagnostic(log)
+    text = tail.decode('utf-8', 'replace')
+    extra = hidden_diagnostic(found, text.splitlines()) if status and found and size > len(tail) else None
+    return status, text, size, extra
 
 
 def submission(root, head, *, allow_empty=False):
@@ -266,7 +281,7 @@ def execute(args, check, clean, *, agent=None, task='', prompt='', patch=None):
         if args.precheck:
             skipped = 'The patch was not applied.' if args.apply_stdin else 'The agent did not run.'
             before = submission(root, head, allow_empty=True)
-            status, tail, size = evidence(check, archive, quiet=True)
+            status, tail, size, _ = evidence(check, archive, quiet=True)
             print(f'Precheck exit {status}  check bytes {size}', flush=True)
             if status:
                 if archive is None:
@@ -297,9 +312,10 @@ def execute(args, check, clean, *, agent=None, task='', prompt='', patch=None):
                 print(f'Agent exited {agent_status}. The checks did not run.', file=sys.stderr)
                 return agent_status
             expected = submission(root, head)
-            status, tests, size = evidence(check, archive)
+            status, tests, size, diagnostic = evidence(check, archive,
+                                                       first_error=args.first_error and attempt < args.attempts)
             review_cmd = [sys.executable, str(ROOT / 'cops.py'), '51', '-uS']
-            review_status, review, review_size = evidence(review_cmd, archive)
+            review_status, review, review_size, _ = evidence(review_cmd, archive)
             counts = f'  check bytes {size}  review bytes {review_size}' if archive is not None else ''
             print(f'Attempt {attempt}  check exit {status}  review exit {review_status}{counts}', flush=True)
             if submission(root, head) != expected:
@@ -308,7 +324,10 @@ def execute(args, check, clean, *, agent=None, task='', prompt='', patch=None):
                 return 0
             if attempt == args.attempts:
                 return status or review_status
-            source = repair_source(task, tests, added, expected, args.chars) if status and added else ''
+            locations = diagnostic + '\n' + tests if diagnostic else tests
+            source = repair_source(task, locations, added, expected, args.chars) if status and added else ''
+            if diagnostic:
+                tests = diagnostic + '\n...\n' + strip_color('\n'.join(tests.splitlines()[-8:]))
             guide = PROPOSAL if args.proposal else GUIDE
             prompt = task.rstrip() + '\n\n' + guide + '\n\nRepair your prior changes in the current working tree. '
             if source:
@@ -327,7 +346,7 @@ def main():
     sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False, usage=(
         '%(prog)s [--include PATH] [--excerpt PATH TERM] [--related] [--no-context | -R READ] [--proposal] [--attempts N] '
-        '[--summary] [--log-gz FILE] [--precheck] [--task-file FILE] [--check CMD ... --agent CMD ...]\n'
+        '[--first-error] [--summary] [--log-gz FILE] [--precheck] [--task-file FILE] [--check CMD ... --agent CMD ...]\n'
         '       %(prog)s --apply-stdin [--log-gz FILE] [--precheck] --check CMD ...'))
     parser.add_argument('--task-file', type=Path, metavar='FILE',
                         help='read the task from a UTF-8 file instead of stdin')
@@ -346,6 +365,8 @@ def main():
     parser.add_argument('-c', '--chars', type=positive_int, help='source budget (default 18000)')
     parser.add_argument('--attempts', type=positive_int, default=1,
                         help='opt into retries with check and review output sent back to the agent')
+    parser.add_argument('--first-error', action='store_true',
+                        help='allow a repair to see an earlier source error and just the last eight check lines')
     parser.add_argument('--proposal', action='store_true',
                         help='apply a read-only agent’s complete text patch from stdout before checking')
     parser.add_argument('--apply-stdin', action='store_true',
@@ -363,6 +384,8 @@ def main():
     if args.check is not None:
         args.check.extend(argv[split:])
     try:
+        if args.first_error and (args.attempts < 2 or not args.check):
+            raise CopsError('--first-error requires --check and at least two attempts')
         if args.read and (args.apply_stdin or args.include or args.excerpt or args.related or args.no_context
                           or args.limit or args.chars):
             raise CopsError('--read cannot be combined with indexed selection, --no-context or --apply-stdin')

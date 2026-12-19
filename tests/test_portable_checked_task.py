@@ -273,6 +273,58 @@ if Path('answer.txt').read_bytes() != b'42\n':
         self.assertIn('large-prefix', out)
         self.assertIn('Attempt 2  check exit 0  review exit 0', out)
 
+    def test_first_error_in_repair_is_opt_in_and_preserves_the_full_log(self):
+        outside = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        payload = (b'private prefix\n' + b'x' * 65510 + b'\n\x1b[31mcalc.cpp:8:2: error: missing value\x1b[0m\n'
+                   + b'x' * 150000 + b'\n' + b'\x1b[35mignored warning\x1b[0m\n' * 50 + b'build failed\n')
+        fixture = outside / 'compiler-output'
+        fixture.write_bytes(payload)
+        check = f"""
+if Path('answer.txt').read_bytes() != b'42\\n':
+    sys.stdout.buffer.write(Path({str(fixture)!r}).read_bytes())
+    sys.exit(2)
+"""
+        agent = r"""
+p = Path('answer.txt')
+if not p.exists():
+    p.write_bytes(b'41\n')
+else:
+    assert 'private prefix' not in task and 'build failed' in task
+    assert task.count('calc.cpp:8:2: error: missing value') == int(EXPECT)
+    assert task.count('ignored warning') == (7 if EXPECT else 50)
+    assert ('\x1b' not in task) == EXPECT
+    p.write_bytes(b'42\n')
+"""
+        for enabled in (False, True):
+            for archived in (False, True):
+                log = outside / f'{enabled}.gz'
+                flags = ['--first-error'] if enabled else []
+                if archived:
+                    flags += ['--log-gz', log]
+                out = self.workflow(agent.replace('EXPECT', str(enabled)), check, '--attempts', '2', *flags)
+                self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+                raw = gzip.decompress(log.read_bytes()) if archived else out.encode()
+                self.assertTrue(raw.startswith(payload))
+                (self.root / 'answer.txt').unlink()
+
+    def test_first_error_needs_a_retry_and_ignores_successful_check_output(self):
+        self.workflow(EDIT, CHECK, '--first-error', status=2)
+        self.cmd(sys.executable, SCRIPT, '--attempts', '2', '--first-error', status=2)
+        self.assertFalse((self.root / 'answer.txt').exists())
+        log = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'check.gz'
+        agent = r"""
+p = Path('answer.txt')
+if p.exists():
+    assert 'Check exit 0' in task and 'Review exit 1' in task
+    assert 'false.c' not in task and task.count('note') > 8
+    p.write_bytes(b'42\n')
+else:
+    p.write_bytes(b'42 \n')
+"""
+        check = r"print('false.c:10: error: example\n' + 'note\n' * 1000)"
+        out = self.workflow(agent, check, '--attempts', '2', '--first-error', '--log-gz', log)
+        self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+
     def test_log_gz_reports_counts_and_preserves_exact_check_and_review_bytes(self):
         outside = Path(self.enterContext(tempfile.TemporaryDirectory()))
         log = outside / 'check 日.gz'
@@ -441,6 +493,12 @@ if Path('tests/new.py').read_bytes() != b'correct\n':
                 ('Write tests/new.py', r'C:\work\tests\new.py:1', [], True),
                 ('Write tests/new.py', 'tests/new.py:1', ['-c5'], False),
                 ('Write tests/new.py', 'tests/new.py:1', ['--no-context'], False),
+                ('Write tests/new.py', 'tests/new.py:1: ValueError: bad\n' + 'w\n' * 2200,
+                 ['--first-error'], True),
+                ('Write tests/new.py', 'tests/new.py:1: ValueError: bad\n' + 'w\n' * 2200,
+                 ['--first-error', '--no-context'], False),
+                ('Write tests/new.py', 'tests/new.py:1: ValueError: bad\n' + 'w\n' * 2200 + 'other.py:2\n' + 'w\n' * 10,
+                 ['--first-error'], False),
             ]:
                 with self.subTest(brief=brief, error=error, options=options):
                     task.write_bytes(brief.encode())

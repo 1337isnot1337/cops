@@ -13,6 +13,7 @@ SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
                 r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
                 r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$')
+COLOR_ESCAPE = r'\x1b\[[0-9;]*[mK]'
 
 
 def add_verify(commands):
@@ -37,20 +38,26 @@ def archive_blocks(stream, archive):
         yield block
 
 
-def hidden_diagnostic(stream, preview):
-    """Find the first source diagnostic without buffering an unbounded line."""
+def first_diagnostic(stream, copy=None):
+    """Find the first source diagnostic, optionally forwarding every byte read."""
     import re
     location = re.compile(SOURCE_ERROR.encode())
-    color = re.compile(rb'\x1b\[[0-9;]*[mK]')
-    visible = [color.sub(b'', line.encode()) for line in preview]
+    color = re.compile(COLOR_ESCAPE.encode())
+
+    def read(method, limit):
+        block = method(limit)
+        if copy is not None and block:
+            copy(block)
+        return block
+
     header = None
-    while block := stream.read(65536):
+    while block := read(stream.read, 65536):
         # Finish the current line, then skip any excess before the next block.
         if not block.endswith(b'\n'):
-            rest = stream.readline(4096)
+            rest = read(stream.readline, 4096)
             block += rest
             while rest and not rest.endswith(b'\n'):
-                rest = stream.readline(65536)
+                rest = read(stream.readline, 65536)
         if not header and b'rror' not in block and b'Exception' not in block and b'.go' not in block:
             continue
         for raw in block.removesuffix(b'\n').split(b'\n'):
@@ -66,17 +73,33 @@ def hidden_diagnostic(stream, preview):
                 continue
             if not match.start():
                 if line.startswith('error'):
-                    header = row
+                    header = line
                     continue
                 if not previous or not line.lstrip(' ').startswith('--> '):
                     continue
-                if (previous, row) in zip(visible, visible[1:]):
-                    return None
-                line = line.partition('--> ')[2] + ': ' + previous.decode()
-            elif row in visible:
-                return None
-            from cops_reads import clip_line
-            return clip_line(line, 240)
+                return previous, line
+            return (line,)
+
+
+def strip_color(text):
+    import re
+    return re.sub(COLOR_ESCAPE, '', text)
+
+
+def hidden_diagnostic(found, preview):
+    if not found:
+        return None
+    from cops_reads import clip_line
+    visible = [strip_color(line) for line in preview]
+    if len(found) == 2:
+        if found in zip(visible, visible[1:]):
+            return None
+        line = found[1].partition('--> ')[2] + ': ' + found[0]
+    else:
+        if found[0] in visible:
+            return None
+        line = found[0]
+    return clip_line(line, 240)
 
 
 def verify(args):
@@ -127,7 +150,7 @@ def verify(args):
             if status and clipped and args.tail is None:
                 spool.seek(0)
                 with gzip.GzipFile(fileobj=spool, mode='rb') as stream:
-                    diagnostic = hidden_diagnostic(stream, preview)
+                    diagnostic = hidden_diagnostic(first_diagnostic(stream), preview)
         if args.keep or (status and size) or (args.edges and clipped):
             spool.seek(0)
             with new_artifact('verify-', suffix='.log.gz') as (output, path):
