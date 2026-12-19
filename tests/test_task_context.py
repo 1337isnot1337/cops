@@ -364,13 +364,61 @@ class BriefTests(unittest.TestCase):
         self.cmd('git', 'update-index', '--index-info', stdin=f'100644 {oid}\tsrc/rival.py\n')
         self.assertEqual(self.cmd(*args, 'normalize_record', status=1), '')
 
-    def ambiguous(self, *args):
+    def ambiguous(self, *args, kind='definitions'):
         proc = subprocess.run([sys.executable, ROOT / 'cops.py', '52', '-xr', *args],
                               capture_output=True, cwd=self.root, env=self.env, timeout=15)
         self.assertEqual((proc.returncode, proc.stdout), (1, b''))
         lines = proc.stderr.splitlines()
-        self.assertEqual(lines[:1], [b'multiple indexed definitions (untrusted paths)'])
+        self.assertEqual(lines[:1], [f'multiple indexed {kind} (untrusted paths)'.encode()])
         return lines[1:]
+
+    def test_quoted_message_prefers_the_indexed_line_to_a_matching_filename(self):
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        task = 'Fix `read_regex: Pattern.py [a-z] not found`'
+        target = self.root / 'src/misc.c'
+        message = 'fail("read_regex: Pattern.py [a-z] not found");'
+        target.write_bytes(('// before\r\n' * 20 + message + '\r\n' + '// after\r\n' * 20).encode())
+        (self.root / 'src/pattern.py').write_text('def read_regex(): pass\n')
+        for path in ('vendor/copy.c', 'tests/copy.c', 'docs/copy.md'):
+            (self.root / path).write_bytes(target.read_bytes())
+        self.cmd('git', 'add', 'src/misc.c', 'src/pattern.py', 'vendor', 'tests', 'docs')
+        target.write_text('private local edit')
+        for large in (False, True):
+            if large:
+                oid = self.cmd('git', 'hash-object', '-w', '--stdin', stdin='pass\n').strip()
+                self.cmd('git', 'update-index', '--index-info',
+                         stdin=''.join(f'100644 {oid}\tsrc/other{i}.py\n' for i in range(300)))
+            text = self.cmd(*args, task)
+            self.assertIn('@@ src/misc.c (selected lines, partial)\nL15-27\n', text)
+            self.assertIn('// before\n' + message + '\n// after', text)
+            self.assertNotIn('pattern.py', text)
+            self.assertNotIn('private', text)
+            self.assertIn('L21-21\n' + message, self.cmd(*args, task, '-c60'))
+            self.assertEqual(self.cmd(*args, task, '-c10', status=1), '')
+            self.assertEqual(self.cmd(*args, task.lower(), status=1), '')
+        self.assertIn('def read_regex', self.cmd(*args, task + ' in pattern.py'))
+        self.assertIn('café = 2', self.cmd(*args, task + ' in project.foo'))
+        self.assertIn('def read_regex', self.cmd(*args, task, '--include', 'src/pattern.py'))
+        self.cmd('git', 'config', 'remote.origin.promisor', 'true')
+        self.assertEqual(self.cmd(*args, task, status=1), '')
+
+    def test_quoted_message_lists_ambiguous_lines_without_attaching_code(self):
+        task = 'Explain `café missing`'
+        (self.root / 'src/a.py').write_bytes('s = "café missing café missing"\rs = "café missing"'.encode())
+        (self.root / 'src/b.py').write_bytes("s = 'café missing'".encode())
+        self.cmd('git', 'add', 'src')
+        self.assertEqual(self.ambiguous(task, kind='matches'), [b'src/a.py:2', b'src/b.py:1', b'src/a.py:1'])
+        self.assertEqual(self.ambiguous('-n1', task, kind='matches'), [b'src/a.py:2', b'+ more'])
+        prompt = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', '-r', task)
+        self.assertNotIn('src/a.py', prompt)
+
+    def test_quoted_message_checks_large_indexed_source_for_copies(self):
+        task = 'Fix `invalid record length`'
+        message = b'fail("invalid record length");\n'
+        (self.root / 'src/a.c').write_bytes(message)
+        (self.root / 'src/b.c').write_bytes(b'// padding\n' * 40000 + message)
+        self.cmd('git', 'add', 'src')
+        self.assertEqual(self.ambiguous(task, kind='matches'), [b'src/a.c:1', b'src/b.c:40001'])
 
     def test_related_reports_conflicting_definitions_without_ranking_one_as_the_answer(self):
         cli = (sys.executable, ROOT / 'cops.py', '52')

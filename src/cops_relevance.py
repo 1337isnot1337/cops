@@ -19,6 +19,14 @@ def implementation(path, languages):
     } for p in parts)
 
 
+def task_phrase(task):
+    """Only treat a single inline, multiword quote as a literal search."""
+    if task.count('`') == 2:
+        phrase = task.split('`')[1]
+        if 6 <= len(phrase) <= 160 and phrase.isprintable() and re.search(r'\w.* .*\w', phrase):
+            return phrase
+
+
 def task_symbol(task):
     """In longer requests, require an explicitly quoted code identifier."""
     code = task.split('`')[1] if task.count('`') == 2 else task.strip()
@@ -74,8 +82,38 @@ def named_spans(path, body, symbol):
                 yield start, end, f'{start}-{end}'
 
 
-class AmbiguousSymbol(Exception):
-    """Parsed definitions disagree. Do not fall back to keyword ranking."""
+class AmbiguousSource(Exception):
+    """Several indexed locations match. Do not guess by keyword ranking."""
+
+
+def phrase_source(phrase, sources, limit):
+    """Count matching lines, including repeated messages in the same file."""
+    from cops_brief import source_lines
+    quoted, other, match = [], [], None
+    single, double = f"'{phrase}'", f'"{phrase}"'
+    for path, data in sources:
+        if b'\0' in data:
+            continue
+        try:
+            body = data.decode()
+        except UnicodeDecodeError:
+            continue
+        lines = source_lines(body)
+        for n, line in enumerate(lines, 1):
+            if phrase not in line:
+                continue
+            # Whole quoted messages precede fragments, but either can
+            # make the result ambiguous. Keep only enough to mark overflow.
+            locations = quoted if single in line or double in line else other
+            if len(locations) <= limit:
+                locations.append(f'{path}:{n}')
+            if len(quoted) > limit:
+                raise AmbiguousSource(*quoted)
+            if match is None:
+                match = path, body, {f'{max(1, n - 6)}-{min(len(lines), n + 6)}'}, str(n)
+    if len(quoted) + len(other) > 1:
+        raise AmbiguousSource(*quoted, *other)
+    return match
 
 
 def symbol_source(symbol, sources, limit):
@@ -106,24 +144,25 @@ def symbol_source(symbol, sources, limit):
             for start, end, term in named_spans(path, body, symbol):
                 locations.append(f'{path}:{start}-{end}')
                 if len(locations) > limit:
-                    raise AmbiguousSymbol(*locations)
+                    raise AmbiguousSource(*locations)
                 definition = path, body, {term}, f'{start}-{min(start + 31, end)}'
         except (SyntaxError, ValueError, RecursionError, OverflowError):
             continue  # Missing optional grammar or invalid source.
     if len(locations) > 1:
-        raise AmbiguousSymbol(*locations)
+        raise AmbiguousSource(*locations)
     return definition or (literal if hits == 1 else None)
 
 
-def related_sources(task, entries, blob_limit, limit, symbol):
+def related_sources(task, entries, blob_limit, limit, symbol, phrase):
     """Bound indexed reads. Never hydrate a partial clone."""
     from cops import run
     from cops_review import blob_sizes, read_blobs
-    from cops_source import LANGUAGES
+    from cops_source import LANGUAGES, MAX_BYTES
 
     if run(['git', 'config', '--name-only', '--get-regexp', r'^(extensions\.partialclone|remote\..*\.promisor)$'],
            check=False).returncode != 1:
         return
+    needle = (symbol.rsplit('.', 1)[-1] if symbol else phrase or '').encode()
     ids, blobs = {}, {}
     for entry in entries():
         meta, _, raw = entry.partition(b'\t')
@@ -132,16 +171,17 @@ def related_sources(task, entries, blob_limit, limit, symbol):
         path = raw.decode('utf-8', 'replace')
         if path.isprintable() and '\ufffd' not in path and implementation(path, LANGUAGES):
             ids[path] = meta.split()[1].decode('ascii')
-            if len(ids) > (16384 if symbol else 256):
+            if len(ids) > (16384 if needle else 256):
                 return
     # Charge copies against the limit even though Git reads each blob once.
     copies = Counter(ids.values())
-    sizes = blob_sizes('.', sorted(copies), blob_limit, require_all=True)
+    # A literal search never parses the file. Use the source reader's
+    # larger size limit so a big sibling cannot hide a duplicate.
+    sizes = blob_sizes('.', sorted(copies), MAX_BYTES if phrase else blob_limit, require_all=True)
     total = sum(copies[oid] * size for oid, size in sizes.items())
-    if total > (128 if symbol else 4) * MIB:
+    if total > (128 if needle else 4) * MIB:
         return
-    rank = len(ids) <= 256 and total <= 4 * MIB
-    needle = symbol.rsplit('.', 1)[-1].encode() if symbol else None
+    rank = not phrase and len(ids) <= 256 and total <= 4 * MIB
     matched = 0
     for oid, data in read_blobs('.', sizes, 4 * MIB):
         if needle and needle in data:
@@ -156,6 +196,10 @@ def related_sources(task, entries, blob_limit, limit, symbol):
     def sources():
         return ((path, blobs[oid]) for path, oid in ids.items() if oid in blobs)
 
+    if phrase:
+        if match := phrase_source(phrase, sources(), limit):
+            yield match
+        return
     if symbol and (match := symbol_source(symbol, sources(), limit)):
         yield match
         return

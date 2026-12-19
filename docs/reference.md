@@ -252,7 +252,17 @@ For a current definition in a known directory, use `29 -r0 NAME DIR`. For the Gi
 
 When two classes share a method, try [`52 -xr Writer.save_batch`](../benchmarks/command-previews.md#methods-shared-by-several-classes) or `52 -xr Writer::writeChunk`. In a sentence, put the full name in a single pair of backticks. Use a capitalized class name, optionally with leading underscores, or the `::` separator. Lowercase dotted names keep their module meaning. With no explicit file, this lookup requires a matching parsed declaration. A call site or a file named after the method cannot establish which class defines it. Use `--include` or `--excerpt` to choose a file yourself.
 
-The identifier search checks sizes first. It skips indexes with more than 16,384 eligible paths or 128 MiB of eligible source. It reads up to 4 MiB per batch and stops if files containing the name exceed 16 MiB. Repeated copies count toward both limits. [Twelve lookups in CPython](../benchmarks/command-previews.md#finding-definitions-in-cpython)
+For [an error message](../benchmarks/command-previews.md#finding-an-error-message), put the exact text in one pair of backticks. Use single quotes around the task in the shell.
+
+```sh
+52 -xr 'Fix `Starting path not found`'
+```
+
+With no stronger path hint, this searches indexed implementation files for a case-sensitive substring. Use 6–160 printable characters with at least two words separated by a space. One matching line gets up to six lines on either side. A tight `-c` budget can reduce that to the matching line.
+
+If several lines match, `-x` lists locations on stderr and exits 1. Whole strings in single or double quotes come first. With no match, it exits 1 without a filename guess. For an edited file, use `g -F -C6 'Starting path not found' src` to search the working tree.
+
+The identifier and message searches check sizes first. They skip indexes with more than 16,384 eligible paths or 128 MiB of eligible source. Each file can be up to 400,000 bytes for identifiers or 4 MiB for messages. Both searches read up to 4 MiB per batch and stop if matching files exceed 16 MiB. Repeated copies count toward both limits. [Twelve lookups in CPython](../benchmarks/command-previews.md#finding-definitions-in-cpython)
 
 If the identifier search finds [several definitions with that name](../benchmarks/command-previews.md#several-definitions-with-one-name), `52 -xr` exits 1 with empty stdout. It lists indexed paths and line ranges on stderr. The list stops at `-n` locations (default 10) or 2,048 characters. A final `+ more` marks omissions. For example, after `52 -xr _escape` in CPython, `114 -Gb :Lib/plistlib.py:165-175` reads just the version in `plistlib`. Use `52 -x --excerpt Lib/plistlib.py 165-175` to include the file and range labels.
 

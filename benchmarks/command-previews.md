@@ -237,6 +237,30 @@ We indexed the `src` and `tests` trees in the three checkouts from the prefix re
 
 For every match in the last column, the file, line range and body agreed with Python's AST, including decorators. Three more Click names had multiple declarations. COPS reported every range and sent no source to standard output for those queries. This checks retrieval for shared method names. It does not measure how well an agent edits the code.
 
+## Finding an error message
+
+For each of 172 messages we ran ``52 -xr 'Fix `MESSAGE`'`` from the repository root. For example, [python-dotenv raises `Starting path not found`](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/src/dotenv/main.py#L262) on line 262. The command returns lines 256–268.
+
+At [38de3d3](https://github.com/1337isnot1337/cops/commit/38de3d36e21c68e9ea86b8c2d65e4d1d4b32e594), 165 calls exited successfully. Only eight showed the message in its original file. With literal matching, 100 messages had one matching line in eligible source. All 1,299 returned lines agreed with the index. The other 72 calls exited 1 with candidate locations on stderr. The target line appeared among the first ten locations in 72 cases.
+
+| Project and files sampled | Calls | One match | Several matches |
+| --- | ---: | ---: | ---: |
+| [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594) · `src/**/*.py` | 1 | 1 | 0 |
+| [Click 8.2.1](https://github.com/pallets/click/tree/fd183b2ced1cb5857784fe7fb22f4982f671f098) · `src/**/*.py` | 2 | 2 | 0 |
+| [fmt 11.2.0](https://github.com/fmtlib/fmt/tree/40626af88bd7df9a5fb80be7b25ac85b122d6c21) · `include/fmt/*.h` | 4 | 0 | 4 |
+| [curl 8.14.1](https://github.com/curl/curl/tree/fdb8a789d2b446b77bd7cdd2eff95f6cbc814cf4) · `lib/*.c` | 33 | 16 | 17 |
+| [CPython 3.14.0](https://github.com/python/cpython/tree/ebf955df7a89ed0c7968f79faec1de49f61ed7cb) · `Lib/*.py`, `Objects/*.c`, `Python/*.c` | 132 | 81 | 51 |
+
+For each file we took the first single-line call matching the pattern below with two adjacent words in the string. We kept duplicate messages from different files. The strings start and end with an ASCII letter and contain 7–100 characters. The source of each message was known before the search.
+
+```regex
+(?:raise [A-Za-z_]*Error|failf|PyErr_SetString|report_error)\([^"']{0,40}(["'])([a-zA-Z][a-zA-Z _-]{5,98}[a-zA-Z])\1
+```
+
+We checked the full index with `git grep --cached -nF` and the [same file filters](../src/cops_relevance.py). We used these cases to tune the ranking. In path order, four target lines fell outside the ten results. Showing whole quoted strings first helps this sample by construction. A message assembled at runtime may never appear in the source.
+
+The shell commands and both output streams took 95,501 o200k_base tokens before and 18,029 after. These counts cover one lookup per request. They exclude follow-up reads for ambiguous matches and any agent work.
+
 ## Search inside definitions
 
 On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_base tokens. Looking up the definition ranges, finding all matching line numbers and reading the selected rows cost 596. A tailored awk command took 387. It assumes undecorated top-level Python functions and does not identify functions without hits. With headers the awk version took 440. On the shortest query a file search with `10` already gave the one desired line and cost 29 tokens against 37 for the scoped answer.
