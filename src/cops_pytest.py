@@ -13,6 +13,8 @@ DIFF_BOILERPLATE = re.compile(
     r'(?:Omitting \d+ identical items?, use -vv to show|Use -v+ to (?:get more|show full) diff|Full diff:)\s*'
 )
 LIMIT = 5
+GROUP_NODES = 8
+GROUP_EXTRA_CHARS = 160
 
 
 def short(text, limit=260):
@@ -174,6 +176,26 @@ def child_trace_plugin(pytest):
     return ChildTracePlugin()
 
 
+def grouped_names(failure):
+    first = failure['node']
+    others = failure.get('others')
+    if not others:
+        return first
+    # Omit a repeated file path, or the whole test name for parameter variants.
+    path, sep, _ = first.partition('::')
+    common = path + sep if sep and all(name.startswith(path + sep) for name in others) else ''
+    base, bracket, _ = first.partition('[')
+    if bracket and '::' in base and all(node.startswith(base + '[') for node in others):
+        common = base
+    result = first
+    for i, node in enumerate(others, 1):
+        name = node.removeprefix(common)
+        if i >= GROUP_NODES or len(result) + 1 + len(name) > len(first) + GROUP_EXTRA_CHARS:
+            return result + ' …'
+        result += ' ' + name
+    return result
+
+
 def failure_lines(failures):
     locations = {}
     for failure in failures:
@@ -188,7 +210,7 @@ def failure_lines(failures):
             prefix = f'{count}x ' if count > 1 else ''
             indent = '  ' if index else ''
             where = '' if index else ' ' + location
-            lines.append(f"{indent}{prefix}{failure['node']}{where}{via} {detail}")
+            lines.append(f'{indent}{prefix}{grouped_names(failure)}{where}{via} {detail}')
     return lines
 
 
@@ -252,6 +274,11 @@ class Reports:
             previous = self.groups.get(key)
             if previous is not None:
                 previous['reports'] += 1
+                # Keep one extra name to signal overflow, even for very large suites.
+                others = previous.setdefault('others', [])
+                node = failure['node']
+                if len(others) < GROUP_NODES and node != previous['node'] and node not in others:
+                    others.append(node)
                 # Name a caller only when every grouped report shares it.
                 if previous.get('via') != failure.get('via'):
                     previous.pop('via', None)

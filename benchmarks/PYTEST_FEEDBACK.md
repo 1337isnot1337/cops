@@ -70,6 +70,36 @@ An offline replay kept fresh lines and replaced repeated spans with prior output
 
 Four fresh agents completed unpack, pack and retag maintenance releases on wheel 0.45.1. Each release took 41–50 shell commands. The v0.7.1 sessions used 453,761 provider tokens per correct release and the status-and-stderr tuple candidate used 540,679.5. Five extra model requests accounted for much of the difference in context traffic. The two groups returned 27,933 and 28,137 shell-output tokens, respectively. Twelve of 17 pytest invocations omitted `-q`. The five compact invocations produced zero new tuple diagnoses, so the 19.16% provider-token difference cannot be attributed to this feature. The configured study and an unmodified-upstream negative control are documented alongside each stage’s grade and usage. [Study, time and token breakdown](wheel_tuple/README.md)
 
+## Which tests failed together?
+
+[Mykyta Pavlenko asked](https://x.com/mktpavlenko/status/2134025295967740204) how an agent could tell which eight tests failed when it saw one error. The source checkout now shows the names alongside the count. Here, eight functions in `test_cli.py` call the same failing helper.
+
+```text
+8x test_cli.py::test_create test_update test_remove test_list test_write test_rename test_check test_reload test_cli.py:2 ValueError: missing mode
+8 failed
+log /tmp/cops-pytest-example
+```
+
+The last line gives the log path. Groups show up to eight distinct names and spend up to 160 extra characters on them. An ellipsis marks omitted names. For repeated parameters of one test, the row can say `test_alpha[0] [1] [2]`. The count includes repeated failures with the same name.
+
+| Reply cost, o200k_base | [Before](https://github.com/1337isnot1337/cops/tree/0fc373f) | Before plus a log lookup | With names |
+| --- | ---: | ---: | ---: |
+| Eight tests calling one helper | 32 | 161 | 47 |
+| Eight parameter IDs and a separate error | 50 | 207 | 71 |
+
+If the agent only needs the error, the names cost 15 or 21 more tokens. If it needs every failed test in these examples, it can skip `rg '^(FAILED|ERROR) ' LOG`. The middle column counts that command and its output. All columns include the final log line, with the random path replaced by `/tmp/cops-pytest-example`. The initial pytest command was identical. These are visible tokens, excluding later model requests.
+
+To reproduce the first row, run `python -m pytest -q test_cli.py` through the reporter with `def check():` on line 1 and `    raise ValueError("missing mode")` on line 2. Each test above calls `check()`. For the second, use `test_params.py` with these four lines.
+
+```python
+import pytest
+@pytest.mark.parametrize("n",range(8))
+def test_alpha(n): raise ValueError("first")
+def test_beta(): raise RuntimeError("second")
+```
+
+The [replay below](#seeing-different-failures-in-one-test-run) also ran three times per reporter with pytest 9.2.0. Compared with `0fc373f`, the passing Click reply stayed at 3 tokens. The broken Click reply grew from 247 to 299. The two broken dotenv replies grew from 87 to 111 and from 75 to 106. All 39 failure summary lines matched between reporters on each replay.
+
 ## Seeing different failures in one test run
 
 Version 0.7.1 groups text diagnostics with the same failure phase and displayed exception and location. A child-process traceback supplies its own location. Up to five distinct diagnostics fit in the report. A count gives the number of reports represented by each example. This can reveal a second bug before the agent has fixed the first. The structured `526` operation still returns individual failed reports.

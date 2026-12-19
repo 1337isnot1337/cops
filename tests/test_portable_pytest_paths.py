@@ -15,6 +15,35 @@ SRC = Path(__file__).resolve().parents[1] / 'src'
 
 
 class PortablePytestTests(unittest.TestCase):
+    def test_grouped_nodes_keep_file_and_class_boundaries_and_cap_the_list(self):
+        with patch.object(sys, 'path', [str(SRC), *sys.path]):
+            from cops_pytest import Reports, failure_lines
+
+        def grouped(nodes):
+            crash = SimpleNamespace(path='helper.py', lineno=4, message='ValueError: bad value')
+            reports = Reports(group_diagnostics=True)
+            for node in nodes:
+                reports._record(SimpleNamespace(nodeid=node, longrepr=SimpleNamespace(reprcrash=crash)))
+            row, = failure_lines(reports.failures)
+            self.assertIn('helper.py:4 ValueError: bad value', row)
+            self.assertEqual(reports.omitted(), 0)
+            return row
+
+        first = 'a.py::TestA::test_read[id::one]'
+        row = grouped([first, first, 'a.py::TestB::test_read[id::one]', 'b.py::TestA::test_read[id::one]'])
+        self.assertTrue(row.startswith('4x ' + first))
+        self.assertEqual(row.count(first), 1)
+        self.assertIn('a.py::TestB::test_read[id::one]', row)
+        self.assertIn('b.py::TestA::test_read[id::one]', row)
+        self.assertNotIn('…', row)
+        row = grouped(f'a.py::test_load[{i}]' for i in range(500))
+        self.assertIn('500x a.py::test_load[0]', row)
+        self.assertIn('[7] …', row)
+        self.assertNotIn('[8]', row)
+        row = grouped([first, 'c.py::test_' + 'x' * 200])
+        self.assertIn('…', row)
+        self.assertNotIn('xxxx', row)
+
     @unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
     def test_darwin_claude_capture_and_explicit_redirect(self):
         with patch.object(sys, 'path', [str(SRC), *sys.path]):

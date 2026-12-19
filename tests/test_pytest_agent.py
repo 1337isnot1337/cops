@@ -250,7 +250,9 @@ class AutomaticPytestTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 result = self.invoke('-q', command=prefix or None)
                 self.assertEqual(result.returncode, 1)
-                self.assertIn('8x test_example.py::test_alpha[0] test_example.py:3', result.stdout)
+                self.assertIn('8x test_example.py::test_alpha[0] [1] [2] [3] [4] [5] [6] [7] test_example.py:3',
+                              result.stdout)
+                self.assertEqual(result.stdout.count('ValueError: first'), 1)
                 self.assertIn('RuntimeError: second', result.stdout)
                 self.assertIn('OSError: fifth', result.stdout)
                 self.assertNotIn('LookupError: sixth', result.stdout)
@@ -476,8 +478,10 @@ class AutomaticPytestTests(unittest.TestCase):
         p = self.invoke('-q')
         self.assertEqual(p.returncode, 1, p.stderr)
         lines = p.stdout.splitlines()
-        self.assertTrue(lines[0].startswith('8x test_example.py::test_h0 test_example.py:2 AssertionError'),
-                        p.stdout)
+        self.assertTrue(lines[0].startswith('8x test_example.py::test_h0 '), p.stdout)
+        self.assertIn('test_example.py:2 AssertionError', lines[0])
+        for i in range(8):
+            self.assertEqual(lines[0].count(f'test_h{i}'), 1)
         self.assertNotIn('(via', lines[0])
         for i in range(4):
             self.assertIn(f'assert {i} == -1', p.stdout)
