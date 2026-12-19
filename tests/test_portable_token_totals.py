@@ -412,6 +412,17 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(row['numeric_commands'], {'8': 2, '29': 1})
         self.assertNotIn('tool_counts', json.loads(self.invoke('556', '-', data=data)[0]))
 
+    def test_numeric_commands_after_literal_shell_assignments(self):
+        commands = ["/usr/bin/bash -c 'PYTHONPATH=src 53 python -m pytest -q; git status'",
+                    'A= B=TRANSCRIPT_CANARY_72a4 cops 114 -C0 x:1', '53 PYTHONPATH=src python',
+                    'PATH=src; 53 later', 'NAME="string 53 fake"', 'A=1\n53 later', 'echo A=1 53']
+        row = assistant('m')
+        row['message']['content'] = [dict(type='tool_use', id=str(i), name='Bash', input={'command': command})
+                                     for i, command in enumerate(commands)]
+        data = json.loads(self.invoke('556', '-d', '-', data=events(row))[0])
+        self.assertEqual(data['numeric_commands'], {'53': 2, '114': 1})
+        self.assertEqual(data['commands_with_text'], len(commands))
+
     def test_codex_numeric_commands_include_completed_actions_inside_wrappers(self):
         def item(phase, key, **fields):
             return dict(type='item.' + phase, item=dict(type='command_execution', id=key, **fields))

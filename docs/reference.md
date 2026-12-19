@@ -201,7 +201,7 @@ The source checkout adds `-d`, `-w` and `--usd` after v0.15.0. `-d` separates pl
 
 In `codex exec --json` logs, `tool_calls` counts completed tool calls and standalone commands and edits. A single `exec` can run several commands. COPS treats actions that start during an `exec` as part of that call. Overlapping independent calls can make this estimate low. For the [method used in issue #16](https://github.com/1337isnot1337/cops/issues/16), add `command_executions` and `file_change_items` from `556 -d`. That sum includes actions inside `exec`. Keep it separate from `tool_calls`.
 
-To check for repeated lookups, run `556 -d run.jsonl`. Look for `"8"` in `numeric_commands`. COPS counts a known numeric ID at the start of a recorded command, including forms such as `cops 8 rg` and `bash -c '8 rg'`. It skips aliases and later commands in a script. A match shows what the agent requested. It cannot confirm which executable ran or whether it worked.
+To check for repeated lookups, run `556 -d run.jsonl`. Look for `"8"` in `numeric_commands`. COPS counts a known numeric ID at the start of a recorded command, including `cops 8 rg`, `bash -c '8 rg'` and simple unquoted assignments such as `PYTHONPATH=src 53 python -m pytest`. It skips aliases and later commands in a script. A match shows what the agent requested. It cannot confirm which executable ran or whether it worked.
 
 `commands_with_text` counts Claude Bash calls and completed Codex command items that include command text. If there are none, `numeric_commands` is `null`. An empty object means COPS saw command text and found no matching IDs. For Claude, `tool_counts` groups common built-ins by name and puts unfamiliar tools under `other`. The report omits arguments and custom tool names. See the [six-session replay](../benchmarks/claude-networkx/README.md#replay-the-counts).
 
@@ -482,7 +482,9 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 
 ## Run a quiet local check
 
-`53 COMMAND ARG...` runs a noninteractive program once with closed input and merges stdout and stderr. Put cops flags before the program. Pass a program and its arguments directly. Shell operators belong to the calling shell.
+`53 COMMAND ARG...` runs a noninteractive program once with closed input and merges stdout and stderr. Put cops flags first. Pass the program and its arguments directly. Shell operators belong to the calling shell.
+
+Use `53 PYTHONPATH=src python -m pytest -q` to set a variable for the check. Leading `NAME=value` arguments apply only to the child. Later arguments stay literal, so `53 make MODE=fast` passes `MODE=fast` to Make. If an executable name itself looks like an assignment, use `53 -- NAME=value`.
 
 Success normally prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail and a private `.log.gz` file containing the exact merged bytes if the command printed anything. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
 

@@ -16,6 +16,7 @@ struct capture_sink {
     void (*out)(void *, const char *, size_t);
     void (*err)(void *, const char *, size_t);
     bool merged;
+    size_t assignments;  /* Leading NAME=value arguments for the child only. */
 };
 
 static void capture_close(struct capture *c) {
@@ -265,10 +266,11 @@ static bool capture_pipe(int fds[2]) {
     return false;
 }
 
-static pid_t capture_launch(const char *const argv[], const char *cwd, bool git_no_locks,
-                            int in, int out, int err, int failure[2]) {
+static pid_t capture_launch_env(const char *const argv[], const char *cwd, bool git_no_locks,
+                                int in, int out, int err, int failure[2], size_t assignments) {
 #ifdef COPS_SPAWN
-    if (!cwd) {
+    /* spawnp would search the parent's PATH even when the child overrides it. */
+    if (!cwd && !assignments) {
         pid_t pid = capture_spawn(argv, git_no_locks, in, out, err);
         if (pid > 0) return pid;
     }
@@ -276,15 +278,24 @@ static pid_t capture_launch(const char *const argv[], const char *cwd, bool git_
     if (failure && !capture_pipe(failure)) return -1;
     pid_t pid = fork();
     if (pid) return pid;
+    /* argv stays alive until exec or _exit. Only this child sees these values. */
+    for (size_t i = 0; i < assignments; ++i)
+        if (putenv((char *)argv[i])) goto failed;
     if ((in < 0 || dup2(in, STDIN_FILENO) >= 0) && dup2(out, STDOUT_FILENO) >= 0 &&
         (err < 0 || dup2(err, STDERR_FILENO) >= 0) && (!cwd || chdir(cwd) == 0) &&
         (!git_no_locks || setenv("GIT_OPTIONAL_LOCKS", "0", 1) == 0))
-        capture_exec(argv);
+        capture_exec(argv + assignments);
+failed:
     if (failure) {
         char failed = 1;
         while (write(failure[1], &failed, 1) < 0 && errno == EINTR) {}
-    } else if (err < 0) fprintf(stderr, "cops: %s: %s\n", argv[0], strerror(errno));
+    } else if (err < 0) fprintf(stderr, "cops: %s: %s\n", argv[assignments], strerror(errno));
     _exit(127);
+}
+
+static pid_t capture_launch(const char *const argv[], const char *cwd, bool git_no_locks,
+                            int in, int out, int err, int failure[2]) {
+    return capture_launch_env(argv, cwd, git_no_locks, in, out, err, failure, 0);
 }
 
 /* Zero means the command ran, including nonzero exits. DEFER means setup/exec failed.
@@ -302,7 +313,8 @@ static int capture_argv_input(const char *const argv[], const char *cwd, bool gi
     if (!capture_pipe(pipes[0]) || (!merged && !capture_pipe(pipes[1]))) goto done;
 
     int64_t deadline = clock_ms() + timeout_ms;
-    child = capture_launch(argv, cwd, git_no_locks, input_fd, pipes[0][1], pipes[merged ? 0 : 1][1], pipes[2]);
+    child = capture_launch_env(argv, cwd, git_no_locks, input_fd, pipes[0][1], pipes[merged ? 0 : 1][1],
+                               pipes[2], sink ? sink->assignments : 0);
     if (child < 0) goto done;
     for (size_t i = 0; i < COUNT(pipes); ++i) {
         if (pipes[i][1] >= 0) close(pipes[i][1]);

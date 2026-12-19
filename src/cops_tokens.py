@@ -163,7 +163,9 @@ def leading_id(command):
                          text, re.S)
     if shell:
         text = (shell[3] or shell[2]).lstrip()
-    match = re.match(r'(?:(?:command|exec)[ \t]+)?(?:cops[ \t]+)?([1-9][0-9]{0,2})(?=\s|$)', text)
+    # Skip simple shell assignments only. Never cross a separator or guess at quoted values.
+    match = re.match(r'(?:[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./+@%:,=-]*[ \t]+)*'
+                     r'(?:(?:command|exec)[ \t]+)?(?:cops[ \t]+)?([1-9][0-9]{0,2})(?=\s|$)', text)
     if match:
         from cops_codes import COMMANDS, JSON_OFFSET
         if int(match[1]) % JSON_OFFSET in COMMANDS:

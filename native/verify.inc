@@ -240,16 +240,24 @@ static bool verify_empty_gtest(const struct verify_check *s) {
     return empty;
 }
 
+static bool verify_assignment(const char *arg) {
+    const char *eq = strchr(arg, '=');
+    if (!eq || eq == arg || isdigit((unsigned char)*arg)) return false;
+    for (; arg < eq; ++arg)
+        if (*arg != '_' && ((unsigned char)*arg > 127 || !isalnum((unsigned char)*arg))) return false;
+    return true;
+}
+
 static int verify_run(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     if (json || !argc) return DEFER;
-    bool keep = false;
+    bool keep = false, literal = false;
     long tail = -1, edges = 0;
     int i = 0;
     /* Everything after the first operand belongs to the child, even --json. */
     for (; i < argc && argv[i][0] == '-'; ++i) {
         const char *arg = argv[i];
-        if (!strcmp(arg, "--")) { ++i; break; }
+        if (!strcmp(arg, "--")) { literal = true; ++i; break; }
         if (!strcmp(arg, "-k") || !strcmp(arg, "--keep")) {
             keep = true;
             continue;
@@ -273,6 +281,13 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
     }
     if (i == argc || (edges && tail >= 0)) return DEFER;
     argv += i;
+    size_t assignments = 0;
+    while (!literal && argv[assignments] && verify_assignment(argv[assignments])) ++assignments;
+    const char *program = argv[assignments];
+    if (!program) {
+        fputs("cops: provide a command to verify\n", stderr);
+        return 2;
+    }
     const char *state = getenv("XDG_STATE_HOME");
     if (!state) state = getenv("HOME");
     if (!state || *state != '/' || strlen(state) > PATH_MAX - 80 || !valid_utf8(state)) return DEFER;
@@ -295,7 +310,7 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
      * rendering its output fails. Both child streams share the same pipe. */
     out->no_retry = true;
     out->capacity = 16384;
-    struct capture_sink sink = {.context = &s, .out = verify_chunk, .merged = true};
+    struct capture_sink sink = {.context = &s, .out = verify_chunk, .merged = true, .assignments = assignments};
     struct capture c;
     int rc = capture_argv_input((const char *const *)argv, NULL, false, -1, in, &sink, &c);
     close(in);
@@ -304,11 +319,11 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
     bool ok = gzip_finish(&s.gzip) && !s.failed;
     int status = c.status < 0 ? 128 - c.status : c.status;
     if (rc) {
-        fprintf(stderr, "cops: cannot run or capture %s\n", argv[0]);
+        fprintf(stderr, "cops: cannot run or capture %s\n", program);
         status = rc == DEFER ? 2 : rc;
     } else if (ok) {
         if (status) append(out, "exit %d\n", status);
-        else if (tail < 0 && !edges && (verify_empty_ctest(argv[0], &s) || verify_empty_gtest(&s)))
+        else if (tail < 0 && !edges && (verify_empty_ctest(program, &s) || verify_empty_gtest(&s)))
             append(out, "ok (0 tests)\n");
         else append(out, "ok\n");
         if (tail < 0) tail = status ? 8 : 0;

@@ -32,6 +32,19 @@ class NativeVerifyTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stderr)
         return result
 
+    def test_assignments_set_child_path_and_separator_forces_a_literal_program(self):
+        folder = self.root / 'bin'
+        folder.mkdir()
+        child = folder / 'run-test'
+        child.write_text('#!/bin/sh\nprintf "%s\\n" "$TEST_FLAG"\nexit 7\n')
+        child.chmod(0o700)
+        result = self.invoke('PATH=' + str(folder), 'TEST_FLAG=from child', 'run-test', status=7)
+        status, flag, path = result.stdout.splitlines()
+        self.assertEqual((status, flag), (b'exit 7', b'from child'))
+        self.assertEqual(gzip.decompress(Path(os.fsdecode(path)).read_bytes()), b'from child\n')
+        (self.root / 'TEST_FLAG=literal').symlink_to(child)
+        self.assertEqual(self.invoke('--', 'TEST_FLAG=literal', status=7).stdout.splitlines()[0], b'exit 7')
+
     def test_success_has_no_log_and_keeps_literal_child_argv(self):
         script = ('import sys; assert sys.stdin.read()==""; '
                   'assert sys.argv[1:]==["-n", "a b", "--json"]; print("progress"*50000)')

@@ -36,6 +36,25 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(result.stderr, b'')
             self.assertFalse(list(self.root.rglob('verify-*')))
 
+    def test_check_assignments_only_change_the_child_environment(self):
+        script = ('import os, sys; '
+                  'assert os.environ["PYTHONPATH"] == "src"; '
+                  'assert os.environ["_TEST2"] == "a b=x;$HOME"; '
+                  'assert os.environ["BLANK"] == ""; '
+                  'assert sys.argv[1:] == ["FOO=arg", "--json"]; print("ran")')
+        command = ['PYTHONPATH=src', '_TEST2=old', '_TEST2=a b=x;$HOME', 'BLANK=',
+                   'XDG_STATE_HOME=' + str(self.root / 'child'), sys.executable,
+                   '-c', script, 'FOO=arg', '--json']
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            result = self.invoke('53', '-n1', *command, native=native)
+            self.assertEqual(result.stdout.splitlines(), [b'ok', b'ran'])
+            missing = self.invoke('53', 'KEY=sensitive', native=native, status=2)
+            self.assertIn(b'provide a command', missing.stderr)
+            self.assertNotIn(b'sensitive', missing.stderr)
+        row = json.loads(self.invoke('553', '-k', *command).stdout)
+        self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()).splitlines(), [b'ran'])
+        self.assertFalse((self.root / 'child').exists())
+
     @unittest.skipUnless(shutil.which('ctest'), 'requires CTest')
     def test_quiet_ctest_distinguishes_no_match_from_a_pass(self):
         (self.root / 'CTestTestfile.cmake').write_text(
@@ -44,6 +63,7 @@ class VerifyTests(unittest.TestCase):
         for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
             with self.subTest(native=native):
                 self.assertEqual(self.invoke('53', *missing, native=native).stdout, b'ok (0 tests)\n')
+                self.assertEqual(self.invoke('53', 'FOO=1', *missing, native=native).stdout, b'ok (0 tests)\n')
                 self.assertEqual(self.invoke('53', *missing, '-N', native=native).stdout, b'ok (0 tests)\n')
                 self.assertEqual(self.invoke('53', 'ctest', '-R', '^known$', native=native).stdout, b'ok\n')
                 self.assertEqual(self.invoke('53', '-n0', *missing, native=native).stdout, b'ok\n')

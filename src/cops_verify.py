@@ -37,7 +37,7 @@ def add_verify(commands):
                       help='like -p with N lines from each end')
     output_flags(parser)
     parser.add_argument('argv', nargs=argparse.REMAINDER, metavar='COMMAND',
-                        help='program and literal arguments, no shell or stdin. Put COPS flags first')
+                        help='[NAME=value ...] program and literal arguments, no shell or stdin. Put COPS flags first')
     parser.set_defaults(handler=verify)
 
 
@@ -134,7 +134,20 @@ def empty_tests(program, tail):
 
 
 def verify(args):
-    command = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
+    env = None
+    start = 0
+    if args.argv[:1] == ['--']:
+        start = 1
+    else:
+        for arg in args.argv:
+            name, sep, value = arg.partition('=')
+            if not sep or not name.isascii() or not name.isidentifier():
+                break
+            if env is None:
+                env = os.environ.copy()
+            env[name.upper() if os.name == 'nt' else name] = value
+            start += 1
+    command = args.argv[start:]
     if not command:
         raise CopsError('provide a command to verify')
     try:
@@ -147,7 +160,7 @@ def verify(args):
     tail, path, diagnostic = b'', None, None
     with tempfile.SpooledTemporaryFile(max_size=262144) as spool:
         with gzip.GzipFile(fileobj=spool, mode='wb', compresslevel=1, mtime=0) as archive:
-            with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            with subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT) as child:
                 blocks = archive_blocks(child.stdout, archive)
                 if args.edges:
