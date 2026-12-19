@@ -119,13 +119,17 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
     int len = snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num, only_matches ? "*" : "");
     bool have_match = false;
     size_t prefixes = 0;
-    for (size_t i = 0; i < g->size; ++i) {
+    for (size_t i = 0; i < g->size; ++i) prefixes += g->rows[i].body;
+    for (size_t i = 0; !only_matches && i < g->size; ++i) {
         struct row *r = &g->rows[i];
-        prefixes += r->body;
-        if (!only_matches && r->sep == ':') {
-            len += snprintf(header + len, sizeof(header) - (size_t)len, "%s%u",
-                            have_match ? "," : "", r->num);
-            have_match = true;
+        if (r->sep != ':') continue;
+        len += snprintf(header + len, sizeof(header) - (size_t)len, "%s%u",
+                        have_match ? "," : "", r->num);
+        have_match = true;
+        /* A pair costs the same in list form. Keep its original spelling. */
+        if (i + 2 < g->size && r[1].sep == ':' && r[2].sep == ':') {
+            while (i + 1 < g->size && g->rows[i + 1].sep == ':') ++i;
+            len += snprintf(header + len, sizeof(header) - (size_t)len, "-%u", g->rows[i].num);
         }
     }
     /* 64 decimal unsigned IDs, commas and the range fit in header. */
@@ -485,9 +489,15 @@ static int unpack(FILE *input) {
         while (i < n && data[i] != '\t' && data[i] != '\n') {
             unsigned hit = number(data, n, &i);
             if (hit < start || hit > end || i >= n) { result = 2; break; }
-            hits[hit - start] = true;
+            unsigned last = hit;
+            if (data[i] == '-') {
+                ++i;
+                last = number(data, n, &i);
+                if (last <= hit || last > end || i >= n) { result = 2; break; }
+            }
+            for (unsigned k = hit - start; k <= last - start; ++k) hits[k] = true;
             if (data[i] == '\t' || data[i] == '\n') break;
-            if (data[i++] != ',') { result = 2; break; }
+            if (data[i++] != ',' || i >= n || data[i] == '\t' || data[i] == '\n') { result = 2; break; }
         }
         if (result || i >= n) { result = 2; break; }
         if (data[i] == '\t') {

@@ -55,6 +55,22 @@ With o200k_base the new formatter used 21.9% fewer tokens than the previous vers
 
 To reproduce, extract `git archive fb5696297f40f836afa9d0d1fa580abc48f4c32f src tests native` into an empty directory. Build each formatter in its own checkout. In the extracted tree, run each command in the table with `--sort path -n -F "$term" src tests native`. The terms were `return`, `TODO` (no hits), `raise`, `pytest`, `import`, `cache`, `self.assertEqual`, `json`, `"def "` (trailing space), `error`, `args` and `main`. I used ripgrep 16.0.0 on Linux with no config. For each command I counted the shell text from `shlex.join` and UTF-8 stdout separately with `tiktoken` 0.14.0 `encode_ordinary`, then added the counts.
 
+## Consecutive matches in numbered context
+
+When three or more adjacent lines match, the header can list the first and last number. For example, `g -n -C2 -F value src` in python-dotenv 1.0.1 shows `@@31-39:33-35,37` in `src/dotenv/__init__.py`. Four lines matched. The other five are context. The nine source lines below the header stay intact.
+
+We compared the formatter at [87a574f](https://github.com/1337isnot1337/cops/commit/87a574f17003ab0f4b802d42e294b28d74d46f04) with the range format. For each tree, run `g --sort path -n -C2 -F "$term" DIRS` with the 12 terms and directories in [filename and count searches](#filename-and-count-searches). The COPS search used the fb56962 source snapshot above. We counted the shell command and full stdout separately with o200k_base.
+
+| Tree | Before | With ranges | Shorter replies |
+| --- | ---: | ---: | ---: |
+| COPS | 859,470 | 855,677 | 11 |
+| python-dotenv | 17,085 | 16,985 | 4 |
+| Click | 123,414 | 122,741 | 6 |
+| curl | 2,141,140 | 2,131,076 | 10 |
+| fmt | 919,824 | 916,346 | 11 |
+
+The total fell from 4,060,933 to 4,042,825 tokens (0.45%). Of the 60 replies, 42 shrank and 18 stayed the same. Both versions matched ripgrep’s exit code and stderr. The new decoder restored ripgrep’s exact stdout from both sets. These totals include long outputs an agent may truncate.
+
 ## Earlier context measurements
 
 A block header such as `@@10-16:12,15<TAB>src/main.py` introduces seven literal source lines in order. Source lines 12 and 15 matched. The other five were context. An empty path field corresponds to bare numbered lines. Unpacked rows use the original path, separators, numbers, source text and line endings. Literal result lines beginning with two at signs gain one escape character. `g --unpack < packed.txt` restores the original bytes. `g --pack` formats an already selected input stream. When the exit status of an existing pipeline matters, wrap its original shell invocation with `--exec`.

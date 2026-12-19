@@ -150,6 +150,20 @@ class ContextOutput(unittest.TestCase):
             data = b'@@1-2:' + field + b'\tfile\na\nb\n'
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
 
+    def test_hits_in_numbered_context_use_ranges_for_three_or_more(self):
+        hits = [10, 12, 13, 14, 16, 17, 19, 20, 21, 22]
+        raw = b''.join(b'lib/io.c:%d:hit\n' % n if n in hits else b'lib/io.c-%d-other\n' % n
+                       for n in range(10, 23))
+        packed = self.run_tool(['--pack'], raw).stdout
+        fields = b'10,12-14,16,17,19-22'
+        self.assertTrue(packed.startswith(b'@@10-22:' + fields + b'\tlib/io.c\n'))
+        legacy = packed.replace(fields, b','.join(str(n).encode() for n in hits))
+        for data in (packed, legacy):
+            decoded = self.run_tool(['--unpack'], data)
+            self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+        for bad in (b'9-11', b'13-12', b'10-23', b'11-', b'13-13', b'13-14-15', b'11-13,'):
+            self.assertEqual(self.run_tool(['--unpack'], packed.replace(fields, bad)).returncode, 2)
+
     def test_ranges_can_use_the_preceding_path_across_rg_separators(self):
         def window(path, first):
             return b''.join(path + sep + str(first + index).encode() + sep + b'code\n'

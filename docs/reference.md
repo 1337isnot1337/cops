@@ -463,7 +463,7 @@ On Linux or macOS, run `make install-context BINDIR=/path/to/agent/bin` in the s
 427:    return parse();
 ```
 
-Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,15` marks hits at 12 and 15 and `@@10-16:*` means every line matched. A header that ends immediately after the hit list carries over the last range’s filename. A trailing tab with an empty filename means a search without a path. The formatter repeats the name at least every 64 source lines. To filter ordinary rows first, put `g --pack` at the end of the pipeline. This version of `g --unpack` restores stdout bytes from both current and older formats.
+Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,15` marks hits at 12 and 15, `@@10-16:11-13,15` marks [consecutive hits](../benchmarks/CONTEXT_OUTPUT.md#consecutive-matches-in-numbered-context) at 11 through 13 and another at 15, and `@@10-16:*` means every line matched. A header that ends immediately after the hit list carries over the last range’s filename. A trailing tab with an empty filename means a search without a path. The formatter repeats the name at least every 64 source lines. To filter ordinary rows first, put `g --pack` at the end of the pipeline. This version of `g --unpack` restores stdout bytes from both current and older formats. Older decoders cannot expand ranges in the hit list.
 
 Ordinary `rg --heading` also cuts repeated paths. [Compared commands, recovery and timings](../benchmarks/CONTEXT_OUTPUT.md) · [515 held-out searches and individual regressions](../benchmarks/CONTEXT_OUTPUT_REPLAY.md)
 
