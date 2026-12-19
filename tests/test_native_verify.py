@@ -159,6 +159,9 @@ class NativeVerifyTests(unittest.TestCase):
                      b'src/test.py:7: AssertionError\n' + b'next\n' * 10,
                      b'test.py:13: pkg.CustomException\n' + b'next\n' * 10,
                      b'x' * 65510 + b'\nCMake Error at my install.cmake:7 (file):\r\n  missing library\n' + b'\n' * 10,
+                     b'x' * 65467 + b'\nCMake Error at install.cmake:1 (file):\r\n  file INSTALL cannot find\r\n'
+                     b'  "dir with\r\n  spaces/missing.a": No such file or directory.\nCall Stack:\n' + b'  next\n' * 10,
+                     b'CMake Error at file.cmake:1 (message):\n  stop\n\n  separate\n' + b'next\n' * 10,
                      b'progress\n' * 10 + b'CMake Error at file.cmake:1 (message):\n  stop\n',
                      b'test/round trip.cpp:71: Failure\nExpected equality of these values:\n' + b'info\n' * 12,
                      b'warning: unused\n --> first.rs:7:9\nerror: invalid\n\n --> old.rs:1:2\n' + error + b'\n' * 10,

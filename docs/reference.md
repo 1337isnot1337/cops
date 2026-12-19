@@ -517,7 +517,7 @@ CTest and GoogleTest can exit successfully when a filter matches nothing. The de
 
 If the first recognized error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It also recognizes [pytest exception locations and common Go compiler errors](../benchmarks/command-previews.md#failures-outside-the-tail). For Rust, an `error` heading must be immediately followed by a `--> FILE.rs:LINE:COLUMN` location. The extra line drops terminal colors and clips at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
 
-If a CMake call stack pushes the error out of view, `53` pairs a heading like `CMake Error at install.cmake:54 (file):` with the first indented line immediately below it. The full message stays in the log.
+If a CMake call stack pushes the error out of view, `53` joins the heading and the first indented paragraph. A wrapped filename such as `build with spaces/missing.a` can then appear beside `file INSTALL cannot find`. The extra line uses the same 240-character limit as other diagnostics. The log keeps the original line breaks.
 
 For [missing and duplicate symbols](../benchmarks/command-previews.md#missing-and-duplicate-symbols), `53` recognizes GNU ld messages with a line number or section offset and `ld.lld` messages that name the symbol. If the line is already visible, it appears only once. In `553`, look for `first_error` when the tail missed it.
 

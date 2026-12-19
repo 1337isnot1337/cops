@@ -175,8 +175,10 @@ class VerifyTests(unittest.TestCase):
 
     def test_cmake_install_failure_above_a_long_call_stack(self):
         where = 'CMake Error at build with spaces/install.cmake:47 (file):'
-        why = 'file INSTALL cannot find "libgmock_main.a"'
-        data = (f'\x1b[31m{where}\r\n  {why}\x1b[0m\r\nCall Stack (most recent call first):\n'
+        why = 'file INSTALL cannot find "build with spaces/libgmock_main.a": No such file or directory.'
+        data = (f'\x1b[31m{where}\r\n  file INSTALL cannot find\x1b[0m\r\n'
+                '  "build with\r\n  spaces/libgmock_main.a": No such file or directory.\r\n'
+                'Call Stack (most recent call first):\n'
                 + '  test/cmake_install.cmake:48 (include)\n' * 9).encode()
         script = f'import os; os.write(1,{data!r}); raise SystemExit(1)'
         row = json.loads(self.invoke('553', sys.executable, '-c', script, status=1).stdout)
@@ -208,6 +210,8 @@ class VerifyTests(unittest.TestCase):
         for lines in (['progress'] * 12 + ['src/a.c:2: error: visible'],
                       ['progress'] * 12 + ['error: bad input', ' --> src/main.rs:2:5'],
                       ['progress'] * 12 + ['CMake Error at CMakeLists.txt:7 (message):', '  stop'],
+                      ['progress'] * 12 + ['CMake Error at file.cmake:8 (file):', '  file INSTALL cannot find',
+                                           '  "missing.a": No such file or directory.'],
                       ['CMake Error at file.cmake:8 (file):', 'unrelated', '  old error',
                        'CMake Warning at file.cmake:5 (file):', '  ignore'] + ['done'] * 10,
                       ['warning: bad', ' --> src/main.rs:2:5', 'error: elsewhere', 'note',

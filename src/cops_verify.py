@@ -70,7 +70,7 @@ def first_diagnostic(stream, copy=None):
             copy(block)
         return block
 
-    header = None
+    header = paragraph = None
     while block := read(stream.read, 65536):
         # Finish the current line, then skip any excess before the next block.
         if not block.endswith(b'\n'):
@@ -87,14 +87,27 @@ def first_diagnostic(stream, copy=None):
             row = color.sub(b'', raw[:4096].rstrip(b'\r'))
             cmake = previous and previous.startswith('CMake ')
             detail = cmake and row.startswith(b'  ') and row.strip(b' \t')
+            if paragraph and not detail:
+                return paragraph
             match = location.search(row)
             if not detail and not match:
                 continue
             line = row.decode('utf-8', 'surrogateescape')
             if not line.expandtabs().isprintable():
+                if paragraph:
+                    return paragraph
                 continue
             if detail:
-                return previous, line
+                # Keep the first row for deduplication and join wrapped paths.
+                if not paragraph:
+                    paragraph = previous, line, line
+                else:
+                    reason = paragraph[2] + ' ' + line.lstrip(' \t')
+                    if len(reason.encode()) > 4096:
+                        return paragraph
+                    paragraph = previous, paragraph[1], reason
+                header = previous
+                continue
             if not match.start():
                 if line.startswith(('error', 'CMake ')):
                     header = line
@@ -103,6 +116,7 @@ def first_diagnostic(stream, copy=None):
                     continue
                 return previous, line
             return (line,)
+    return paragraph
 
 
 def strip_color(text):
@@ -115,11 +129,11 @@ def hidden_diagnostic(found, preview):
         return None
     from cops_reads import clip_line
     visible = [strip_color(line) for line in preview]
-    if len(found) == 2:
-        if found in zip(visible, visible[1:]):
+    if len(found) >= 2:
+        if found[:2] in zip(visible, visible[1:]):
             return None
-        if found[0].startswith('CMake '):
-            line = found[0] + ' ' + found[1].lstrip(' \t')
+        if len(found) == 3:
+            line = found[0] + ' ' + found[2].lstrip(' \t')
         else:
             line = found[1].partition('--> ')[2] + ': ' + found[0]
     else:

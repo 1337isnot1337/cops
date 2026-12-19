@@ -6,8 +6,8 @@ struct verify_check {
     struct edge_rows *edges;
     bool failed, clipped, found, compiled, pending, paired, explicit_tail;
     regex_t location;
-    char tail[4097], line[4097], header[4097];
-    size_t kept, used;
+    char tail[4097], line[4097], header[4097], reason[4097];
+    size_t kept, used, first_detail;
 };
 
 static void verify_uncolor(char *row) {
@@ -49,7 +49,7 @@ static bool verify_hint(const char *data, size_t n) {
 static bool verify_diagnostic(struct verify_check *s) {
     bool previous = s->pending;
     s->pending = false;
-    if ((!previous && !verify_hint(s->line, s->used)) || memchr(s->line, 0, s->used)) return false;
+    if ((!previous && !verify_hint(s->line, s->used)) || memchr(s->line, 0, s->used)) return s->paired;
     while (s->used && s->line[s->used - 1] == '\r') --s->used;
     s->line[s->used] = 0;
     verify_uncolor(s->line);
@@ -59,16 +59,30 @@ static bool verify_diagnostic(struct verify_check *s) {
     }
     bool cmake = previous && !strncmp(s->header, "CMake ", 6);
     bool detail = cmake && !strncmp(s->line, "  ", 2) && s->line[strspn(s->line, " \t")];
+    if (s->first_detail && !detail) return true;
     regmatch_t m;
     if (!detail && regexec(&s->location, s->line, 1, &m, 0)) return false;
     const unsigned char *p = (const unsigned char *)s->line;
     while (*p) {
         unsigned c = path_point(&p);
-        if (c != '\t' && !py_printable_point(c)) return false;
+        if (c != '\t' && !py_printable_point(c)) return s->paired;
     }
     if (detail) {
+        /* CMake wraps even a single missing filename over multiple lines.
+         * Keep the first indented paragraph and match its first row in the tail. */
+        if (!s->first_detail) {
+            strcpy(s->reason, s->line);
+            s->first_detail = strlen(s->line);
+        } else {
+            const char *text = s->line + strspn(s->line, " \t");
+            size_t n = strlen(s->reason);
+            if (n + 1 + strlen(text) >= sizeof(s->reason)) return true;
+            s->reason[n] = ' ';
+            strcpy(s->reason + n + 1, text);
+        }
         s->paired = true;
-        return true;
+        s->pending = true;
+        return false;
     }
     if (m.rm_so) return true;
     /* Rust follows the error with a location, CMake does the reverse. */
@@ -158,7 +172,9 @@ static void verify_preview(struct verify_check *s, struct output *out, long limi
             }
             if (s->paired) {
                 if (next_is_location && !strcmp(s->header, visible)) s->found = false;
-                next_is_location = !strcmp(s->line, visible);
+                next_is_location = s->first_detail ?
+                    strlen(visible) == s->first_detail && !memcmp(s->reason, visible, s->first_detail) :
+                    !strcmp(s->line, visible);
             } else if (!strcmp(s->line, visible)) s->found = false;
         }
         first = row;
@@ -168,8 +184,8 @@ static void verify_preview(struct verify_check *s, struct output *out, long limi
             char joined[sizeof(s->header) + sizeof(s->line) + 1];
             const char *diagnostic = s->line;
             if (s->paired) {
-                if (!strncmp(s->header, "CMake ", 6))
-                    snprintf(joined, sizeof(joined), "%s %s", s->header, s->line + strspn(s->line, " \t"));
+                if (s->first_detail)
+                    snprintf(joined, sizeof(joined), "%s %s", s->header, s->reason + strspn(s->reason, " \t"));
                 else
                     snprintf(joined, sizeof(joined), "%s: %s", strstr(s->line, "--> ") + 4, s->header);
                 diagnostic = joined;
@@ -343,6 +359,7 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
     int rc = capture_argv_input((const char *const *)argv, NULL, false, -1, in, &sink, &c);
     close(in);
     if (!s.found && s.used) s.found = verify_diagnostic(&s);
+    if (s.first_detail) s.found = true;
     if (s.compiled) regfree(&s.location);
     bool ok = gzip_finish(&s.gzip) && !s.failed;
     int status = c.status < 0 ? 128 - c.status : c.status;
