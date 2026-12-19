@@ -82,13 +82,15 @@ make install BINDIR="$HOME/.local/bin"
 
 ## Concise local QA
 
-`23` runs the local regression suite from the source directory, regardless of your working directory, and prints a short PASS/FAIL result plus a full log path. Failure names are bounded. Tracebacks remain in the log. `--json` returns counts, status, timing, and the log path.
+To test the project in your working directory, run its usual test command. For a compact reply, `8 run tests` lists `26` for pytest and [`53` for a command you supply](#run-a-quiet-local-check). For example, use `26 -q tests` or `53 make test`.
+
+To check the COPS installation itself, use `23`. It always runs the COPS test suite from its own checkout. The result names the suite and gives the path to the full log. Failure names are bounded. Tracebacks remain in the log. `523` returns `"suite":"cops"`, counts, status, timing and the log path.
 
 The suite finishes as soon as its tests exit. The default budget is 600 seconds. Pass `--timeout 120` for the shorter deadline. A timed-out run retains its partial log. The tests use local SSH and GitHub fixtures. This command does not recursively invoke itself.
 
 ## One-token commands for agents
 
-The model can call a known ID directly or search by topic. For example, `8 fs mode` returns three matches, starting with `123 file # fs mode`. Run `123 /dev/null` to get its permissions. Use `8 123` when you need additional options. In signatures, the text after `#` is the operation name.
+The model can call a known ID directly or search by topic. For example, `8 fs mode` returns three matches, starting with `123 file # fs mode`. Run `123 /dev/null` to get its permissions. Use `8 123` when you need additional options. The operation name follows `#`. `8 cops tests` labels the [installation check](#concise-local-qa) with `(COPS only)`.
 
 If you know the [shell tool](../benchmarks/command-previews.md#finding-a-shell-shortcut), try its name. `8 rg` finds `10 pattern [PATH ...] # match`. For a read like `sed -n '8,12p'`, `8 sed` suggests `11` for one range and `114` for several. Use the arguments in the returned signature. These lookups never run the tool.
 

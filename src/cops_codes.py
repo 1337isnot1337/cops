@@ -81,9 +81,10 @@ def command_ids(args):
     return 0 if matches else 1
 
 
-# Exact tool names narrow a lookup. They never change command dispatch.
+# Exact single-word searches narrow a lookup. They never change command dispatch.
 TOOL_NAMES = {
     3: 'jq', 7: 'du df', 10: 'rg grep ripgrep', 11: 'cat sed',
+    26: 'test tests', 53: 'test tests',
     114: 'sed', 116: 'jq', 121: 'ls', 122: 'sha256sum', 125: 'wc',
     126: 'stat', 132: 'ps', 133: 'ps',
 }
@@ -93,7 +94,7 @@ SEARCH_HINTS = {
     56: 'codex claude transcript logs jsonl compare token usage savings cost usd price input output cache',
     55: 'batch local reads prepare handoff task prompt combine commands multiple files frame',
     54: 'search multiple literal terms counts samples examples each first last matching lines files logs gzip pipe',
-    53: 'run command test build check exit status failure log quiet tail peek preview first last edges',
+    53: 'run command local project suite unittest build check exit status failure log quiet tail peek preview first last edges',
     52: 'task prompt source files implementation documentation tests project context',
     1: 'batch',
     4: 'notes memory paragraphs passages search terms multiple words across lines file locations',
@@ -106,6 +107,7 @@ SEARCH_HINTS = {
     18: 'find',
     20: 'crash',
     21: 'list locate find files search filenames glob count paths page',
+    26: 'run local project suite python',
     27: 'python source code method definition git revision index',
     28: 'source code map methods functions classes symbols signatures api locations ranges count git revision index',
     29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff grep lines search inside declaration',
@@ -203,7 +205,8 @@ def signature(shown, command, leaf, options):
         usage += ' [-- COMMAND ARG...]'
     elif command == ('verify',):
         usage = usage.removesuffix('...') + 'COMMAND [ARG...]'
-    return usage + ' # ' + ' '.join(command)
+    label = 'check (COPS only)' if command == ('check',) else ' '.join(command)
+    return usage + ' # ' + label
 
 
 def query_commands(args, root_menu):

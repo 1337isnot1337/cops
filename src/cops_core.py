@@ -477,10 +477,11 @@ def self_check(args):
     if code == 0 and not passed:
         code = 2
     failures = [s[:160] for s in re.findall(r'(?m)^(?:FAIL|ERROR): (.+)', log)[:5]]
-    result = {'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
+    result = {'suite': 'cops', 'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
               'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures, 'log': path}
     status = 'PASS' if passed else ('TIMEOUT' if timed_out else 'FAIL')
-    lines = [f"{status}: {count if count is not None else 'unknown'} tests ({result['elapsed_seconds']}s)",
+    unit = 'test' if count == 1 else 'tests'
+    lines = [f"{status}: {count if count is not None else 'unknown'} COPS {unit} ({result['elapsed_seconds']}s)",
              *failures, f'Full test log: {path}']
     emit(args, result, lines)
     return code
@@ -1246,7 +1247,8 @@ cops ssh HOST -- COMMAND ARG...''')
         q.add_argument('--limit', type=positive_int, default=20); q.add_argument('--timeout', type=positive_float, default=30)
         output_flags(q); q.set_defaults(handler=pr_inspect)
     if command in (None, 'check'):
-        q = commands.add_parser('check', help='run local tests and save log')
+        q = commands.add_parser('check', help='COPS self-tests and QA log',
+                                description='Check the COPS installation with its own tests.')
         q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
         output_flags(q); q.set_defaults(handler=self_check)
     return p

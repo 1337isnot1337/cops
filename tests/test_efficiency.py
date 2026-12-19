@@ -62,6 +62,7 @@ class EfficiencyTests(unittest.TestCase):
             code, out, _ = self.main('check', '--json')
         data = json.loads(out)
         self.assertEqual(code, 0); self.assertTrue(data['passed']); self.assertEqual(data['tests_run'], 123)
+        self.assertEqual(data['suite'], 'cops')
         self.assertIn('Ran 123', Path(data['log']).read_text())
 
     def test_check_failure_stays_short(self):
@@ -70,6 +71,7 @@ class EfficiencyTests(unittest.TestCase):
             code, out, err = self.main('check')
         self.assertEqual(code, 1); self.assertLess(len(out), 2000); self.assertNotIn('Traceback', err)
         self.assertIn('example_test', out)
+        self.assertIn('2 COPS tests', out)
 
     def test_check_timeout_retains_partial_log(self):
         failure = subprocess.TimeoutExpired(['test'], 1, output=b'partial stdout', stderr=b'partial stderr')

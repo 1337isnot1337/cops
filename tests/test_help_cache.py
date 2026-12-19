@@ -108,7 +108,9 @@ class QueryTests(unittest.TestCase):
                           ('stat', [126]), ('du', [7]), ('ps', [132, 133]), ('jq', [3, 116]),
                           ('wc', [125]), ('df', [7]), ('sha256sum', [122]), ('grep', [10]),
                           ('ripgrep', [10]), ('usd', [56]), ('list files', [21]),
-                          ('grep lines', [10, 29]), ('process memory', [132, 133])]:
+                          ('grep lines', [10, 29]), ('process memory', [132, 133]),
+                          ('test', [26, 53]), ('tests', [26, 53]), ('run tests', [26, 53]),
+                          ('run pytest', [26]), ('unittest', [53]), ('cops tests', [23])]:
             with self.subTest(term=term):
                 row = lookup('508', term)
                 self.assertEqual([int(s.split()[0]) for s in row['signatures']], ids)
@@ -117,7 +119,8 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(first['more'], 1)
         self.assertEqual(first['signatures'], lookup('508', '11')['signatures'])
         self.assertTrue(any(s.startswith('29 ') for s in lookup('508', 'foc')['signatures']))
-        self.assertTrue(lookup('508', 'test')['signatures'][0].startswith('26 '))
+        for key in ('23', '523', 'cops tests'):
+            self.assertIn('COPS only', lookup('508', key)['signatures'][0])
 
 
 @unittest.skipUnless(BINARY.is_file(), 'build native COPS with make')
