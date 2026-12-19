@@ -57,6 +57,7 @@ jobs:
           build/cops --native-ids | tr ' ' '\n' | grep -x 116
           build/cops --native-ids | tr ' ' '\n' | grep -x 53
           python -m unittest discover -s tests -p test_native_verify.py
+          python -m unittest discover -s tests -p test_portable_gzip_windows.py
           python -m unittest discover -s tests -p test_help_cache.py -k QueryTests
           build/cops --native-ids | tr ' ' '\n' | grep -x 114
           python -m unittest discover -s tests -p test_windows.py -k preview -k bounded_windows

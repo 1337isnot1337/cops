@@ -39,7 +39,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         limit = 1;
     }
     char path[PATH_MAX];
-    if (!lookup_path(path, source, path_len) || *path == '~' || gzip_path(path)) return DEFER;
+    if (!lookup_path(path, source, path_len) || *path == '~') return DEFER;
     out->capacity = 8192;
     out->json = json;
     if (json) {
@@ -48,7 +48,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         append(out, ",\"lines\":[");
     }
 #ifdef COPS_JANSSON
-    if (needle && *needle && valid_utf8(needle)) {
+    if (needle && *needle && valid_utf8(needle) && !gzip_path(path)) {
         struct search_options o = {.pattern = needle, .context = context, .limit = limit};
         struct text_window window = {.numbered = true};
         long matches = 0;
@@ -57,7 +57,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         return matches ? 0 : 1;
     }
 #endif
-    FILE *stream = open_regular(path);
+    FILE *stream = open_log_input(path);
     if (!stream) return DEFER;
     size_t slots = (size_t)context + 1;
     struct lookup_line *ring = calloc(slots, sizeof(*ring));

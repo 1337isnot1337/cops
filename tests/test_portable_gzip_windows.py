@@ -50,6 +50,51 @@ class GzipWindows(unittest.TestCase):
         self.assertEqual(self.cli('20', 'run.GZ'), 'job.py:7 in check\nValueError: bad\n')
         self.assertEqual(self.cli('25', 'run.GZ'), 'job.py:7 in check\nValueError: bad\nrun()\n')
 
+    def test_native_follow_up_on_a_saved_check_without_python(self):
+        binary = ROOT / 'build/cops'
+        ids = subprocess.check_output([binary, '--native-ids']).split() if binary.is_file() else []
+        if b'53' not in ids:
+            self.skipTest('needs the native zlib build')
+        data = (b'progress\n' * 20000 + b'Traceback (most recent call last):\r\n'
+                b'  File "job.py", line 7, in check\r\n    run()\r\nValueError: bad')
+        (self.root / 'input').write_bytes(data)
+        env = dict(os.environ, XDG_STATE_HOME=str(self.root), PATH=str(self.root))
+        check = subprocess.run([binary, '53', '/bin/sh', '-c', '/bin/cat input; exit 7'], cwd=self.root,
+                               env=env, capture_output=True, timeout=20)
+        self.assertEqual(check.returncode, 7, check.stderr)
+        Path(os.fsdecode(check.stdout.splitlines()[-1])).rename(self.log)
+        self.assertEqual(gzip.decompress(self.log.read_bytes()), data)
+        for args in [('11', '-t1', 'run.GZ'), ('24', 'run.GZ', '1-20000'),
+                     ('19', '-C0', 'run.GZ', 'ValueError'), ('519', 'run.GZ:20002'),
+                     ('20', 'run.GZ'), ('525', 'run.GZ'), ('19', 'run.GZ', 'missing'),
+                     ('114', '-b', 'run.GZ:1,-2'), ('614', '-C0', 'run.GZ:20003-20004')]:
+            if args[0] in ('114', '614') and b'114' not in ids:
+                continue
+            with self.subTest(args=args):
+                reference = subprocess.run([sys.executable, '-BS', ROOT / 'cops.py', *args], cwd=self.root,
+                                           capture_output=True, timeout=20)
+                native = subprocess.run([binary, *args], cwd=self.root, env=env, capture_output=True, timeout=20)
+                self.assertIn(reference.returncode, (0, 1), reference.stderr)
+                self.assertEqual((native.returncode, native.stdout, native.stderr),
+                                 (reference.returncode, reference.stdout, reference.stderr))
+
+    def test_later_gzip_members_and_invalid_trailers(self):
+        data = b'Traceback (most recent call last):\n  File "job.py", line 7\nValueError: bad\n'
+        second = gzip.compress(data.replace(b'job.py', b'second.py'))
+        self.log.write_bytes(gzip.compress(data) + second)
+        self.assertEqual(self.cli('20', 'run.GZ'), 'second.py:7\nValueError: bad\n')
+        for tail in (b'garbage', second[:-1]):
+            self.log.write_bytes(gzip.compress(data) + tail)
+            self.assertIn('invalid gzip stream', self.cli('20', 'run.GZ', status=2))
+
+    def test_save_protects_the_compressed_input(self):
+        original = gzip.compress(b'first\nsecond\n')
+        self.log.write_bytes(original)
+        for option in ('--save', '--save-gz'):
+            error = self.cli('11', 'run.GZ', '1', option, 'run.GZ', status=2)
+            self.assertIn('must not overwrite an input file', error)
+            self.assertEqual(self.log.read_bytes(), original)
+
     def test_corrupt_body_never_publishes_compressed_bytes(self):
         self.log.write_bytes(gzip.compress(b'one\ntwo\n')[:-2])
         for args in [('114', '-b', 'run.GZ:-1'), ('19', 'run.GZ', 'absent'), ('20', 'run.GZ')]:

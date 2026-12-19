@@ -419,7 +419,7 @@ static ssize_t window_prefix(FILE *stream, char *line, size_t width) {
 
 static bool read_windows(struct window_file *file, long context, bool bare, long width, long edge, struct text_window *w,
                          struct output *out) {
-    FILE *stream = file->blob ? fmemopen(file->blob, file->length, "r") : open_regular(file->path);
+    FILE *stream = file->blob ? fmemopen(file->blob, file->length, "r") : open_log_input(file->path);
     if (!stream) return false;
     char *line = NULL;
     size_t capacity = 0;
@@ -553,7 +553,6 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
         if (trailing || *arg == '-' || !colon || colon == arg ||
             !lookup_path(path, arg, (size_t)(colon - arg)) || *path == '~' ||
             !py_printable(path)) goto done;
-        if (gzip_path(path)) goto done;
         size_t f = 0;
         while (f < count && strcmp(files[f].path, path)) ++f;
         if (f == count) {
@@ -578,6 +577,9 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
     }
     if (json) width = 0;
     if (!count || width > TEXT_LIMIT) goto done;
+    if (git || scope)
+        for (size_t i = 0; i < count; ++i)
+            if (gzip_path(files[i].path)) goto done;
     if (scope) {
         for (size_t i = 0; i < count; ++i)
             if (files[i].tail) goto done;

@@ -477,6 +477,8 @@ For several questions in one shell call, preview only the noisy operation. For e
 
 Local `.gz` logs work with `11` (lines), `19` (anchor), `20` and `25` (Python tracebacks), `24` (fold repeated lines), `114` (text ranges) and `119` (preview). Line numbers refer to the decompressed content. A tail scans the entire compressed stream. A short range can finish before the reader reaches a damaged trailer, so use `gzip -t LOG.gz` to check integrity.
 
+On Linux with zlib, the [native reader](../benchmarks/command-previews.md#reading-a-saved-check-log) handles common `11`, `19`, `20`, `24`, `25` and `114` reads on single-member logs up to 4 MiB both compressed and expanded. It checks the member before reading lines. Larger logs, concatenated streams and unsupported options use the portable reader.
+
 ## Compact feedback for ordinary pytest commands
 
 In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops_pytest_agent-0.15.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.

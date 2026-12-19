@@ -10,8 +10,8 @@ static int traceback(int id, int argc, char **argv, bool json, struct output *ou
         else
             path = argv[i];
     }
-    if (!path || gzip_path(path)) return DEFER;
-    FILE *f = open_regular(path);
+    if (!path) return DEFER;
+    FILE *f = open_log_input(path);
     if (!f) return DEFER;
     regex_t frame_re, error_re;
     if (regcomp(&frame_re, "^  File \"(.*)\", line ([0-9]+)(, in (.*))?$", REG_EXTENDED)) {

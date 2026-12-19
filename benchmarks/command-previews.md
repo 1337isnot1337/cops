@@ -311,6 +311,33 @@ We timed the same commands before and after moving `53 -n` and `53 -k` into the 
 
 The file `large` contained 131,072 copies of `build 3 of 4 ok` followed by a newline each (2 MiB). We checked each reply and decompressed each saved log outside the timed interval. Only the generated paths differed. These commands measure the cost of the wrapper and a small child process. A long test run would spend most of its time in the tests.
 
+## Reading a saved check log
+
+After a failed check, each lookup in the saved gzip log used to start Python. We timed six lookups on one x86-64 Linux laptop with zlib and Python 3.14.10. These are median wall times in milliseconds for 20 fresh processes per build, alternating which ran first. We warmed both builds and allowed Python to cache bytecode. All 240 replies and exit codes matched the portable reader.
+
+| Command | [f7a7f40](https://github.com/1337isnot1337/cops/tree/f7a7f40cec2fcd323087b96d95ed7dcb1ed68402) | Native reader |
+| --- | ---: | ---: |
+| `11 -t2 run.log.gz` | 56.7 | 1.9 |
+| `19 -C0 run.log.gz ValueError` | 71.3 | 2.5 |
+| `20 run.log.gz` | 63.8 | 2.5 |
+| `25 run.log.gz` | 74.1 | 2.9 |
+| `24 run.log.gz 2049-2052` | 71.7 | 2.2 |
+| `114 -b run.log.gz:2049,-1` | 81.6 | 2.6 |
+
+To reproduce, save this as `process.py` and run `PYTHON_COLORS=0 53 python3 -B -u process.py`. Use the log path on the last line in place of `run.log.gz`. Our log took 5,572 bytes on disk and expanded to 40,194 bytes. The traceback includes the working directory, so sizes vary.
+
+```python
+def check(records):
+    if len(records) < 2:
+        raise ValueError("expected two input rows")
+
+for n in range(2048):
+    print(f"input {n} received")
+check([1])
+```
+
+This measures startup and reading a small log. It excludes the original check and any agent calls.
+
 ## Counting tokens in saved runs
 
 For the [ten paired coding runs](workloads.md#complete-workflow-comparison), the published counters cover 22 attempts. We put the counters back into minimal Codex start and completion events. `56 before :: after` reproduced the four totals and reported the percentage changes. The command and its reply cost 28 tokens in both encodings. A jq loop that printed the totals alone cost 64. Its reply was shorter, with 15 tokens against 24. The COPS command took four tokens to write, against 49 for the loop.

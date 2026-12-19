@@ -428,7 +428,7 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
     return n ? 0 : 1;
 }
 
-/* Let the Python readers decode gzip before applying line or record offsets. */
+/* Select gzip before applying line or record offsets. */
 static bool gzip_path(const char *path) {
     const char *dot = strrchr(path, '.');
     return dot && !strcasecmp(dot, ".gz");
@@ -826,7 +826,8 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
         }
     }
     if (!path || !simple_path(path) || (tail && nr)) return DEFER;
-    if (gzip_path(path)) return DEFER;
+    /* Save alias checks need the descriptor of the original input. */
+    if (dest && gzip_path(path)) return DEFER;
     if (!fold) {
         if (nr > 2 || (nr == 2 && ranges[1].first < ranges[0].first)) return DEFER;
         if (nr == 2) {
@@ -836,7 +837,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
     }
     if (!nr) ranges[nr++] = (struct range){1, LONG_MAX};
     nr = merge_ranges(ranges, nr);
-    FILE *stream = open_regular(path);
+    FILE *stream = open_log_input(path);
     if (!stream) return DEFER;
     long label = ranges[0].first;
     if (tail) {
