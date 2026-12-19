@@ -84,16 +84,23 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def profile_rule():
+def profile_rule(policy='usual'):
     short = (ROOT / 'prompts/cops-rules.md').read_text().strip()
+    if policy == 'batch':
+        prefix = 'Keep simple built-in reads and edits.'
+        if not short.startswith(prefix):
+            raise ValueError('expected the original profile rule for the batching comparison')
+        short = 'Batch related checks in one shell call.' + short[len(prefix):]
     return short + '\nUse g for numbered searches and g --paths for file lists.\n'
 
 
-def run(project, ordinal, cases, output, *, profile_source=None, opening=False):
+def run(project, ordinal, cases, output, *, profile_source=None, opening=False, batching=False):
     repo, revision, _ = PLAN['projects'][project]
+    if batching and (opening or profile_source is None):
+        raise ValueError('batching requires --profile-source and all five requests')
     if opening and (project != 'dotenv' or profile_source is None):
         raise ValueError('the opening trial requires dotenv and --profile-source')
-    order = PLAN['order'] * (4 if opening else 1)
+    order = PLAN['batch_order'] if batching else PLAN['order'] * (4 if opening else 1)
     if not 1 <= ordinal <= len(order):
         raise ValueError('ordinal outside trial order')
     policy = order[ordinal - 1]
@@ -123,8 +130,8 @@ def run(project, ordinal, cases, output, *, profile_source=None, opening=False):
     inputs = {path.name: digest(path) for path in paths}
     if profile_source is not None:
         inputs['profile_source'] = profile_source
-    if opening:
-        inputs['opening'] = True
+    if opening or batching:
+        inputs['opening' if opening else 'batching'] = True
         inputs['grade.py'] = digest(HERE / 'grade.py')
     deps = Path(os.environ['COPS_BENCH_DEPS']) / project
     inputs['dependencies'] = {str(p.relative_to(deps)): digest(p) for p in sorted(deps.rglob('*'))
@@ -139,7 +146,7 @@ def run(project, ordinal, cases, output, *, profile_source=None, opening=False):
     tree = fixture(cases / project, work, revision)
     context = environment(private, arm, project)
     if profile_source is not None:
-        context['profile_rule'] = profile_rule()
+        context['profile_rule'] = profile_rule(policy)
     record = dict(project=project, repo=repo, tree=tree, ordinal=ordinal, policy=policy,
                   inputs=inputs, status='running', turns=[])
     target = private / 'record.json'
@@ -175,10 +182,12 @@ if __name__ == '__main__':
     parser.add_argument('ordinal', type=int)
     parser.add_argument('--opening', action='store_true',
                         help='run only the opening dotenv request with the saved rule, ordinals 1 to 16')
+    parser.add_argument('--batching', action='store_true',
+                        help='compare two saved rules with the same tools in both sessions')
     parser.add_argument('--cases', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile-source', metavar='COMMIT',
                         help='use this full source revision and the saved user rule with compact search')
     args = parser.parse_args()
     run(args.project, args.ordinal, args.cases.resolve(), args.output.resolve(),
-        profile_source=args.profile_source, opening=args.opening)
+        profile_source=args.profile_source, opening=args.opening, batching=args.batching)

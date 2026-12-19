@@ -208,6 +208,33 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'incomplete'):
             report.validate(rows, ['dotenv'], opening=True)
 
+    def test_both_rules_have_tools_and_the_first_call_belongs_to_request_one(self):
+        path = self.root / 'record.json'
+        record = json.loads(path.read_text())
+        record.update(policy='usual', inputs=dict(profile_source='a' * 40))
+        path.write_text(json.dumps(record))
+        sample = audit.audit(self.root)
+        rows = [dict(sample, policy=name, ordinal=n)
+                for n, name in enumerate(['usual', 'batch', 'batch', 'usual'], 1)]
+        for row in rows:
+            row['requests'] = [dict(r) for r in row['requests']]
+            row['dispatches'] = row['requests'][0]['dispatches'] = 1
+        rows[1]['requests'][-1]['cached'] -= 20
+        rows[1]['cached'] -= 20
+        report.validate(rows, ['dotenv'], batching=True)
+        values = report.compare(rows, ('usual', 'batch'))
+        self.assertEqual(values['first_excluding'][:2], [54, 54])
+        self.assertEqual(values['later_excluding'][:2], [216, 236])
+        with self.assertRaisesRegex(ValueError, 'order'):
+            report.validate(rows, ['dotenv'])
+        with self.assertRaisesRegex(ValueError, 'order'):
+            report.validate([dict(rows[0], policy='stock'), *rows[1:]], ['dotenv'], batching=True)
+        with self.assertRaisesRegex(ValueError, 'first call'):
+            report.validate([dict(rows[0], first_output=8), *rows[1:]], ['dotenv'], batching=True)
+        rows[0].pop('requests')
+        with self.assertRaisesRegex(ValueError, 'five requests'):
+            report.validate(rows, ['dotenv'], batching=True)
+
     def test_profile_and_first_prompt_runs_cannot_fill_each_others_slots(self):
         path = self.root / 'record.json'
         record = json.loads(path.read_text())

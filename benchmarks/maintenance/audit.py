@@ -132,7 +132,7 @@ def audit(folder):
     if contract.get('opening', False) is not opening:
         raise ValueError('acceptance scope mismatch')
     extra = {}
-    if opening:
+    if opening or record['policy'] in PLAN['batch_order']:
         first = actual[rows[0]['turn_id']][0]
         extra.update(first_input=first['inputTokens'], first_cached=first['cachedInputTokens'],
                      first_output=first['outputTokens'])

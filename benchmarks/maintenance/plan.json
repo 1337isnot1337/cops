@@ -11,6 +11,12 @@
     "cops",
     "stock"
   ],
+  "batch_order": [
+    "usual",
+    "batch",
+    "batch",
+    "usual"
+  ],
   "projects": {
     "dotenv": [
       "theskumar/python-dotenv",

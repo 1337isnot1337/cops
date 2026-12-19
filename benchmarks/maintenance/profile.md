@@ -174,6 +174,37 @@ python3 audit.py "$TRIAL/opening/dotenv/"{1..16} > "$TRIAL/opening.jsonl"
 python3 report.py --opening "$TRIAL/opening.jsonl"
 ```
 
+## Compare two saved rules
+
+In the [eight dotenv pairs](#repeat-the-first-dotenv-request), six agents with cops ran a separate Git check after pytest. Would asking the agent to combine checks save a round trip?
+
+Both setups have the command links, `g` and compact pytest. The only change is the first sentence of the saved rule. The usual version starts with “Keep simple built-in reads and edits.” The other starts with “Batch related checks in one shell call.” Both rules take 62 tokens with o200k_base and cl100k_base.
+
+Use the [same five requests per project](README.md) and the same model, effort and tests. On each project, run the usual rule, the batching rule twice, then the usual rule again. Compare sessions 1 to 2 and 4 to 3. Each pair covers all five requests, including any retries.
+
+For a full comparison, report the 12 pairs together and the 10 pairs outside python-dotenv separately. The dotenv runs suggested the wording. Check whether one project accounts for the difference. Count both test scores, tool calls, elapsed time, output, total tokens and tokens excluding cache hits. Include the first model call in the totals and show how many cache hits it got. Check both [cache prices](#cache-prices).
+
+Follow the [profile setup](README.md#run-with-the-user-rule) on the revision you want to test. From the repository root, this Bash loop uses model quota for 24 sessions.
+
+```bash
+set -eu
+umask 077
+source_commit=$(git rev-parse HEAD)
+cd benchmarks/maintenance
+for project in dotenv click packaging wheel fmt yaml; do
+    for n in 1 2 3 4; do
+        python3 run.py "$project" "$n" --batching --profile-source "$source_commit" \
+            --cases "$CASES" --output "$TRIAL/batching"
+        python3 grade.py "$project" --cases "$CASES" --private "$TRIAL/batching/$project/$n"
+    done
+done
+python3 audit.py "$TRIAL/batching/"{dotenv,click,packaging,wheel,fmt,yaml}/{1,2,3,4} > "$TRIAL/batching.jsonl"
+python3 report.py --batching "$TRIAL/batching.jsonl"
+python3 ../../cops.py 56 -d -w.025,5 \
+  <(python3 report.py --batching "$TRIAL/batching.jsonl" --replay usual) :: \
+  <(python3 report.py --batching "$TRIAL/batching.jsonl" --replay batch)
+```
+
 ## Delayed commands
 
 In the first stock Packaging session, two commands that ran Black on multiple files started during request three and reported exit 130 during request five. The [audit](audit.py) matched their thread, turn, item ID and command text and counted them once each under request three. All shell starts had a recorded finish in this study.
