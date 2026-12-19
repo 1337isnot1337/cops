@@ -108,7 +108,7 @@ TOOL_NAMES = {
 
 # Query words agents use before they know the CLI spelling.
 SEARCH_HINTS = {
-    56: 'codex claude transcript logs jsonl compare token usage savings cost usd price input output cache',
+    56: 'codex claude gemini antigravity agy transcript logs jsonl compare token usage savings cost usd price input output cache',
     55: 'batch local reads prepare handoff task prompt combine commands multiple files frame',
     54: 'search multiple literal terms counts samples examples each first last matching lines files logs gzip pipe',
     53: 'run command local project suite unittest build check exit status failure log quiet tail peek preview first last edges',

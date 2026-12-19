@@ -22,7 +22,7 @@ def token_weights(value):
 
 
 def add_tokens(commands):
-    p = commands.add_parser('tokens', help='Codex/Claude/Gemini/Antigravity (agy) totals',
+    p = commands.add_parser('tokens', help='compare saved runs',
                             usage='%(prog)s [-dp] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
     p.add_argument('-p', '--paired', action='store_true',
                    help='pair files in order across :: and count how often usage fell')
