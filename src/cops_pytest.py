@@ -15,6 +15,8 @@ DIFF_BOILERPLATE = re.compile(
 LIMIT = 5
 GROUP_NODES = 8
 GROUP_EXTRA_CHARS = 160
+NODE_CHARS = 260
+GROUP_NAME_WINDOW = 2 * NODE_CHARS
 
 
 def short(text, limit=260):
@@ -23,14 +25,16 @@ def short(text, limit=260):
 
 
 def clean_failure_message(text):
-    text = ' '.join(ANSI.sub('', text).split())
-    cleaned = ' '.join(DIFF_BOILERPLATE.sub('', text).split())
-    return cleaned or text
+    return DIFF_BOILERPLATE.sub('', text).strip() or text
 
 
 def failure_preview(text, compact, limit=340):
-    if not compact or len(text) <= limit:
-        return short(text, limit)
+    # Keep internal spaces, but count visible tab escapes against the limit.
+    text = text.replace('\t', r'\t')
+    if len(text) <= limit:
+        return text
+    if not compact:
+        return text[:limit - 1] + '…'
     # Diagnostic codes often appear at the end of long messages.
     tail = 80
     return text[:limit - tail - 1] + '…' + text[-tail:]
@@ -81,11 +85,15 @@ def caller_breadcrumb(report, crash_location):
 
 
 TRACE_HEADER = 'Traceback (most recent call last):'
+TRACE_LINKS = {
+    'The above exception was the direct cause of the following exception:': 'from',
+    'During handling of the above exception, another exception occurred:': 'while handling',
+}
 CHILD_FRAME = re.compile(r'^  File "(.+)", line (\d+)(?:, in (.+))?$')
 CHILD_ERROR = re.compile(r'^[^\W\d]\w*(?:\.[^\W\d]\w*)*(?::.*)?$')
 
 
-def child_traceback(value):
+def child_traceback(value, *, with_frame=False, chained_only=False):
     # Bound work even when tests compare multi-megabyte process output.
     if type(value) is bytes:
         text = value[-65536:].decode('utf-8', errors='replace')
@@ -95,14 +103,23 @@ def child_traceback(value):
         return None
     if TRACE_HEADER not in text:
         return None
-    frame, diagnosis = None, None
-    for raw in text.splitlines():
+    frame = None
+    chain = []
+    lines = text.splitlines()
+    for index, raw in enumerate(lines):
         line = ANSI.sub('', raw)
         if line == TRACE_HEADER:
-            frame, diagnosis = '', None
+            # A fresh, unrelated traceback replaces the previous one.
+            link = None
+            if chain and index == end + 4 and not lines[index - 3] and not lines[index - 1]:
+                link = TRACE_LINKS.get(lines[index - 2])
+            if not link:
+                chain.clear()
+            frame = ''
         elif line.lstrip(' +') == 'Exception Group Traceback (most recent call last):':
-            frame, diagnosis = None, None
-        elif frame is not None and diagnosis is None:
+            frame = None
+            chain.clear()
+        elif frame is not None:
             match = CHILD_FRAME.fullmatch(line)
             if match:
                 path, number, function = match.groups()
@@ -110,23 +127,39 @@ def child_traceback(value):
                     path = os.path.relpath(path)
                 frame = f'{path}:{number}' + (f' in {function}' if function else '')
             elif frame and CHILD_ERROR.fullmatch(line):
-                diagnosis = f'{short(frame, 160)} {short(line, 220)}'
-    return diagnosis
+                chain.append((frame, line, link))
+                end = index
+                frame = None
+    if frame is not None or not chain or (chained_only and len(chain) == 1):
+        return None
+    # Group on every frame and error before shortening the visible message.
+    frame, error, link = chain[-1]
+    if len(chain) == 1:
+        diagnosis = f'{failure_preview(frame, True, 160)} {error}'
+    else:
+        final = f'{failure_preview(frame, True, 90)} {error}'
+        source, cause, _ = chain[0]
+        root = f'{failure_preview(source, True, 90)} {cause}'
+        label = link if len(chain) == 2 else 'root'
+        diagnosis = f'{failure_preview(final, True, 160)} | {label} {failure_preview(root, True, 140)}'
+    return (tuple(chain), diagnosis) if with_frame else diagnosis
 
 
-def child_status_message(message):
+def child_status_message(message, *, chained_only=False):
     """Recover stderr from an explicit assertion message before clipping it."""
     if len(message) > 65536 or not message.startswith('AssertionError: ' + TRACE_HEADER + '\n'):
-        return message
+        return None, message
     # For "assert p.returncode == 0, p.stderr" pytest indents continuation
     # lines by two spaces, then appends the failed comparison.
     trace, _, rest = message.partition('\nassert ')
     status = rest.partition('\n')[0]
     if re.fullmatch(r'-?[0-9]+ == -?[0-9]+', status):
-        child = child_traceback(trace.removeprefix('AssertionError: ').replace('\n  ', '\n'))
+        child = child_traceback(trace.removeprefix('AssertionError: ').replace('\n  ', '\n'),
+                                with_frame=True, chained_only=chained_only)
         if child:
-            return f'assert {status} | {child}'
-    return message
+            frame, diagnosis = child
+            return frame, f'assert {status} | {diagnosis}'
+    return None, message
 
 
 def child_trace_plugin(pytest):
@@ -183,7 +216,7 @@ def child_trace_plugin(pytest):
             if (op not in ('==', '!=') or (type(left) is not bytes and type(left) is not str)
                     or (type(right) is not bytes and type(right) is not str)):
                 return
-            a, b = child_traceback(left), child_traceback(right)
+            a, b = child_traceback(left, with_frame=True), child_traceback(right, with_frame=True)
             if bool(a) == bool(b):
                 return
             # Rewritten assertions invoke this hook inside the failing expression.
@@ -203,7 +236,8 @@ def child_trace_plugin(pytest):
             tb = call.excinfo.value.__traceback__
             while tb is not None:
                 if (id(tb.tb_frame), tb.tb_lineno) == matched[:2]:
-                    outcome.get_result().cops_child_traceback = matched[2]
+                    report = outcome.get_result()
+                    report.cops_child_frame, report.cops_child_traceback = matched[2]
                     break
                 tb = tb.tb_next
 
@@ -211,21 +245,36 @@ def child_trace_plugin(pytest):
 
 
 def grouped_names(failure):
-    first = failure['node']
-    others = failure.get('others')
-    if not others:
-        return first
+    names = failure.get('names')
+    if not names or len(names) == 1:
+        return failure['node']
+    first, *others = names.values()
     # Omit a repeated file path, or the whole test name for parameter variants.
     path, sep, _ = first.partition('::')
     common = path + sep if sep and all(name.startswith(path + sep) for name in others) else ''
     base, bracket, _ = first.partition('[')
-    if bracket and '::' in base and all(node.startswith(base + '[') for node in others):
+    parameters = bracket and '::' in base and all(node.startswith(base + '[') for node in others)
+    if parameters:
         common = base
+        # Abbreviate a shared prefix before clipping the part that varies.
+        shared = os.path.commonprefix(list(names.values()))
+        if len(shared) > len(base) + 64 and any(len(n) > NODE_CHARS for n in names.values()):
+            first, *others = [base + '[…' + name[len(shared) - 32:] for name in names.values()]
+    if len({failure_preview(n, True, NODE_CHARS) for n in (first, *others)}) != len(names):
+        return failure['node'] + ' …'
+    first = failure_preview(first, True, NODE_CHARS)
     result = first
+    shown = {first.removeprefix(common)}
     for i, node in enumerate(others, 1):
         name = node.removeprefix(common)
-        if i >= GROUP_NODES or len(result) + 1 + len(name) > len(first) + GROUP_EXTRA_CHARS:
+        if parameters:
+            # Leave room for the leading space and a possible overflow marker.
+            name = failure_preview(name, True, GROUP_EXTRA_CHARS - 3)
+        reserve = 2 if i < len(others) else 0
+        if (i >= GROUP_NODES or name in shown
+                or len(result) + 1 + len(name) + reserve > len(first) + GROUP_EXTRA_CHARS):
             return result + ' …'
+        shown.add(name)
         result += ' ' + name
     return result
 
@@ -279,12 +328,13 @@ class Reports:
         if self.groups is None and len(self.failures) >= LIMIT:
             return
         crash = getattr(report.longrepr, 'reprcrash', None)
+        frame = None
         if crash:
             path = crash.path
             if os.path.isabs(path):
                 path = report_path(path)
             location = f'{path}:{crash.lineno}'
-            message = child_status_message(crash.message) if self.groups is not None else crash.message
+            frame, message = child_status_message(crash.message, chained_only=self.groups is None)
         else:
             location = getattr(report, 'cops_collect_location', None) or report.nodeid.split('::', 1)[0]
             message = str(report.longrepr)
@@ -294,12 +344,13 @@ class Reports:
         reasons = [line[1:].strip() for line in lines if re.match(r'^E\s+', line)]
         reason = ' '.join(lines) if crash else (reasons[-1] if reasons else ' '.join(lines[-2:]))
         diagnostic = clean_failure_message(reason)
-        failure = {'node': short(report.nodeid), 'location': short(location),
+        node = ' '.join(ANSI.sub('', report.nodeid).splitlines()).strip()
+        failure = {'node': failure_preview(node, True, NODE_CHARS), 'location': short(location),
                    'message': failure_preview(diagnostic, self.groups is not None),
                    'phase': getattr(report, 'when', 'collect')}
         child = getattr(report, 'cops_child_traceback', None)
         if child:
-            failure['child_traceback'] = child
+            failure['child_traceback'] = failure_preview(child, True, 381)
         else:
             via = caller_breadcrumb(report, failure['location'])
             if via:
@@ -307,16 +358,17 @@ class Reports:
         if self.groups is not None:
             # A subprocess traceback already locates the error. Ordinary
             # assertions need their source location as well as the message.
-            key = ((failure['phase'], child) if child else
-                   (failure['phase'], location, diagnostic))
+            key = ((failure['phase'], getattr(report, 'cops_child_frame', None), child) if child else
+                   (failure['phase'], location, frame, diagnostic))
+            # Retain a bounded window for shared-prefix comparisons and one overflow name.
+            identity = node if len(node) <= GROUP_NAME_WINDOW else (len(node), hash(node))
+            label = failure_preview(node, True, GROUP_NAME_WINDOW)
             previous = self.groups.get(key)
             if previous is not None:
                 previous['reports'] += 1
-                # Keep one extra name to signal overflow, even for very large suites.
-                others = previous.setdefault('others', [])
-                node = failure['node']
-                if len(others) < GROUP_NODES and node != previous['node'] and node not in others:
-                    others.append(node)
+                names = previous['names']
+                if len(names) <= GROUP_NODES:
+                    names.setdefault(identity, label)
                 # Name a caller only when every grouped report shares it.
                 if previous.get('via') != failure.get('via'):
                     previous.pop('via', None)
@@ -324,6 +376,7 @@ class Reports:
             if len(self.groups) >= LIMIT:
                 return
             failure['reports'] = 1
+            failure['names'] = {identity: label}
             self.groups[key] = failure
         # The structured API retains individual failure rows in input order.
         elif hasattr(report, '_sub_test_description') and failure in self.failures:
