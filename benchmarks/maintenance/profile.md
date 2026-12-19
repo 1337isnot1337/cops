@@ -178,11 +178,63 @@ python3 report.py --opening "$TRIAL/opening.jsonl"
 
 In the [eight dotenv pairs](#repeat-the-first-dotenv-request), six agents with cops ran a separate Git check after pytest. Would asking the agent to combine checks save a round trip?
 
-Both setups have the command links, `g` and compact pytest. The only change is the first sentence of the saved rule. The usual version starts with “Keep simple built-in reads and edits.” The other starts with “Batch related checks in one shell call.” Both rules take 62 tokens with o200k_base and cl100k_base.
+Both setups have the command links, `g` and compact pytest. The only change is the first sentence of the saved rule. The usual version starts with “Keep simple built-in reads and edits.” The other starts with “Batch related checks in one shell call.” Both rules in this study took 62 tokens with o200k_base and cl100k_base.
 
 Use the [same five requests per project](README.md) and the same model, effort and tests. On each project, run the usual rule, the batching rule twice, then the usual rule again. Compare sessions 1 to 2 and 4 to 3. Each pair covers all five requests, including any retries.
 
 For a full comparison, report the 12 pairs together and the 10 pairs outside python-dotenv separately. The dotenv runs suggested the wording. Check whether one project accounts for the difference. Count both test scores, tool calls, elapsed time, output, total tokens and tokens excluding cache hits. Include the first model call in the totals and show how many cache hits it got. Check both [cache prices](#cache-prices).
+
+### Batching results
+
+**We kept the usual opening sentence.** In [24 new sessions](batching-results.jsonl), asking Codex to batch checks cut tool calls by 3.72% but increased tokens excluding cache hits by 6.25%. Batching used fewer tokens in six of 12 pairs. Excluding cache hits, it used fewer in two.
+
+| Across 120 requests | Usual | Batch | Change |
+| --- | ---: | ---: | ---: |
+| Total tokens | 6,048,853 | 6,116,035 | +1.11% |
+| Cache hits | 5,721,863 | 5,768,623 | +0.82% |
+| Plain input | 220,017 | 233,816 | +6.27% |
+| Output | 106,973 | 113,596 | +6.19% |
+| Tokens excluding cache hits | 326,990 | 347,412 | +6.25% |
+| Completed tool calls | 242 | 233 | −3.72% |
+| Shortcut calls | 173 | 259 | +49.71% |
+| Time | 3,690.3 s | 3,739.0 s | +1.32% |
+
+Both rules passed all 12 upstream suites and 11 of 12 independent suites. The two misses came from different pairs on wheel. In each case [asking for a summary without verification](wheel_check.py#L73-L87) raised an error on a bad hash. The check expected five files and an error only when verification was requested.
+
+A single shell call can run many commands. On Click, Codex made one fewer tool call with batching but ran 32 more shortcuts, including 13 batched reads. Both rounds passed. Even with fewer calls, tokens excluding cache hits went up 14.21%.
+
+Round 1 and Round 2 show the change in total tokens in each pair. Arrows go from the usual rule to batching.
+
+| Project | Round 1 | Round 2 | Both rounds | Excluding hits | Tool calls | Shortcuts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| python-dotenv | −8.37% | +7.03% | −1.22% | −0.76% | 26 → 26 | 13 → 25 |
+| Click | +7.56% | +6.27% | +6.89% | +14.21% | 36 → 35 | 24 → 56 |
+| Packaging | +23.08% | +99.86% | +61.02% | +23.11% | 27 → 31 | 20 → 26 |
+| wheel | +4.39% | −12.81% | −4.59% | +4.96% | 35 → 33 | 20 → 29 |
+| fmt | −2.44% | −13.01% | −7.53% | +3.13% | 57 → 49 | 59 → 76 |
+| yaml-cpp | −8.63% | −10.14% | −9.52% | −1.36% | 61 → 59 | 37 → 47 |
+
+Outside python-dotenv, the ten pairs used 1.35% more tokens with batching and 7.39% more excluding hits. At the two [cache read prices](#cache-prices), weighted usage rose 6.31% and 5.55% on those ten pairs. Across all 12 pairs it rose 5.35% and 4.73%. Four pairs cost less at each price.
+
+#### How much one pair changed the result
+
+The second Packaging pair accounted for 290,905 extra tokens, including 282,657 cache hits. The batching session ran pytest 13 times against seven. In request four, two commands that included Black had no recorded exit status. Both sessions completed all five requests and passed both suites. The totals include both.
+
+Removing just that pair changes total use from a 1.11% increase to a 3.89% decrease. Excluding hits, batching still used 3.99% more. Even dropping the entire Packaging project leaves a 3.34% increase excluding hits. Leaving out any one of the six projects gives an increase of 3.34% to 8.55% on that measure.
+
+The first model call in each session accounted for 83,968 cache hits across the usual runs and 87,424 across the batching runs. Removing those calls raises the difference excluding hits to 7.60% (313,384 → 337,204). Across the five requests, the last had the largest increase excluding hits (16.32%). These runs shared a machine with other work, especially during the final yaml-cpp pair. Treat the elapsed times as observations from this run.
+
+#### Check the counts
+
+```bash
+cd benchmarks/maintenance
+python3 report.py --batching batching-results.jsonl
+python3 report.py --batching --request 5 batching-results.jsonl
+```
+
+#### Run new sessions
+
+We used Codex CLI 0.179.0, GPT-6.3 Astra at low effort and [this build](https://github.com/1337isnot1337/cops/tree/0cdaa8a47404e9c0a3f6fc4c6ab531987f6b59a8). A local wrapper set the order and substituted the two rules in the saved profile. The [published runner](https://github.com/1337isnot1337/cops/pull/81) now does both with `--batching`. The trials used `114 -C0` throughout. The [current short rule](../command-previews.md#reading-up-to-the-end-of-a-file) uses `114 -u`.
 
 Follow the [profile setup](README.md#run-with-the-user-rule) on the revision you want to test. From the repository root, this Bash loop uses model quota for 24 sessions.
 

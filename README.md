@@ -79,6 +79,8 @@ All 12 agents with cops used shortcuts. They ran 91 searches and file listings, 
 
 [Both rounds](benchmarks/maintenance/profile.md#by-project) · [Tokens by request](benchmarks/maintenance/profile.md#tokens-by-request) · [Session data](benchmarks/maintenance/profile-results.jsonl)
 
+In [24 more sessions](benchmarks/maintenance/profile.md#batching-results), both setups had cops. Asking Codex to batch checks cut tool calls from 242 to 233. Shortcut calls rose from 173 to 259. Codex used **1.1% more tokens** and **6.2% more excluding cache hits**.
+
 </details>
 
 <details>
