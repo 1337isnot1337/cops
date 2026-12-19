@@ -120,6 +120,46 @@ class SearchReadTests(unittest.TestCase):
                                     env={**os.environ, 'PATH': folder}, timeout=4)
             self.assertEqual((result.returncode, result.stdout), (0, b'{"paths":["file","file"]}\n'))
 
+    def test_files_preserve_a_leading_byte_order_mark(self):
+        name = '\ufeffapple.txt'
+        path = self.work / name
+        path.touch()
+        self.addCleanup(path.unlink)
+        for args, expected in [
+            (('apple',), [name]), (('APPLE',), []),
+            (('^apple',), []), (('^\ufeffapple[.]txt$',), [name]),
+            (('-in1', 'APPLE'), [name]),
+        ]:
+            with self.subTest(args=args):
+                result = self.compare('21', '--json', *args, name)
+                self.assertEqual(result.returncode, 0 if expected else 1)
+                self.assertEqual(json.loads(result.stdout), {'paths': expected})
+
+        for raw in (b'\xff\xfeapple.txt', b'\xfe\xffapple.txt'):
+            with self.subTest(raw=raw):
+                path = self.work / os.fsdecode(raw)
+                path.touch()
+                self.addCleanup(path.unlink)
+                result = self.compare('21', '--json', 'apple', path.name, standalone=False)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual([os.fsencode(p) for p in json.loads(result.stdout)['paths']], [raw])
+
+    def test_path_previews_distinguish_quoted_names_from_escaped_names(self):
+        names = ['line\nbreak.py', r'"line\nbreak.py"', '"plain.py"', 'plain.py', 'in"side.py']
+        with tempfile.TemporaryDirectory() as folder:
+            for name in names:
+                (Path(folder) / name).write_text('needle\n')
+            for runner in (self.native, self.python):
+                for command, args in [('21', ['py']), ('10', ['-f', 'needle', *names])]:
+                    with self.subTest(runner=runner.name, command=command):
+                        output = subprocess.check_output([runner/command, *args], cwd=folder)
+                        lines = output.decode().splitlines()
+                        self.assertEqual(len(set(lines)), len(names))
+                        self.assertIn('plain.py', lines)
+                        self.assertIn('in"side.py', lines)
+                        decoded = [json.loads(s) if s.startswith('"') else s for s in lines]
+                        self.assertCountEqual(decoded, names)
+
     def test_filename_alternatives_walk_once(self):
         with tempfile.TemporaryDirectory() as folder:
             fake = Path(folder) / 'rg'

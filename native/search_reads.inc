@@ -159,7 +159,7 @@ static bool page_path(const struct search_options *o, struct output *out, const 
         write_json_string(out, path);
     } else if (o->counted) append(out, "%s%c", path, 0);
     else {
-        if (py_printable(path)) append(out, "%s", path);
+        if (*path != '"' && py_printable(path)) append(out, "%s", path);
         else write_json_string(out, path);
         append(out, "\n");
     }
@@ -755,7 +755,7 @@ static int search_paths(int fd, const struct search_options *o, const struct pat
                         struct output *out, long *found) {
     char bytes[65536];
     size_t used = 0;
-    bool first = true, live = filter || o->paths_only;
+    bool live = filter || o->paths_only;
     int64_t deadline = clock_ms() + 30000;
     struct recent_page recent __attribute__((cleanup(recent_free))) = {0};
     if (o->tail && !recent_begin(&recent, o, NULL)) return DEFER;
@@ -777,10 +777,6 @@ static int search_paths(int fd, const struct search_options *o, const struct pat
         used += (size_t)n;
         char *p = bytes, *end;
         while ((o->tail || o->counted || *found < o->limit) && (end = memchr(p, 0, bytes + used - p))) {
-            /* rg detects encodings at the beginning of its stdin. */
-            if (first && filter && (!strncmp(p, "\xef\xbb\xbf", 3) ||
-                !strncmp(p, "\xff\xfe", 2) || !strncmp(p, "\xfe\xff", 2))) return DEFER;
-            first = false;
             if (*p && (!filter || path_matches(p, filter))) {
                 if (*found == LONG_MAX) return DEFER;
                 ++*found;
@@ -821,9 +817,10 @@ static int search_files(const struct search_options *o, struct output *out) {
     if (o->paths_only && !o->paths_count) walk[flags] = ".";
     char limit[32];
     snprintf(limit, sizeof(limit), "%ld", o->limit);
-    const char *filter[15] = {"rg", "--no-config", "--null-data", "--no-heading", "--no-filename",
-                              "--no-line-number", "--color", "never"};
-    size_t n = 8;
+    /* A leading byte order mark belongs to the first filename. */
+    const char *filter[16] = {"rg", "--no-config", "--encoding=none", "--null-data", "--no-heading",
+                              "--no-filename", "--no-line-number", "--color", "never"};
+    size_t n = 9;
     if (!o->counted) {
         filter[n++] = "--max-count";
         filter[n++] = limit;

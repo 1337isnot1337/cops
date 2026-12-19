@@ -1,0 +1,145 @@
+{
+  "rules": {
+    "usual": "Keep simple built-in reads and edits. Skip cops lookups.\n29 -r0 A,B DIR batches definitions. 114 -u F:2-6 G:7-9 batches reads.\nUse 53 CMD for noisy builds.\nUse g for numbered searches and g --paths for file lists.\n",
+    "filter": "Keep simple built-in reads and edits. Skip cops lookups.\n29 -r0 A,B DIR batches definitions. 114 -u F:2-6 G:7-9 batches reads.\nUse 53 CMD for noisy builds.\ng PAT searches text. 21 -c PAT searches paths.\n",
+    "both": "Keep simple built-in reads and edits. Skip cops lookups.\n29 -r0 A,B DIR batches definitions. 114 -u F:2-6 G:7-9 batches reads.\nUse 53 CMD for noisy builds.\ng searches, g --paths lists, 21 -c filters filenames.\n"
+  },
+  "schedule": [
+    ["click",1,"usual"],
+    ["click",2,"filter"],
+    ["click",3,"both"],
+    ["curl",1,"filter"],
+    ["curl",2,"both"],
+    ["curl",3,"usual"],
+    ["rg",1,"both"],
+    ["rg",2,"usual"],
+    ["rg",3,"filter"],
+    ["fmt",1,"usual"],
+    ["fmt",2,"both"],
+    ["fmt",3,"filter"],
+    ["express",1,"both"],
+    ["express",2,"filter"],
+    ["express",3,"usual"],
+    ["gin",1,"filter"],
+    ["gin",2,"usual"],
+    ["gin",3,"both"],
+    ["click",4,"both"],
+    ["click",5,"filter"],
+    ["click",6,"usual"],
+    ["curl",4,"usual"],
+    ["curl",5,"both"],
+    ["curl",6,"filter"],
+    ["rg",4,"filter"],
+    ["rg",5,"usual"],
+    ["rg",6,"both"],
+    ["fmt",4,"filter"],
+    ["fmt",5,"both"],
+    ["fmt",6,"usual"],
+    ["express",4,"usual"],
+    ["express",5,"filter"],
+    ["express",6,"both"],
+    ["gin",4,"both"],
+    ["gin",5,"usual"],
+    ["gin",6,"filter"]
+  ],
+  "model": "gpt-6.3-astra",
+  "effort": "low",
+  "client": "0.179.0",
+  "cops": "51457c25c85d1bb761c17428783060dab3e0d21d",
+  "matching": [
+    "click",
+    "curl",
+    "rg"
+  ],
+  "inventory": [
+    "fmt",
+    "express",
+    "gin"
+  ],
+  "tasks": {
+    "click": {
+      "revision": "fd183b2ced1cb5857784fe7fb22f4982f671f098",
+      "tree": "9d603ea306b13bd10ef094a845b3bbb16f520bc7",
+      "prompt": "I’m updating our onboarding links to Click’s two .rst guides with “command” in the filename. Which section first teaches how to run a group without a subcommand, and which first teaches how to run multiple subcommands in one invocation? Use the introductory example for each feature. Give each guide’s repository-relative path, exact section heading and enabling keyword assignment copied from the group decorator. Return one JSON object only. Use string fields alone_path, alone_heading, alone_setting, multiple_path, multiple_heading and multiple_setting. Omit the enclosing decorator and code fences. Do not modify the checkout.",
+      "repo": "https://github.com/pallets/click",
+      "answer": {
+        "alone_path": "docs/commands-and-groups.rst",
+        "alone_heading": "Group Invocation Without Command",
+        "alone_setting": "invoke_without_command=True",
+        "multiple_path": "docs/commands.rst",
+        "multiple_heading": "Command Chaining",
+        "multiple_setting": "chain=True"
+      }
+    },
+    "curl": {
+      "revision": "fdb8a789d2b446b77bd7cdd2eff95f6cbc814cf4",
+      "tree": "7a7e24bd3319fb5249613a262bd48903d66ceb4e",
+      "prompt": "I’m auditing proxy cross-links in curl’s command-line manual. How many individual Markdown option pages have “proxy” anywhere in the filename? Among them, which option requests an HTTP proxy tunnel and which uses HTTP/1.0 for the CONNECT request? Give each option’s own repository-relative page path and long switch including both hyphens. What default CONNECT version does the latter page specify? Return one JSON object only. Use integer page_count and string fields tunnel_path, tunnel_option, version_path, version_option and default_http. Format default_http as digits.digits. Omit code fences. Do not modify the checkout.",
+      "repo": "https://github.com/curl/curl",
+      "answer": {
+        "page_count": 35,
+        "tunnel_path": "docs/cmdline-opts/proxytunnel.md",
+        "tunnel_option": "--proxytunnel",
+        "version_path": "docs/cmdline-opts/proxy1.0.md",
+        "version_option": "--proxy1.0",
+        "default_http": "1.1"
+      }
+    },
+    "rg": {
+      "revision": "4649aa9700619f94cf9c66876e9549d83420e16c",
+      "tree": "d7a1d4d108598ad6e23d82a180c71541b221d32c",
+      "prompt": "I’m triaging two Windows reports in ripgrep. Two Rust path utility modules share a filename. Which helper converts platform separators to forward slashes for glob candidates, and which decides whether a directory entry is hidden using both its attributes and its name? For each, give the defining file, the bare function name without parentheses and the other source file that calls it directly in production. Use repository-relative paths. Return one JSON object only, with six string fields separators_path, separators_function, separators_caller_path, hidden_path, hidden_function and hidden_caller_path. Omit code fences. Do not modify the checkout.",
+      "repo": "https://github.com/BurntSushi/ripgrep",
+      "answer": {
+        "separators_path": "crates/globset/src/pathutil.rs",
+        "separators_function": "normalize_path",
+        "separators_caller_path": "crates/globset/src/lib.rs",
+        "hidden_path": "crates/ignore/src/pathutil.rs",
+        "hidden_function": "is_hidden",
+        "hidden_caller_path": "crates/ignore/src/dir.rs"
+      }
+    },
+    "fmt": {
+      "revision": "40626af88bd7df9a5fb80be7b25ac85b122d6c21",
+      "tree": "8c2c445c4fb81ad4d799193ba4bcb2de48af0ee6",
+      "prompt": "I’m reviewing a packaging change to avoid compiling fmt’s implementations twice in C++ module builds. How many .cc files are in the library’s src directory? Identify the module entry point and the two implementation files it directly includes for formatting and optional OS support. Which two CMake option names are declared for module mode and OS-specific APIs? Return one JSON object only, with integer source_count, repository-relative strings module_path, format_path and os_path, and the bare option names as strings module_option and os_option. Omit code fences. Do not modify the checkout.",
+      "repo": "https://github.com/fmtlib/fmt",
+      "answer": {
+        "source_count": 3,
+        "module_path": "src/fmt.cc",
+        "format_path": "src/format.cc",
+        "os_path": "src/os.cc",
+        "module_option": "FMT_MODULE",
+        "os_option": "FMT_OS"
+      }
+    },
+    "express": {
+      "revision": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+      "tree": "234b224fd3074adb169a0da0619b624a070a0517",
+      "prompt": "I’m updating the onboarding notes for Express’s route-separation example. Without editing anything, identify its directory and list every immediate entry, including subdirectories. For the user edit form, what route pattern do GET and PUT share, which handler is registered for each method, and what view name does the GET handler pass to render? Return one JSON object only. Use string fields directory_path, entries, route, get_handler, put_handler and view. Use a repository-relative directory path without a trailing slash. For entries, join the bare names in alphabetical order with commas and no spaces. Copy the handler expressions as registered and omit source-code quotes around the route and view. Omit code fences. Omit trailing slashes from all entries. Do not modify the checkout.",
+      "repo": "https://github.com/expressjs/express",
+      "answer": {
+        "directory_path": "examples/route-separation",
+        "entries": "index.js,post.js,public,site.js,user.js,views",
+        "route": "/user/:id/edit",
+        "get_handler": "user.edit",
+        "put_handler": "user.update",
+        "view": "users/edit"
+      }
+    },
+    "gin": {
+      "revision": "75ccf94d605a05fe24817fc2f166f6f2959d5cea",
+      "tree": "16937b7ec5f2ca299335b1c8b7fe98d431fddb99",
+      "prompt": "I’m checking Gin’s JSON backend notes before documenting Sonic support. Without editing anything, identify the internal JSON adapter directory and list every immediate entry. What package does the default adapter import, what package does the Sonic adapter import, what exact build constraint selects Sonic, and what expression does it assign to the package variable json? Return one JSON object only. Use string fields directory_path, entries, default_import, sonic_import, sonic_build and sonic_config. Use a repository-relative directory path without a trailing slash. For entries, join the bare names in alphabetical order with commas and no spaces. Give bare import paths and copy the build expression after //go:build with its original spacing. Omit code fences. For sonic_config, copy only the right-hand side of the assignment. Do not modify the checkout.",
+      "repo": "https://github.com/gin-gonic/gin",
+      "answer": {
+        "directory_path": "internal/json",
+        "entries": "go_json.go,json.go,jsoniter.go,sonic.go",
+        "default_import": "encoding/json",
+        "sonic_import": "github.com/bytedance/sonic",
+        "sonic_build": "sonic && avx && (linux || windows || darwin) && amd64",
+        "sonic_config": "sonic.ConfigStd"
+      }
+    }
+  }
+}

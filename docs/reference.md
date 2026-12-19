@@ -511,9 +511,9 @@ Use `g -l parse src` for matching filenames and `g -c parse src` for matching li
 
 For complete filename lists, `g --paths` reads NUL-separated names internally. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token.
 
-To filter filenames, use [`21 'command|group' docs`](../benchmarks/rg_file_lists/README.md#filtering-filenames). It matches the full path and shows up to 30 results. Use `21 -c` with the same arguments for a count and a page in path order. Piping `g --paths docs` into `grep` can drop the directory that a group of files shares.
+To filter filenames, use [`21 'command|group' docs`](../benchmarks/rg_file_lists/README.md#filtering-filenames). It matches the full path and shows up to 30 results. For longer results, start with `21 -c 'command|group' docs` and continue with `21 -s30 'command|group' docs`. Repeat the same pattern and directories in the same order. The default search can return a different first page. Add `--json` for complete paths on each page. Piping `g --paths docs` into `grep` can drop the directory that a group of files shares.
 
-Use grouped output for the final display. For a pipeline that consumes paths, keep `rg -l -0` or `rg --files -0`. Run `g --unpack` to recover the original output from a grouped display. [Paired commands and pipeline controls](../benchmarks/rg_file_lists/README.md)
+Use grouped output for the final display. For a pipeline that consumes paths, keep `rg -l -0` or `rg --files -0`. Run `g --unpack` to recover the original output from `g`. [Paired commands and pipeline controls](../benchmarks/rg_file_lists/README.md)
 
 For a filename list already produced by a pipeline, append `| g ---`. For repeated compiler diagnostics, `g ---- COMMAND ARG...` folds identical blocks of stdout and preserves the child’s exit status. `g --unpack` restores either stream. [Compiler replay and recovery costs](../benchmarks/diagnostic_blocks/README.md)
 

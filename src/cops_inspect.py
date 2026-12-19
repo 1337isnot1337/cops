@@ -27,7 +27,8 @@ def path_preview(args, paths, counted):
     if counted:
         from cops_brief import path_lines
         return path_lines(paths)
-    return [p if p.isprintable() else json.dumps(p, ensure_ascii=False) for p in paths]
+    return [p if p.isprintable() and not p.startswith('"') else json.dumps(p, ensure_ascii=False)
+            for p in paths]
 
 
 def file_search(args):
@@ -52,8 +53,9 @@ def file_search(args):
         except OSError:
             pass
     listing += [*search_scope_args(args), '--', *args.paths]
-    matcher = ['rg', '--no-config', '--null-data', '--no-heading', '--no-filename', '--no-line-number',
-               '--color', 'never']
+    # A leading byte order mark belongs to the first filename.
+    matcher = ['rg', '--no-config', '--encoding=none', '--null-data', '--no-heading', '--no-filename',
+               '--no-line-number', '--color', 'never']
     if not counted:
         matcher += ['--max-count', str(args.limit)]
     matcher += ['-e', args.pattern or '']

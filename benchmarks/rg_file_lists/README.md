@@ -68,6 +68,45 @@ We timed the C runner on the same 12 searches. The [previous runner](https://git
 
 After one warmup per build and search, we timed 12 repetitions, alternating the order of the builds. Median wall time across 144 pairs on a shared Linux laptop went from 11.99 ms to 10.97 ms. The new build finished first in 117 pairs. The median for the wheel documentation search rose from 11.06 ms to 11.70 ms.
 
+### Filename filters from live sessions
+
+Across [88 Codex sessions](../maintenance/profile.md), 56 had access to `g`. In 14 of those, Codex piped a grouped filename list into grep. Twelve of the 15 filters returned at least one filename without its directory. Three searches for `cli` in wheel returned only a directory header.
+
+We replayed the [11 distinct filters](filters.tsv) on the [pinned Click, Packaging and wheel releases](measurements.json), counting each as often as Codex used it. We sorted both file listings before filtering to make the groups repeatable. Live runs used a different order and sometimes included newly written tests.
+
+| Across 15 calls | Complete paths | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| `rg --files DIR \| grep …` | 55 | 589 | 562 |
+| `21 PATTERN DIR` | 55 | 509 | 482 |
+
+Both commands returned the same paths after sorting. The 80-token difference in each encoding came from the commands. The totals include stdout and exclude the replay’s extra `--sort path` option. No query returned more than five paths. Filtering the sorted `g --paths` output directly gave 43 rows without a single complete path.
+
+Run [the replay](check-filters.sh) with `bash check-filters.sh DIR --tokens` from this directory. Under `DIR`, use clean checkouts named `click`, `packaging` and `wheel` at the listed commits. Omit `--tokens` to check just the paths without tiktoken.
+
+### Which search instruction worked for Codex?
+
+With the Filter rule, Codex never piped a grouped file list into a text matcher. It ran `21 -c` three times. All three instructions gave correct answers on every task.
+
+| Last line of the saved rule | Shell calls | Grouped lists piped to a matcher | Total tokens | Excluding cache reads |
+| --- | ---: | ---: | ---: | ---: |
+| Usual · `Use g for numbered searches and g --paths for file lists.` | 21 | 8 | 275,985 | 17,274 |
+| Filter · `g PAT searches text. 21 -c PAT searches paths.` | 17 | 0 | 242,972 | 31,040 |
+| Both · `g searches, g --paths lists, 21 -c filters filenames.` | 22 | 4 | 283,847 | 24,284 |
+
+Each row covers 12 fresh Codex sessions on GPT-6.3 Astra at low effort. We ran each rule once per project and repeated the three runs in reverse order. The 36 sessions passed all 216 field checks and left the source trees unchanged.
+
+Filter used **12.0% fewer tokens** overall than Usual. It won five comparisons, lost five and tied two. The three filename searches (Click, curl and ripgrep) used 19.7% fewer tokens. The three inventories (fmt, Express and Gin) used 0.3% more. Click alone saved 34,757 tokens, more than the net saving of 33,013.
+
+We kept the usual rule. Filter used 79.7% more tokens excluding cache reads. The first model updates had nearly identical input totals (96,078 vs 96,076), but Filter read 14,336 fewer tokens from cache. After those updates, Filter used 7,128 tokens excluding cache reads and Usual used 7,760. These short tasks tell us little about longer coding sessions.
+
+[Questions, answer keys, revisions and run order](search-rules.json) · [Session counts](sessions.jsonl) · [Arithmetic checks](check-rules.jq)
+
+Run the command below here for totals by project, task type and round. It checks the published counters. It cannot regrade private transcripts. We compared exact JSON objects after removing an optional leading `./` from path fields. A single shell call can invoke several shortcuts. `piped_matcher` counts direct `g --paths` pipelines into a text matcher regardless of exit code.
+
+```sh
+jq -es --slurpfile study search-rules.json -f check-rules.jq sessions.jsonl
+```
+
 ## Reproduction and receipts
 
 With a local python-dotenv Git repository containing the pinned revision, a built cops binary, the tested native formatter, Git, ripgrep and Python with tiktoken installed, run:

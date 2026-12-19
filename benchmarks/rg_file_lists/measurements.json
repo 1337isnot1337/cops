@@ -1,0 +1,81 @@
+{
+  "sessions": 88,
+  "sessions_with_filters": 14,
+  "unique_queries": 11,
+  "projects": {
+    "click": [
+      "pallets/click",
+      "fd183b2ced1cb5857784fe7fb22f4982f671f098"
+    ],
+    "packaging": [
+      "pypa/packaging",
+      "d8e3b31b734926ebbcaff654279f6855a73e052f"
+    ],
+    "wheel": [
+      "pypa/wheel",
+      "7855525de4093257e7bfb434877265e227356566"
+    ]
+  },
+  "project_fields": [
+    "repository",
+    "git_commit"
+  ],
+  "ripgrep": "16.0.0",
+  "tiktoken": "0.14.0",
+  "commands": {
+    "rg": "rg --files DIR | grep [FLAGS] FILTER",
+    "g": "g --paths DIR | grep [FLAGS] FILTER",
+    "21": "21 FILTER DIR"
+  },
+  "grep_flags": {
+    "BRE": [],
+    "ERE": [
+      "-E"
+    ]
+  },
+  "normalization": {
+    "command": "POSIX shlex.join per stage, joined with \" | \", no trailing newline",
+    "instrumentation": "--sort path on both listings, excluded from token counts",
+    "comparison": "C locale, full sorted lines including duplicates",
+    "tokenization": "encode_ordinary on command and stdout separately, final newline retained on stdout",
+    "encodings": [
+      "o200k_base",
+      "cl100k_base"
+    ],
+    "row_units": "one invocation per query, repeats gives observed frequency"
+  },
+  "weighted_totals": {
+    "repeats": 15,
+    "count": 55,
+    "grouped_rows": 43,
+    "rg_command_o200k": 221,
+    "rg_output_o200k": 368,
+    "g_command_o200k": 221,
+    "g_output_o200k": 213,
+    "21_command_o200k": 141,
+    "21_output_o200k": 368,
+    "rg_command_cl100k": 221,
+    "rg_output_cl100k": 341,
+    "g_command_cl100k": 221,
+    "g_output_cl100k": 198,
+    "21_command_cl100k": 141,
+    "21_output_cl100k": 341
+  },
+  "weighted_output_bytes": {
+    "rg": 1314,
+    "g": 759,
+    "21": 1314
+  },
+  "weighted_combined_tokens": {
+    "o200k": {
+      "rg": 589,
+      "g": 434,
+      "21": 509
+    },
+    "cl100k": {
+      "rg": 562,
+      "g": 419,
+      "21": 482
+    }
+  }
+}

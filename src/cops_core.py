@@ -1086,7 +1086,7 @@ cops ssh HOST -- COMMAND ARG...''')
         q.add_argument('-n', '--limit', type=page_number, default=30,
                        help='maximum paths (default 30, 0 for count only)')
         q.add_argument('-c', '--count', action='store_true',
-                       help='count all matches and show one compact page in path order')
+                       help='count all matches and show one ordered page (--json for full paths)')
         q.add_argument('-s', '--skip', type=int, metavar='N',
                        help='skip N matches in path order (implies --count)')
         output_flags(q); q.set_defaults(handler=file_search)
