@@ -23,11 +23,12 @@ EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-
                '\r?\n' r'\[  PASSED  \] 0 tests\.'
                '(\r?\nWARNING: filter "[^\r\n]*" did not match any test; no tests were run'
                '|(\r?\n){2}  YOU HAVE [1-9][0-9]* DISABLED TESTS?)?[\r\n]*$')
-# pytest -q ends in a duration. The compact reporter can add a separate log path.
+# The compact reporter can put one example or up to two warning groups before its log path.
 PYTEST_SUMMARY = ('(^|\n)' r'([1-9][0-9]* (passed|skipped|xfailed|xpassed)'
                   r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*)'
                   r'( in [0-9]+[.][0-9]+s( \(([0-9]+ days?, )?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]\))?)?'
-                  '(\r?\nlog [^\r\n]*cops-pytest-[a-zA-Z0-9_]+)?\r?\n$')
+                  '((\r?\neg [^\r\n]+|(\r?\nwarn [^\r\n]+){1,2})?'
+                  '\r?\nlog [^\r\n]*cops-pytest-[a-zA-Z0-9_]+)?\r?\n$')
 
 
 def add_verify(commands):
