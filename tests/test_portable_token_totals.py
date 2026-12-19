@@ -432,6 +432,42 @@ class TokenTotalsTests(unittest.TestCase):
             self.invoke('556', '-m0', 'run', '::', '-', data=fresh)
         self.assertIn('200 total', self.invoke('56', '-', data=original + different)[0])
 
+    def test_claude_session_and_cli_export_share_assistant_events(self):
+        sid = 'TRANSCRIPT_CANARY_72a4'
+        event = dict(assistant('m'), uuid='shared')
+        saved = events(dict(event, sessionId=sid))
+        export = [dict(event, session_id=sid, parent_tool_use_id=None),
+                  dict(claude_result('run', 7, .04), session_id=sid)]
+        (self.path / 'saved.gz').write_bytes(gzip.compress(saved))
+        for pair in [('saved.gz', '::', '-'), ('-', '::', 'saved.gz')]:
+            self.invoke('56', *pair, data=events(*export), error=True)
+            self.invoke('556', '-d', *pair, data=json.dumps(export).encode(), error=True)
+        # A later resume can share a session ID without sharing messages.
+        export[0] = dict(assistant('next'), uuid='new', session_id=sid, parent_tool_use_id=None)
+        self.invoke('56', 'saved.gz', '::', '-', data=events(*export))
+
+    def test_claude_result_only_matches_the_saved_cumulative_counters(self):
+        first, second = claude_result('a', 4, .04), claude_result('b', 4, .04)
+        first['duration_api_ms'] = 100
+        second.update(duration_api_ms=210, modelUsage={'model': {
+            k: 2 * v for k, v in first['modelUsage']['model'].items()}})
+
+        def state(result):
+            return dict(type='cost-state', sessionId='session', totalAPIDuration=result['duration_api_ms'],
+                        modelUsage=result['modelUsage'])
+
+        (self.path / 'result').write_bytes(events(second))
+        earlier = events(dict(assistant('m'), sessionId='session'), state(first))
+        saved = earlier + events(dict(assistant('n'), sessionId='session'), state(second))
+        self.invoke('56', '-', '::', 'result', data=saved, error=True)
+        self.invoke('556', 'result', '::', '-', data=saved, error=True)
+        self.invoke('56', 'result', '::', '-', data=earlier)
+        self.invoke('56', 'result', '::', '-', data=events(first))
+        for changed in (dict(sessionId='another'), dict(totalAPIDuration=99),
+                        dict(modelUsage={'other': second['modelUsage']['model']}),
+                        dict(modelUsage=first['modelUsage']), dict(modelUsage={'model': None})):
+            self.invoke('56', 'result', '::', '-', data=earlier + events(dict(state(second), **changed)))
+
     def test_codex_session_and_its_exec_export_cannot_be_compared(self):
         thread = 'TRANSCRIPT_CANARY_72a4'
         session = events(dict(type='session_meta', payload=dict(id=thread)), snapshot())

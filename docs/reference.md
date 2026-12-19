@@ -209,6 +209,14 @@ To check for repeated lookups, run `556 -d run.jsonl`. Look for `"8"` in `numeri
 
 Use one format per group and supply disjoint logs. COPS rejects repeated files, including aliases, and checks for shared Codex session IDs, Claude message IDs or Claude CLI result IDs across groups.
 
+#### Comparing a Claude export with a saved session
+
+A Claude run can appear in both files. With a matching session ID, COPS checks for shared assistant event UUIDs. Even for result-only JSON, it can match a saved `cost-state` record by cumulative API time and each model’s input, cache read, cache write and output counts. These counters help identify the run. The token totals still come from `usage`. If the logs omit these identifiers or counters, check for overlap yourself.
+
+In an offline Claude Code replay, three CLI invocations each reported 102 synthetic tokens. The saved session grew from 102 to 204 and then 306. Comparing the first export with the final session used to show a 200% increase because the session included the first invocation. `56` now exits 2 for that pair. The second export can still be compared with the earlier 102-token snapshot.
+
+#### Usage by log format
+
 When `thread.started` includes a thread ID, COPS also checks each Codex exec run for duplicates. A copy still counts as a duplicate after gzip compression, JSON key sorting or a change of line endings. Separate resumes of one thread can have equal totals and different records. Keep a cumulative session and its exec exports out of the same comparison because they can cover the same turns. Check partial copies, edited events and logs without IDs yourself.
 
 - **Codex exec** logs from `codex exec --json` count each completed turn once. Include the start and completion records. A failed or unfinished turn prevents a comparison.

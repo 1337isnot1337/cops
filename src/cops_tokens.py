@@ -67,23 +67,61 @@ def usage(data, claude=False):
     return incoming, cached, outgoing, writes
 
 
+def claude_counters(models):
+    if not isinstance(models, dict) or not models:
+        return None
+    counters = {}
+    fields = ('inputTokens', 'cacheReadInputTokens', 'outputTokens', 'cacheCreationInputTokens')
+    for name, model in models.items():
+        if not isinstance(model, dict):
+            return None
+        counts = tuple(model.get(key) for key in fields)
+        if any(type(n) is not int or n < 0 for n in counts):
+            return None
+        counters[name] = counts
+    return counters
+
+
 def claude_cost(row, values):
     # On resume, modelUsage and total_cost_usd can include previous invocations.
     models = row.get('model_usage_since_last_result') or row.get('modelUsage')
-    if not isinstance(models, dict) or not models or not all(isinstance(m, dict) for m in models.values()):
-        return None
     incoming, cached, outgoing, writes = values
-    fields = ('inputTokens', 'cacheReadInputTokens', 'outputTokens', 'cacheCreationInputTokens')
-    for key, expected in zip(fields, (incoming - cached - writes, cached, outgoing, writes)):
-        counts = [m.get(key) for m in models.values()]
-        if any(type(n) is not int or n < 0 for n in counts) or sum(counts) != expected:
-            return None
+    counts = claude_counters(models)
+    if not counts:
+        return None
+    totals = tuple(sum(column) for column in zip(*counts.values()))
+    if totals != (incoming - cached - writes, cached, outgoing, writes):
+        return None
     costs = [m.get('costUSD') for m in models.values()]
     if any(type(c) not in (int, float) or not 0 <= c < 2**63 for c in costs):
         return None
     # Keep decimal sums exact for thresholds, e.g. 0.1 + 0.2 versus 0.3.
     from fractions import Fraction
     return sum(Fraction(str(c)) for c in costs)
+
+
+def check_claude_overlap(row, cli, seen):
+    session = row.get('session_id' if cli else 'sessionId')
+    if not isinstance(session, str) or not session.strip():
+        return
+    if row['type'] == 'assistant':
+        event = row.get('uuid')
+        if not isinstance(event, str) or not event.strip():
+            return
+        marker = ('event', event)
+    else:
+        # Result-only JSON has no assistant events. Match the session's
+        # cumulative cost-state using API time and counters for each model.
+        elapsed = row.get('duration_api_ms' if cli else 'totalAPIDuration')
+        if type(elapsed) is not int or elapsed <= 0:
+            return
+        counters = claude_counters(row.get('modelUsage'))
+        if not counters or not any(any(values) for values in counters.values()):
+            return
+        marker = (elapsed, frozenset(counters.items()))
+    if ('claude-export', session, marker, not cli) in seen:
+        raise CopsError('Claude session overlaps a CLI export')
+    seen.add(('claude-export', session, marker, cli))
 
 
 def log_rows(stream, number):
@@ -179,7 +217,7 @@ def exec_item(row, counts, wrappers, nested):
                 counts['calls'] += 1
 
 
-def read_log(stream, number, messages, seen, claude_tools, results):
+def read_log(stream, number, messages, seen, claude_tools, results, *, comparing=False):
     mode = None
     detail = claude_tools is not None
     waiting = active = pending = interrupted = saw_assistant = False
@@ -235,6 +273,8 @@ def read_log(stream, number, messages, seen, claude_tools, results):
                 cli_session = sid if pending else None
                 if kind not in ('assistant', 'result'):
                     continue
+            if comparing and (kind in ('assistant', 'result') or (kind == 'cost-state' and mode == 'claude')):
+                check_claude_overlap(row, mode == 'claude-cli', seen)
             if kind == 'response_item':
                 item = row.get('payload')
                 if isinstance(item, dict) and item.get('type') in ('function_call', 'custom_tool_call'):
@@ -344,7 +384,7 @@ def read_log(stream, number, messages, seen, claude_tools, results):
     return mode, totals, pending or interrupted, counts
 
 
-def group(files, detail, seen, *, breakdown=False):
+def group(files, detail, seen, *, breakdown=False, comparing=False):
     messages, results = {}, {}
     claude_tools = {} if detail else None
     mode = None
@@ -357,7 +397,8 @@ def group(files, detail, seen, *, breakdown=False):
             if identity in seen:
                 raise CopsError(f'input {i}: repeated file')
             seen.add(identity)
-            source, (a, b, c, w), partial, count = read_log(stream, i, messages, seen, claude_tools, results)
+            source, (a, b, c, w), partial, count = read_log(
+                stream, i, messages, seen, claude_tools, results, comparing=comparing)
         if mode and mode != source:
             raise CopsError('use one log format per group')
         mode = source
@@ -434,7 +475,8 @@ def tokens(args):
     seen = set()
 
     def collect(paths):
-        row = group(paths, args.detail or args.usd or args.weights is not None, seen, breakdown=args.detail)
+        row = group(paths, args.detail or args.usd or args.weights is not None, seen,
+                    breakdown=args.detail, comparing='::' in files)
         cost = row.get('reported_cost_usd')
         if cost is not None:
             row['reported_cost_usd'] = float(cost)
