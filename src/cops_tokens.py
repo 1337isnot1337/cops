@@ -736,6 +736,28 @@ def details(*rows):
     return line
 
 
+def leave_one_out(samples, size, key):
+    """Find the two extremes after dropping one matched pair at a time."""
+    from fractions import Fraction
+    before = sum(row[key] for row in samples[:size])
+    after = sum(row[key] for row in samples[size:])
+    savings = []
+    for i in range(size):
+        base = before - samples[i][key]
+        if not base:
+            return None
+        candidate = after - samples[i + size][key]
+        savings.append(Fraction(100 * (base - candidate), base))
+
+    def endpoint(value):
+        return dict(omitted_pair=savings.index(value) + 1, saved_percent=float(value))
+
+    try:
+        return dict(min=endpoint(min(savings)), max=endpoint(max(savings)))
+    except OverflowError:  # A very small positive USD baseline can overflow a float.
+        return None
+
+
 def paired_counts(samples, metrics, args):
     size = len(samples) // 2
     counts, text = dict(count=size), []
@@ -755,6 +777,8 @@ def paired_counts(samples, metrics, args):
             continue
         ties = f" ({equal} {'tie' if equal == 1 else 'ties'})" if equal else ''
         text.append(f'{lower}/{size} lower {label}{ties}')
+    if args.detail and size > 1:
+        counts['leave_one_out'] = {key: leave_one_out(samples, size, key) for key, _ in metrics}
     return counts, ', '.join(text)
 
 

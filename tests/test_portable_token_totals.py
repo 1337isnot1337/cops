@@ -179,6 +179,13 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(obj['pairs']['total_tokens'], dict(lower=1, equal=0, higher=2))
         self.assertEqual(obj['pairs']['uncached_plus_output'], dict(lower=1, equal=1, higher=1))
         self.assertEqual(obj['pairs']['weighted_tokens'], dict(lower=1, equal=1, higher=1))
+        self.assertNotIn('leave_one_out', obj['pairs'])
+        detail = json.loads(self.invoke('556', '-dp', '-w0,5', *args, data=data)[0])
+        ranges = detail['pairs']['leave_one_out']
+        self.assertEqual(ranges['total_tokens']['min'], dict(omitted_pair=1, saved_percent=-2000 / 150))
+        self.assertEqual(ranges['total_tokens']['max'], dict(omitted_pair=2, saved_percent=49000 / 1050))
+        self.assertEqual(ranges['uncached_plus_output']['max'], dict(omitted_pair=1, saved_percent=40))
+        self.assertEqual(ranges['weighted_tokens']['min'], dict(omitted_pair=2, saved_percent=-15000 / 615))
         self.assertEqual(obj['pairs']['count'], 3)
         self.assertGreater(obj['saved_percent']['total_tokens'], 0)
         self.assertFalse(obj['meets_minimum'])
@@ -195,10 +202,26 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(obj['pairs']['reported_cost_usd'], dict(lower=1, equal=1, higher=0))
         self.assertEqual(obj['pairs']['total_tokens'], dict(lower=1, equal=0, higher=1))
         self.assertEqual(self.invoke('56', '-p', '--usd', *args, data=data)[-1], '1/2 lower USD (1 tie)')
+        detail = json.loads(self.invoke('556', '-dp', '--usd', *args, data=data)[0])
+        costs = detail['pairs']['leave_one_out']['reported_cost_usd']
+        self.assertEqual(costs['min'], dict(omitted_pair=2, saved_percent=0))
+        self.assertEqual(costs['max'], dict(omitted_pair=1, saved_percent=50))
         for name in ('a', 'b'):
             (self.path / name).write_bytes(events(assistant('shared'), assistant(name)))
         self.invoke('56', *args, data=data)
         self.invoke('56', '-p', *args, data=data, error=True)
+
+    def test_leave_one_out_requires_two_pairs_and_nonzero_remaining_baselines(self):
+        (self.path / 'a').write_bytes(turn(110, 110, 0))
+        (self.path / 'b').write_bytes(turn())
+        (self.path / 'x').write_bytes(turn())
+        data = turn(45, 5, 5)
+        one = json.loads(self.invoke('556', '-dp', 'a', '::', '-', data=data)[0])
+        self.assertNotIn('leave_one_out', one['pairs'])
+        many = json.loads(self.invoke('556', '-dp', 'a', 'b', '::', 'x', '-', data=data)[0])
+        ranges = many['pairs']['leave_one_out']
+        self.assertIsNone(ranges['uncached_plus_output'])
+        self.assertEqual(ranges['total_tokens']['max'], dict(omitted_pair=1, saved_percent=50))
 
     def test_rollout_snapshots_are_cumulative(self):
         data = events(dict(type='session_meta', payload=dict(id='thread')),
