@@ -201,6 +201,8 @@ python3 audit.py "$TRIAL/profile/$project/"{1,2,3,4} > "$TRIAL/profile-rows.json
 python3 report.py --project "$project" "$TRIAL/profile-rows.jsonl"
 ```
 
+These runs and the earlier ones with the rule in the first request use the same project names and run numbers. In a profile trial the audit copies the full commit ID into `profile_source` on **both** sides of each pair. The earlier records omit that field. Keep the two sets in separate files. The report rejects mixed setups and different profile commits, even if every project has exactly four rows.
+
 ## Replay the counts
 
 For the published data, run `python3 report.py` from this directory. Add `--project fmt` for a single project. To check the full comparison with the [token reader](../../docs/reference.md#compare-token-usage) in Bash, run

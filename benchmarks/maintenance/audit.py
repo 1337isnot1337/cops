@@ -126,6 +126,12 @@ def audit(folder):
     scores = json.loads((folder / 'scores.json').read_text())
     contract = scores['acceptance']
     extra = {}
+    inputs = record.get('inputs', {})
+    if 'profile_source' in inputs:
+        source = inputs['profile_source']
+        if not isinstance(source, str) or not re.fullmatch(r'[0-9a-f]{40}', source):
+            raise ValueError('invalid profile source')
+        extra['profile_source'] = source
     if shortcuts:
         extra['shortcuts'] = shortcuts
     if pending:

@@ -28,6 +28,9 @@ def totals(rows):
 def validate(rows, projects):
     expected = {(p, n): policy for p in projects for n, policy in enumerate(PLAN['order'], 1)}
     for row in rows:
+        # Both studies use the same project names, ordinals and policy labels.
+        if row.get('profile_source') != rows[0].get('profile_source'):
+            raise ValueError('mixed profile sources or instruction placements')
         if expected.pop((row['project'], row['ordinal']), None) != row['policy']:
             raise ValueError('unexpected project, order or duplicate run')
         if row['turns'] != PLAN['turns'] or not 0 <= row['cached'] <= row['input'] or row['output'] <= 0:

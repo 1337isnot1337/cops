@@ -170,6 +170,27 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'request'):
             report.validate(rows, ['dotenv'])
 
+    def test_profile_and_first_prompt_runs_cannot_fill_each_others_slots(self):
+        path = self.root / 'record.json'
+        record = json.loads(path.read_text())
+        record['inputs'] = dict(profile_source='a' * 40, dependencies={'private': 'path'})
+        path.write_text(json.dumps(record))
+        sample = audit.audit(self.root)
+        self.assertEqual(sample['profile_source'], 'a' * 40)
+        self.assertNotIn('private', json.dumps(sample))
+        rows = [dict(sample, policy=name, ordinal=n) for n, name in enumerate(report.PLAN['order'], 1)]
+        report.validate(rows, ['dotenv'])
+        rows[1].pop('profile_source')
+        with self.assertRaisesRegex(ValueError, 'profile'):
+            report.validate(rows, ['dotenv'])
+        rows[1]['profile_source'] = 'b' * 40
+        with self.assertRaisesRegex(ValueError, 'profile'):
+            report.validate(rows, ['dotenv'])
+        record['inputs']['profile_source'] = 'private'
+        path.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, 'profile'):
+            audit.audit(self.root)
+
     def test_order_and_pooled_weighting(self):
         sample = audit.audit(self.root)
         sample.pop('requests')  # Older reports only have session totals.
