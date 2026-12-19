@@ -248,16 +248,19 @@ static bool verify_assignment(const char *arg) {
     return true;
 }
 
+/* Look through env assignments only when interpreting the finished check. */
+static char **verify_test_command(char **argv) {
+    const char *slash = strrchr(*argv, '/');
+    if (strcmp(slash ? slash + 1 : *argv, "env")) return argv;
+    char **cmd = argv + 1;
+    while (*cmd && verify_assignment(*cmd)) ++cmd;
+    return *cmd ? cmd : argv;
+}
+
 /* The default success view can reuse the tail after the log has been written. */
 static const char *verify_pytest_summary(char **argv, struct verify_check *s) {
     const char *slash = strrchr(*argv, '/');
     const char *name = slash ? slash + 1 : *argv;
-    if (!strcmp(name, "env")) {
-        do ++argv; while (*argv && verify_assignment(*argv));
-        if (!*argv) return NULL;
-        slash = strrchr(*argv, '/');
-        name = slash ? slash + 1 : *argv;
-    }
     if (strcmp(name, "pytest") && strcmp(name, "py.test") &&
         (strncmp(name, "python", 6) || name[6 + strspn(name + 6, "0123456789.")] ||
          !argv[1] || strcmp(argv[1], "-m") || !argv[2] || strcmp(argv[2], "pytest"))) return NULL;
@@ -347,10 +350,11 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
         fprintf(stderr, "cops: cannot run or capture %s\n", program);
         status = rc == DEFER ? 2 : rc;
     } else if (ok) {
-        const char *counts = !status && tail < 0 && !edges ? verify_pytest_summary(argv + assignments, &s) : NULL;
+        char **test = !status && tail < 0 && !edges ? verify_test_command(argv + assignments) : NULL;
+        const char *counts = test ? verify_pytest_summary(test, &s) : NULL;
         if (status) append(out, "exit %d\n", status);
         else if (counts) append(out, "ok (%s)\n", counts);
-        else if (tail < 0 && !edges && (verify_empty_ctest(program, &s) || verify_empty_gtest(&s)))
+        else if (test && (verify_empty_ctest(*test, &s) || verify_empty_gtest(&s)))
             append(out, "ok (0 tests)\n");
         else append(out, "ok\n");
         if (tail < 0) tail = status ? 8 : 0;

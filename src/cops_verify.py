@@ -138,14 +138,19 @@ def empty_tests(program, tail):
     return re.search(EMPTY_GTEST.encode(), re.sub(COLOR_ESCAPE.encode(), b'', tail)) is not None
 
 
+def _test_command(command):
+    if os.path.basename(command[0]) != 'env':
+        return command
+    import re
+    start = 1
+    while start < len(command) and re.match(r'[A-Za-z_][A-Za-z_0-9]*=', command[start]):
+        start += 1
+    return command[start:] or command
+
+
 def pytest_summary(command, tail, size):
     import re
-    if os.path.basename(command[0]) == 'env':
-        start = 1
-        while start < len(command) and re.match(r'[A-Za-z_][A-Za-z_0-9]*=', command[start]):
-            start += 1
-        command = command[start:]
-    if not command or b'\0' in tail:
+    if b'\0' in tail:
         return None
     name = os.path.normcase(os.path.basename(command[0]))
     if os.name == 'nt':
@@ -231,6 +236,7 @@ def verify(args):
     result = dict(exit_code=code, bytes=size, tail=preview, truncated=clipped, log=path)
     text = ['ok' if not code else f'exit {code}']
     if not code and args.tail is None and not args.edges:
+        command = _test_command(command)
         summary = pytest_summary(command, tail, size)
         if summary:
             result['pytest_summary'] = summary

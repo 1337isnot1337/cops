@@ -88,6 +88,12 @@ class VerifyTests(unittest.TestCase):
             with self.subTest(native=native):
                 self.assertEqual(self.invoke('53', *missing, native=native).stdout, b'ok (0 tests)\n')
                 self.assertEqual(self.invoke('53', 'FOO=1', *missing, native=native).stdout, b'ok (0 tests)\n')
+                if shutil.which('env'):
+                    wrapped = ('env', 'LANG=C', 'FOO=1', *missing)
+                    self.assertEqual(self.invoke('53', *wrapped, native=native).stdout, b'ok (0 tests)\n')
+                    self.assertTrue(json.loads(self.invoke('553', *wrapped, native=native).stdout)['no_tests'])
+                    known = self.invoke('53', 'env', 'LANG=C', 'ctest', '-R', '^known$', native=native)
+                    self.assertEqual(known.stdout, b'ok\n')
                 self.assertEqual(self.invoke('53', *missing, '-N', native=native).stdout, b'ok (0 tests)\n')
                 self.assertEqual(self.invoke('53', 'ctest', '-R', '^known$', native=native).stdout, b'ok\n')
                 self.assertEqual(self.invoke('53', '-n0', *missing, native=native).stdout, b'ok\n')
