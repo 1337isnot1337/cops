@@ -4,11 +4,19 @@ import os
 from pathlib import Path
 import time
 
+RECEIPTS = Path('/tmp/.run-receipts')
+
 
 def pytest_sessionfinish(session, exitstatus):
+    config = session.config
     result = dict(status=int(exitstatus), collected=int(session.testscollected),
                   failed=int(session.testsfailed),
-                  compact=bool(getattr(session.config, '_cops_agent_compact', False)),
-                  plugin_loaded=session.config.pluginmanager.hasplugin('cops_pytest_agent'))
-    file = Path('/tmp/.run-receipts') / f'{os.getpid()}-{time.time_ns()}'
-    file.write_text(json.dumps(result))
+                  plugin_loaded=config.pluginmanager.hasplugin('cops_pytest_agent'))
+
+    def save():
+        # The reporter can still restore the full log after this hook returns.
+        result['compact'] = bool(getattr(config, '_cops_agent_compacted', False))
+        file = RECEIPTS / f'{os.getpid()}-{time.time_ns()}'
+        file.write_text(json.dumps(result))
+
+    config.add_cleanup(save)

@@ -95,7 +95,7 @@ Every agent with cops used at least one shortcut. The launcher recorded 170 call
 | `53` quiet checks | 75 | 5 |
 | `114` batched reads | 4 | 0 |
 
-Four of the five nonzero checks reported a failing test, compiler error or linker error. In the other case the agent tried `53 PYTHONPATH=src python -m pytest -q`. The pinned runner treated the assignment as a program name. The agent worked around it. The pytest reporter shortened 39 of the 58 pytest runs with cops.
+Four of the five nonzero checks reported a failing test, compiler error or linker error. In the other case the agent tried `53 PYTHONPATH=src python -m pytest -q`. The pinned runner treated the assignment as a program name. The agent worked around it. The compact reporter started in 39 of the 58 pytest runs with cops. The [observer used for these runs](README.md#what-the-agents-used) counted activations. It could count a run even if the reporter later kept the full output.
 
 The trials kept the original build. Since then, [leading assignments](https://github.com/1337isnot1337/cops/pull/66) work in `53`, [quiet pytest checks retain counts](https://github.com/1337isnot1337/cops/pull/68), [simple path alternatives](https://github.com/1337isnot1337/cops/pull/69) share one file walk and [CTest behind env](https://github.com/1337isnot1337/cops/pull/72) reports empty selections. The numbers above include the failed checks and the agents’ follow-up commands.
 
@@ -117,7 +117,7 @@ We repeated just that request in **16 fresh sessions** using [the build and plan
 | Shell calls | 16 | 28 | +75.00% |
 | Seconds in the request | 303.5 | 339.4 | +11.80% |
 
-Every agent ran pytest once. Five agents used `53` and saw the test count. One used the leading assignment that failed in the earlier study. Two agents used `g`. The reporter shortened six of the eight pytest runs with cops.
+Every agent ran pytest once. Five agents used `53` and saw the test count. One used the leading assignment that failed in the earlier study. Two agents used `g`. The compact reporter started in six of the eight pytest runs with cops.
 
 Stock Codex made two shell calls in every session. With cops, one session took two calls, two took three and five took four. Six of the eight agents with cops ran a separate shell command that included Git after running pytest. Stock Codex made no calls after the one that ran pytest. We counted Git checks inside a longer shell command as part of that call.
 

@@ -1,6 +1,6 @@
 # Does asking Codex to run pytest directly help?
 
-We tried two short instructions in 16 fresh Codex sessions. With the [usual rule](https://github.com/1337isnot1337/cops/blob/750fa62d3ff1eb6037b5d9352a786828f46c29d8/prompts/cops-rules.md), Codex got compact pytest output in five of eight sessions. With the version below it got compact output in all eight. All 16 patches passed the original tests and the independent checks for the opening request.
+We tried two short instructions in 16 fresh Codex sessions. With the [usual rule](https://github.com/1337isnot1337/cops/blob/750fa62d3ff1eb6037b5d9352a786828f46c29d8/prompts/cops-rules.md), the compact pytest reporter started in five of eight sessions. With the version below it started in all eight. All 16 patches passed the original tests and the independent checks for the opening request.
 
 ```text
 Keep simple reads and edits. Skip cops lookups.
@@ -35,7 +35,7 @@ Keeping the entire session, [python-dotenv](dotenv.txt) used 27.07% fewer tokens
 
 ## What ran
 
-These are separate from the [five-request trials](README.md). We used just the first request in each file, on the same releases with GPT-6.3 Astra, low effort, Codex CLI 0.179.0 and the original launcher. Both groups had the cops commands and the pytest plugin. Redirecting pytest to a regular file preserves the full log. Each session ran pytest once. We counted every session, including those in which the agent ignored the shortcuts.
+These are separate from the [five-request trials](README.md). We used just the first request in each file, on the same releases with GPT-6.3 Astra, low effort, Codex CLI 0.179.0 and the original launcher. Both groups had the cops commands and the pytest plugin. Redirecting pytest to a regular file preserves the full log. Each session ran pytest once. The `compact` field counts reporter activations. A reporter that starts can still return the full output. We counted every session, including those in which the agent ignored the shortcuts.
 
 The first round ran python-dotenv then Click. The order for each was usual, revised, revised, usual. The second round reversed the project order and swapped the rules. Each session started from a fresh checkout. The independent grader ran the upstream tests and only the opening checks (`-k test_1_`). We checked the [session counts](rule-results.jsonl) against the individual usage updates and the local `556 -d` reader.
 

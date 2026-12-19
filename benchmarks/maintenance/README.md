@@ -97,7 +97,7 @@ If a command finishes in a later turn, the audit counts it with the request that
 
 ## What the agents used
 
-Agents ran shortcuts in four of the 12 sessions with cops available. All 50 calls went to [`53`](../../docs/reference.md#run-a-quiet-local-check), which runs a command and keeps its output on failure. They used it once on python-dotenv, 23 times on fmt and 26 times on yaml-cpp. Three of the 50 checks returned a nonzero status. The pytest observer recorded 49 test runs with the plugin loaded, of which 23 used compact output. File redirection can preserve the full pytest report.
+Agents ran shortcuts in four of the 12 sessions with cops available. All 50 calls went to [`53`](../../docs/reference.md#run-a-quiet-local-check), which runs a command and keeps its output on failure. They used it once on python-dotenv, 23 times on fmt and 26 times on yaml-cpp. Three of the 50 checks returned a nonzero status. The plugin loaded in 49 test runs. The compact reporter started in 23. File redirection can preserve the full pytest report.
 
 Across both fmt pairs, Codex used 11.60% more tokens with cops. After we removed cache hits, the same runs used 0.54% fewer. Both groups made 48 tool calls. At an output weight of 5 the [cost estimate](../workloads.md#cache-read-break-even) for fmt switches direction when a cache hit costs about 3.45% of a plain input token.
 
@@ -111,11 +111,11 @@ jq -c 'select(.dispatches > 0) | [.project, .ordinal, .shortcuts]' benchmarks/ma
 
 Each key in `shortcuts` is the name the agent ran, such as `53` or `g`. The launcher records each call and its exit status. The audit groups them into `calls` and `nonzero` and checks that the calls add up to `dispatches`. A nonzero exit can mean that a test failed or a search had no matches. The [public results](results.jsonl) omit arguments and output.
 
-In [a separate 16-session experiment](rules.md), asking Codex to run pytest directly raised the number of compact reports from five to eight out of eight. The revised rule used 15.48% fewer tokens overall and 29.47% more excluding cache hits. The 24-session comparison keeps the original rule in the cops arm.
+In [a separate 16-session experiment](rules.md), asking Codex to run pytest directly raised the number of reporter activations from five to eight out of eight. The revised rule used 15.48% fewer tokens overall and 29.47% more excluding cache hits. The 24-session comparison keeps the original rule in the cops arm.
 
-The arrows show stock followed by cops. The last column counts compact reports out of all observed pytest runs in the cops sessions.
+The arrows show stock followed by cops. The last column counts reporter activations out of all observed pytest runs in the cops sessions. In these saved results, `compact` records whether the reporter started. It can still return the full report, for example to preserve a custom header. The [current observer](../pytest_observer.py) checks which output the reporter chose at the end of the session.
 
-| Project | Total tokens | Excluding cache hits | Tool calls | Shortcut calls | Compact pytest |
+| Project | Total tokens | Excluding cache hits | Tool calls | Shortcut calls | Reporter active |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | python-dotenv | 566,615 → 539,999 | 48,643 → 45,179 | 23 → 25 | 1 | 6/11 |
 | Click | 675,554 → 681,874 | 44,969 → 42,405 | 35 → 35 | 0 | 0/11 |

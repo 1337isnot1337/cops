@@ -1,4 +1,5 @@
 from importlib.util import find_spec
+import json
 import os
 from pathlib import Path
 import shutil
@@ -457,9 +458,22 @@ class AutomaticPytestTests(unittest.TestCase):
 
     def test_compacted_flag_distinguishes_actual_compaction_from_bailout(self):
         self.env['COPS_PYTEST'] = 'detail'
+        self.env['PYTHONPATH'] += os.pathsep + str(ROOT / 'benchmarks')
+        self.env['PYTEST_PLUGINS'] += ',pytest_observer'
+        receipts = self.root / 'receipts'
+        receipts.mkdir()
+
+        def receipt():
+            path, = receipts.iterdir()
+            data = json.loads(path.read_text())
+            path.unlink()
+            return data['compact']
+
         marker = self.root / 'compacted.txt'
         (self.root / 'conftest.py').write_text(
             'from pathlib import Path\n'
+            'import pytest_observer\n'
+            f'pytest_observer.RECEIPTS = Path({str(receipts)!r})\n'
             'def pytest_report_header(config): return "custom header"\n'
             'def pytest_unconfigure(config):\n'
             f'    Path({str(marker)!r}).write_text('
@@ -468,9 +482,11 @@ class AutomaticPytestTests(unittest.TestCase):
         p_bail = self.invoke()
         self.assertEqual(p_bail.returncode, 0, p_bail.stderr)
         self.assertEqual(marker.read_text(), 'True:False')
+        self.assertFalse(receipt())
         p_ok = self.invoke('-q')
         self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
         self.assertEqual(marker.read_text(), 'True:True')
+        self.assertTrue(receipt())
 
     def test_long_messages_group_before_truncation(self):
         self.test.write_text(
