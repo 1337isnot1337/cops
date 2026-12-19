@@ -261,7 +261,8 @@ def pytest_sessionstart(session):
     terminal._tw._file = log
     config._cops_agent_compact = True
     config._cops_agent_compacted = False
-    config.pluginmanager.register(child_trace_plugin(pytest))
+    trace = child_trace_plugin(pytest)
+    config.pluginmanager.register(trace)
 
     def restore():
         if not log.closed:
@@ -275,7 +276,7 @@ def pytest_sessionstart(session):
 
     # Even a plugin exception during startup/teardown must restore the writer.
     config.add_cleanup(restore)
-    config._cops_agent_output = (terminal, stream, log)
+    config._cops_agent_output = (terminal, stream, log, trace)
 
 
 def _ordinary_pass(log, session, terminal, summary):
@@ -396,9 +397,9 @@ def pytest_sessionfinish(session):
     state = getattr(session.config, '_cops_agent_output', None)
     if state is None or outcome.excinfo:
         return
-    terminal, stream, log = state
+    terminal, stream, log, trace = state
     # Conftest plugins may also be discovered during collection.
-    if _custom_reporter(session.config):
+    if trace.interruption or _custom_reporter(session.config):
         return
     status = int(session.exitstatus)
     reports = Reports(group_diagnostics=True)

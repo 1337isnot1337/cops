@@ -133,6 +133,22 @@ def child_trace_plugin(pytest):
     # Keep pytest optional when importing the main CLI and generating its index.
     class ChildTracePlugin:
         matched = None
+        interruption = None
+
+        def pytest_keyboard_interrupt(self, excinfo):
+            # Pytest also raises Session.Interrupted for normal collection errors.
+            if not isinstance(excinfo.value, pytest.Session.Interrupted):
+                self.interruption = short(excinfo.exconly())
+
+        @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+        def pytest_sessionfinish(self, session):
+            # Make the reason available before the terminal reporter decides to compact.
+            if session.shouldstop and not self.interruption:
+                self.interruption = short(f'Interrupted: {session.shouldstop}')
+            outcome = yield
+            # pytest catches exits from finish hooks outside pytest_keyboard_interrupt.
+            if outcome.excinfo and isinstance(outcome.excinfo[1], pytest.exit.Exception):
+                self.interruption = short(f'Exit: {outcome.excinfo[1]}')
 
         def pytest_exception_interact(self, call, report):
             # Collection can turn the traceback into plain text. Keep only a
@@ -352,6 +368,7 @@ def worker(report_fd, log, json_mode, args):
             os.dup2(full.fileno(), 2)
     os.set_inheritable(report_fd, False)
     reporter = Reports(group_diagnostics=not json_mode)
+    trace = None
     # Match the import root used by python -m pytest, including projects that
     # have a package in the current directory without installing it.
     if not getattr(sys.flags, 'safe_path', False):
@@ -363,7 +380,8 @@ def worker(report_fd, log, json_mode, args):
         print(exc, file=sys.stderr)
         status = 1
     else:
-        status = int(pytest.main(args, plugins=[reporter, child_trace_plugin(pytest)]))
+        trace = child_trace_plugin(pytest)
+        status = int(pytest.main(args, plugins=[reporter, trace]))
     sys.stdout.flush()
     sys.stderr.flush()
     lines = tail(log)
@@ -381,16 +399,18 @@ def worker(report_fd, log, json_mode, args):
         candidates = [short(line) for line in lines if line and line != summary]
         if status != 5 or summary == 'pytest exit 5':
             diagnostics = (['…'] if len(candidates) > 5 else []) + candidates[-5:]
-    elif status == 2:
-        diagnostics = [short(line) for line in lines if 'KeyboardInterrupt' in line][-1:]
+    if not diagnostics and trace and trace.interruption:
+        diagnostics = [trace.interruption]
     output = failure_lines(details)
     if omitted:
         output.append(f'+{omitted} more failed reports')
     output.extend([*diagnostics, short(summary)])
     result = {'exit_code': status, 'summary': short(summary), 'failures': details,
               'omitted': omitted, 'diagnostics': diagnostics}
-    keep_log = bool(status or reporter.keep_output or (summary == "pytest exit 0" and lines))
-    if not status and any(a in ('--help', '-h', '--version', '-V') for a in args):
+    # An explicit pytest.exit(returncode=0) can follow failed reports.
+    keep_log = bool(status or reporter.failed_reports or reporter.keep_output
+                    or (summary == "pytest exit 0" and lines))
+    if not status and not reporter.failed_reports and any(a in ('--help', '-h', '--version', '-V') for a in args):
         keep_log = False
         info = Path(log).read_text(errors='replace').rstrip()
         if info:
