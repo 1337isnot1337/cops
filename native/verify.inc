@@ -29,6 +29,7 @@ static bool verify_hint(const char *data, size_t n) {
     /* Match both error and Error. Test progress often mentions every .py
      * file, and ordinary Go logs commonly have a line but no column. */
     if (memmem(data, n, "rror", 4) || (memchr(data, 'E', n) && memmem(data, n, "Exception", 9))) return true;
+    if (memmem(data, n, "defin", 5)) return true;  /* GNU ld: undefined or multiple definition */
     if (!memchr(data, '.', n)) return false;
     const char *end = data + n;
     bool colored = memchr(data, '\033', n) != NULL;

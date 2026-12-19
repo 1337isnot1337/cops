@@ -353,6 +353,24 @@ These o200k_base counts use the same fixed log path as the compiler replay above
 
 The lookup column adds `19 -C0 -n1 LOG.gz ': TypeError'`, `19 -C1 -n1 LOG.gz 'error['` or `19 -C0 -n1 LOG.gz undefined:` to the original reply. Versions and output width can change these counts.
 
+## Missing and duplicate symbols
+
+Can an agent name the first symbol that broke the link? We compiled a program that calls `compute_1` through `compute_20` in order. We linked it once with the functions missing and once with two copies of their definitions. Each build failed and the first symbol was missing from the last eight lines.
+
+| Linker and failure | First reply with tail only | Tail then lookup | Current `53` |
+| --- | ---: | ---: | ---: |
+| GNU ld, missing | 957 | 1,143 | 1,031 |
+| GNU ld, duplicate | 985 | 1,235 | 1,123 |
+| LLD, missing | 411 | 575 | 463 |
+| LLD, duplicate | 453 | 617 | 505 |
+| Total | 2,806 | 3,570 | 3,122 |
+
+Each row sums four compiler drivers on Linux (`gcc`, `g++`, `clang` and `clang++`). The first replies grew by 316 o200k_base tokens across 16 checks. Getting the first symbol took 16 calls instead of 32, saving 448 tokens when each check needed the lookup. If the tail alone answers your question, use `53 -n8`.
+
+We used GCC 16.2.1, Clang 23.1.5, GNU ld 2.47 and LLD 23.1.5. The source files were `demo.c`, `first.c` and `second.c` (`.cc` for C++). Each function takes no arguments and returns void. We compiled with `-c`, then ran `CC -fuse-ld=bfd demo.o -o demo` and `CC -fuse-ld=bfd demo.o first.o second.o -o demo`, repeating with `-fuse-ld=lld`.
+
+We replayed the merged output through [the previous runner](https://github.com/1337isnot1337/cops/tree/7a4c0e556928664c10589a1d8886adbf83cf9ec5) and the current native, portable and JSON readers. We also checked that `-n8` kept the old tail. All 80 logs decompressed to the original bytes. We counted each command and response separately with a fixed log path. For the extra call we used `19 -C0 -n1 LOG.gz 'undefined reference'` or the matching phrase `multiple definition`, `undefined symbol` or `duplicate symbol`.
+
 ## Check startup time
 
 We timed the same commands before and after moving `53 -n` and `53 -k` into the Linux C runner. Each number is the median wall time in milliseconds over 20 fresh processes after one warmup per build. We alternated the order of the two builds on one x86-64 laptop with zlib and Python 3.14.10.

@@ -10,6 +10,8 @@ from cops import CopsError, emit, new_artifact, output_flags, page_number, posit
 # Shared with the native runner. Only the two Rust markers start at column zero.
 SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]'
+                r'|:([0-9]+|\(\.[^()]+\)): (undefined reference to|multiple definition of) ' '[^ \t\r\n]'
+                r'|\.lld(-[0-9]+)?: error: (undefined|duplicate) symbol: ' '[^ \t\r\n]'
                 r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
                 r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
                 r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$')
@@ -44,6 +46,10 @@ def first_diagnostic(stream, copy=None):
     location = re.compile(SOURCE_ERROR.encode())
     color = re.compile(COLOR_ESCAPE.encode())
 
+    def possible(data):
+        # GNU ld uses "undefined reference" or "multiple definition" without "error".
+        return b'rror' in data or b'Exception' in data or b'.go' in data or b'defin' in data
+
     def read(method, limit):
         block = method(limit)
         if copy is not None and block:
@@ -58,11 +64,11 @@ def first_diagnostic(stream, copy=None):
             block += rest
             while rest and not rest.endswith(b'\n'):
                 rest = read(stream.readline, 65536)
-        if not header and b'rror' not in block and b'Exception' not in block and b'.go' not in block:
+        if not header and not possible(block):
             continue
         for raw in block.removesuffix(b'\n').split(b'\n'):
             previous, header = header, None
-            if not previous and b'rror' not in raw and b'Exception' not in raw and b'.go' not in raw:
+            if not previous and not possible(raw):
                 continue
             row = color.sub(b'', raw[:4096].rstrip(b'\r'))
             match = location.search(row)

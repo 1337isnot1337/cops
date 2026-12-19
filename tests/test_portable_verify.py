@@ -65,6 +65,11 @@ class VerifyTests(unittest.TestCase):
     def test_structured_build_error_and_explicit_preview_controls(self):
         for line in ('x.c:7: error: no such type', 'src/a.ts(12,5): error TS2304: unknown name',
                      'src/lib.rs:28:3: error[E0425]: cannot find value',
+                     "src/demo.c:(.text+0xa): undefined reference to `start'",
+                     "src/my app.cpp:17: undefined reference to `open_db()'",
+                     'ld.lld: error: undefined symbol: parse(int)',
+                     'ld.lld: error: duplicate symbol: parse(int)',
+                     'demo.c:(.text+0x1): multiple definition of main',
                      'main.go:3:13: undefined: noStart', 'pkg/cli.go:14:8: cannot use nil as int',
                      'src/test.py:7: AssertionError', 'my file.py:16: ValueError: missing argument',
                      r'C:\src\demo.c(42): fatal error C1083: missing include'):
@@ -104,6 +109,9 @@ class VerifyTests(unittest.TestCase):
                       ['warning: bad', ' --> src/main.rs:2:5', 'error: elsewhere', 'note',
                        ' --> src/old.rs:3:6', 'app.go:2:5: note: ok', 'x.py:2: UserWarning'] + ['ok'] * 10,
                       ['warning: expected error: x', 'ok.c:1: note: error: x'] + ['progress'] * 12,
+                      ['note: undefined reference to start', 'demo.o: multiple definition of',
+                       'help: error: undefined symbol: demo', 'foo.c:2: undefined reference to '] + ['done'] * 10,
+                      ['progress'] * 12 + ['ld.lld: error: undefined symbol: parse(int)'],
                       ['x.c:2: error: repeat'] * 12):
             output = ('\n'.join(lines) + '\n').encode()
             script = f'import os; os.write(1,{output!r}); raise SystemExit(7)'
