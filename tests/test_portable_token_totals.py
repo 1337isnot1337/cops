@@ -71,6 +71,42 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(obj['after']['output_tokens'], 35)
         self.assertEqual(obj['saved_percent']['total_tokens'], 50)
 
+    def test_paired_logs_can_disagree_with_the_total(self):
+        for name, data in [('a', turn(900, 850, 100)), ('b', turn(80, 20, 20)), ('c', turn(45, 5, 5)),
+                           ('x', turn(400, 200, 100)), ('y', turn(100, 80, 10))]:
+            (self.path / name).write_bytes(data)
+        # One large decrease outweighs two increases. The last pair ties without hits.
+        args = ('a', 'b', 'c', '::', 'x', 'y', '-')
+        data = turn(55, 15, 5)
+        base = self.invoke('56', *args, data=data)
+        lines = self.invoke('56', '-p', *args, data=data)
+        self.assertEqual(lines[:-1], base)
+        self.assertEqual(lines[-1], '1/3 lower total, 1/3 lower without cache (1 tie)')
+        obj = json.loads(self.invoke('556', '--paired', '-w0,5', '-m0', *args, data=data, status=1)[0])
+        self.assertEqual(obj['pairs']['total_tokens'], dict(lower=1, equal=0, higher=2))
+        self.assertEqual(obj['pairs']['uncached_plus_output'], dict(lower=1, equal=1, higher=1))
+        self.assertEqual(obj['pairs']['weighted_tokens'], dict(lower=1, equal=1, higher=1))
+        self.assertEqual(obj['pairs']['count'], 3)
+        self.assertGreater(obj['saved_percent']['total_tokens'], 0)
+        self.assertFalse(obj['meets_minimum'])
+        self.invoke('56', '-p', 'a', 'b', error=True)
+        self.invoke('56', '-p', 'a', 'b', '::', 'x', error=True)
+
+    def test_paired_claude_prices_and_shared_messages(self):
+        (self.path / 'a').write_bytes(events(claude_result('one', 4, .1), claude_result('two', 4, .2)))
+        (self.path / 'b').write_bytes(events(claude_result('three', 4, .4)))
+        (self.path / 'x').write_bytes(events(claude_result('four', 4, .3)))
+        args = ('a', 'b', '::', 'x', '-')
+        data = events(claude_result('five', 9, .2))
+        obj = json.loads(self.invoke('556', '-p', '--usd', *args, data=data)[0])
+        self.assertEqual(obj['pairs']['reported_cost_usd'], dict(lower=1, equal=1, higher=0))
+        self.assertEqual(obj['pairs']['total_tokens'], dict(lower=1, equal=0, higher=1))
+        self.assertEqual(self.invoke('56', '-p', '--usd', *args, data=data)[-1], '1/2 lower USD (1 tie)')
+        for name in ('a', 'b'):
+            (self.path / name).write_bytes(events(assistant('shared'), assistant(name)))
+        self.invoke('56', *args, data=data)
+        self.invoke('56', '-p', *args, data=data, error=True)
+
     def test_rollout_snapshots_are_cumulative(self):
         data = events(dict(type='session_meta', payload=dict(id='thread')),
                       dict(type='event_msg', payload=dict(type='token_count', info=None)),

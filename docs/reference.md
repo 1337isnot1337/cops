@@ -213,6 +213,22 @@ Use `56 -d -w.025,5 before.jsonl :: after.jsonl` to find the [cache-read weight 
 
 Use one format per group and supply disjoint logs. COPS rejects repeated files, including aliases, and checks for shared Codex session IDs, Claude message IDs or Claude CLI result IDs across groups.
 
+#### Compare paired log files
+
+On the current source build, use `56 -p` to count how often the second setup used less. Use one file per run and list the tasks in the same order on both sides of `::`. COPS pairs the first file on the left with the first on the right, regardless of the filenames.
+
+```sh
+56 -p -w.025,5 stock/click.jsonl stock/fmt.jsonl :: cops/click.jsonl cops/fmt.jsonl
+```
+
+In [12 Codex pairs](../benchmarks/maintenance/profile.md#by-project), total use fell 3.89% across the group. The paired line shows how often it fell within a pair.
+
+```text
+5/12 lower total, 8/12 lower without cache, 6/12 lower weighted
+```
+
+Ties count toward the denominator. `556 -p` returns `pairs.count` and `lower`, `equal` and `higher` counts for each metric. Use `--usd` for Claude CLI estimates. The minimum saving in `-m` still applies to the combined amounts. If a Claude message spans files, keep those records together in one file per run before pairing.
+
 #### Comparing a Claude export with a saved session
 
 A Claude run can appear in both files. With a matching session ID, COPS checks for shared assistant event UUIDs. Even for result-only JSON, it can match a saved `cost-state` record by cumulative API time and each model’s input, cache read, cache write and output counts. These counters help identify the run. The token totals still come from `usage`. If the logs omit these identifiers or counters, check for overlap yourself.

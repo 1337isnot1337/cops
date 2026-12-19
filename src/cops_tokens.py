@@ -23,7 +23,9 @@ def token_weights(value):
 
 def add_tokens(commands):
     p = commands.add_parser('tokens', help='Codex/Claude totals',
-                            usage='%(prog)s [-d] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
+                            usage='%(prog)s [-dp] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
+    p.add_argument('-p', '--paired', action='store_true',
+                   help='pair files in order across :: and count how often usage fell')
     p.add_argument('-d', '--detail', action='store_true',
                    help='show calls, cache reads/writes and Claude CLI turns/cost. JSON adds tool and command counts')
     basis = p.add_mutually_exclusive_group()
@@ -510,13 +512,14 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
     return mode, totals, pending or interrupted, counts
 
 
-def group(files, detail, seen, *, breakdown=False, comparing=False):
+def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None):
     messages, results = {}, {}
     claude_tools = {} if detail else None
     mode = None
     counts = Counter()
     incoming = cached = outgoing = writes = incomplete = 0
     for i, name in enumerate(files, 1):
+        file_messages, file_results = ({}, {}) if samples is not None else (messages, results)
         with (nullcontext(sys.stdin.buffer) if name == '-' else open_input(Path(name))) as stream:
             st = os.fstat(stream.fileno())
             identity = st.st_dev, st.st_ino
@@ -524,9 +527,20 @@ def group(files, detail, seen, *, breakdown=False, comparing=False):
                 raise CopsError(f'input {i}: repeated file')
             seen.add(identity)
             source, (a, b, c, w), partial, count = read_log(
-                stream, i, messages, seen, claude_tools, results, comparing=comparing)
+                stream, i, file_messages, seen, claude_tools, file_results, comparing=comparing)
         if mode and mode != source:
             raise CopsError('use one log format per group')
+        if samples is not None:
+            # Ordinary groups deduplicate split messages. Matched files must be independent.
+            if not messages.keys().isdisjoint(file_messages) or not results.keys().isdisjoint(file_results):
+                raise CopsError('paired files share a usage record')
+            messages.update(file_messages)
+            results.update(file_results)
+            costs = [cost for _, cost, _ in file_results.values()]
+            samples.append(dict(total_tokens=a + c, uncached_plus_output=a - b + c,
+                                plain_input_tokens=a - b - w, cached_input_tokens=b,
+                                cache_creation_input_tokens=w, output_tokens=c,
+                                reported_cost_usd=sum(costs) if costs and None not in costs else None))
         mode = source
         incoming += a
         cached += b
@@ -597,11 +611,36 @@ def details(*rows):
     return line
 
 
+def paired_counts(samples, metrics, args):
+    size = len(samples) // 2
+    counts, text = dict(count=size), []
+    if args.weights:
+        for row in samples:
+            row['weighted_tokens'] = weighted(row, args.weights)
+    if args.usd:
+        metrics = [*metrics, ('reported_cost_usd', 'USD')]
+    for key, label in metrics:
+        lower = equal = 0
+        for i in range(size):
+            before, after = samples[i][key], samples[i + size][key]
+            lower += after < before
+            equal += after == before
+        counts[key] = dict(lower=lower, equal=equal, higher=size - lower - equal)
+        if args.usd and not args.detail and key != 'reported_cost_usd':
+            continue
+        ties = f" ({equal} {'tie' if equal == 1 else 'ties'})" if equal else ''
+        text.append(f'{lower}/{size} lower {label}{ties}')
+    return counts, ', '.join(text)
+
+
 def tokens(args):
     files = args.files
     if files.count('::') > 1 or '::' in (files[0], files[-1]) or files.count('-') > 1:
         raise CopsError('expected FILE... [:: FILE...] with at most one stdin')
-    if args.min_saved is not None and (args.min_saved > 100 or '::' not in files):
+    split = files.index('::') if '::' in files else None
+    if args.paired and (split is None or split != len(files) - split - 1):
+        raise CopsError('--paired requires the same number of files on each side of ::')
+    if args.min_saved is not None and (args.min_saved > 100 or split is None):
         raise CopsError('--min-saved requires two groups and a whole percentage from 0 to 100')
     if hasattr(args, 'save'):
         check_search_output(args, [f for f in files if f not in ('-', '::')], '', True)
@@ -610,9 +649,11 @@ def tokens(args):
             raise CopsError('--save must not overwrite an input file')
     seen = set()
 
+    samples = [] if args.paired else None
+
     def collect(paths):
         row = group(paths, args.detail or args.usd or args.weights is not None, seen,
-                    breakdown=args.detail, comparing='::' in files)
+                    breakdown=args.detail, comparing=split is not None, samples=samples)
         cost = row.get('reported_cost_usd')
         if cost is not None:
             row['reported_cost_usd'] = float(cost)
@@ -620,7 +661,7 @@ def tokens(args):
             raise CopsError('--usd requires a matching Claude CLI cost estimate for every result')
         return row, cost
 
-    if '::' not in files:
+    if split is None:
         result, _ = collect(files)
         lines = ['{input_tokens} in {cached_input_tokens} cached {output_tokens} out '
                  '{total_tokens} total {uncached_plus_output} without cache'.format(**result)]
@@ -634,7 +675,6 @@ def tokens(args):
             result['weighted_tokens'] = float(weighted(result, args.weights))
             lines.append(f"{result['weighted_tokens']} weighted")
     else:
-        split = files.index('::')
         before, before_cost = collect(files[:split])
         after, after_cost = collect(files[split + 1:])
         if before['incomplete'] or after['incomplete']:
@@ -670,6 +710,9 @@ def tokens(args):
             elif args.usd:
                 lines = [f'{a:.10g}→{b:.10g} USD {change}']
         result = dict(before=before, after=after, saved_percent=saved)
+        if samples is not None:
+            result['pairs'], summary = paired_counts(samples, metrics, args)
+            lines.append(summary)
         if args.detail and args.weights:
             # Only the read component changes. Solve for equal weighted totals
             # using the exact fractions, independent of the requested minimum.

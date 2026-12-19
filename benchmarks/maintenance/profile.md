@@ -107,6 +107,8 @@ We kept that pair. With both sides of it set aside, the other 11 pairs used 6,42
 
 ## Reproduce the comparison
 
+To [count pairs from your own event logs](../../docs/reference.md#compare-paired-log-files), keep one file per session. For this study the matching orders are runs 1 and 4 on the left and 2 and 3 on the right for each project. For example, run `56 -p 1/events.jsonl 4/events.jsonl :: 2/events.jsonl 3/events.jsonl` in the directory for one project. The combined replay streams below each count as one file, so use them for totals.
+
 We used [COPS at 46a9750](https://github.com/1337isnot1337/cops/tree/46a9750eaf9b2ffe9b0291f92fd127f7ab5e6ce3) for the agents, including the runner and [trial plan](plan.json). Follow the [profile instructions](README.md#run-with-the-user-rule) at that revision to run the sessions. Use a current checkout for [the audit](audit.py) so it can handle commands that finish in a later request.
 
 To check the [published counts](profile-results.jsonl) without using a model, run these commands from the repository root in Bash.
