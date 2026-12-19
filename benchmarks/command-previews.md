@@ -11,6 +11,25 @@ These measurements count the command and its visible reply. They exclude model r
 | What’s at each end of the log? | `sed` with known line numbers → `119` | 429 → 404 | 431 → 406 |
 | Is the results file valid JSON? | `python3 -m json.tool` with stdout redirected → `53` | 13 → 13 | 13 → 13 |
 
+## Reading a handler and its tests
+
+On [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594), five tests begin with `test_get_`. An exact search for `test_get` misses all five. This command reads the handler and its tests, including decorators.
+
+```sh
+29 -r0 'get,test_get*' src/dotenv/cli.py tests/test_cli.py
+```
+
+We repeated the read for `list`, `set`, `unset` and `run`, covering all five commands and all 23 CLI tests. For `run`, we added `-n9` before `-r0` to include the handler and eight tests. Every method returned identical source bytes for each group.
+
+| How the agent supplied the names | Shell calls | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| Discover names with `rg`, then list them in `29` | 10 | 3,058 | 3,034 |
+| Supply the exact names from the start | 5 | 2,855 | 2,839 |
+| Run `rg` inside the `29` command | 5 | 2,852 | 2,832 |
+| Supply the test name prefix | 5 | 2,772 | 2,752 |
+
+For the first route we ran `rg -o 'test_get\w*' tests/test_cli.py` and joined its output with commas. For the third we used `get,$(rg -o 'test_get\w*' tests/test_cli.py|paste -sd,)` in place of the quoted names. These are command and reply costs. [Issue #16](https://github.com/1337isnot1337/cops/issues/16) covers a full coding task, including edits and checks.
+
 ## When to ask for more
 
 **Changes to a function.** The replay applies the reported hunks to the old lines and checks the new definition. File-wide `git diff -U0` and `51 -U0` also show other changes. They cost 2,552 and 2,512 o200k_base tokens across these four files. On a control with one isolated edit, `29 -Gd` cost 165 tokens and `51 -U0` cost 174. Use the file review to catch unrelated edits.

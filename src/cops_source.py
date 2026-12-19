@@ -44,7 +44,8 @@ def add_source(commands):
                            help='numbered lines matching a Python regex in each definition (-le for numbers only)')
             p.add_argument('-C', '--context', type=page_number, metavar='N',
                            help='include N nearby lines within each definition selected by --grep')
-            p.add_argument('names', metavar='NAME[,NAME...]', help='exact name or qualified name, e.g. Client.fetch')
+            p.add_argument('names', metavar='NAME[,NAME...]',
+                           help="exact or qualified names, with optional final *, e.g. 'Client.fetch,test_fetch_*'")
             refs = p.add_mutually_exclusive_group()
             refs.add_argument('-r', '--refs', type=int,
                               help=f'reference lines outside selected bodies (default {REF_LIMIT}, 0 for none)')
@@ -649,12 +650,12 @@ def render(rows, refs, single):
         yield f"{ref['line']}{scope}: {ref['text'].strip()}"
 
 
-def reference_search(terms, dollar):
-    if len(terms) > 1:
+def reference_search(terms, dollar, prefixes=()):
+    if len(terms) > 1 or prefixes:
         import re
         edge = r'[\w$]' if dollar else r'\w'
-        words = '|'.join(map(re.escape, sorted(terms)))
-        return re.compile(f'(?<!{edge})(?:{words})(?!{edge})').search
+        words = '|'.join(re.escape(t) + ('' if t in prefixes else f'(?!{edge})') for t in sorted(terms))
+        return re.compile(f'(?<!{edge})(?:{words})').search
 
     # Match the same Unicode word boundary without compiling a regex for a
     # single literal. An embedded occurrence can precede a standalone one.
@@ -756,7 +757,7 @@ def source_read(args, *, plain_budget=0, candidates=None):
     if getattr(args, 'grep', None) is not None and (args.diff or args.signatures or args.count):
         raise ValueError('--grep does not accept --diff, --signatures or --count')
     if getattr(args, 'diff', False):
-        if (',' in args.names or len(args.paths) != 2 or args.paths[0] == args.paths[1]
+        if (',' in args.names or '*' in args.names or len(args.paths) != 2 or args.paths[0] == args.paths[1]
                 or args.glob or args.hidden or (not args.git and any(map(os.path.isdir, args.paths)))):
             raise ValueError('--diff requires one name and two distinct files OLD NEW')
         if args.refs not in (None, 0):
@@ -788,17 +789,25 @@ def read_sources(args, plain_budget, candidates, git=None):
     locations = args.locations or grep is not None
     counting = args.count
     signatures = focus and args.signatures
-    names, terms = [], set()
+    names, terms, patterns = [], set(), {}
     if focus:
         names = list(dict.fromkeys(args.names.replace('::', '.').split(',')))
-        if any(not part.replace('$', '_').isidentifier() for name in names for part in name.split('.')):
-            raise ValueError('expected comma-separated symbol names, e.g. Client.fetch,parse')
+        prefixes = set()
+        for key in names:
+            name = key.removesuffix('*')
+            if any(not part.replace('$', '_').isidentifier() for part in name.split('.')):
+                raise ValueError('expected comma-separated symbol names, e.g. Client.fetch,parse')
+            term = name.rsplit('.', 1)[-1]
+            terms.add(term)
+            if key != name:
+                import re
+                prefixes.add(term)
+                patterns[key] = re.compile(r'(?:^|\.)' + re.escape(name) + r'[^.]*\Z').search
         if args.refs < 0:
             raise ValueError('refs must be nonnegative')
-        terms = {name.rsplit('.', 1)[-1] for name in names}
         if args.refs:
-            pattern = reference_search(terms, False)
-            dollar = reference_search(terms, True)
+            pattern = reference_search(terms, False, prefixes)
+            dollar = reference_search(terms, True, prefixes)
     elif args.skip < 0:
         raise ValueError('skip must be nonnegative')
     save = getattr(args, 'save', None)
@@ -821,11 +830,11 @@ def read_sources(args, plain_budget, candidates, git=None):
     wanted = terms if save or signatures or getattr(args, 'json', False) else set()
     if diff or locations or (counting and not save):
         wanted = set()
-    elif not focus:
+    elif not focus or (patterns and wanted):
         wanted = None
     match = '' if focus else args.match.casefold()
     # Reference scope labels require all declarations, even for one name.
-    focus_name = names[0] if focus and not args.refs and len(names) == 1 else ''
+    focus_name = names[0] if focus and not args.refs and len(names) == 1 and not patterns else ''
     if git:
         from cops_symbol import is_git_path
     import cops_index
@@ -867,6 +876,8 @@ def read_sources(args, plain_budget, candidates, git=None):
             name = item['name']
             if focus:
                 matches = [key for key in names if name == key or name.endswith('.' + key)]
+                if patterns:
+                    matches.extend(key for key, hit in patterns.items() if hit(name))
                 if not matches:
                     continue
                 found.update(matches)

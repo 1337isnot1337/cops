@@ -71,6 +71,15 @@ class NativeSymbols(unittest.TestCase):
                      ('29', '-a', 'Client.fetch'), ('29', 'fetch.inner')]:
             self.compare(*args, 'first.py')
 
+    def test_prefix_queries_share_the_index_but_keep_exact_names_distinct(self):
+        self.main.write_text(self.code + 'def fetch_next(): pass\nfetch_later()\nunfetch_later()\n')
+        for flags in [('29', '-r0', 'Client.f*'), ('529', '-a', 'fetch,fetch*,missing*'),
+                      ('29', '-l', 'fetch*,fetch*'), ('529', '-c', 'fetch*,fetch'),
+                      ('29', '-r0', 'fetch'), ('29', '-r0', 'extra,absent*')]:
+            self.compare(*flags, 'first.py')
+        if shutil.which('rg'):
+            self.compare('529', '-r0', 'fet*', '.')
+
     def test_git_batch_passes_cold_sources_once_and_rechecks_moved_index(self):
         if b'114' not in subprocess.check_output([BINARY, '--native-ids']).splitlines():
             self.skipTest('native Git batch reader unavailable')
@@ -90,6 +99,7 @@ class NativeSymbols(unittest.TestCase):
         self.assertIn(b'n + 9', out)
         # Reference, cold native with parser handoff, warm native without Python.
         self.assertEqual(trace.read_text().count('built-in: git cat-file '), 3)
+        self.compare('529', '-Gr0', 'Client.fe*,extra', *paths)
         self.compare('528', '-Glmfetch', *paths)
         self.compare('27', '-G', 'Client.fetch', *paths)
         git('add', 'first.py')
@@ -189,6 +199,7 @@ class NativeSymbols(unittest.TestCase):
             'function $send(x) { return x; }\nconst item$ = () => 1;\n$send(item$());\nx$send();\n')
         self.compare('28', 'lib.js')
         self.compare('529', '-a', '$send,item$', 'lib.js')
+        self.compare('529', '-a', '$sen*,item*', 'lib.js')
         self.compare('29', '-la', '$send', 'lib.js')
         self.compare('29', '-la', 'send', 'lib.js')
 
@@ -197,6 +208,7 @@ class NativeSymbols(unittest.TestCase):
                                      for i in range(360)))
         self.compare('528', '-s340', '-n10', 'first.py', native=False)
         self.compare('29', '-s', 'long_method_name_357', 'first.py', native=False)
+        self.compare('29', '-r0', 'long_method_name_35*', 'first.py', native=False)
         self.compare('28', '-l', '-n4', 'first.py', native=False)
 
     def test_json_escaped_signatures_and_large_definitions_and_refs(self):

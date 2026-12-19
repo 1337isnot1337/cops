@@ -109,6 +109,25 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(self.invoke('29', 'x..y', 'app.py', status=2), '')
         self.assertEqual(self.invoke('29', 'read', '-r-1', 'app.py', status=2), '')
 
+    def test_prefix_reads_related_definitions_once_and_keeps_scope_boundaries(self):
+        Path('more.py').write_text(
+            'class Other:\n'
+            '    def read_next(self):\n'
+            '        def inner(): pass\n'
+            'def test_read_again(): pass\n'
+            'read_later()\nunread_later()\n')
+        paths = ['app.py', 'test_app.py', 'more.py']
+        row = self.invoke('529', '-r0', 'Client.read,read*,test_read*', *paths)
+        self.assertEqual([r['name'] for r in row['definitions']],
+                         ['Client.read', 'reader', 'test_read', 'Other.read_next', 'test_read_again'])
+        one = self.invoke('529', 'Other.re*,missing*', *paths, status=1)
+        self.assertEqual([r['name'] for r in one['definitions']], ['Other.read_next'])
+        self.assertEqual(one['missing'], ['missing*'])
+        self.assertEqual([r['line'] for r in one['references'] if r['path'] == 'more.py'], [5])
+        for bad in ('*', 'Client.*', 'r*d', 'read**'):
+            self.invoke('29', bad, 'app.py', status=2)
+        self.invoke('29', '-d', 'read*', 'app.py', 'more.py', status=2)
+
     def test_all_references_language_boundaries_and_fast_cli(self):
         Path('use.py').write_text('pattern = r"read$"\n' + 'read()\n' * 11)
         args = ['read', 'app.py', 'use.py']
