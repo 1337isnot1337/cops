@@ -39,6 +39,15 @@ Claude Code worked through [five requests about shortest paths](benchmarks/claud
 
 With compact pytest alone, total tokens fell **16.2%** and the estimated cost fell **4.1%**. One pair cost more.
 
+<details>
+<summary>Eight Claude Code sessions on python-dotenv</summary>
+
+With compact pytest and helper instructions, Claude used **22.0% fewer tokens** than stock, or **3.2% fewer excluding cache reads**. Its cost estimate fell **6.8%**. None of the four sessions with shortcuts available used one.
+
+All eight submissions passed 152 upstream tests and missed the same independent check. [The two rounds went in opposite directions](benchmarks/claude-dotenv/README.md#why-the-order-matters). Stock ran pytest 12 times in one session. In the other, its only run collected zero tests.
+
+</details>
+
 ## 3.9% fewer tokens across 24 Codex sessions, 3.5% fewer excluding cache hits
 
 We gave Codex [five linked requests](benchmarks/maintenance/profile.md) on each of six Python and C++ projects. On fmt, it built a file size formatter, then added transfer rates and rounding. It chose what to read, edited files and ran tests. We ran each sequence twice per setup and reversed the order in round two. The cops sessions used a four-line rule saved in the agent’s profile, compact search and the pytest reporter.
