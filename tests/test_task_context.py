@@ -679,6 +679,82 @@ class BriefTests(unittest.TestCase):
         self.assertIn('return "implementation"', pinned)
         self.assertIn('# extra', pinned)
 
+    def test_excerpt_selects_module_assignments_in_source_order(self):
+        name = 'src/project/foo.py'
+        body = ('LIMIT: int = (\n    34\n)\n'
+                'def unrelated():\n    LOCAL=9\n    return "MISSING=1"\n'
+                'class Config:\n    LIMIT = 88\n'
+                'def read(): return LIMIT\nLIMIT = 45\n')
+        (self.root / name).write_bytes(body.replace('\n', '\r\n').encode())
+        self.cmd('git', 'add', name)
+        (self.root / name).write_text('LIMIT = "unstaged"\n')
+        args = (sys.executable, ROOT / 'cops.py', '52', '-x', '--excerpt', name)
+        out = self.cmd(*args, 'LIMIT=', '--excerpt', name, 'read')
+        self.assertIn('LIMIT= L1-3\nLIMIT: int = (\n    34\n)', out)
+        self.assertIn('read L9-9\ndef read(): return LIMIT\nLIMIT= L10-10\nLIMIT = 45', out)
+        for omitted in ('unstaged', 'unrelated', '88'):
+            self.assertNotIn(omitted, out)
+        for other in ('LOCAL=', 'MISSING=', 'limit=', 'Config.LIMIT=', 'LIMIT=='):
+            self.assertEqual(self.cmd(*args, 'LIMIT=', '--excerpt', name, other, status=2), '')
+        self.assertEqual(self.cmd(*args, 'LIMIT=', '-c8', status=2), '')
+
+    def test_export_task_uses_indexed_package_and_requested_imports(self):
+        source = self.root / 'src/project'
+        (source / '__init__.py').write_bytes(
+            b'from .reader import read\nfrom .old import decode\n__all__ = ["read", "decode"]\n')
+        (source / 'reader.py').write_bytes(b'def read(): return "requested source"\n')
+        (source / 'old.py').write_bytes(b'from .parser import load\ndef decode(): return load()\n')
+        (source / 'parser.py').write_bytes(b'def load(): return "parser internals"\n')
+        (source / 'cli.py').write_bytes(b'from .old import decode\nprint(decode())\n')
+        (self.root / 'tests/conftest.py').write_bytes(b'FIXTURE = 1\n')
+        self.cmd('git', 'add', 'src/project', 'tests/conftest.py')
+        (source / '__init__.py').write_text('private edit')
+        task = 'Add src/project/new.py to project.__all__, mirror project.read and update the CLI.'
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr', task)
+        out = self.cmd(*args)
+        for wanted in ('__all__ = ["read", "decode"]', 'requested source', 'print(decode())', 'FIXTURE'):
+            self.assertIn(wanted, out)
+        for omitted in ('private edit', 'def decode()', 'parser internals'):
+            self.assertNotIn(omitted, out)
+        self.assertIn('def decode()', self.cmd(*args, '--include', 'src/project/old.py'))
+
+    def test_export_list_survives_a_large_package_and_a_tight_budget(self):
+        name = 'src/project/__init__.py'
+        (self.root / name).write_bytes(
+            b'def unrelated(): pass\n' + b'# details\n' * 1800 + b'__all__ = [\n    "run",\n]\n')
+        self.cmd('git', 'add', name)
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr', 'Add exports to project in __all__')
+        prompt = self.cmd(*args, '-c80')
+        self.assertIn('__all__= L1802-1804\n__all__ = [\n    "run",\n]', prompt)
+        self.assertNotIn('unrelated', prompt)
+        self.assertNotIn('__all__ = [', self.cmd(*args, '-c20'))
+        self.assertIn('# details', self.cmd(*args, '--include', name, '-c20000'))
+
+    def test_filename_does_not_request_constructors_or_extension_matches(self):
+        name = 'src/project/__init__.py'
+        (self.root / name).write_bytes(
+            b'__all__ = ["Client"]\nclass Client:\n    def __init__(self):\n        pass\n'
+            + b'        # details\n' * 1100)
+        (self.root / 'py_unrelated.py').write_bytes(b'unrelated = 42\n')
+        self.cmd('git', 'add', name, 'py_unrelated.py')
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr', '-c100')
+        for path in (name, name.replace('/', '\\')):
+            prompt = self.cmd(*args, 'Edit __all__ in ' + path)
+            self.assertIn('__all__ = ["Client"]', prompt)
+            self.assertNotIn('py_unrelated', prompt)
+            self.assertNotIn('def __init__', prompt)
+
+    def test_nested_package_export_precedes_the_parent_package(self):
+        parent = self.root / 'src/project'
+        (parent / '__init__.py').write_text('__all__ = ["unused_parent_export"]\n')
+        (parent / 'io').mkdir()
+        name = 'src/project/io/__init__.py'
+        (self.root / name).write_text('__all__ = ["chosen"]\n')
+        self.cmd('git', 'add', 'src/project')
+        out = self.cmd(sys.executable, ROOT / 'cops.py', '52', '-xr', '-c40', 'Edit __all__ in ' + name)
+        self.assertIn('__all__ = ["chosen"]', out)
+        self.assertNotIn('unused_parent_export', out)
+
     def test_excerpt_prefers_named_declarations_and_keeps_decorators(self):
         name = 'src/project/stream.py'
         source = ('class Writer:\n'

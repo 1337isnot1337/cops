@@ -100,8 +100,8 @@ def python_text(data, path=None):
     return data.decode(encoding).replace('\r\n', '\n').replace('\r', '\n')
 
 
-def module_bindings(tree, offset=0):
-    """Only simple module assignments. Keep the location, never the value AST."""
+def module_assignments(tree):
+    """Yield simple module assignments without changing a shared syntax tree."""
     import ast
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
@@ -111,8 +111,14 @@ def module_bindings(tree, offset=0):
         else:
             continue
         if isinstance(target, ast.Name):
-            node.value = None
-            yield target.id, offset + node.lineno, offset + node.end_lineno, node
+            yield target.id, node
+
+
+def module_bindings(tree, offset=0):
+    """Keep the location, never the value AST."""
+    for name, node in module_assignments(tree):
+        node.value = None
+        yield name, offset + node.lineno, offset + node.end_lineno, node
 
 
 def section_spans(path, lines, keep, bindings=False):

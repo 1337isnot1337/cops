@@ -74,6 +74,21 @@ In the same three checkouts as the prefix replay, 141 Python files had a direct 
 - In 52 files with both, `29 -r0 -p1 NAME=,FUNCTION FILE` cost 13,755 o200k_base tokens in total. Separate reads with `114 -C0 FILE:LINES` and `29 -r0 -n1 FUNCTION FILE` cost 14,321. Combining the reads saved tokens in all 52.
 - In the other 89 files we read only the assignment. Asking by name cost 2,830 tokens against 2,812 with known lines. There were 74 ties and 15 increases.
 
+## Package exports in the Git index
+
+We replayed the [public task description](https://github.com/1337isnot1337/cops/issues/16) on a clean [python-dotenv 1.0.1 checkout](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594). We passed the text under the task heading to `52 -xr -`. The reply went from 2,880 to 1,960 o200k_base tokens at the default 18,000-character budget. It kept the package initializer, CLI, test fixtures and setup configuration. It dropped the parser internals. These counts cover the context reply alone. We did not rerun the four agents or the hidden tests.
+
+We also tested `52 -xr "Edit __all__ in $file"` in [CPython](https://github.com/python/cpython/tree/ebf955df7a89ed0c7968f79faec1de49f61ed7cb). The sample included all 29 paths returned by `git grep --cached -l '^__all__ *=' -- 'Lib/*/__init__.py'` after excluding paths containing `/test`. We used these cases to tune selection. A hit required the whole assignment in the requested file. Token counts include every reply, even misses.
+
+| Source budget | Hits on [76aeace](https://github.com/1337isnot1337/cops/tree/76aeaceac19925745daceb877890ce050c0d8c5e) | Hits now | Prior tokens | Tokens now |
+| --- | ---: | ---: | ---: | ---: |
+| `-c1000` | 5 | 29 | 11,018 | 6,900 |
+| Default | 17 | 29 | 97,561 | 25,567 |
+
+For the assignments alone, `52 -x --excerpt "$file" __all__=` returned all 29 with 2,638 tokens total. We checked the selected lines and labels against the source ranges from Python's AST.
+
+After tuning, we ran the same default-budget request on 23 other modules. We used the same search with `Lib/*.py`, excluded paths containing `/test` or ending in `/__init__.py`, and took every tenth file in Git order starting with the first. Hits rose from 8 to 23 and total reply tokens fell from 95,270 to 24,762. The explicit assignment query returned all 23 in 1,915 tokens.
+
 ## When to ask for more
 
 **Changes to a function.** The replay applies the reported hunks to the old lines and checks the new definition. File-wide `git diff -U0` and `51 -U0` also show other changes. They cost 2,552 and 2,512 o200k_base tokens across these four files. On a control with one isolated edit, `29 -Gd` cost 165 tokens and `51 -U0` cost 174. Use the file review to catch unrelated edits.

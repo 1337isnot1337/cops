@@ -19,7 +19,7 @@ def add_task_brief(sub):
     p.add_argument('--include', metavar='PATH', action='append', default=[],
                    help='prioritize an exact indexed path, keeping its text whole (repeatable)')
     p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
-                   help='with --prompt, --summary or -x, select lines (1-4,9), Python names or terms (repeatable)')
+                   help='with --prompt, --summary or -x, select lines (1-4,9), Python names, NAME= or terms (repeatable)')
     p.add_argument('-r', '--related', action='store_true',
                    help='with --prompt, --summary or -x, follow imports and search indexed code for names or task words')
     mode = p.add_mutually_exclusive_group()
@@ -79,20 +79,30 @@ def definition_spans(path, body, lines, terms, inferred, parse):
     import ast
     import re
     from cops import CopsError
+    from cops_symbol import definition_nodes, module_assignments
     try:
-        nodes = python_definitions(body, parse)
+        tree = parse(body)
+        nodes = list(definition_nodes(tree))
     except (SyntaxError, ValueError, RecursionError, OverflowError):
         if inferred:
             return []
         raise CopsError(f'cannot parse indexed Python file {path!r}') from None
+    bindings = {term for term in terms if term.endswith('=')}
     if inferred:
         terms = {node.name for _, node in nodes if node.name.casefold() in terms}
-        if not terms:
-            return []
+    else:
+        terms = terms - bindings
+    if not terms and not bindings:
+        return []
     exact = terms.intersection(key for name, node in nodes for key in (name, node.name))
     words = {term: re.compile(r'\b' + re.escape(term) + r'\b') for term in terms - exact}
     found = set()
     parts = []
+    if bindings:
+        for key, node in module_assignments(tree):
+            if key + '=' in bindings:
+                found.add(key + '=')
+                parts.append((node.lineno, node.end_lineno, key + '='))
     for name, node in nodes:
         hits = exact.intersection((name, node.name))
         if not hits and (not words or isinstance(node, ast.ClassDef)):
@@ -105,10 +115,10 @@ def definition_spans(path, body, lines, terms, inferred, parse):
         if hits:
             found.update(hits)
             parts.append((start, end, name))
-    if found != terms:
-        missing = ', '.join(sorted(terms - found))
+    if not inferred and (absent := (terms | bindings) - found):
+        missing = ', '.join(sorted(absent))
         raise CopsError(f'no matching Python definitions in {path!r} for {missing}')
-    return parts
+    return sorted(parts)
 
 
 def source_lines(body):
@@ -342,7 +352,8 @@ def related_files(selected, blobs, keywords, limit, blob_limit, parse):
     if not sources:
         return selected
     hints = {'tests/conftest.py': (2, 0), 'pyproject.toml': (2, 0), 'setup.cfg': (2, 0)}
-    if not any(row[1] <= 0 and row[-2].endswith(('.rst', '.md')) for row in selected):
+    exports = '__all__' in keywords
+    if not exports and not any(row[1] <= 0 and row[-2].endswith(('.rst', '.md')) for row in selected):
         hints.update({'docs/index.rst': (3, -4), 'docs/index.md': (3, -4),
                       'README.md': (5, 0), 'README.rst': (5, 0)})
     seen = set()
@@ -358,11 +369,17 @@ def related_files(selected, blobs, keywords, limit, blob_limit, parse):
                 for stem, name, _, _ in local_imports(path, tree):
                     modules[stem] = name.casefold() in keywords or modules.get(stem, False)
                 for stem, named in modules.items():
+                    # A request to edit __all__ can name only the new API.
+                    # Existing re-exports do not make their internals relevant.
+                    if exports and not named and path.endswith('/__init__.py'):
+                        continue
                     # Count each distinct importer once. A shared dependency
                     # outranks a name mentioned by only one module.
                     imports[stem] += 3 if named else 2
         wanted = hints.copy() if depth == 1 else {}
         for stem, votes in imports.most_common(2 * limit):
+            if exports and votes <= 2:
+                continue
             priority = 3 if votes > 2 else 5 + depth
             for target in (stem + '.py', stem + '/__init__.py'):
                 wanted[target] = (priority, -votes)
@@ -566,8 +583,9 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     selectors = {}
     for path, term in excerpt:
         path = PurePath(path).as_posix()
+        binding = term.endswith('=') and term[:-1].isidentifier()
         if path in pinned or not term or (term[0].isidentifier() and (
-                not path.endswith('.py') or not all(p.isidentifier() for p in term.split('.')))):
+                not path.endswith('.py') or not (binding or all(p.isidentifier() for p in term.split('.'))))):
             raise CopsError('--excerpt needs a separate path and a line selection or Python name')
         selectors.setdefault(path, set()).add(term)
     pinned.update(selectors)
@@ -583,12 +601,23 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     # directory alone must not pull every child into the brief.
     names = set()
     modules = set()
+    qualified = set()
+    declarations = set()
+    kinds = LANGUAGES.keys() | {'md', 'rst'}
     for ref in re.findall(r'[\w-]+(?:[./\\][\w-]+)*', hints.casefold()):
         parts = re.split(r'[./\\]', ref)
-        names.update(part for part in parts if len(part) >= 3)
         modules.update(zip(parts, parts[1:]))
-    kinds = LANGUAGES.keys() | {'md', 'rst'}
-    qualified = {right for _, right in modules}
+        # A file hints at its stem and immediate package. In pkg/__init__.py,
+        # "py" is not a keyword and "__init__" does not ask for constructors.
+        if related and len(parts) > 1 and parts[-1] in kinds:
+            parts = parts[-3:-1]
+            if len(parts) == 2 and parts[-1] == '__init__':
+                parts.pop()
+            qualified.add(parts[-1])  # Even short module names such as io.
+        elif related and '/' not in ref and '\\' not in ref:
+            declarations.update(parts[1:])
+        names.update(part for part in parts if len(part) >= 3)
+        qualified.update(parts[1:])
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
     keywords = names | qualified
 
@@ -726,6 +755,8 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         paths = [row[-2] for row in selected]
     else:
         parse = parse_python
+    if related and '__all__' in keywords:
+        declarations.add('__all__=')
     for vendor, score, test, _, path, oid in selected:
         if related and (vendor or test or score > 3):
             continue
@@ -761,9 +792,9 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                 files.append(dict(path=path, text=section, partial=label))
                 left -= len(section)
         elif shorten and path.casefold().endswith('.py') and len(body) > min(left, python_limit):
-            if related and not test and qualified:
+            if related and not test and declarations:
                 matches = set()
-                section, label = indexed_excerpt(path, body, qualified, inferred=matches, parse=parse)
+                section, label = indexed_excerpt(path, body, declarations, inferred=matches, parse=parse)
                 if section and len(section) <= left:
                     inferred[path] = matches
                     files.append(dict(path=path, text=section, partial=label))
@@ -785,7 +816,8 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
 
     if pinned and chars and not pinned.issubset(item['path'] for item in files):
         raise CopsError('requested paths must be UTF-8 text files within the size and character limits')
-    if inferred and not pinned:
+    # Do not replace a requested export list with just the re-export imports.
+    if inferred and not pinned and '__all__' not in keywords:
         data = {path: blobs[oid] for *_, path, oid in selected if oid in blobs}
         files = scope_imports(files, data, dependencies, inferred, parse)
     # Resolve dependencies before shrinking whole modules. Existing excerpts may
@@ -795,7 +827,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
             path, body = item['path'], item['text']
             if 'partial' in item or not path.endswith('.py') or len(body) <= 6000:
                 continue
-            section, label = indexed_excerpt(path, body, qualified, inferred=set(), parse=parse)
+            section, label = indexed_excerpt(path, body, declarations, inferred=set(), parse=parse)
             if not section and path in dependencies:
                 section, label = python_outline(body, 900, parse), 'Python outline'
             if section and len(section) < len(body) and len(section.encode()) < len(body.encode()):
