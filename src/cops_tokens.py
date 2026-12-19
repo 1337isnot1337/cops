@@ -731,6 +731,8 @@ def details(*rows):
         line += f" {counts('late_commands')} late completions"
     if any(row.get('unfinished_commands') for row in rows):
         line += f" {counts('unfinished_commands')} commands without completion"
+    if any(row.get('permission_denials') for row in rows):
+        line += f" {counts('permission_denials')} denied"
     if any('num_turns' in row for row in rows):
         line += f" {counts('num_turns')} turns {counts('reported_cost_usd', '.10g')} USD"
     return line

@@ -387,11 +387,16 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(row['permission_denials'], 3)
         self.assertEqual(row['denied_tool_counts'], {'Bash': 2, 'other': 1})
         self.assertEqual((row['tool_calls'], row['result_only_runs']), (0, 2))
+        self.assertIn('3 denied', self.invoke('56', '-d', 'a', '-', data=events(second))[1])
+        del second['permission_denials']
+        self.assertIn('2→n/a denied', self.invoke('56', '-d', 'a', '::', '-', data=events(second))[2])
         second['permission_denials'] = []
         row = json.loads(self.invoke('556', '-d', 'a', '::', '-', data=events(second))[0])
         self.assertEqual(row['before']['permission_denials'], 2)
         self.assertEqual(row['after']['permission_denials'], 0)
         self.assertEqual(row['after']['denied_tool_counts'], {})
+        self.assertIn('2→0 denied', self.invoke('56', '-d', 'a', '::', '-', data=events(second))[2])
+        self.assertNotIn('denied', self.invoke('56', '-d', '-', data=events(second))[1])
         for incomplete in ({}, {'permission_denials': [False]}, {'permission_denials': 'private'}):
             data = events(first, dict(claude_result('c', 22, .05), **incomplete))
             row = json.loads(self.invoke('556', '-d', '-', data=data)[0])

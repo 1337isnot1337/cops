@@ -265,6 +265,8 @@ For a long session, use streaming output. The 32 MiB record limit applies to a w
 
 For Claude CLI results, `-d` includes the number of turns and the CLI’s estimated USD cost. `556 -d` calls these fields `num_turns` and `reported_cost_usd`. A resumed run can include earlier charges in `total_cost_usd`. COPS adds each result’s per-model costs only when the input, cache and output counts match that result. Otherwise it shows `n/a` (`null` in JSON).
 
+For Claude Code, `56 -d` shows permission denials when either side reports a positive count. For example, `2→0 denied` means the first run reported two denials and the second reported none. A missing or malformed list gives `n/a` for that side.
+
 In `556 -d`, `permission_denials` counts entries in the permission lists that Claude Code reports. `denied_tool_counts` groups them by built-in tool and labels custom tools `other`. A denied call can already appear in `tool_calls`, so don’t add the counts together. If any CLI result lacks a usable list, both fields are `null`. An empty list counts as zero.
 
 Use `56 --usd` for the Claude CLI estimate alone. Every result must include model costs whose input, cache and output counts agree with usage. Missing or inconsistent estimates stop the check. You can add `-d` to see the token and call counts alongside the estimate. Choose either `--usd` or `-w`. In JSON, `saved_percent.reported_cost_usd` gives the percentage saved. The percentage needs both estimates and a positive baseline. The estimates may differ from your bill. [Replay a case where fewer tokens cost more](../benchmarks/claude-networkx/README.md#when-fewer-tokens-cost-more).
