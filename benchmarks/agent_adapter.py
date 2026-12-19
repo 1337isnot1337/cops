@@ -69,8 +69,9 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
     # A cold pytest comparison keeps the ordinary shell and its tool schemas in
     # both arms. An observation-only plugin records completed tests in /tmp.
     pytest_env = {}
-    if context and context.get("kind") == "pytest-output":
-        if arm != "control":
+    maintenance = context and context.get("kind") == "maintenance"
+    if context and (context.get("kind") == "pytest-output" or maintenance):
+        if not maintenance and arm != "control":
             raise ValueError("pytest output trials require the ordinary shell")
         site = subprocess.check_output(
             ["/usr/bin/python3", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
@@ -78,12 +79,26 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
         ).strip()
         overlay = str(Path(context["overlay"]).resolve(strict=True))
         receipts = str(Path(context["receipts"]).resolve(strict=True))
-        args.extend(["--bind", receipts, "/tmp/.run-receipts",
-                     "--overlay-src", site, "--overlay-src", overlay, "--ro-overlay", site])
+        args.extend(["--bind", receipts, "/tmp/.run-receipts"])
+        if maintenance:
+            # Keep the observer importable even for PYTHONPATH=src and on hosts without overlayfs.
+            user_site = subprocess.check_output(
+                ["/usr/bin/python3", "-m", "site", "--user-site"], env={"HOME": "/bench-home"},
+                text=True,
+            ).strip()
+            args.extend(["--ro-bind", overlay, user_site])
+        else:
+            args.extend(["--overlay-src", site, "--overlay-src", overlay, "--ro-overlay", site])
         if context.get("writable_doc_cache"):
             # Every arm has a new private tmpfs. Keep HOME and host caches outside the workspace.
             pytest_env["XDG_CACHE_HOME"] = "/tmp/bench-cache"
-        if context.get("installed_pytest_entrypoint"):
+        if maintenance:
+            pytest_env.update(PYTHONPATH="/work/src", PYTEST_PLUGINS="_run_observer",
+                              PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1",
+                              USER="bench", XDG_CACHE_HOME="/tmp/cache", XDG_STATE_HOME="/tmp/state")
+            if arm == "treatment":
+                pytest_env.update(COPS_PYTEST="1", PYTEST_PLUGINS="_run_observer,cops_pytest_optin")
+        elif context.get("installed_pytest_entrypoint"):
             pytest_env["PYTEST_PLUGINS"] = "_run_observer"
             pytest_env["PYTHONPATH"] = "/work/src"
             if context["enabled"]:
@@ -173,6 +188,9 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
         report = subprocess.check_output([str(engine), "--native-ids"], env=clean_env, text=True)
         native = {int(n) for n in report.split()}
         args.extend(["--dir", "/opt/cops-bin"])
+        if maintenance:
+            args.extend(["--ro-bind", str(source / "build/cops-context"), "/opt/cops-bin/g",
+                         "--symlink", "/opt/cops/meter", "/bench-bin/g"])
         for alias in ["c", "cops", *ids, *(str(500 + int(i)) for i in ids)]:
             use_native = alias in {"c", "cops"} or int(alias) % 500 in native
             target = "/opt/cops/build/cops" if use_native else "/opt/cops/cops.py"
@@ -192,7 +210,7 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
 def _shell_env(env):
     shell_env = {key: env[key] for key in ("HOME", "SHELL", "PATH", "TERM", "LANG")}
     for key in ("PYTEST_PLUGINS", "COPS_READ_SESSION", "PYTHONPATH", "COPS_PYTEST", "XDG_CACHE_HOME",
-                "USER", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "PYTHONDONTWRITEBYTECODE"):
+                 "USER", "XDG_STATE_HOME", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "PYTHONDONTWRITEBYTECODE"):
         if key in env:
             shell_env[key] = env[key]
     if "COPS_MAIL_URL" in env:

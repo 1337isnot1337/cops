@@ -28,3 +28,59 @@ We plan to run four sessions per project, 120 requests in total. A line containi
 We count total tokens, tokens excluding cache hits, output tokens, tool calls and elapsed time. We also track shortcut use and whether the pytest reporter shortened output. The [cache price calculation](../workloads.md#cache-read-break-even) shows how to compare different input and output prices.
 
 The sessions are in progress. We’ll report both rounds for every project, including failed checks and increases in token use.
+
+## Check the source and run the tests
+
+[The grader](grade.py) mounts only the finished source directories over a clean release in a new offline sandbox. It runs the original tests and independent checks separately after the fifth request. This catches changes to behavior even when the agent’s own tests pass. It doesn’t assess the prose in documentation or prove that a patch is ready to merge.
+
+| Project | Original tests | Independent checks |
+| --- | --- | --- |
+| python-dotenv | Full suite | [Conversion, errors, precedence and redaction](dotenv_check.py) |
+| Click | Full suite | [Registration, help, completion and invocation](click_check.py) |
+| Packaging | Full suite | [Ranking, deployment policy and CLI](packaging_check.py) |
+| wheel | `test_wheelfile.py` and `test_metadata.py` | [Inventory, verification and CI output](wheel_check.py) |
+| fmt | `format-test` | [C++17 linked and C++20 header-only consumers](fmt_check.py) |
+| yaml-cpp | `yaml-cpp-tests` | [C++17 and C++20 consumers](yaml_check.py) |
+
+## Repeat a live session
+
+This uses an authenticated Codex CLI and consumes model quota. Keep the output directory private. The raw event stream can include source, commands, model text and account information.
+
+We used Python 3.14.10, pytest 9.2.0, GCC 16.2.1, CMake 4.5.2 and bubblewrap 0.13.1. Python dependencies come from the system interpreter plus one small directory per project. Install `sh==2.2.2` under `$COPS_BENCH_DEPS/dotenv`, `pytest==8.4.2` under `$COPS_BENCH_DEPS/click` and `pretend==1.0.9` under `$COPS_BENCH_DEPS/packaging` with `python3 -m pip install --no-deps --target DIRECTORY PACKAGE`. Click 8.2.1 treats a pytest 9 deprecation warning as a collection error. The python-dotenv tests use Click 8.5.1 from the system environment.
+
+Keep a clone of each upstream repository at `$CASES/PROJECT`, where PROJECT is a key from [plan.json](plan.json). The clone needs the pinned commit. The [runner](run.py) checks out its tree in a fresh Git repository without the original history or remote.
+
+Use the standalone Linux Codex executable at `$COPS_BENCH_CODEX`, the existing local account at `$CODEX_HOME`, and a private directory at `$TRIAL` outside the repository. Build the pinned source with the benchmark scripts from this revision. From the repository root in Bash, run
+
+```bash
+set -eu
+umask 077
+export COPS_BENCH_SOURCE="$TRIAL/source"
+git worktree add --detach "$COPS_BENCH_SOURCE" 750fa62d3ff1eb6037b5d9352a786828f46c29d8
+git archive HEAD benchmarks/maintenance benchmarks/agent_adapter.py | tar -x -C "$COPS_BENCH_SOURCE"
+cd "$COPS_BENCH_SOURCE"
+make -s all build/cops-context
+cd benchmarks/maintenance
+project=dotenv
+for n in 1 2 3 4; do
+    python3 run.py "$project" "$n" --cases "$CASES" --output "$TRIAL/runs"
+    python3 grade.py "$project" --cases "$CASES" --private "$TRIAL/runs/$project/$n"
+done
+```
+
+Each session gets a new directory. The runner refuses to overwrite one or change the recorded inputs between repetitions. Inspect any failed or interrupted run before proceeding. A failed independent check stays in the totals. An incomplete session blocks the complete comparison.
+
+## Replay the counts
+
+[The audit](audit.py) checks each turn against Codex’s individual usage increments. [The report](report.py) rejects missing or duplicate sessions and changes in arm order. To compare one completed project from the loop above, run
+
+```bash
+python3 audit.py "$TRIAL/runs/$project/"{1,2,3,4} > "$TRIAL/rows.jsonl"
+python3 report.py --project "$project" "$TRIAL/rows.jsonl"
+for arm in stock cops; do
+    python3 report.py --project "$project" --replay "$arm" "$TRIAL/rows.jsonl" > "$TRIAL/$arm.jsonl"
+done
+python3 ../../cops.py 56 -d -w.025,5 "$TRIAL/stock.jsonl" :: "$TRIAL/cops.jsonl"
+```
+
+Each replay contains a single aggregate turn per session and anonymous tool items. It excludes the original commands, arguments, responses and identifiers. The report lists stock, cops and percentage change for each measure. `weighted1` and `weighted2` use integer units. Plain input costs 40, output costs 200 and a cache hit costs 1 or 2. These are [example price ratios](../workloads.md#cache-read-break-even).

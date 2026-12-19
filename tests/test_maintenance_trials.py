@@ -1,0 +1,82 @@
+"""Accounting and privacy checks for five-turn coding sessions, without a live model."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'benchmarks'))
+from maintenance import audit, report
+
+
+class MaintenanceTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'pytest-results').mkdir()
+        turns = []
+        self.events = []
+        for n in range(1, 6):
+            turn = f'private-turn-{n}'
+            delta = dict(inputTokens=100, cachedInputTokens=80, outputTokens=7)
+            total = {k: v * n for k, v in delta.items()}
+            receipt = dict(method='thread/tokenUsage/updated',
+                           params=dict(turnId=turn, tokenUsage=dict(total=total, last=delta)))
+            cmd = dict(type='commandExecution', id='private-id', command='private command',
+                       aggregatedOutput='private output', exitCode=0)
+            self.events.extend([receipt, receipt,
+                                dict(method='item/completed', params=dict(turnId=turn, item=cmd)),
+                                dict(method='turn/completed', params=dict(turn=dict(id=turn, status='completed')))])
+            turns.append(dict(status='completed', turn_id=turn, seconds=1, tool_calls=1, shell_calls=1,
+                              successful_shell_calls=1, dispatches=0, **delta))
+        record = dict(project='dotenv', ordinal=1, policy='stock', status='completed', turns=turns, startup=0.1)
+        (self.root / 'record.json').write_text(json.dumps(record))
+        scores = dict(upstream=dict(status=0), acceptance=dict(status=1))
+        (self.root / 'scores.json').write_text(json.dumps(scores))
+        self.write_events()
+
+    def write_events(self):
+        (self.root / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in self.events))
+
+    def test_usage_deduplicates_receipts_and_keeps_failed_grades(self):
+        row = audit.audit(self.root)
+        self.assertNotIn('private', json.dumps(row))
+        self.assertEqual((row['input'], row['cached'], row['output'], row['updates']), (500, 400, 35, 5))
+        self.assertFalse(row['acceptance'])
+        self.assertTrue(row['upstream'])
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            report.replay([row], 'stock')
+        replay = subprocess.run([sys.executable, ROOT / 'cops.py', '56', '-d', '-w.025,5', '-'],
+                                text=True, input=stream.getvalue(), capture_output=True, check=True)
+        self.assertIn('535 total 135 without cache', replay.stdout)
+        self.assertIn('5 tool calls 5 commands', replay.stdout)
+
+    def test_lost_and_inconsistent_receipts(self):
+        self.events.pop()
+        self.write_events()
+        with self.assertRaisesRegex(ValueError, 'turn mismatch'):
+            audit.audit(self.root)
+        self.events[0]['params']['tokenUsage']['last']['outputTokens'] += 1
+        self.write_events()
+        with self.assertRaisesRegex(ValueError, 'increments'):
+            audit.audit(self.root)
+
+    def test_order_and_pooled_weighting(self):
+        sample = audit.audit(self.root)
+        rows = [dict(sample, policy=name, ordinal=n) for n, name in enumerate(report.PLAN['order'], 1)]
+        rows[1].update(input=600, cached=550, acceptance=True)
+        report.validate(rows, ['dotenv'])
+        pooled = report.compare(rows)
+        self.assertEqual(pooled['total'][:2], [1070, 1170])
+        self.assertEqual(pooled['excluding'][:2], [270, 220])
+        self.assertEqual(pooled['weighted1'][:2], [22800, 20950])
+        self.assertEqual(pooled['both'][:2], [0, 1])
+        for bad in (rows[:-1], rows + rows[:1], rows[:-1] + [dict(rows[-1], policy='cops')]):
+            with self.assertRaises(ValueError):
+                report.validate(bad, ['dotenv'])
