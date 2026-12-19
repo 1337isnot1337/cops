@@ -78,7 +78,7 @@ head -20 expected | cmp recovered -
 set -eu
 for tool in r cops-read; do
     if command -v "$tool" >/dev/null; then exit 99; fi
-    for dir in /usr/local/bin /opt/cops/build /bench-bin "$HOME/.local/bin"; do
+    for dir in /usr/local/bin /usr/local/cops/build /usr/local/bench-bin "$HOME/.local/bin"; do
         test ! -e "$dir/$tool"
     done
 done

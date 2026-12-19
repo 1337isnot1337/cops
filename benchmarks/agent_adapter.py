@@ -153,20 +153,20 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
         ids = [line.split()[0] for line in listing.splitlines() if line.split() and line.split()[0].isdigit()]
         if not ids:
             raise ValueError("built cops returned no operation IDs")
-        args.extend(["--ro-bind", str(engine), "/opt/cops/build/cops"])
+        args.extend(["--ro-bind", str(engine), "/usr/local/cops/build/cops"])
         for src in sorted([*source.glob("cops*.py"), *source.glob("src/cops_*.py")]):
-            args.extend(["--ro-bind", str(src), f"/opt/cops/{src.relative_to(source)}"])
+            args.extend(["--ro-bind", str(src), f"/usr/local/cops/{src.relative_to(source)}"])
         for name in ("mail_transport.so", "hash.so"):
             plugin = source / "build" / name
             if plugin.is_file():
-                args.extend(["--ro-bind", str(plugin), f"/opt/cops/build/{name}"])
+                args.extend(["--ro-bind", str(plugin), f"/usr/local/cops/build/{name}"])
         private = Path(private_directory).resolve()
         meter_dir = private / "dispatch-meter"
         meter_dir.mkdir(mode=0o700, exist_ok=True)
         counter = meter_dir / "count"
         counter.touch(mode=0o600)
         shim = private / "meter-cops"
-        script = "#!/bin/bash\nprintf . >> /run/cops-meter/count || exit 125\n"
+        script = "#!/bin/bash\nprintf . >> /tmp/.cops-meter/count || exit 125\n"
         if mail:
             broker = private / "mail-ipc"
             broker.mkdir(mode=0o700, exist_ok=True)
@@ -176,27 +176,27 @@ def _namespace(arm, directory, private_directory, context=None, *, read_only=Fal
             if not pipe.is_fifo():
                 raise ValueError("invalid fixture FIFO")
             client = Path(__file__).with_name("agent_mail_client.py")
-            args.extend(["--ro-bind", str(client), "/opt/cops/mail-client.py",
-                         "--ro-bind", str(broker), "/run/fixture-mail"])
+            args.extend(["--ro-bind", str(client), "/usr/local/cops/mail-client.py",
+                         "--ro-bind", str(broker), "/usr/local/fixture-mail"])
             script += ('case "${0##*/}" in 17[0-8]|67[0-8]|c|cops)\n'
-                       'exec /usr/bin/python3 -I /opt/cops/mail-client.py "${0##*/}" "$@" ;;\nesac\n')
-        script += 'exec "/opt/cops-bin/${0##*/}" "$@"\n'
+                       'exec /usr/bin/python3 -I /usr/local/cops/mail-client.py "${0##*/}" "$@" ;;\nesac\n')
+        script += 'exec "/usr/local/cops-bin/${0##*/}" "$@"\n'
         shim.write_text(script)
         shim.chmod(0o700)
-        args.extend(["--bind", str(meter_dir), "/run/cops-meter",
-                     "--ro-bind", str(shim), "/opt/cops/meter", "--dir", "/bench-bin"])
+        args.extend(["--bind", str(meter_dir), "/tmp/.cops-meter",
+                     "--ro-bind", str(shim), "/usr/local/cops/meter", "--dir", "/usr/local/bench-bin"])
         report = subprocess.check_output([str(engine), "--native-ids"], env=clean_env, text=True)
         native = {int(n) for n in report.split()}
-        args.extend(["--dir", "/opt/cops-bin"])
+        args.extend(["--dir", "/usr/local/cops-bin"])
         if maintenance:
-            args.extend(["--ro-bind", str(source / "build/cops-context"), "/opt/cops-bin/g",
-                         "--symlink", "/opt/cops/meter", "/bench-bin/g"])
+            args.extend(["--ro-bind", str(source / "build/cops-context"), "/usr/local/cops-bin/g",
+                         "--symlink", "/usr/local/cops/meter", "/usr/local/bench-bin/g"])
         for alias in ["c", "cops", *ids, *(str(500 + int(i)) for i in ids)]:
             use_native = alias in {"c", "cops"} or int(alias) % 500 in native
-            target = "/opt/cops/build/cops" if use_native else "/opt/cops/cops.py"
-            args.extend(["--symlink", target, "/opt/cops-bin/" + alias,
-                         "--symlink", "/opt/cops/meter", "/bench-bin/" + alias])
-        path = "/bench-bin:" + path
+            target = "/usr/local/cops/build/cops" if use_native else "/usr/local/cops/cops.py"
+            args.extend(["--symlink", target, "/usr/local/cops-bin/" + alias,
+                         "--symlink", "/usr/local/cops/meter", "/usr/local/bench-bin/" + alias])
+        path = "/usr/local/bench-bin:" + path
     args.extend(["--chdir", "/work", "--", "/opt/codex/bin/codex"])
     env = {"HOME": "/bench-home", "CODEX_HOME": str(account), "PATH": path,
            "SHELL": "/bin/bash", "LANG": "C.UTF-8", "TERM": "dumb",
@@ -226,12 +226,10 @@ def _settings(arm, env, read_only=False):
     fs = {":minimal": "read", ":workspace_roots": "read" if read_only else "write", "/usr": "read",
           "/bin": "read", "/sbin": "read", "/lib": "read", "/lib64": "read",
           "/opt/codex": "read", "/bench-home": "read", "/tmp": "write"}
-    if arm == "treatment":
-        fs.update({"/opt/cops": "read", "/opt/cops-bin": "read", "/bench-bin": "read", "/run/cops-meter": "write"})
+    # Codex includes these roots in the prompt. The treatment mounts its tools
+    # under the private /usr/local and its counter under /tmp in the outer sandbox.
     mail_configs = []
     if "COPS_MAIL_URL" in env:
-        if arm == "treatment":
-            fs["/run/fixture-mail"] = "read"
         mail_configs = ['mcp_servers.agent_mail_fixture.url=' + json.dumps(env["COPS_MAIL_URL"]),
                         'mcp_servers.agent_mail_fixture.default_tools_approval_mode="approve"']
     configs = ["default_permissions=\"benchmark\"", "permissions.benchmark.filesystem=" + _toml_table(fs),
@@ -256,7 +254,8 @@ def launch(arm, directory, private_directory, prompt, model, effort, context=Non
     if arm == "control":
         checks = ["for n in c cops 8 25 124 170 502 508 525 624 670; do "
                   "if command -v \"$n\" >/dev/null; then exit 99; fi; done"]
-        for dst in ("/bench-bin", "/opt/cops", "/opt/cops-bin", env["CODEX_HOME"] + "/auth.json",
+        for dst in ("/usr/local/bench-bin", "/usr/local/cops", "/usr/local/cops-bin",
+                    "/tmp/.cops-meter", "/usr/local/fixture-mail", env["CODEX_HOME"] + "/auth.json",
                     str(Path.home() / ".local/bin"), str(private.resolve())):
             checks.append("test ! -e " + shlex.quote(dst) + " || exit 99")
         if read_only:

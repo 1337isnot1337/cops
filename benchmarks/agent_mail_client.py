@@ -26,13 +26,13 @@ def main(alias, args):
         if as_json and numeric in IDS:
             numeric = str(int(numeric) % 500 + 500)
     if numeric not in IDS or "--help" in args or "-h" in args:
-        os.execv("/opt/cops-bin/" + alias, original)
+        os.execv("/usr/local/cops-bin/" + alias, original)
 
     tag = uuid4().hex
     envelope = json.dumps({"id": tag, "command": numeric, "args": args}).encode() + b"\n"
     if len(envelope) > 4096:
         sys.exit("fixture mail request exceeds 4096 bytes")
-    broker = Path("/run/fixture-mail")
+    broker = Path("/usr/local/fixture-mail")
     signal.alarm(15)
     # One <= PIPE_BUF write per request. A canceled or concurrent caller cannot
     # consume another command's reply or leave the broker waiting for a reader.

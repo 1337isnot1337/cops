@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -91,7 +92,7 @@ def check_arm(arm, root, server, read_only=False):
     commands = [e["item"] for e in events if e["type"] == "item.completed" and e["item"]["type"] == "command_execution"]
     expected = []
     if arm == "treatment":
-        expected = [f"/bench-bin/{a}" for a in ALIASES] * 2 + ["11"]
+        expected = [f"/usr/local/bench-bin/{a}" for a in ALIASES] * 2 + ["11"]
     expected.append("fixture-ok")
     if len(commands) != 1 or commands[0]["exit_code"] != 0 or commands[0]["aggregated_output"].splitlines() != expected:
         raise RuntimeError(f"{arm} command resolution failed: {commands}")
@@ -112,7 +113,14 @@ def check_arm(arm, root, server, read_only=False):
             schemas.extend(item["tools"])
     if not schemas:
         raise RuntimeError("fixture provider received no tool schemas")
-    return schemas
+    # Item IDs are fresh on every launch. Compare the text the model actually receives.
+    messages = [(item.get("role"), item.get("content")) for item in payload.get("input", [])
+                if item.get("type") == "message"]
+    # Each Codex invocation creates a new six-character suffix for its
+    # arg0 shim. Preserve the rest of that path and every permission entry.
+    text = re.sub(r"(/tmp/arg0-linux/codex-arg0)[A-Za-z0-9]{6}(?=</path>)",
+                  r"\1XXXXXX", json.dumps(messages, sort_keys=True))
+    return schemas, text if messages else ""
 
 
 def main(read_only=False):
@@ -146,10 +154,12 @@ def main(read_only=False):
         thread.start()
         try:
             with patch.dict(os.environ, poison):
-                control = check_arm("control", root, server, read_only)
-                treatment = check_arm("treatment", root, server, read_only)
+                control, before = check_arm("control", root, server, read_only)
+                treatment, after = check_arm("treatment", root, server, read_only)
                 if control != treatment:
                     raise RuntimeError("tool schemas differ between ordinary arms")
+                if not before or before != after:
+                    raise RuntimeError("initial prompt messages differ between ordinary arms")
                 print("Matching tool schemas:", ", ".join(tool.get("name", tool["type"]) for tool in control))
         finally:
             server.shutdown()

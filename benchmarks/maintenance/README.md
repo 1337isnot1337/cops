@@ -42,6 +42,14 @@ The sessions are in progress. We’ll report both rounds for every project, incl
 | fmt | `format-test` | [C++17 linked and C++20 header-only consumers](fmt_check.py) |
 | yaml-cpp | `yaml-cpp-tests` | [C++17 and C++20 consumers](yaml_check.py) |
 
+## Sandbox overhead
+
+The original launcher gave Codex four extra paths in the cops arm. Codex wrote the paths into the model’s starting context. With the same request in both arms, the extra text cost 67 tokens in both o200k_base and cl100k_base. Six came from the list of writable directories and 61 from the filesystem permissions. This cost is separate from the 49-token rule.
+
+We measured the difference with the [local fixture](../check_agent_isolation.py) and Codex CLI 0.179.0. We counted the text of each message separately after replacing the random six-character suffix of the CLI shim with a fixed string. These counts describe the initial messages. Later requests can repeat that context and qualify for cache hits. We keep the provider’s full counts for every session.
+
+The current launcher mounts the commands under a private `/usr/local` with read-only access for the agent and records uses under its temporary directory. Both arms now present the same filesystem permissions. The fixture compares the message contents and tool schemas and checks that only the treatment can run cops. To check it locally, build cops and run `python3 benchmarks/check_agent_isolation.py` from the repository root.
+
 ## Repeat a live session
 
 This uses an authenticated Codex CLI and consumes model quota. Keep the output directory private. The raw event stream can include source, commands, model text and account information.
@@ -50,14 +58,14 @@ We used Python 3.14.10, pytest 9.2.0, GCC 16.2.1, CMake 4.5.2 and bubblewrap 0.1
 
 Keep a clone of each upstream repository at `$CASES/PROJECT`, where PROJECT is a key from [plan.json](plan.json). The clone needs the pinned commit. The [runner](run.py) checks out its tree in a fresh Git repository without the original history or remote.
 
-Use the standalone Linux Codex executable at `$COPS_BENCH_CODEX`, the existing local account at `$CODEX_HOME`, and a private directory at `$TRIAL` outside the repository. Build the pinned source with the benchmark scripts from this revision. From the repository root in Bash, run
+Use the standalone Linux Codex executable at `$COPS_BENCH_CODEX`, the existing local account at `$CODEX_HOME`, and a private directory at `$TRIAL` outside the repository. The commands below use the [original benchmark launcher](https://github.com/1337isnot1337/cops/tree/b753a1e1d5bdb7260be140e1e19a13b1e94d0d9e/benchmarks). For a new comparison with matching permissions, substitute `HEAD` for the commit in `git archive` and include `benchmarks/warm_session.py` in that archive. From the repository root in Bash, run
 
 ```bash
 set -eu
 umask 077
 export COPS_BENCH_SOURCE="$TRIAL/source"
 git worktree add --detach "$COPS_BENCH_SOURCE" 750fa62d3ff1eb6037b5d9352a786828f46c29d8
-git archive HEAD benchmarks/maintenance benchmarks/agent_adapter.py | tar -x -C "$COPS_BENCH_SOURCE"
+git archive b753a1e1d5bdb7260be140e1e19a13b1e94d0d9e benchmarks/maintenance benchmarks/agent_adapter.py | tar -x -C "$COPS_BENCH_SOURCE"
 cd "$COPS_BENCH_SOURCE"
 make -s all build/cops-context
 cd benchmarks/maintenance

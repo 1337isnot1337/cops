@@ -133,15 +133,15 @@ def session(arm, work, private, model, effort, options=(), *, context=None):
     args, env = agent_adapter.launch(arm, work, private, '', model, effort, context=context)
     if arm == 'treatment':
         shim = private / 'meter-cops'
-        original = 'exec "/opt/cops-bin/${0##*/}" "$@"'
+        original = 'exec "/usr/local/cops-bin/${0##*/}" "$@"'
         text = shim.read_text()
         if text.count(original) != 1:
             raise RuntimeError('unexpected dispatch shim')
         shim.write_text(
             text.replace(
                 original,
-                '"/opt/cops-bin/${0##*/}" "$@"\nrc=$?\n'
-                'printf "%s %d\\n" "${0##*/}" "$rc" >> /run/cops-meter/operations\nexit "$rc"',
+                '"/usr/local/cops-bin/${0##*/}" "$@"\nrc=$?\n'
+                'printf "%s %d\\n" "${0##*/}" "$rc" >> /tmp/.cops-meter/operations\nexit "$rc"',
             )
         )
     args = args[: args.index('--no-daemon')] + [
