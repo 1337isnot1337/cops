@@ -205,7 +205,9 @@ To check for repeated lookups, run `556 -d run.jsonl`. Look for `"8"` in `numeri
 
 `-m40` checks total tokens by default. Supply `-w` to check weighted tokens or `--usd` to check Claude CLI cost estimates. The check uses the unrounded amounts. Exit code 0 means at least 40% savings, 1 means less and 2 means an input error. Use `-m0` to flag an increase. Two zero totals pass only `-m0`. JSON includes the chosen `minimum_metric`. Check that both runs finished the same work and passed the same tests. Weighted totals cannot predict subscription limits or account for different tokenizers.
 
-Use one format per group and supply disjoint logs. COPS rejects repeated files, including aliases, and checks for shared Codex session IDs, Claude message IDs or Claude CLI result IDs across groups. Separate copies of Codex exec logs can lack unique turn IDs. Check those inputs yourself.
+Use one format per group and supply disjoint logs. COPS rejects repeated files, including aliases, and checks for shared Codex session IDs, Claude message IDs or Claude CLI result IDs across groups.
+
+When `thread.started` includes a thread ID, COPS also checks each Codex exec run for duplicates. A copy still counts as a duplicate after gzip compression, JSON key sorting or a change of line endings. Separate resumes of one thread can have equal totals and different records. Keep a cumulative session and its exec exports out of the same comparison because they can cover the same turns. Check partial copies, edited events and logs without IDs yourself.
 
 - **Codex exec** logs from `codex exec --json` count each completed turn once. Include the start and completion records. A failed or unfinished turn prevents a comparison.
 - **Codex sessions** use the last cumulative `total_token_usage` snapshot. Cached input is already part of input. A falling counter or repeated session ID is an error. An interrupted or open task flags the file as incomplete. You can inspect that group's recorded totals but cannot compare it.

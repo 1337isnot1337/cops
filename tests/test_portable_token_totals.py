@@ -410,6 +410,32 @@ class TokenTotalsTests(unittest.TestCase):
     def test_comparison_rejects_reused_records_even_when_repacked(self):
         for data in (events(assistant('TRANSCRIPT_CANARY_72a4')),
                      events(claude_result('TRANSCRIPT_CANARY_72a4', 4, .1)),
+                     events(dict(type='thread.started', thread_id='TRANSCRIPT_CANARY_72a4')) + turn(),
                      events(dict(type='session_meta', payload=dict(id='TRANSCRIPT_CANARY_72a4')), snapshot())):
             (self.path / 'original.gz').write_bytes(gzip.compress(data))
             self.invoke('556', 'original.gz', '::', '-', data=data, error=True)
+
+    def test_codex_exec_copies_inside_a_batch_and_independent_resumes(self):
+        start = events(dict(type='thread.started', thread_id='TRANSCRIPT_CANARY_72a4'))
+        original = start + turn()
+        other = events(dict(type='thread.started', thread_id='different')) + turn()
+        (self.path / 'run').write_bytes(original)
+        self.invoke('56', '-', data=original + other + original, error=True)
+        self.invoke('56', 'run', '-', data=original, error=True)
+        self.invoke('556', '-m0', 'run', '::', '-', data=other + original.strip().replace(b'\n', b'\r\n'), error=True)
+        packed = b'\n'.join(json.dumps(json.loads(line), sort_keys=True, separators=(',', ':')).encode()
+                            for line in original.splitlines())
+        self.invoke('56', 'run', '::', '-', data=packed, error=True)
+        different = start + events(dict(type='turn.started'), dict(type='item.completed', item=dict(id='a')),
+                                   dict(type='turn.completed', usage=usage()))
+        for fresh in (other, different, start + turn(80, 50, 10)):
+            self.invoke('556', '-m0', 'run', '::', '-', data=fresh)
+        self.assertIn('200 total', self.invoke('56', '-', data=original + different)[0])
+
+    def test_codex_session_and_its_exec_export_cannot_be_compared(self):
+        thread = 'TRANSCRIPT_CANARY_72a4'
+        session = events(dict(type='session_meta', payload=dict(id=thread)), snapshot())
+        (self.path / 'export').write_bytes(events(dict(type='thread.started', thread_id=thread)) + turn())
+        self.invoke('56', 'export', '::', '-', data=session, error=True)
+        self.invoke('56', '-', '::', 'export', data=session, error=True)
+        self.invoke('56', 'export', '::', '-', data=events(dict(type='session_meta', payload=dict(id='b')), snapshot()))

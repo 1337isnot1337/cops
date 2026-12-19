@@ -179,7 +179,7 @@ def exec_item(row, counts, wrappers, nested):
                 counts['calls'] += 1
 
 
-def read_log(stream, number, messages, sessions, claude_tools, results):
+def read_log(stream, number, messages, seen, claude_tools, results):
     mode = None
     detail = claude_tools is not None
     waiting = active = pending = interrupted = saw_assistant = False
@@ -187,9 +187,37 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
     counts, wrappers, nested = Counter(), set(), {}
     session = None
     cli_session = None
+    fingerprint = None
+
+    def finish_exec():
+        if fingerprint is not None:
+            key = 'codex-invocation', fingerprint.digest()
+            if key in seen:
+                raise CopsError(f'input {number}: repeated Codex invocation')
+            seen.add(key)
+
     for line, row in log_rows(stream, number):
         try:
             kind = row['type']
+            if kind == 'thread.started':
+                if waiting or active or mode not in (None, 'codex-exec'):
+                    raise ValueError
+                waiting = True
+                finish_exec()
+                fingerprint = None
+                thread = row.get('thread_id')
+                if isinstance(thread, str) and thread.strip():
+                    # Resumes share a thread ID. Only reject identical exports or
+                    # overlap with the cumulative session for the same thread.
+                    import hashlib
+                    if ('codex-session', thread) in seen:
+                        raise CopsError(f'input {number}: Codex session overlaps an exec log')
+                    seen.add(('codex-exec', thread))
+                    fingerprint = hashlib.sha256()
+            if fingerprint is not None:
+                # Compare parsed records even if a JSONL filter reordered keys.
+                fingerprint.update(json.dumps(row, sort_keys=True, ensure_ascii=False).encode('utf-8', 'surrogatepass'))
+                fingerprint.update(b'\n')
             init = kind == 'system' and row.get('subtype') == 'init' and 'session_id' in row
             streaming = kind in ('assistant', 'user', 'stream_event') and (
                 mode == 'claude-cli' or ('parent_tool_use_id' in row and 'session_id' in row))
@@ -224,11 +252,6 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
                 if not isinstance(key, str) or not key.strip():
                     raise ValueError
                 session = session or key
-                continue
-            if kind == 'thread.started':
-                if waiting or active or mode not in (None, 'codex-exec'):
-                    raise ValueError
-                waiting = True
                 continue
             if kind == 'turn.started' and not active:
                 wrappers.clear()
@@ -311,15 +334,18 @@ def read_log(stream, number, messages, sessions, claude_tools, results):
             raise CopsError(f'input {number}, line {line}: invalid or conflicting usage record') from None
     if active or waiting or not mode or (mode == 'claude-cli' and not any(totals)):
         raise CopsError(f'input {number}: unfinished turn or missing usage')
+    finish_exec()
     if session:
-        if session in sessions:
+        if ('codex-exec', session) in seen:
+            raise CopsError(f'input {number}: Codex session overlaps an exec log')
+        if ('codex-session', session) in seen:
             raise CopsError(f'input {number}: invalid or repeated session')
-        sessions.add(session)
+        seen.add(('codex-session', session))
     return mode, totals, pending or interrupted, counts
 
 
 def group(files, detail, seen, *, breakdown=False):
-    messages, sessions, results = {}, set(), {}
+    messages, results = {}, {}
     claude_tools = {} if detail else None
     mode = None
     counts = Counter()
@@ -331,7 +357,7 @@ def group(files, detail, seen, *, breakdown=False):
             if identity in seen:
                 raise CopsError(f'input {i}: repeated file')
             seen.add(identity)
-            source, (a, b, c, w), partial, count = read_log(stream, i, messages, sessions, claude_tools, results)
+            source, (a, b, c, w), partial, count = read_log(stream, i, messages, seen, claude_tools, results)
         if mode and mode != source:
             raise CopsError('use one log format per group')
         mode = source
@@ -343,7 +369,7 @@ def group(files, detail, seen, *, breakdown=False):
         incomplete += partial
     # Within one group, a Claude message can span multiple records and files.
     # Across groups, the same charge would contaminate both sides.
-    keys = {'codex-session': sessions, 'claude': messages, 'claude-cli': results}.get(mode, ())
+    keys = {'claude': messages, 'claude-cli': results}.get(mode, ())
     for key in keys:
         if (mode, key) in seen:
             raise CopsError('comparison groups share a usage record')
