@@ -26,7 +26,8 @@ EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-
 # pytest -q ends in a duration. The compact reporter can add a separate log path.
 PYTEST_SUMMARY = ('(^|\n)' r'([1-9][0-9]* (passed|skipped|xfailed|xpassed)'
                   r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*)'
-                  r'( in [0-9]+[.][0-9]+s)?' '(\r?\nlog [^\r\n]*cops-pytest-[a-zA-Z0-9_]+)?\r?\n$')
+                  r'( in [0-9]+[.][0-9]+s( \(([0-9]+ days?, )?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]\))?)?'
+                  '(\r?\nlog [^\r\n]*cops-pytest-[a-zA-Z0-9_]+)?\r?\n$')
 
 
 def add_verify(commands):

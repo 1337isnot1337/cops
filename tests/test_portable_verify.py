@@ -64,6 +64,9 @@ class VerifyTests(unittest.TestCase):
                 return self.invoke('53', *args, native=native, status=status).stdout.splitlines()
             self.assertEqual(check('PYTHONPATH=.', *run, report, '0'), [b'ok (175 passed, 41 warnings)'])
             self.assertEqual(check(*run, '...\n4 passed, 1 skipped in 1.23s', '0'), [b'ok (4 passed, 1 skipped)'])
+            long_run = '26921 passed, 6 warnings in 65.42s (0:01:05)'
+            self.assertEqual(check(*run, long_run, '0'), [b'ok (26921 passed, 6 warnings)'])
+            self.assertEqual(check(*run, long_run + ' extra', '0'), [b'ok'])
             self.assertEqual(check(*run, '4 passed\nnext stage', '0'), [b'ok'])
             self.assertEqual(check(*run, '1 passed, private', '0'), [b'ok'])
             self.assertEqual(check(*run, 'x' * 4100 + '\n12 passed', '0'), [b'ok (12 passed)'])
