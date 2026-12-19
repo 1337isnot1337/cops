@@ -111,6 +111,50 @@ class TokenTotalsTests(unittest.TestCase):
                                              'total_tokens', 'uncached_plus_output')], [138, 90, 14, 152, 62])
         self.invoke('56', 'a', '-', data=events(assistant('m', 6)), error=True)
 
+    def test_app_server_counts_usage_once_and_checks_turns(self):
+        def notice(method, **params):
+            return dict(method=method, params=dict(threadId='demo', **params))
+
+        def turn_rows(key, n):
+            def usage_row(m):
+                return dict(inputTokens=90*m, cachedInputTokens=50*m, cacheWriteInputTokens=3*m,
+                            outputTokens=10*m, totalTokens=100*m)
+            return [
+                notice('turn/started', turn=dict(id=key, status='inProgress')),
+                notice('item/completed', turnId=key, item=dict(type='commandExecution', id='a',
+                                                              command='bash -c "29 TRANSCRIPT_CANARY_72a4"')),
+                notice('item/completed', turnId=key, item=dict(type='fileChange', id='b')),
+                notice('thread/tokenUsage/updated', turnId=key, tokenUsage=dict(total=usage_row(n), last=usage_row(1))),
+                notice('turn/completed', turn=dict(id=key, status='completed', error=None)),
+            ]
+
+        start = [dict(id=0, result={}), dict(method='thread/started', params=dict(thread=dict(id='demo')))]
+        first, second = turn_rows('one', 1), turn_rows('two', 2)
+        data = events(*start, *first[:-1], first[-2], first[-1], *second)
+        (self.path / 'run.gz').write_bytes(gzip.compress(data))
+        row = json.loads(self.invoke('556', '-d', 'run.gz')[0])
+        self.assertEqual((row['format'], row['total_tokens'], row['uncached_plus_output']), ('codex-app', 200, 100))
+        self.assertEqual((row['plain_input_tokens'], row['cache_creation_input_tokens']), (74, 6))
+        self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (4, 2, 2))
+        self.assertEqual(row['numeric_commands'], {'29': 2})
+        retry = notice('error', willRetry=True)
+        self.invoke('56', '-', data=events(*start, first[0], retry, *first[1:]))
+        for other in [data, events(dict(type='session_meta', payload=dict(id='demo')), snapshot()),
+                      events(dict(type='thread.started', thread_id='demo')) + turn()]:
+            for names in [('run.gz', '::', '-'), ('-', '::', 'run.gz')]:
+                self.invoke('56', *names, data=other, error=True)
+        conflict = json.loads(json.dumps(first[-2]))
+        conflict['params']['tokenUsage']['last']['cacheWriteInputTokens'] = 2
+        final = notice('item/completed', turnId='one', item=dict(type='agentMessage', phase='final_answer'))
+        self.invoke('56', '-', data=events(*start, *first[:3], final, *first[3:]))
+        for rows in [first[:-1], first[:3] + first[-1:], second, first + first,
+                     [*first[:-1], final, first[-1]],
+                     [*first[:-1], conflict, first[-1]], [*first, notice('error', willRetry=False)],
+                     [*first[:-1], notice('turn/completed', turn=dict(id='one', status='failed'))],
+                     [first[0], dict(first[1], params=dict(first[1]['params'], threadId='wrong')), *first[2:]],
+                     [*first, *second[:3], first[-2], second[-1]], [*first, snapshot()]]:
+            self.invoke('56', '-', data=events(*start, *rows), error=True)
+
     def test_claude_stream_uses_final_counts_and_per_result_cost(self):
         init = dict(type='system', subtype='init', session_id='session')
         early = dict(assistant('m', 1), parent_tool_use_id=None, session_id='session')

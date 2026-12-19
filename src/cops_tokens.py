@@ -217,6 +217,98 @@ def exec_item(row, counts, wrappers, nested):
                 counts['calls'] += 1
 
 
+def app_usage(data):
+    values = usage(dict(input_tokens=data['inputTokens'], cached_input_tokens=data['cachedInputTokens'],
+                        output_tokens=data['outputTokens'], total_tokens=data['totalTokens']))
+    writes = data.get('cacheWriteInputTokens', 0)
+    if type(writes) is not int or not 0 <= writes <= values[0] - values[1]:
+        raise ValueError
+    return (*values[:3], writes)
+
+
+def app_log(rows, number, seen, detail):
+    """One fresh app-server thread. Check each cumulative update against its increment."""
+    thread = active = last = None
+    turns, tools = set(), set()
+    totals = (0, 0, 0, 0)
+    counts = Counter()
+    for line, row in rows:
+        try:
+            if 'type' in row or 'error' in row:
+                raise ValueError
+            if 'id' in row and 'result' in row and 'method' not in row:
+                continue  # RPC replies can repeat an entire turn.
+            method, params = row['method'], row['params']
+            if not isinstance(method, str) or not isinstance(params, dict):
+                raise ValueError
+            if method == 'thread/started':
+                if thread is not None:
+                    raise ValueError
+                thread = params['thread']['id']
+                if not isinstance(thread, str) or not thread.strip():
+                    raise ValueError
+                if ('codex-exec', thread) in seen or ('codex-session', thread) in seen:
+                    raise CopsError(f'input {number}: repeated or overlapping Codex thread')
+                seen.add(('codex-session', thread))
+                continue
+            if method == 'error' and params.get('willRetry') is not True:
+                raise ValueError
+            if method not in ('turn/started', 'turn/completed', 'item/completed', 'thread/tokenUsage/updated'):
+                continue
+            if not thread or params['threadId'] != thread:
+                raise ValueError
+            if method == 'turn/started':
+                key = params['turn']['id']
+                if (active or not isinstance(key, str) or not key.strip() or key in turns
+                        or params['turn']['status'] != 'inProgress'):
+                    raise ValueError
+                active, checkpoint = key, totals
+                turns.add(key)
+                tools.clear()
+            elif not active:
+                raise ValueError
+            elif method == 'turn/completed':
+                turn = params['turn']
+                if (turn['id'] != active or checkpoint == totals or turn['status'] != 'completed'
+                        or turn.get('error') is not None):
+                    raise ValueError
+                active = None
+            elif params['turnId'] != active:
+                raise ValueError
+            elif method == 'thread/tokenUsage/updated':
+                update = params['tokenUsage']
+                current = app_usage(update['total'])
+                delta = app_usage(update['last'])
+                if current == totals and delta == last and checkpoint != totals:
+                    continue
+                if tuple(a - b for a, b in zip(current, totals)) != delta:
+                    raise ValueError
+                totals, last = current, delta
+            else:
+                item = params['item']
+                kind = item['type']
+                if kind == 'agentMessage' and item.get('phase') == 'final_answer':
+                    # The final response has its own charge. There is no later
+                    # increment to reveal a missing update on the last turn.
+                    checkpoint = totals
+                elif detail and kind in ('commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall',
+                                         'webSearch', 'imageView'):
+                    if not isinstance(item['id'], str) or not item['id'] or item['id'] in tools:
+                        raise ValueError
+                    tools.add(item['id'])
+                    counts['calls'] += 1
+                    if kind == 'commandExecution':
+                        counts['command_execution'] += 1
+                        count_command(counts, leading_id(item.get('command')))
+                    elif kind == 'fileChange':
+                        counts['file_change'] += 1
+        except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+            raise CopsError(f'input {number}, line {line}: invalid or conflicting usage record') from None
+    if active or not turns:
+        raise CopsError(f'input {number}: unfinished turn or missing usage')
+    return 'codex-app', totals, False, counts
+
+
 def read_log(stream, number, messages, seen, claude_tools, results, *, comparing=False):
     mode = None
     detail = claude_tools is not None
@@ -234,8 +326,12 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 raise CopsError(f'input {number}: repeated Codex invocation')
             seen.add(key)
 
-    for line, row in log_rows(stream, number):
+    rows = log_rows(stream, number)
+    for i, (line, row) in enumerate(rows):
         try:
+            if i == 0 and isinstance(row, dict) and 'type' not in row:
+                from itertools import chain
+                return app_log(chain([(line, row)], rows), number, seen, detail)
             kind = row['type']
             if kind == 'thread.started':
                 if waiting or active or mode not in (None, 'codex-exec'):
@@ -429,7 +525,7 @@ def group(files, detail, seen, *, breakdown=False, comparing=False):
             recorded = counts['commands_with_text']
             ids = {key: n for key, n in counts.items() if key.isdecimal()}
             result.update(commands_with_text=recorded, numeric_commands=ids if recorded else None)
-        if mode == 'codex-exec':
+        if mode in ('codex-exec', 'codex-app'):
             result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
         if results:
             turns, costs, result_only = zip(*results.values())
