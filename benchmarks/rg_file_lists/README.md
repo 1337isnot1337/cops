@@ -38,6 +38,36 @@ A full ordinary rerun following each of the 46 changed holdout displays would ad
 
 A sample 29-token usage instruction would cost 1,450 tokens if sent once to the 50 holdout sessions with a qualifying read, or 23,751 if sent once to all 819. The study did not send that instruction. Loading guidance per provider request could cost more.
 
+## Filtering filenames
+
+In both [Click sessions with the saved rule](../maintenance/README.md#run-with-the-user-rule), Codex piped `g --paths docs` into `grep`. Both replies included `commands.rst` and `commands-and-groups.rst`. The directory appeared in a separate header that the filter discarded. Both sessions also read files under `docs/` using the right paths.
+
+To get the paths in one call, use `21 'command|group' docs`.
+
+```text
+docs/commands.rst
+docs/commands-and-groups.rst
+```
+
+We compared `rg --files DIR | grep -E 'PATTERN'` with `21 'PATTERN' DIR` on the [six pinned releases](../maintenance/plan.json). Run each from the release root with the patterns below. Use `docs` and `tests` except for fmt (`doc`, `test`) and yaml-cpp (`docs`, `test`).
+
+| Project | Documentation | Tests | Paths across both searches |
+| --- | --- | --- | ---: |
+| python-dotenv | `index\|reference` | `cli\|main` | 3 |
+| Click | `command\|group` | `command\|option` | 11 |
+| Packaging | `specif\|version\|require\|tag` | `specif\|version\|require\|tag` | 10 |
+| wheel | `pack\|unpack\|convert\|tags\|cli` | `file\|metadata` | 12 |
+| fmt | `api\|syntax` | `format\|chrono` | 7 |
+| yaml-cpp | `Emit\|Parse\|Tutorial` | `emit\|parse` | 7 |
+
+Both versions of `21` returned the same 50 paths as the shell pipelines, comparing sorted lines. Across the 12 commands and their replies, the counts fell from 586 to 514 tokens in o200k_base and from 579 to 507 in cl100k_base. The command text accounted for the difference. The longest result had nine paths. For more than 30 matches, `21 -c` reports the total and shows how to fetch the next page.
+
+As a separate check, we replaced `rg --files` with `g --paths` before the filter. On this run, 11 of 12 replies differed from the full paths. Grouping depends on the order of the files. Use `g --paths` for display and `rg --files -0` for a pipeline that needs every filename.
+
+We timed the C runner on the same 12 searches. The [previous runner](https://github.com/1337isnot1337/cops/tree/8a20e2accb0ce4b6b9dd294fbb5e32247e91cb48) launched `rg` once to list files and again to filter them. For short alternatives like `command|group`, the new runner filters the first stream itself. Complex patterns and case-insensitive searches still use ripgrep’s matcher.
+
+After one warmup per build and search, we timed 12 repetitions, alternating the order of the builds. Median wall time across 144 pairs on a shared Linux laptop went from 11.99 ms to 10.97 ms. The new build finished first in 117 pairs. The median for the wheel documentation search rose from 11.06 ms to 11.70 ms.
+
 ## Reproduction and receipts
 
 With a local python-dotenv Git repository containing the pinned revision, a built cops binary, the tested native formatter, Git, ripgrep and Python with tiktoken installed, run:

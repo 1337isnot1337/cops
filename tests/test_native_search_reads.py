@@ -98,6 +98,11 @@ class SearchReadTests(unittest.TestCase):
 
     def test_files_native_path_framing_regex_options_and_no_match(self):
         for args in [
+            ('21', '-c', 'é|other', 'sub'), ('521', '-c', 'API|txt', 'sub'),
+            ('21', '-s1', 'other|API|é', 'sub'), ('521', '-n0', 'other|API', 'sub'),
+            ('21', '-c', '-i', 'api|OTHER', 'sub'), ('521', '-c', 'API[.]py$|txt$', 'sub'),
+            ('21', r'API\|other', 'sub'), ('521', 'a|b|c|d|e|f|g|h|other', 'sub'),
+            ('21', '-c', 'missing|', 'sub'), ('21', 'missing|nothing', 'sub'),
             ('21', '-i', 'api[.]PY$', 'sub'), ('521', '--ignore-case', '--limit=1', 'api[.]PY$'),
             ('c', 'files', '--json', 'other[.]txt$', 'sub'), ('521', 'ignored'), ('21', 'absent'),
             ('21', '--', '-dashed$', '-dashed'), ('21', '-n1', 'code', 'code', 'empty'),
@@ -114,6 +119,20 @@ class SearchReadTests(unittest.TestCase):
             result = subprocess.run([self.native/'521', '-n2', 'file'], capture_output=True,
                                     env={**os.environ, 'PATH': folder}, timeout=4)
             self.assertEqual((result.returncode, result.stdout), (0, b'{"paths":["file","file"]}\n'))
+
+    def test_filename_alternatives_walk_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / 'rg'
+            fake.write_text('#!/bin/sh\necho "$1" >> calls\n'
+                            'if [ "$1" = "--files" ]; then '
+                            'printf "changelog\\000docs/commands-and-groups.rst\\000docs/groups.rst\\000"; '
+                            'else exec ' + shutil.which('rg') + ' "$@"; fi\n')
+            fake.chmod(0o755)
+            result = subprocess.run([self.native/'21', 'command|group', 'docs'], cwd=folder,
+                                    capture_output=True, env={**os.environ, 'PATH': folder}, timeout=4)
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (0, b'docs/commands-and-groups.rst\ndocs/groups.rst\n', b''))
+            self.assertEqual((Path(folder) / 'calls').read_text().splitlines(), ['--files'])
 
     def test_fallback_diagnostics_save_and_non_utf8(self):
         for args in [('510', 'foo', 'code', 'missing'), ('521', 'code', 'code', 'missing'),

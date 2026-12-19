@@ -719,12 +719,43 @@ static int finish_path_page(const struct search_options *o, struct output *out, 
     return found > o->skip ? 0 : 1;
 }
 
-/* Read complete paths across pipe boundaries. A literal filter can consume
- * the walk directly. For regexes rg has already filtered the stream. */
-static int search_paths(int fd, const struct search_options *o, bool live, struct output *out, long *found) {
+/* A few literal alternatives can share the file walk. Leave general regexes
+ * and case folding to rg, and bound the work we do on each path. */
+struct path_literals {
+    const char *word[8];
+    size_t count;
+    char split[512];
+};
+
+static bool split_path_literals(const struct search_options *o, struct path_literals *set) {
+    const char *pattern = o->pattern;
+    if (o->ignore_case || strpbrk(pattern, ".\\^$*+?()[]{}\n\r") || !valid_utf8(pattern)) return false;
+    if (!strchr(pattern, '|')) {
+        set->word[set->count++] = pattern;
+        return true;
+    }
+    if (strlen(pattern) >= sizeof(set->split)) return false;
+    char *rest = strcpy(set->split, pattern);
+    while (rest) {
+        char *word = strsep(&rest, "|");
+        if (!*word || set->count == COUNT(set->word)) return false;
+        set->word[set->count++] = word;
+    }
+    return true;
+}
+
+static bool path_matches(const char *path, const struct path_literals *set) {
+    for (size_t i = 0; i < set->count; ++i)
+        if (strstr(path, set->word[i])) return true;
+    return false;
+}
+
+/* Read complete paths across pipe boundaries. rg filters general regexes first. */
+static int search_paths(int fd, const struct search_options *o, const struct path_literals *filter,
+                        struct output *out, long *found) {
     char bytes[65536];
     size_t used = 0;
-    bool first = true, literal = live && !o->paths_only;
+    bool first = true, live = filter || o->paths_only;
     int64_t deadline = clock_ms() + 30000;
     struct recent_page recent __attribute__((cleanup(recent_free))) = {0};
     if (o->tail && !recent_begin(&recent, o, NULL)) return DEFER;
@@ -747,10 +778,10 @@ static int search_paths(int fd, const struct search_options *o, bool live, struc
         char *p = bytes, *end;
         while ((o->tail || o->counted || *found < o->limit) && (end = memchr(p, 0, bytes + used - p))) {
             /* rg detects encodings at the beginning of its stdin. */
-            if (first && literal && (!strncmp(p, "\xef\xbb\xbf", 3) ||
+            if (first && filter && (!strncmp(p, "\xef\xbb\xbf", 3) ||
                 !strncmp(p, "\xff\xfe", 2) || !strncmp(p, "\xfe\xff", 2))) return DEFER;
             first = false;
-            if (*p && (!literal || strstr(p, o->pattern))) {
+            if (*p && (!filter || path_matches(p, filter))) {
                 if (*found == LONG_MAX) return DEFER;
                 ++*found;
                 if (o->tail) {
@@ -812,14 +843,14 @@ static int search_files(const struct search_options *o, struct output *out) {
     int result = DEFER;
     if (child > 0) {
         long terminators = 0;
-        if (o->paths_only ||
-            (!o->ignore_case && !strpbrk(o->pattern, ".\\^$*+?()[]{}|\n\r") && valid_utf8(o->pattern))) {
-            result = search_paths(pipefd[0], o, true, out, &terminators);
+        struct path_literals words = {0};
+        if (o->paths_only || split_path_literals(o, &words)) {
+            result = search_paths(pipefd[0], o, o->paths_only ? NULL : &words, out, &terminators);
         } else {
             struct capture c;
             result = capture_argv_input(filter, NULL, false, 30000, pipefd[0], NULL, &c);
             if (result == 0) {
-                result = c.status == 0 || c.status == 1 ? search_paths(c.out_fd, o, false, out, &terminators) : DEFER;
+                result = c.status == 0 || c.status == 1 ? search_paths(c.out_fd, o, NULL, out, &terminators) : DEFER;
                 capture_close(&c);
             }
         }
