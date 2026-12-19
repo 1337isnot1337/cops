@@ -573,11 +573,17 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     pinned.update(selectors)
     if len(pinned) > limit:
         raise CopsError('more requested paths than the file limit')
+    if related:
+        from cops_relevance import AmbiguousSource, implementation, related_sources, task_phrase, task_symbol
+    loose = related and left and not pinned
+    phrase = task_phrase(text) if loose else None
+    # A filename inside a diagnostic is part of the message, not a path hint.
+    hints = text.replace(f'`{phrase}`', ' ') if phrase else text
     # Match dotted module references as well as relative paths. A matching
     # directory alone must not pull every child into the brief.
     names = set()
     modules = set()
-    for ref in re.findall(r'[\w-]+(?:[./\\][\w-]+)*', text.casefold()):
+    for ref in re.findall(r'[\w-]+(?:[./\\][\w-]+)*', hints.casefold()):
         parts = re.split(r'[./\\]', ref)
         names.update(part for part in parts if len(part) >= 3)
         modules.update(zip(parts, parts[1:]))
@@ -585,8 +591,6 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     qualified = {right for _, right in modules}
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
     keywords = names | qualified
-    if related:
-        from cops_relevance import AmbiguousSymbol, implementation, related_sources, task_symbol
 
     def candidates():
         for entry in index_entries():
@@ -649,10 +653,12 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         # Prefer implementation and test evidence when the budget is tight.
         selected.sort(key=lambda row: row[1] >= 0 and row[-2].casefold().endswith(('.rst', '.md')))
     blob_limit = 400000 if selectors or related else left * 4
-    loose = related and left and not pinned
-    symbol = task_symbol(text) if loose else None
+    symbol = task_symbol(text) if loose and not phrase else None
     member = symbol and '.' in symbol
-    if member:
+    if phrase:
+        # Only an explicit file or qualified module can outrank a diagnostic.
+        loose = not any(score == 0 for _, score, *_ in selected)
+    elif member:
         # An explicit filename such as README.md wins. A directory and
         # stem that resemble Class.method do not prove a declaration.
         loose = not any(tuple(path.rpartition('/')[2].casefold().rsplit('.', 1)) in modules for path in paths)
@@ -663,7 +669,8 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     if loose:
         location_limit = limit if report_ambiguity else 1
         try:
-            for path, body, ranges, window in related_sources(text, index_entries, blob_limit, location_limit, symbol):
+            for path, body, ranges, window in related_sources(text, index_entries, blob_limit, location_limit,
+                                                              symbol, phrase):
                 section, label = indexed_excerpt(path, body, ranges) if ranges else (body, None)
                 if len(section) > left:
                     section, label = indexed_excerpt(path, body, {window})
@@ -675,10 +682,11 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                 left -= len(section)
                 if len(files) == limit:
                     break
-        except AmbiguousSymbol as error:
+        except AmbiguousSource as error:
             if report_ambiguity:
                 import sys
-                print('multiple indexed definitions (untrusted paths)', file=sys.stderr)
+                kind = 'matches' if phrase else 'definitions'
+                print(f'multiple indexed {kind} (untrusted paths)', file=sys.stderr)
                 remaining = 2048
                 for i, location in enumerate(error.args):
                     remaining -= len(location) + 1
@@ -687,11 +695,11 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
                         break
                     print(location, file=sys.stderr)
             return [], [], False
-        if member:
-            # A path named after a method is no evidence of its owner.
+        if member or phrase:
+            # A filename is no evidence of the requested owner or message.
             if not files:
                 return [], [], False
-            selected = []
+            return [files[0]['path']], files, False
         if files:
             focused = [item['path'] for item in files]
             selected = [row for row in selected if row[1] <= 2 and row[-2] not in focused][:limit - len(files)]
