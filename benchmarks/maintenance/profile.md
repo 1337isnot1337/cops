@@ -99,6 +99,27 @@ Four of the five nonzero checks reported a failing test, compiler error or linke
 
 The trials kept the original build. Since then, [leading assignments](https://github.com/1337isnot1337/cops/pull/66) work in `53`, [quiet pytest checks retain counts](https://github.com/1337isnot1337/cops/pull/68), [simple path alternatives](https://github.com/1337isnot1337/cops/pull/69) share one file walk and [CTest behind env](https://github.com/1337isnot1337/cops/pull/72) reports empty selections. The numbers above include the failed checks and the agents’ follow-up commands.
 
+## Repeat the first dotenv request
+
+Across the two python-dotenv pairs in this study, the [first dotenv request](dotenv.txt) took 63,968 tokens with stock Codex and 97,264 with cops. Subtracting cache hits gives 12,678 and 12,469. The agents made four shell calls with stock Codex and seven with cops. One agent retried the failed assignment. Another ran pytest again after `53` returned only `ok`.
+
+To see how often those extra calls recur, run eight pairs on a newer build. Each run starts a fresh session. The order is stock, cops, cops, stock, repeated four times so each setup goes first in four pairs. Count every attempt, including retries, and compare total tokens, tokens excluding hits, tool calls and pytest runs. Each submission gets all 152 release tests and the [three checks for this request](dotenv_check.py). These runs cover a single task. The model can choose a different sequence of commands on each attempt, so a change in the totals can't tell us how much either fix saved.
+
+Follow the [profile setup and local check](README.md#run-with-the-user-rule) on the revision you want to test. From the repository root, the following Bash loop uses model quota.
+
+```bash
+set -eu
+umask 077
+source_commit=$(git rev-parse HEAD)
+cd benchmarks/maintenance
+for n in {1..16}; do
+    python3 run.py dotenv "$n" --opening --cases "$CASES" --output "$TRIAL/opening" --profile-source "$source_commit"
+    python3 grade.py dotenv --cases "$CASES" --private "$TRIAL/opening/dotenv/$n"
+done
+python3 audit.py "$TRIAL/opening/dotenv/"{1..16} > "$TRIAL/opening.jsonl"
+python3 report.py --opening "$TRIAL/opening.jsonl"
+```
+
 ## Delayed commands
 
 In the first stock Packaging session, two commands that ran Black on multiple files started during request three and reported exit 130 during request five. The [audit](audit.py) matched their thread, turn, item ID and command text and counted them once each under request three. All shell starts had a recorded finish in this study.

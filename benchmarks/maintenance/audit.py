@@ -40,7 +40,11 @@ def shortcut_counts(meter, expected):
 def audit(folder):
     record = json.loads((folder / 'record.json').read_text())
     rows = record['turns']
-    if record['status'] != 'completed' or len(rows) != PLAN['turns']:
+    inputs = record.get('inputs', {})
+    opening = inputs.get('opening', False)
+    if opening and (record['project'] != 'dotenv' or 'profile_source' not in inputs):
+        raise ValueError('invalid opening trial')
+    if record['status'] != 'completed' or len(rows) != (1 if opening else PLAN['turns']):
         raise ValueError('incomplete trial')
     actual = {row['turn_id']: [] for row in rows}
     if len(actual) != len(rows):
@@ -125,8 +129,9 @@ def audit(folder):
         pytest.append(json.loads(path.read_text()))
     scores = json.loads((folder / 'scores.json').read_text())
     contract = scores['acceptance']
+    if contract.get('opening', False) is not opening:
+        raise ValueError('acceptance scope mismatch')
     extra = {}
-    inputs = record.get('inputs', {})
     if 'profile_source' in inputs:
         source = inputs['profile_source']
         if not isinstance(source, str) or not re.fullmatch(r'[0-9a-f]{40}', source):

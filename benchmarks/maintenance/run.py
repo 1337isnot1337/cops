@@ -89,15 +89,22 @@ def profile_rule():
     return short + '\nUse g for numbered searches and g --paths for file lists.\n'
 
 
-def run(project, ordinal, cases, output, *, profile_source=None):
+def run(project, ordinal, cases, output, *, profile_source=None, opening=False):
     repo, revision, _ = PLAN['projects'][project]
-    policy = PLAN['order'][ordinal - 1]
+    if opening and (project != 'dotenv' or profile_source is None):
+        raise ValueError('the opening trial requires dotenv and --profile-source')
+    order = PLAN['order'] * (4 if opening else 1)
+    if not 1 <= ordinal <= len(order):
+        raise ValueError('ordinal outside trial order')
+    policy = order[ordinal - 1]
     arm = 'control' if policy == 'stock' else 'treatment'
     rules = ROOT / 'prompts/cops-rules.md'
     task = HERE / (project + '.txt')
     prompts = task.read_text().strip().split('\n---\n')
     if len(prompts) != PLAN['turns']:
         raise ValueError('unexpected number of turns')
+    if opening:
+        prompts = prompts[:1]
     if arm == 'treatment' and profile_source is None:
         prompts[0] += '\n\n' + rules.read_text().strip()
 
@@ -116,6 +123,9 @@ def run(project, ordinal, cases, output, *, profile_source=None):
     inputs = {path.name: digest(path) for path in paths}
     if profile_source is not None:
         inputs['profile_source'] = profile_source
+    if opening:
+        inputs['opening'] = True
+        inputs['grade.py'] = digest(HERE / 'grade.py')
     deps = Path(os.environ['COPS_BENCH_DEPS']) / project
     inputs['dependencies'] = {str(p.relative_to(deps)): digest(p) for p in sorted(deps.rglob('*'))
                               if p.is_file() and p.suffix != '.pyc'}
@@ -162,10 +172,13 @@ def run(project, ordinal, cases, output, *, profile_source=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('project', choices=PLAN['projects'])
-    parser.add_argument('ordinal', type=int, choices=range(1, len(PLAN['order']) + 1))
+    parser.add_argument('ordinal', type=int)
+    parser.add_argument('--opening', action='store_true',
+                        help='run only the opening dotenv request with the saved rule, ordinals 1 to 16')
     parser.add_argument('--cases', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile-source', metavar='COMMIT',
                         help='use this full source revision and the saved user rule with compact search')
     args = parser.parse_args()
-    run(args.project, args.ordinal, args.cases.resolve(), args.output.resolve(), profile_source=args.profile_source)
+    run(args.project, args.ordinal, args.cases.resolve(), args.output.resolve(),
+        profile_source=args.profile_source, opening=args.opening)

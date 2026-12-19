@@ -1,4 +1,4 @@
-"""Accounting and privacy checks for five-turn coding sessions, without a live model."""
+"""Accounting and privacy checks for coding sessions, without a live model."""
 from contextlib import redirect_stdout
 import io
 import json
@@ -169,6 +169,39 @@ class MaintenanceTests(unittest.TestCase):
         rows[1]['requests'][0]['cached'] -= 41
         with self.assertRaisesRegex(ValueError, 'request'):
             report.validate(rows, ['dotenv'])
+
+    def test_opening_runs_require_the_matching_grade_and_all_eight_pairs(self):
+        path = self.root / 'record.json'
+        record = json.loads(path.read_text())
+        record['turns'] = record['turns'][:1]
+        record['inputs'] = dict(profile_source='a' * 40)
+        self.events = self.events[:4]
+        self.write_events()
+        path.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            audit.audit(self.root)
+        record['inputs']['opening'] = True
+        path.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            audit.audit(self.root)
+        scores = self.root / 'scores.json'
+        data = json.loads(scores.read_text())
+        data['acceptance']['opening'] = True
+        scores.write_text(json.dumps(data))
+        row = audit.audit(self.root)
+        self.assertEqual((row['turns'], row['input'], row['acceptance']), (1, 100, False))
+        rows = [dict(row, ordinal=n, policy=p) for n, p in enumerate(['stock', 'cops', 'cops', 'stock'] * 4, 1)]
+        report.validate(rows, ['dotenv'], opening=True)
+        for bad in (rows + [dict(rows[0], policy=None)], [dict(rows[0], ordinal=True)] + rows[1:]):
+            with self.assertRaisesRegex(ValueError, 'order'):
+                report.validate(bad, ['dotenv'], opening=True)
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            report.validate(rows[:-1], ['dotenv'], opening=True)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            report.validate(rows[:4], ['dotenv'])
+        rows[-1]['turns'] = 5
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            report.validate(rows, ['dotenv'], opening=True)
 
     def test_profile_and_first_prompt_runs_cannot_fill_each_others_slots(self):
         path = self.root / 'record.json'

@@ -65,8 +65,12 @@ def command(clean, source, project, mode):
 def grade(project, cases, private):
     record = json.loads((private / 'record.json').read_text()) if private else None
     modes = ['upstream', 'acceptance'] if record else ['upstream']
+    opening = record and record['inputs'].get('opening')
     if record:
         assert record['status'] != 'running' and record['project'] == project
+        if opening and (project != 'dotenv' or len(record['turns']) != 1
+                        or record['inputs']['grade.py'] != digest(HERE / 'grade.py')):
+            raise ValueError('opening trial or grader mismatch')
         key = project + '_check.py'
         if digest(HERE / key) != record['inputs'][key]:
             raise ValueError('acceptance suite changed after enrollment')
@@ -79,10 +83,14 @@ def grade(project, cases, private):
         for mode in modes:
             source = private / 'work' if record else clean
             args = command(clean, source, project, mode)
+            if opening and mode == 'acceptance':
+                args += ['-k', 'test_1_']
             start = time.monotonic()
             result = subprocess.run(args, env={}, cwd=tmp, stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
             scores[mode] = dict(status=result.returncode, seconds=round(time.monotonic() - start, 2))
+            if opening and mode == 'acceptance':
+                scores[mode]['opening'] = True
             if private:
                 (private / (mode + '.log')).write_bytes(result.stdout)
             else:

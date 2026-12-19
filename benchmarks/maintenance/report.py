@@ -25,15 +25,23 @@ def totals(rows):
     return data
 
 
-def validate(rows, projects):
-    expected = {(p, n): policy for p in projects for n, policy in enumerate(PLAN['order'], 1)}
+def validate(rows, projects, *, opening=False):
+    order = PLAN['order'] * (4 if opening else 1)
+    turns = 1 if opening else PLAN['turns']
+    expected = {(p, n): policy for p in projects for n, policy in enumerate(order, 1)}
     for row in rows:
-        # Both studies use the same project names, ordinals and policy labels.
-        if row.get('profile_source') != rows[0].get('profile_source'):
+        source = row.get('profile_source')
+        if opening and (row['project'] != 'dotenv' or source is None):
+            raise ValueError('invalid opening trial')
+        if 'profile_source' in row and (not isinstance(source, str) or not re.fullmatch(r'[0-9a-f]{40}', source)):
+            raise ValueError('invalid profile source')
+        if source != rows[0].get('profile_source'):
             raise ValueError('mixed profile sources or instruction placements')
-        if expected.pop((row['project'], row['ordinal']), None) != row['policy']:
+        key = row['project'], row['ordinal']
+        if type(row['ordinal']) is not int or key not in expected or expected.pop(key) != row['policy']:
             raise ValueError('unexpected project, order or duplicate run')
-        if row['turns'] != PLAN['turns'] or not 0 <= row['cached'] <= row['input'] or row['output'] <= 0:
+        if (type(row['turns']) is not int or row['turns'] != turns
+                or not 0 <= row['cached'] <= row['input'] or row['output'] <= 0):
             raise ValueError('invalid usage or incomplete session')
         if not 0 <= row['edits'] + row['shell_calls'] <= row['tool_calls']:
             raise ValueError('inconsistent tool counts')
@@ -101,15 +109,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('results', type=Path, nargs='?', default=HERE / 'results.jsonl')
     parser.add_argument('--project', choices=PLAN['projects'])
+    parser.add_argument('--opening', action='store_true', help='check the 16 opening dotenv sessions')
     parser.add_argument('--request', type=int, choices=range(1, PLAN['turns'] + 1),
                         help='compare just this request in each session')
     parser.add_argument('--replay', choices=['stock', 'cops'])
     options = parser.parse_args()
     projects = [options.project] if options.project else list(PLAN['projects'])
+    if options.opening:
+        if options.project or options.request:
+            parser.error('--opening covers only the first dotenv request')
+        projects = ['dotenv']
     rows = [json.loads(line) for line in options.results.read_text().splitlines()]
     if options.project:
         rows = [r for r in rows if r['project'] == options.project]
-    validate(rows, projects)
+    validate(rows, projects, opening=options.opening)
     if options.request:
         rows = select_request(rows, options.request)
     if options.replay:
