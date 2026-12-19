@@ -202,6 +202,20 @@ static const char *verify_count(int argc, char **argv, int *index, char flag, co
     return arg[3] && arg[3] != '=' ? arg + 3 : numeric_option(argc, argv, index, 0, joined);
 }
 
+/* CTest can return success for a filter that matched nothing. */
+static bool verify_empty_ctest(const char *program, const struct verify_check *s) {
+    const char *slash = strrchr(program, '/');
+    const char *name = slash ? slash + 1 : program;
+    if (strcmp(name, "ctest") && strcmp(name, "ctest.exe")) return false;
+    size_t n = s->kept;
+    while (n && (s->tail[n - 1] == '\n' || s->tail[n - 1] == '\r')) --n;
+    const char *lf = memrchr(s->tail, '\n', n);
+    const char *line = lf ? lf + 1 : s->tail;
+    n -= (size_t)(line - s->tail);
+    return (n == sizeof("No tests were found!!!") - 1 && !memcmp(line, "No tests were found!!!", n)) ||
+           (n == sizeof("Total Tests: 0") - 1 && !memcmp(line, "Total Tests: 0", n));
+}
+
 static int verify_run(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     if (json || !argc) return DEFER;
@@ -270,6 +284,7 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
         status = rc == DEFER ? 2 : rc;
     } else if (ok) {
         if (status) append(out, "exit %d\n", status);
+        else if (tail < 0 && !edges && verify_empty_ctest(argv[0], &s)) append(out, "ok (0 tests)\n");
         else append(out, "ok\n");
         if (tail < 0) tail = status ? 8 : 0;
         if (edges) keep |= edge_print(&view, out, true);

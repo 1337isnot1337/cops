@@ -484,7 +484,9 @@ For a filename list already produced by a pipeline, append `| g ---`. For repeat
 
 `53 COMMAND ARG...` runs a noninteractive program once with closed input and merges stdout and stderr. Put cops flags before the program. Pass a program and its arguments directly. Shell operators belong to the calling shell.
 
-Success prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail and a private `.log.gz` file containing the exact merged bytes if the command printed anything. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
+Success normally prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail and a private `.log.gz` file containing the exact merged bytes if the command printed anything. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
+
+CTest can exit successfully when a filter matches nothing. If `53 ctest` ends with `No tests were found!!!` or `Total Tests: 0`, the default summary says `ok (0 tests)` and `553` includes `"no_tests": true`. This requires a direct CTest command and a visible message. To make an empty selection fail, run `53 ctest --no-tests=error -R PATTERN`.
 
 If the first recognized error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It also recognizes [pytest exception locations and common Go compiler errors](../benchmarks/command-previews.md#failures-outside-the-tail). For Rust, an `error` heading must be immediately followed by a `--> FILE.rs:LINE:COLUMN` location. The extra line drops terminal colors and clips at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.
 

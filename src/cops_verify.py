@@ -167,6 +167,11 @@ def verify(args):
     code = 128 - status if os.name == 'posix' and status < 0 else status
     result = dict(exit_code=code, bytes=size, tail=preview, truncated=clipped, log=path)
     text = ['ok' if not code else f'exit {code}']
+    if (not code and args.tail is None and not args.edges
+            and os.path.normcase(os.path.basename(command[0])) in ('ctest', 'ctest.exe')
+            and tail.rstrip(b'\r\n').rpartition(b'\n')[2] in (b'No tests were found!!!', b'Total Tests: 0')):
+        result['no_tests'] = True
+        text[0] = 'ok (0 tests)'
     if diagnostic:
         result['first_error'] = diagnostic
         text.append(diagnostic)

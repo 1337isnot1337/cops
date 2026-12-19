@@ -3,6 +3,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,24 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(result.stdout, b'ok\n')
             self.assertEqual(result.stderr, b'')
             self.assertFalse(list(self.root.rglob('verify-*')))
+
+    @unittest.skipUnless(shutil.which('ctest'), 'requires CTest')
+    def test_quiet_ctest_distinguishes_no_match_from_a_pass(self):
+        (self.root / 'CTestTestfile.cmake').write_text(
+            f'add_test(known "{Path(sys.executable).as_posix()}" "-c" "pass")\n')
+        missing = (shutil.which('ctest'), '-R', '^unknown$')
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            with self.subTest(native=native):
+                self.assertEqual(self.invoke('53', *missing, native=native).stdout, b'ok (0 tests)\n')
+                self.assertEqual(self.invoke('53', *missing, '-N', native=native).stdout, b'ok (0 tests)\n')
+                self.assertEqual(self.invoke('53', 'ctest', '-R', '^known$', native=native).stdout, b'ok\n')
+                self.assertEqual(self.invoke('53', '-n0', *missing, native=native).stdout, b'ok\n')
+                other = self.invoke('53', sys.executable, '-c', 'print("No tests were found!!!")', native=native)
+                self.assertEqual(other.stdout, b'ok\n')
+        row = json.loads(self.invoke('553', '-k', *missing).stdout)
+        self.assertTrue(row['no_tests'])
+        self.assertEqual(row['exit_code'], 0)
+        self.assertIn(b'No tests were found!!!', gzip.decompress(Path(row['log']).read_bytes()))
 
     def test_failure_retains_full_merged_bytes_and_only_runs_once(self):
         script = ("import os; open('ran','x').close(); os.write(1, b'a\\n'*50000); "
