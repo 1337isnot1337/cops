@@ -30,6 +30,7 @@ static bool verify_hint(const char *data, size_t n) {
      * file, and ordinary Go logs commonly have a line but no column. */
     if (memmem(data, n, "rror", 4) || (memchr(data, 'E', n) && memmem(data, n, "Exception", 9))) return true;
     if (memmem(data, n, "defin", 5)) return true;  /* GNU ld: undefined or multiple definition */
+    if (memmem(data, n, ": Failure", 9)) return true;
     if (!memchr(data, '.', n)) return false;
     const char *end = data + n;
     bool colored = memchr(data, '\033', n) != NULL;
@@ -225,6 +226,20 @@ static bool verify_empty_ctest(const char *program, const struct verify_check *s
            (n == sizeof("Total Tests: 0") - 1 && !memcmp(line, "Total Tests: 0", n));
 }
 
+static bool verify_empty_gtest(const struct verify_check *s) {
+    static const char hint[] = "0 tests from 0 test suites ran.";
+    if (!memmem(s->tail, s->kept, hint, sizeof(hint) - 1) || memchr(s->tail, 0, s->kept)) return false;
+    char text[sizeof(s->tail)];
+    memcpy(text, s->tail, s->kept);
+    text[s->kept] = 0;
+    verify_uncolor(text);
+    regex_t summary;
+    if (regcomp(&summary, EMPTY_GTEST, REG_EXTENDED | REG_NOSUB)) return false;
+    bool empty = !regexec(&summary, text, 0, NULL, 0);
+    regfree(&summary);
+    return empty;
+}
+
 static int verify_run(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     if (json || !argc) return DEFER;
@@ -293,7 +308,8 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
         status = rc == DEFER ? 2 : rc;
     } else if (ok) {
         if (status) append(out, "exit %d\n", status);
-        else if (tail < 0 && !edges && verify_empty_ctest(argv[0], &s)) append(out, "ok (0 tests)\n");
+        else if (tail < 0 && !edges && (verify_empty_ctest(argv[0], &s) || verify_empty_gtest(&s)))
+            append(out, "ok (0 tests)\n");
         else append(out, "ok\n");
         if (tail < 0) tail = status ? 8 : 0;
         if (edges) keep |= edge_print(&view, out, true);

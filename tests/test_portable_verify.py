@@ -54,6 +54,26 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(row['exit_code'], 0)
         self.assertIn(b'No tests were found!!!', gzip.decompress(Path(row['log']).read_bytes()))
 
+    def test_quiet_googletest_requires_a_complete_zero_run_summary(self):
+        ran = b'[==========] 0 tests from 0 test suites ran.'
+        passed = b'[  PASSED  ] 0 tests.\n'
+        empty = ran + b' (0 ms total)\n' + passed
+        warning = b'WARNING: filter "Typo.*" did not match any test; no tests were run\n'
+        skipped = b'[==========] 1 test from 1 test suite ran.\n' + passed
+        for data, expected in (
+                (empty, True), (ran + b'\n' + passed + b'\n  YOU HAVE 1 DISABLED TEST\n\n', True),
+                (b'\x1b[0;32m' + empty.replace(b'\n', b'\r\n') + b'\x1b[m' + warning, True),
+                (skipped, False), (passed, False), (empty + b'later build succeeded\n', False)):
+            command = (sys.executable, '-c', f'import os; os.write(1, {data!r})')
+            for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+                answer = self.invoke('53', *command, native=native)
+                self.assertEqual(answer.stdout, b'ok (0 tests)\n' if expected else b'ok\n', data)
+        command = (sys.executable, '-c', f'import os; os.write(1, {empty!r})')
+        row = json.loads(self.invoke('553', '-k', *command).stdout)
+        self.assertTrue(row['no_tests'])
+        self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), empty)
+        self.assertNotIn('no_tests', json.loads(self.invoke('553', '-n0', *command).stdout))
+
     def test_failure_retains_full_merged_bytes_and_only_runs_once(self):
         script = ("import os; open('ran','x').close(); os.write(1, b'a\\n'*50000); "
                   "os.write(2, b'bad\\xff\\r\\nmissing\\x00'); raise SystemExit(7)")
@@ -88,6 +108,7 @@ class VerifyTests(unittest.TestCase):
                      "src/my app.cpp:17: undefined reference to `open_db()'",
                      'ld.lld: error: undefined symbol: parse(int)',
                      'ld.lld: error: duplicate symbol: parse(int)',
+                     'test/round trip.cc:71: Failure',
                      'demo.c:(.text+0x1): multiple definition of main',
                      'main.go:3:13: undefined: noStart', 'pkg/cli.go:14:8: cannot use nil as int',
                      'src/test.py:7: AssertionError', 'my file.py:16: ValueError: missing argument',
@@ -145,6 +166,7 @@ class VerifyTests(unittest.TestCase):
                       ['note: undefined reference to start', 'demo.o: multiple definition of',
                        'help: error: undefined symbol: demo', 'foo.c:2: undefined reference to '] + ['done'] * 10,
                       ['progress'] * 12 + ['ld.lld: error: undefined symbol: parse(int)'],
+                      ['Readme:1: Failure', 'check.cc:8: Failure expected here'] + ['done'] * 10,
                       ['x.c:2: error: repeat'] * 12):
             output = ('\n'.join(lines) + '\n').encode()
             script = f'import os; os.write(1,{output!r}); raise SystemExit(7)'

@@ -12,11 +12,17 @@ SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]'
                 r'|:([0-9]+|\(\.[^()]+\)): (undefined reference to|multiple definition of) ' '[^ \t\r\n]'
                 r'|\.lld(-[0-9]+)?: error: (undefined|duplicate) symbol: ' '[^ \t\r\n]'
+                r'|\.(c|cc|cpp|cxx|h|hh|hpp|hxx):[0-9]+: Failure$'
                 r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
                 r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
                 r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$'
                 r'|^CMake Error at .+:[0-9]+ \([A-Za-z0-9_]+\):$')
 COLOR_ESCAPE = r'\x1b\[[0-9;]*[mK]'
+# Skipped tests can also give "0 tests" on the PASSED line. Require both counts.
+EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-9]+ ms total\))?'
+               '\r?\n' r'\[  PASSED  \] 0 tests\.'
+               '(\r?\nWARNING: filter "[^\r\n]*" did not match any test; no tests were run'
+               '|(\r?\n){2}  YOU HAVE [1-9][0-9]* DISABLED TESTS?)?[\r\n]*$')
 
 
 def add_verify(commands):
@@ -49,7 +55,8 @@ def first_diagnostic(stream, copy=None):
 
     def possible(data):
         # GNU ld uses "undefined reference" or "multiple definition" without "error".
-        return b'rror' in data or b'Exception' in data or b'.go' in data or b'defin' in data
+        return (b'rror' in data or b'Exception' in data or b'.go' in data
+                or b'defin' in data or b': Failure' in data)
 
     def read(method, limit):
         block = method(limit)
@@ -116,6 +123,16 @@ def hidden_diagnostic(found, preview):
     return clip_line(line, 240)
 
 
+def empty_tests(program, tail):
+    if (os.path.normcase(os.path.basename(program)) in ('ctest', 'ctest.exe')
+            and tail.rstrip(b'\r\n').rpartition(b'\n')[2] in (b'No tests were found!!!', b'Total Tests: 0')):
+        return True
+    if b'0 tests from 0 test suites ran.' not in tail or b'\0' in tail:
+        return False
+    import re
+    return re.search(EMPTY_GTEST.encode(), re.sub(COLOR_ESCAPE.encode(), b'', tail)) is not None
+
+
 def verify(args):
     command = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
     if not command:
@@ -175,9 +192,7 @@ def verify(args):
     code = 128 - status if os.name == 'posix' and status < 0 else status
     result = dict(exit_code=code, bytes=size, tail=preview, truncated=clipped, log=path)
     text = ['ok' if not code else f'exit {code}']
-    if (not code and args.tail is None and not args.edges
-            and os.path.normcase(os.path.basename(command[0])) in ('ctest', 'ctest.exe')
-            and tail.rstrip(b'\r\n').rpartition(b'\n')[2] in (b'No tests were found!!!', b'Total Tests: 0')):
+    if not code and args.tail is None and not args.edges and empty_tests(command[0], tail):
         result['no_tests'] = True
         text[0] = 'ok (0 tests)'
     if diagnostic:
