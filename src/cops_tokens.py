@@ -22,7 +22,7 @@ def token_weights(value):
 
 
 def add_tokens(commands):
-    p = commands.add_parser('tokens', help='Codex/Claude/Gemini totals',
+    p = commands.add_parser('tokens', help='Codex/Claude/Gemini/Antigravity (agy) totals',
                             usage='%(prog)s [-dp] [--usd | -w READ,OUTPUT[,WRITE]] [-m PERCENT] FILE... [:: FILE...]')
     p.add_argument('-p', '--paired', action='store_true',
                    help='pair files in order across :: and count how often usage fell')
@@ -35,7 +35,7 @@ def add_tokens(commands):
     p.add_argument('-m', '--min-saved', type=page_number, metavar='PERCENT',
                    help='exit 1 below this saving in total tokens, -w units or --usd (whole percent from 0 to 100)')
     p.add_argument('files', nargs='+', metavar='FILE',
-                   help='JSONL or Claude/Gemini CLI JSON, optionally gzipped. Use - for stdin, :: between groups')
+                   help='CLI JSON or JSONL, optionally gzipped. Use - for stdin, :: between groups')
     output_flags(p)
     p.set_defaults(handler=tokens)
 
@@ -72,6 +72,58 @@ def usage(data, claude=False):
     if 'total_tokens' in data and count('total_tokens') != incoming + outgoing:
         raise ValueError
     return incoming, cached, outgoing, writes
+
+
+def agy_usage(data):
+    # A step can read more cached tokens than its entire reported input.
+    plain, cached, output, thoughts, total = (
+        token_count(data[k]) for k in ('input_tokens', 'cache_read_tokens', 'output_tokens',
+                                       'thinking_tokens', 'total_tokens'))
+    if plain + output != total or thoughts > output:
+        raise ValueError
+    return plain, cached, output, thoughts
+
+
+def agy_log(init, rows, seen):
+    session = init['conversation_id']
+    key = 'antigravity-cli', session
+    if not isinstance(session, str) or not session.strip() or key in seen:
+        raise ValueError
+    seen.add(key)
+    totals = (0, 0, 0, 0)
+    steps = {}  # Active steps keep their type. A completed index cannot be reused.
+    counts = Counter()
+    for _, row in rows:
+        event = row['event']
+        if event not in ('result', 'step_update'):
+            raise ValueError
+        record = row[event]
+        if record['conversation_id'] != session:
+            raise ValueError
+        if event == 'result':
+            if next(rows, None) is not None or any(steps.values()):
+                raise ValueError
+            if agy_usage(record['usage']) != totals or not any(totals):
+                raise ValueError
+            plain, cached, output, thoughts = totals
+            counts['thoughts'] = thoughts
+            incomplete = record['status'] != 'SUCCESS' or record.get('response') is None
+            return 'antigravity-cli', (plain + cached, cached, output, 0), incomplete, counts
+        index = token_count(record['step_index'])
+        kind = record['step_type']
+        if not isinstance(kind, str) or not kind or steps.get(index, kind) != kind:
+            raise ValueError
+        if record['state'] == 'ACTIVE':
+            steps[index] = kind
+            continue
+        if record['state'] != 'DONE':
+            raise ValueError
+        steps[index] = None
+        counts['calls'] += kind == 'tool'
+        if 'usage' in record:
+            values = agy_usage(record['usage'])
+            totals = tuple(a + b for a, b in zip(totals, values))
+    raise ValueError
 
 
 def gemini_log(row, rows, seen):
@@ -408,6 +460,8 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
     for i, (line, row) in enumerate(rows):
         try:
             if i == 0 and isinstance(row, dict) and 'type' not in row:
+                if row.get('event') == 'init' and 'conversation_id' in row:
+                    return agy_log(row, rows, seen)
                 if 'stats' in row:
                     return gemini_log(row, rows, seen)
                 from itertools import chain
@@ -622,6 +676,8 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
             recorded = counts['commands_with_text']
             ids = {key: n for key, n in counts.items() if key.isdecimal()}
             result.update(commands_with_text=recorded, numeric_commands=ids if recorded else None)
+        if mode == 'antigravity-cli':
+            result.update(thought_tokens=counts['thoughts'], reported_total_tokens=incoming - cached + outgoing)
         if mode == 'gemini-cli':
             result.update(thought_tokens=counts['thoughts'], tool_input_tokens=counts['tool_input'])
         if mode in ('codex-exec', 'codex-app'):
@@ -663,8 +719,10 @@ def details(*rows):
             f"{counts('tool_calls')} {label}")
     if missing:
         line += f" {counts('result_only_runs')} result-only"
+    if any('tool_input_tokens' in row for row in rows):
+        line += f" {counts('tool_input_tokens')} tool input"
     if any('thought_tokens' in row for row in rows):
-        line += f" {counts('tool_input_tokens')} tool input {counts('thought_tokens')} thoughts"
+        line += f" {counts('thought_tokens')} thoughts"
     if any('command_executions' in row for row in rows):
         line += f" {counts('command_executions')} commands {counts('file_change_items')} edit items"
     if any('usage_updates' in row for row in rows):

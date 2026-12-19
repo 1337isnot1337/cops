@@ -49,6 +49,22 @@ def gemini_result(session, **overrides):
                 stats=dict(models={'TRANSCRIPT_CANARY_72a4': model}, tools=dict(totalCalls=2)))
 
 
+def agy_events(session):
+    first = dict(input_tokens=100, output_tokens=15, thinking_tokens=9, cache_read_tokens=0, total_tokens=115)
+    last = dict(input_tokens=10, output_tokens=5, thinking_tokens=2, cache_read_tokens=80, total_tokens=15)
+    tool = dict(step_index=1, step_type='tool', conversation_id=session, tool_name='TRANSCRIPT_CANARY_72a4')
+    result = dict(status='SUCCESS', conversation_id=session, response='TRANSCRIPT_CANARY_72a4',
+                  usage={k: first[k] + last[k] for k in first})
+    return [dict(event='init', conversation_id=session),
+            dict(event='step_update', step_update=dict(step_index=0, step_type='agent_response', state='DONE',
+                                                       conversation_id=session, usage=first)),
+            dict(event='step_update', step_update=dict(tool, state='ACTIVE')),
+            dict(event='step_update', step_update=dict(tool, state='DONE')),
+            dict(event='step_update', step_update=dict(step_index=2, step_type='agent_response', state='DONE',
+                                                       conversation_id=session, usage=last)),
+            dict(event='result', result=result)]
+
+
 class TokenTotalsTests(unittest.TestCase):
     def setUp(self):
         self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -98,6 +114,42 @@ class TokenTotalsTests(unittest.TestCase):
         stream = events(dict(type='init', session_id='b', model='TRANSCRIPT_CANARY_72a4'),
                         dict(type='result', status='success', stats=dict(total_tokens=127)))
         self.invoke('56', '-', data=stream, error=True)
+
+    def test_antigravity_total_excludes_cache_reads_and_already_includes_thoughts(self):
+        stream = agy_events('TRANSCRIPT_CANARY_72a4')
+        self.assertEqual(self.invoke('56', '-d', '-', data=events(*stream)),
+                         ['190 in 80 cached 20 out 210 total 130 without cache',
+                          '110 plain 80 read 0 write 20 out 1 tool calls 11 thoughts'])
+        (self.path / 'a').write_bytes(events(*stream))
+        self.assertEqual(json.loads(self.invoke('556', '-d', '-',
+                                                data=events(*stream[:2], *stream[4:]))[0])['tool_calls'], 0)
+        after = agy_events('b')
+        for row in [after[4]['step_update'], after[5]['result']]:
+            row['usage']['cache_read_tokens'] = 30
+        result = json.loads(self.invoke('556', '-dp', '-w.05,5', 'a', '::', '-', data=events(*after))[0])
+        self.assertEqual(result['before']['format'], 'antigravity-cli')
+        self.assertEqual(result['before']['reported_total_tokens'], 130)
+        self.assertEqual(result['before']['thought_tokens'], 11)
+        self.assertEqual(result['before']['weighted_tokens'], 214)
+        self.assertEqual(result['pairs']['uncached_plus_output']['equal'], 1)
+        self.assertEqual(result['pairs']['total_tokens']['lower'], 1)
+        self.invoke('56', 'a', '::', '-', data=events(*stream), error=True)
+
+    def test_antigravity_requires_matching_steps_and_final_usage(self):
+        rows = agy_events('a')
+        for bad in (rows[:-1], rows[1:], rows + rows[-1:], rows[:3] + rows[4:],
+                    rows[:1] + agy_events('b')[1:], rows[:2] + rows[1:], rows[:1] + rows[2:]):
+            self.invoke('56', '-', data=events(*bad), error=True)
+        for key, value in [('total_tokens', 210), ('thinking_tokens', 22), ('cache_read_tokens', 40),
+                           ('input_tokens', True), ('output_tokens', -1)]:
+            rows = agy_events('a')
+            rows[-1]['result']['usage'][key] = value
+            self.invoke('56', '-', data=events(*rows), error=True)
+        (self.path / 'a').write_bytes(events(*agy_events('a')))
+        failed = agy_events('b')
+        failed[-1]['result']['status'] = 'ERROR'
+        self.assertIn('incomplete 1', self.invoke('56', '-', data=events(*failed))[0])
+        self.invoke('56', 'a', '::', '-', data=events(*failed), error=True)
 
     def test_complete_turns_include_all_supplementary_runs(self):
         (self.path / 'one.gz').write_bytes(gzip.compress(turn() + turn()))

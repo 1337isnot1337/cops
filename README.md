@@ -87,7 +87,7 @@ In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent 
 
 We repeated [one python-dotenv request in 16 fresh Codex sessions](benchmarks/maintenance/profile.md#repeat-the-first-dotenv-request). With the four-line rule and tools, Codex used **53.5% more tokens** and **31.3% more excluding cache hits**. It made 28 shell calls against 16 for stock. All 16 solutions passed our checks.
 
-To [compare your own runs](docs/reference.md#compare-token-usage), give both agents the same task and tests. Include retries. Ask your agent to run `56 -d before.jsonl :: after.jsonl` on local Codex or Claude Code logs from the two setups. With v0.15.0, omit `-d`.
+To [compare your own runs](docs/reference.md#compare-token-usage), give both setups the same task and tests. Include retries. Ask your agent to run `56 -d before.jsonl :: after.jsonl` on local logs. The [current source build](docs/reference.md#usage-by-log-format) reads Codex and Claude Code logs, Gemini CLI JSON and Antigravity CLI streams. With v0.15.0, use Codex or Claude Code session logs and omit `-d`.
 
 <details>
 <summary>Earlier comparisons with shell shortcuts and compact pytest</summary>
