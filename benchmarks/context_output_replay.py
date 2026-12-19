@@ -29,10 +29,19 @@ def emitted_blocks(packed):
     lines = io.BytesIO(packed)
     path = b''
     for line in lines:
-        plain = re.fullmatch(rb'@@([1-9][0-9]*):(.+)\n', line)
+        plain = re.fullmatch(rb'@@([1-9][0-9]*)([: ])(.+)\n', line)
         if plain:
             rows = [next(lines) for _ in range(int(plain[1]))]
-            yield b''.join(plain[2] + b':' + row for row in rows), line + b''.join(rows)
+            source = []
+            for row in rows:
+                if plain[2] == b':':
+                    source.append(plain[3] + b':' + row)
+                elif row == b'\n':
+                    source.append(b'--\n')
+                else:
+                    prefix = b'' if row.startswith((b':', b'-')) else b'-'
+                    source.append(plain[3] + prefix + row)
+            yield b''.join(source), line + b''.join(rows)
             continue
         sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t(.+:)\n', line)
         if sparse:

@@ -404,6 +404,8 @@ On Linux or macOS, run `make install-context BINDIR=/path/to/agent/bin` in the s
 
 `g parse src` can show a shared path once. The header `@@3:src/reader.c` means the next three rows each started with `src/reader.c:`. If you want the smallest unnumbered display, also try `rg --heading`. It used slightly fewer tokens in [two search replays](../benchmarks/CONTEXT_OUTPUT.md#plain-searches-and-context-ranges).
 
+`g -C2 parse src` keeps the surrounding lines. In a header like `@@5 src/reader.c`, the space means five rows follow. A colon at the start of a row marks a hit. Other rows give context. An empty row separates windows. A single dash means a blank source line. A dash before `:`, `-` or `@` escapes that character in the source. [Example and comparison](../benchmarks/CONTEXT_OUTPUT.md#surrounding-lines-without-line-numbers)
+
 `g -n parse src` keeps the line numbers. In this example the third hit is on line 20. A leading colon advances one line.
 
 ```text

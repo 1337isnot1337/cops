@@ -62,17 +62,19 @@ static bool plain_match(struct row *r) {
     bool path = false;
     for (size_t i = 0; i < r->length; ++i) {
         unsigned char c = (unsigned char)r->data[i];
-        if (c < 32 || c == 127) return false;
+        if (c < 32 || c == 127) break;
         if (c == '/' || c == '.') path = true;
+        /* A dash may be part of the filename. Keep the first possible
+         * boundary as a grouping key until a hit confirms the full path. */
+        if (path && !r->path && (c == '-' || c == ':')) r->path = i;
         if (c == ':') {
             if (!path) return false;
-            r->path = i;
             r->body = i + 1;
             r->sep = ':';
             return true;
         }
     }
-    return false;
+    return r->path != 0;
 }
 
 /* In --paths, let rg observe a closed reader and return its own exit status. */
@@ -93,6 +95,7 @@ static void literal(const char *p, size_t n) {
 }
 
 static void flush_paths(struct group *g, size_t prefix);
+static void flush_plain(struct group *g);
 static size_t line_piece(FILE *input, char *buf, size_t size, int first);
 static bool copy_line(FILE *input, int first);
 
@@ -108,7 +111,8 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
     if (!first->num || last->num - first->num != g->size - 1) {
         /* Sparse matches share "path:" and keep a line number after each gap. */
         previous->length = 0;
-        flush_paths(g, first->path + 1);
+        if (first->num) flush_paths(g, first->path + 1);
+        else flush_plain(g);
         return;
     }
     char header[1024];
@@ -160,19 +164,22 @@ static int pack(FILE *input) {
         /* A final "file:17:" has no bytes to stand for its body in a range. */
         bool large = length == sizeof(data) && data[length - 1] != '\n';
         bool match = !large && (parse(&row) || plain_match(&row)) && row.body < row.length;
-        if (g.size) {
+        bool gap = length == 3 && !memcmp(data, "--\n", 3);
+        bool join = gap && g.size && !g.rows[0].num && g.rows[g.size - 1].path &&
+                    g.size + 1 < 64 && g.bytes + length < 65536;
+        if (g.size && !join) {
             struct row *last = &g.rows[g.size - 1];
             bool adjacent = last->num && last->num - g.rows[0].num == g.size - 1 &&
                             last->num < UINT_MAX && row.num == last->num + 1;
-            bool sparse = only_matches && row.path && row.sep == ':' &&
-                          (last->num ? row.num > last->num : !row.num);
+            bool sparse = !last->num ? !row.num :
+                          only_matches && row.path && row.sep == ':' && row.num > last->num;
             if (!match || g.size == 64 || g.bytes + row.length > 65536 ||
-                row.path != last->path || memcmp(data, last->data, row.path) ||
+                row.path != g.rows[0].path || memcmp(data, g.rows[0].data, row.path) ||
                 (!adjacent && !sparse))
                 flush(&g, only_matches, &previous);
         }
-        if (!match) {
-            if (length != 3 || memcmp(data, "--\n", 3)) previous.length = 0;
+        if (!match && !join) {
+            if (!gap) previous.length = 0;
             literal(data, length);
             if (large) copy_line(input, getc_unlocked(input));
         } else {
@@ -191,26 +198,83 @@ static int pack(FILE *input) {
     return ferror(input) || fflush(stdout) ? 2 : 0;
 }
 
-/* Plain hits use @@count:path. A tab after the count introduces a directory
+/* Keep a dash on empty rows and before punctuation used by the format. */
+static bool context_escape(char c) {
+    return c == ':' || c == '-' || c == '@' || c == '\n';
+}
+
+/* Plain hits use @@count:path. A space keeps ':' on hits and a blank
+ * row stands for "--\n" between windows. A tab introduces a directory
  * prefix ending in '/' or a numbered match prefix ending in ':'. */
-static void flush_paths(struct group *g, size_t prefix) {
+static void output_paths(struct row *rows, size_t count, size_t prefix, char marker) {
     char header[32];
-    bool plain = !g->rows[0].num && g->rows[0].sep == ':';
-    size_t length = (size_t)snprintf(header, sizeof(header), "@@%zu%c", g->size, plain ? ':' : '\t');
-    bool packed = (g->size - 1) * prefix >= length + 1 + 8;
+    size_t length = (size_t)snprintf(header, sizeof(header), "@@%zu%c", count, marker);
+    size_t saved = (count - 1) * prefix;
+    if (marker == ' ') {
+        for (size_t i = 1; i < count; ++i)
+            if (!rows[i].path) saved = saved - prefix + 2;
+    }
+    bool packed = saved >= length + 1 + 8;
     if (packed) {
         write_bytes(header, length);
-        write_bytes(g->rows[0].data, prefix - plain);
+        write_bytes(rows[0].data, prefix - (marker == ':'));
         write_bytes("\n", 1);
     }
-    for (size_t i = 0; i < g->size; ++i) {
-        struct row *row = &g->rows[i];
-        if (packed) {
+    for (size_t i = 0; i < count; ++i) {
+        struct row *row = &rows[i];
+        if (packed && marker == ' ' && !row->path) write_bytes("\n", 1);
+        else if (packed) {
             /* A bare ':' continues the previous hit on the next line. */
-            size_t skip = i && row->num && row->num == g->rows[i - 1].num + 1 ? row->body - 1 : prefix;
+            size_t skip = i && row->num && row->num == rows[i - 1].num + 1 ? row->body - 1 : prefix;
+            if (marker == ' ' && row->data[skip] == '-' && !context_escape(row->data[skip + 1])) ++skip;
             write_bytes(row->data + skip, row->length - skip);
         } else literal(row->data, row->length);
         free(row->data);
+    }
+}
+
+static void flush_paths(struct group *g, size_t prefix) {
+    output_paths(g->rows, g->size, prefix, '\t');
+    g->size = g->bytes = 0;
+}
+
+static bool same_path(const struct row *row, const char *path, size_t n) {
+    if (row->length <= n + 1 || memcmp(row->data, path, n)) return false;
+    if (row->data[n] == ':') return true;
+    /* Keep a second filename like lib.c-old.c:match intact. A space in
+     * the suffix suggests source instead, e.g. "lib.py-def read():". */
+    return row->data[n] == '-' && (!row->body || (row->body > n + 2 &&
+           memchr(row->data + n + 1, ' ', row->body - n - 2)));
+}
+
+static void flush_plain(struct group *g) {
+    for (size_t i = 0; i < g->size; ) {
+        struct row *first = &g->rows[i];
+        size_t path = 0;
+        /* A context line can contain a colon in its source text. Prefer
+         * the shortest path backed by a matching row in this group. */
+        for (size_t j = i; first->path && path != first->path && j < g->size; ++j) {
+            struct row *r = &g->rows[j];
+            if (r->body && (!path || r->body - 1 < path) && same_path(first, r->data, r->body - 1))
+                path = r->body - 1;
+        }
+        bool hit = false, context = false;
+        size_t end = i;
+        while (path && end < g->size) {
+            struct row *r = &g->rows[end];
+            if (!r->path) {
+                if (end + 1 == g->size || !same_path(r + 1, first->data, path)) break;
+                context = true;
+            } else {
+                if (!same_path(r, first->data, path)) break;
+                if (r->data[path] == ':') hit = true;
+                else context = true;
+            }
+            ++end;
+        }
+        if (!hit) end = i + 1;
+        output_paths(first, end - i, path + !context, context ? ' ' : ':');
+        i = end;
     }
     g->size = g->bytes = 0;
 }
@@ -304,18 +368,29 @@ static int pack_paths(FILE *input, bool line_mode) {
     return rc || (failed && !closed_pipe) ? 2 : 0;
 }
 
-static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t n, bool plain) {
+static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t n, char marker) {
     if (count < 2 || count > 64 || n < 2 || prefix[n - 1] != '\n')
         return 2;
-    bool numbered = !plain && n >= 3 && prefix[n - 2] == ':';
-    if (!plain && !numbered && prefix[n - 2] != '/') return 2;
+    bool plain = marker == ':', context = marker == ' ';
+    bool numbered = marker == '\t' && n >= 3 && prefix[n - 2] == ':';
+    if (marker == '\t' && !numbered && prefix[n - 2] != '/') return 2;
     unsigned previous = 0;
+    bool gap = false, have_hit = false;
     size_t bytes = 0;
     char name[65537];
     int rc = 0;
     for (unsigned k = 0; k < count; ++k) {
         size_t length = line_piece(input, name, sizeof(name), getc_unlocked(input));
-        if (!length || length == sizeof(name) || (!plain && length == 1)) { rc = 2; break; }
+        if (context && length == 1 && name[0] == '\n') {
+            bytes += 3;
+            if (!k || gap || k + 1 == count || bytes > 65536) return 2;
+            gap = true;
+            write_bytes("--\n", 3);
+            continue;
+        }
+        gap = false;
+        if (!length || length == sizeof(name) || (!plain && !context && length == 1)) { rc = 2; break; }
+        bool implicit = false;
         char digits[16];
         size_t extra = 0;
         if (numbered) {
@@ -330,18 +405,24 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
                 break;
             }
             previous = line;
+        } else if (context) {
+            implicit = name[0] != ':' && name[0] != '-';
+            if (name[0] == '@' || (length == 1 && !implicit)) return 2;
+            if (name[0] == '-' && !context_escape(name[1])) return 2;
+            if (name[0] == ':') have_hit = true;
         } else if (!plain && (name[length - 1] != '\n' || memchr(name, '/', length))) {
             rc = 2;
             break;
         }
-        bytes += n - 1 + plain + extra + length;
+        bytes += n - 1 + plain + implicit + extra + length;
         if (bytes > 65536) { rc = 2; break; }
         write_bytes(prefix, n - 1);
         if (plain) write_bytes(":", 1);
+        if (implicit) write_bytes("-", 1);
         if (extra) write_bytes(digits, extra);
         write_bytes(name, length);
     }
-    return rc;
+    return context && !have_hit ? 2 : rc;
 }
 
 #include "context_blocks.inc"
@@ -388,9 +469,9 @@ static int unpack(FILE *input) {
         size_t n = line_piece(input, data, sizeof(data), third), i = 0;
         if (!n || n == sizeof(data) || data[n - 1] != '\n') { result = 2; break; }
         unsigned start = number(data, n, &i), end = 0;
-        if (start && i < n && (data[i] == '\t' || data[i] == ':')) {
+        if (start && i < n && (data[i] == '\t' || data[i] == ':' || data[i] == ' ')) {
             previous.length = 0;
-            result = unpack_paths(input, start, data + i + 1, n - i - 1, data[i] == ':');
+            result = unpack_paths(input, start, data + i + 1, n - i - 1, data[i]);
             if (result) break;
             continue;
         }

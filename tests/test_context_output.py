@@ -66,6 +66,56 @@ class ContextOutput(unittest.TestCase):
                      b'@@2:file', b'@@65:a.c\n' + b'x\n' * 65, b'@@2:' + b'a' * 32768 + b'\nx\ny\n'):
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
 
+    def test_unnumbered_context_keeps_separators_and_distinguishes_empty_lines_from_gaps(self):
+        path = b'@@src/long folder/file-name.py'
+        rows = [b'-def f():\r\n', b':@@5 fake\n', b'-\n', b'--\n', b'-@@3 x.c\n', b'\n',
+                b'-\x00\xff\n', b':target\n', b'-no LF']
+        raw = b''.join(path + r if r != b'\n' else b'--\n' for r in rows)
+        out = self.run_tool(['--pack'], raw)
+        expected = b'@@9 ' + path + b'\ndef f():\r\n:@@5 fake\n-\n--\n-@@3 x.c\n\n\x00\xff\n:target\nno LF'
+        self.assertEqual((out.returncode, out.stdout), (0, expected))
+        restored = self.run_tool(['--unpack'], out.stdout)
+        self.assertEqual((restored.returncode, restored.stdout), (0, raw))
+
+    def test_unnumbered_context_requires_a_hit_and_respects_similar_paths(self):
+        path = b'src/long-folder/lib.c'
+        noise = (path + b'-only a dash\n') * 4
+        self.assertEqual(self.run_tool(['--pack'], noise).stdout, noise)
+        raw = path + b':one\n' + (path + b'-old.c:two\n') * 2
+        out = self.run_tool(['--pack'], raw)
+        self.assertEqual(out.stdout, path + b':one\n@@2:' + path + b'-old.c\ntwo\ntwo\n')
+        self.assertEqual(self.run_tool(['--unpack'], out.stdout).stdout, raw)
+        mixed = b'--\n'.join(path + b'-before\n' + path + b':hit\n' + path + b'-after\n' for _ in range(80))
+        packed = self.run_tool(['--pack'], mixed)
+        self.assertLess(len(packed.stdout), len(mixed))
+        self.assertGreaterEqual(packed.stdout.count(path), 5)
+        restored = self.run_tool(['--unpack'], packed.stdout)
+        self.assertEqual((restored.returncode, restored.stdout), (0, mixed))
+
+    def test_invalid_unnumbered_context_frames(self):
+        for data in (b'@@2 x.c\n:hit\n', b'@@2 x.c\n:hit\n-text\n', b'@@2 x.c\nleft\nright\n',
+                     b'@@2 x.c\n:hit\n@@2 file\n', b'@@2 x.c\n:hit\n-', b'@@2 x.c\n:hit\n:',
+                     b'@@2 x.c\n\n:hit\n', b'@@2 x.c\n:hit\n\n', b'@@4 x.c\n:hit\n\n\nnext\n',
+                     b'@@2 ' + b'a' * 32768 + b'\n:hit\nnext\n'):
+            self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2, data[:30])
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_unnumbered_search_reads_the_original_rg_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = pathlib.Path(tmp) / 'project'
+            directory.mkdir()
+            for name in ('long-path-example.c', 'long-path-example.c-old.c'):
+                (directory / name).write_bytes((b'before\nmatch\nafter\n' + b'gap\n' * 6) * 7)
+            for flag in ('-C2', '-B1', '-A3'):
+                args = ['--no-config', '--sort', 'path', '-F', flag, 'match', 'project']
+                raw = subprocess.run(['rg', *args], cwd=tmp, capture_output=True)
+                out = self.run_tool(args, cwd=tmp)
+                self.assertEqual((out.returncode, out.stderr), (raw.returncode, raw.stderr))
+                self.assertLess(len(out.stdout), len(raw.stdout))
+                self.assertEqual(out.stdout, self.run_tool(['--pack'], raw.stdout).stdout)
+                decoded = self.run_tool(['--unpack'], out.stdout)
+                self.assertEqual((decoded.returncode, decoded.stdout), (0, raw.stdout))
+
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
     def test_plain_search_preserves_rg_output_and_status(self):
         with tempfile.TemporaryDirectory() as tmp:

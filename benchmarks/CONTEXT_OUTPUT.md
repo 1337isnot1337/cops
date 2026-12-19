@@ -23,6 +23,23 @@ Run each program with `--sort path`, then the flags in the table, then `-F "$ter
 
 A long line used to force the formatter to allocate space for the entire row before deciding to pass it through. We piped 32 MiB of zeros without a newline into `g --pack` and expanded the stream with `g --unpack`. The median peak resident memory of the packer over five runs fell from 34,464 to 1,720 KiB on Linux. We measured the child with [resource_run.c](resource_run.c) and compared the recovered bytes with `head -c 33554432 /dev/zero`.
 
+## Surrounding lines without line numbers
+
+`g -C2` used to repeat the path on almost every line. We ran the same searches as above with `-C2`, `-A3` and `-B1`, without `-n`. The new formatter shares one path across adjacent windows. Of 72 searches, 54 got shorter and 18 tied. Counting each command and all of stdout in o200k_base, the total fell from 2,768,271 tokens to 2,009,947 (**27.4%**). The COPS tree accounts for most of that total.
+
+| Tree and flags | `rg` | `rg --heading` | `g` at 13d7e43 | New `g` |
+| --- | ---: | ---: | ---: | ---: |
+| COPS, `-C2` | 1,145,787 | 779,977 | 1,126,152 | 806,006 |
+| COPS, `-A3` | 997,761 | 686,887 | 978,113 | 709,424 |
+| COPS, `-B1` | 619,142 | 436,323 | 599,623 | 452,209 |
+| python-dotenv, `-C2` | 25,956 | 14,877 | 25,317 | 15,939 |
+| python-dotenv, `-A3` | 23,964 | 14,363 | 23,325 | 15,208 |
+| python-dotenv, `-B1` | 16,380 | 10,610 | 15,741 | 11,161 |
+
+`rg --heading` took 1,943,037 tokens. It was cheaper on 54 calls. In these uncolored results it drops the distinction between matched and surrounding lines. If you need that distinction, `g` marks each hit with a colon and [keeps the original rows recoverable](../docs/reference.md#ripgrep-and-diagnostic-output). We checked the exit status and stderr against ripgrep and expanded all 72 outputs byte for byte. The other 72 calls above kept the same packed bytes.
+
+For the [README example](../README.md), run `rg -C2 'usecwd: bool' src` and `g -C2 'usecwd: bool' src` in python-dotenv 1.0.1. Count the shell text without the prompt and stdout separately. Both o200k_base and cl100k_base gave 78 and 54 tokens. These measurements cover one shell call at a time. They exclude agent behavior and cache pricing.
+
 ## Numbered searches without surrounding lines
 
 A header like `@@4<TAB>src/reader.c:` supplies the path for the next four hits. Each row starts with its line number and a colon. A colon alone in that field advances by one line. Consecutive hits can also share a range like `@@10-16:*<TAB>src/reader.c`. [Example and decoding](../docs/reference.md#ripgrep-and-diagnostic-output)

@@ -13,7 +13,35 @@
 
 **cops** (Compact Operations) gives your agent [137 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
 
-Search results show the file path once per block of matches. If eight tests fail with the same error, your agent sees one example and a count. The full report stays on disk.
+Search results share a file path across nearby hits. When tests fail with the same error, the agent gets the count, [up to eight names](benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together) and the error. The full pytest log stays on disk.
+
+<details>
+<summary>What the agent sees in a search</summary>
+
+We searched [python-dotenv](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/src/dotenv/main.py#L275-L282) for `usecwd` with two lines of context on either side. The command and reply took 78 tokens with ripgrep and 54 with the current source build of cops.
+
+```text
+$ rg -C2 'usecwd: bool' src
+src/dotenv/main.py-    filename: str = '.env',
+src/dotenv/main.py-    raise_error_if_not_found: bool = False,
+src/dotenv/main.py:    usecwd: bool = False,
+src/dotenv/main.py-) -> str:
+src/dotenv/main.py-    """
+```
+
+```text
+$ g -C2 'usecwd: bool' src
+@@5 src/dotenv/main.py
+    filename: str = '.env',
+    raise_error_if_not_found: bool = False,
+:    usecwd: bool = False,
+) -> str:
+    """
+```
+
+The header counts five lines. The colon marks the match. [All 72 searches in the replay](benchmarks/CONTEXT_OUTPUT.md#surrounding-lines-without-line-numbers) expanded back to the original bytes.
+
+</details>
 
 ## Prepared patches used 67.4% fewer tokens, or 10.4% fewer excluding cache hits
 
@@ -27,7 +55,9 @@ We gave Codex the same issue twice on each of five projects, including Click, a 
 
 Cached input accounted for 97.7% of the tokens saved. The model produced 33.2% more output tokens and the runs took **17.3% longer**. In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent edited files directly, tool calls rose from 88 to 113 and cops used **31% more tokens**.
 
-To [compare your own runs](docs/reference.md#compare-token-usage), ask your agent to run `56 before.jsonl :: after.jsonl` on local Codex or Claude Code logs. The source checkout also supports tool call counts and custom token prices.
+In [two pairs of Claude Code runs](benchmarks/claude-networkx/README.md), sessions with compact pytest used **16.2% fewer tokens**. The CLI estimated a **4.1% lower cost** overall. One pair cost more. In [a reader’s four-agent test](https://github.com/1337isnot1337/cops/issues/16) on an earlier build, every agent used more tokens with cops. All 16 submissions passed the same 51 hidden checks.
+
+To [compare your own runs](docs/reference.md#compare-token-usage), give both agents the same task and tests. Include retries. Ask your agent to run `56 -d before.jsonl :: after.jsonl` on local Codex or Claude Code logs from the two setups. With v0.15.0, omit `-d`.
 
 <details>
 <summary>Earlier comparisons with shell shortcuts and compact pytest</summary>
