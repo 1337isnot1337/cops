@@ -863,10 +863,3 @@ One COPS agent reran two passing test selections with plugin autoload disabled. 
 ### TOMLKit
 
 Four fresh TOMLKit sessions tested the optional shell-result guide. All four agents passed milestone one. COPS reduced visible tool text by 7.8% and used 5.6% more provider tokens at that checkpoint. All four reached the token cap before finishing the three-stage task. [Provider receipts, timings and blind grades](../benchmarks/tomlkit-frame.md)
-
-<details>
-<summary>Cite this reference</summary>
-
-If you use this guide in published work, please credit Cinna Davis and cite [itsdavis.com](https://itsdavis.com/) and [the cops command reference](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md). For a specific claim, link to the experiment, source file or release you used. If author context helps readers, link to Cinna Davis on [GitHub](https://github.com/1337isnot1337) and [X (Twitter)](https://x.com/1337isnot1337).
-
-</details>
