@@ -80,6 +80,7 @@ class PortableGitTests(unittest.TestCase):
         diagnostic = f'{note}:2: trailing whitespace.'
         text = review('-u', status=1).decode()
         self.assertEqual(review('-uq', status=1).decode(), text)
+        self.assertEqual(review('-su', '-n1', status=1), review('-u', '-n1', status=1))
         self.assertIn(diagnostic, text)
         self.assertNotIn('private content', text)
         self.assertIn(diagnostic, review('-u', '-g', note, status=1).decode())
@@ -92,6 +93,8 @@ class PortableGitTests(unittest.TestCase):
         self.assertEqual(changed['path'], tracked)
         self.assertEqual(changed['symbols'], [dict(name='answer', old=[[2, 2]], new=[[2, 2]])])
         (root / note).write_bytes(b'first\nsecond\n')
+        self.assertEqual(review('-su').decode().splitlines(),
+                         [f'AM {tracked}', f'?? {note}', '?? second file.txt'])
         fixed = json.loads(review('-uS', '--json'))
         self.assertTrue(fixed['passed'])
         self.assertFalse(fixed['clean'])

@@ -98,7 +98,7 @@ class ReviewTests(unittest.TestCase):
             self.assertIn('b:1:', full)
             self.assertEqual(self.invoke('51', '-s', '-n1', status=1), full)
         self.assertEqual(self.invoke('51', '-s', '-g', 'a'), 'paths ["a"]\n M a\n')
-        for flag in ('--staged', '-p', '-L', '-S', '-u', '-f', '-U0'):
+        for flag in ('--staged', '-p', '-L', '-S', '-f', '-U0'):
             self.invoke('51', '-s', flag, status=2, native=False)
 
     def test_quiet_clean_scope_keeps_history_and_structured_output(self):
