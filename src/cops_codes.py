@@ -69,14 +69,29 @@ def expand_command(argv, executable):
     return query_argv([*(['--json'] if json_mode else []), *command, *argv])
 
 
+def short_flag(word):
+    return len(word) == 2 and word[0] == '-' and word[1].isascii() and word[1].isalpha()
+
+
 def query_argv(argv):
-    """Keep a literal Git option inside a known query before argparse runs."""
-    if len(argv) >= 4 and argv[-1].startswith('-'):
-        start = 2 if argv[:2] == ['--json', 'q'] else 1
-        if argv[start - 1] == 'q':
-            phrase = ' '.join(argv[start:]).casefold()
-            if any(phrase in names for names in TOOL_NAMES.values()):
-                return [*argv[:start], phrase]
+    """Keep literal options in a lookup together before argparse runs."""
+    start = 2 if argv[:2] == ['--json', 'q'] else 1
+    if len(argv) < start + 3 or argv[start - 1] != 'q':
+        return argv
+    if argv[start] in ('-f', '--flags') and argv[start + 1].isdecimal():
+        end = start + 2
+        while end < len(argv) and short_flag(argv[end]) and argv[end] != '-h':
+            if argv[end] == '-n' and end + 1 < len(argv):
+                value = argv[end + 1]
+                if not (short_flag(value) or value.startswith('--')):
+                    break
+            end += 1
+        if end > start + 2:
+            return [*argv[:start + 1], ' '.join(argv[start + 1:end]), *argv[end:]]
+    if argv[-1].startswith('-'):
+        phrase = ' '.join(argv[start:]).casefold()
+        if any(phrase in names for names in TOOL_NAMES.values()):
+            return [*argv[:start], phrase]
     return argv
 
 
@@ -251,14 +266,19 @@ def lookup_ids(keys):
 
 
 def query_commands(args):
-    terms = ' '.join(args.terms).casefold().split()
+    words = ' '.join(args.terms)
+    terms = words.casefold().split()
     if args.flags:
         key = terms.pop(0) if terms and terms[0].isascii() and terms[0].isdecimal() else ''
+        aliases = set(words.split()[1:]) if key and terms and all(map(short_flag, terms)) else set()
         rows = []
         for number, name, text in flag_rows(numbers=lookup_ids({key}) if key else None):
             if key and terms == [name]:
                 return emit_signatures(args, [f'{key} {text}'], 0)
-            if all(term in text.casefold() for term in terms):
+            if aliases:
+                if text[:2] in aliases and text[2:3] in ('', ',', ' '):
+                    rows.append(f'{key} {text}')
+            elif all(term in text.casefold() for term in terms):
                 rows.append(f'{key or number} {text}')
         return emit_signatures(args, rows[:args.limit], max(0, len(rows) - args.limit))
     if not terms:
@@ -345,7 +365,7 @@ def add_code_parsers(commands):
     detail.add_argument('-o', '--options', action='store_true', help='include option flags in keyword results')
     detail.add_argument('-q', '--brief', action='store_true', help='omit optional flags from numbered results')
     detail.add_argument('-f', '--flags', action='store_true',
-                        help='find flags by name or meaning, optionally start with one command ID')
+                        help='find flags by name or meaning, or look up short flags as in 8 -f 29 -e -C')
     q.add_argument('-n', '--limit', type=positive_int, default=8)
     output_flags(q)
     q.set_defaults(handler=lambda args: query_commands(args))

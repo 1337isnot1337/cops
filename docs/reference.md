@@ -363,6 +363,8 @@ In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree cha
 
 `8 -f whole words` finds the flag for whole-word searches. Start with a command ID to narrow the search, as in `8 -f 29 refs` or `8 -f 510 ranges`. An exact long name without the dashes takes priority within that command. `508 -f` returns these entries as JSON.
 
+Use `8 -f 29 -e -C` to look up several short flags at once. Include each dash and keep the case. For example, `-C` shows context and `-c` counts matches. The results follow the command’s help order. A bare `-n` looks up that flag. Use `-n 2` or `--limit=2` to limit the results.
+
 Run these examples from the cops checkout. For `113`, install the [optional Markdown parser](#optional-parsers-and-rebuilds). Use a JSON file named `results.json` with a `workflows` array for the last three JSON examples.
 
 ```sh

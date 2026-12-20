@@ -264,6 +264,10 @@ static int priority(const void *ap, const void *bp) {
     return a->rank == b->rank ? a->id - b->id : a->rank - b->rank;
 }
 
+static bool short_flag(const char *s) {
+    return s[0] == '-' && isalpha((unsigned char)s[1]) && !s[2];
+}
+
 static size_t query_flags(char **words, size_t count, struct hit *hits) {
     const struct entry *selected = NULL;
     bool offset = false;
@@ -272,6 +276,8 @@ static size_t query_flags(char **words, size_t count, struct hit *hits) {
         if (!selected) return 0;
         --count;
     }
+    bool aliases = selected && count;
+    for (size_t j = 0; aliases && j < count; ++j) aliases = short_flag(words[j]);
     size_t n = 0;
     for (size_t i = 0; i < flag_rows_count; ++i) {
         int id = flag_rows[i].id;
@@ -279,7 +285,16 @@ static size_t query_flags(char **words, size_t count, struct hit *hits) {
         const char *name = flag_text[flag_rows[i].index];
         const char *text = name + strlen(name) + 1;
         struct hit h = {text, id + (offset ? json_offset : 0), 0};
-        if (selected && count == 1 && !strcmp(name, words[0])) {
+        if (aliases) {
+            for (size_t j = 0; j < count; ++j) {
+                if (!strncmp(text, words[j], 2) && strchr(", ", text[2])) {
+                    hits[n++] = h;
+                    break;
+                }
+            }
+            continue;
+        }
+        if (selected && count == 1 && !strcasecmp(name, words[0])) {
             hits[0] = h;
             return 1;
         }
@@ -320,9 +335,21 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
     struct output terms = {0};
     bool options = false, flags = false, brief = false, terms_done = false;
     long limit = 8;
+    int literal_end = 2;
+    if (argc > 2 && (!strcmp(argv[0], "-f") || !strcmp(argv[0], "--flags")) &&
+        strspn(argv[1], "0123456789") == strlen(argv[1])) {
+        while (literal_end < argc && short_flag(argv[literal_end]) && strcmp(argv[literal_end], "-h")) {
+            if (argv[literal_end][1] == 'n' && literal_end + 1 < argc) {
+                const char *value = argv[literal_end + 1];
+                if (!short_flag(value) && strncmp(value, "--", 2)) break;
+            }
+            ++literal_end;
+        }
+    }
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
-        if (*arg != '-' || (i >= 2 && i + 1 == argc && !strcasecmp(argv[0], "git") && tool_option(&terms, arg))) {
+        if (*arg != '-' || (i >= 2 && i < literal_end) ||
+            (i >= 2 && i + 1 == argc && !strcasecmp(argv[0], "git") && tool_option(&terms, arg))) {
             if (terms_done || !ascii(arg)) return DEFER;
             append(&terms, " %s", arg);
             continue;
@@ -347,8 +374,10 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
         }
     }
     if (terms.overflow || options + flags + brief > 1) return DEFER;
-    for (char *s = terms.bytes; *s; ++s)
-        *s = (char)tolower((unsigned char)*s);
+    if (!flags) {
+        for (char *s = terms.bytes; *s; ++s)
+            *s = (char)tolower((unsigned char)*s);
+    }
     struct output phrase = {0};
     char *words[32], *save = NULL;
     size_t count = 0;
