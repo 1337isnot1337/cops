@@ -150,8 +150,14 @@ class NativeVerifyTests(unittest.TestCase):
         self.assertEqual(prefix, expected[:offset - 1])
 
     def test_failure_matches_portable_and_keeps_output_bytes(self):
-        child = ("import os; open('ran','x').close(); "
-                 "os.write(1,open('data','rb').read()); os.write(2,b'stderr\\n'); raise SystemExit(19)")
+        from contextlib import chdir, redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        import cops
+
+        # The test PATH excludes Python. Use absolute paths and refuse a second run.
+        child = 'set -Ce; : > ran; /bin/cat data; echo stderr >&2; exit 19'
         error = b'\x1b[1mfile.c:2:4:\x1b[m \x1b[31merror: \x1b[mundeclared name\n'
         for data in [b'a\n' * 10000, b'bad\xff\xe2\x80\r\ntruncated\x00\n', b'x' * 40000,
                      b'x' * 65526 + b'\n' + error + b'note\r\n' * 12, error * 12,
@@ -183,15 +189,15 @@ class NativeVerifyTests(unittest.TestCase):
                      b'\xff' * 4500]:
             with self.subTest(length=len(data)):
                 (self.root / 'data').write_bytes(data)
-                args = [sys.executable, '-c', child]
+                args = ['/bin/sh', '-c', child]
                 native = self.invoke(*args, status=19)
                 (self.root / 'ran').unlink()
-                portable = subprocess.run([sys.executable, '-BS', ROOT / 'cops.py', '53', *args],
-                                          env=self.env, cwd=self.root, capture_output=True, timeout=20)
+                out = StringIO()
+                with chdir(self.root), patch.dict(os.environ, self.env, clear=True), redirect_stdout(out):
+                    self.assertEqual(cops.main(['53', *args]), 19)
                 (self.root / 'ran').unlink()
-                self.assertEqual(portable.returncode, 19, portable.stderr)
                 preview, path = native.stdout.rstrip(b'\n').rsplit(b'\n', 1)
-                self.assertEqual(preview, portable.stdout.rstrip(b'\n').rsplit(b'\n', 1)[0])
+                self.assertEqual(preview, out.getvalue().encode().rstrip(b'\n').rsplit(b'\n', 1)[0])
                 log = Path(os.fsdecode(path))
                 self.assertEqual(gzip.decompress(log.read_bytes()), data + b'stderr\n')
                 self.assertEqual(log.stat().st_mode & 0o077, 0)

@@ -1,5 +1,7 @@
 """Receipts for checks run without a shell."""
+from contextlib import chdir, redirect_stdout
 import gzip
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import cops
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,7 +146,6 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(gzip.decompress(Path(result['log']).read_bytes()), colored)
 
     def test_only_pytest_counts_match_complete_summaries(self):
-        import cops  # Add the checkout’s src directory to the import path.
         from cops_verify import python_test_summary
 
         native = (ROOT / 'build/cops').is_file()
@@ -329,6 +333,18 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(lines, ['exit 3', first, '...', *(['note'] * 8)])
         self.assertEqual(gzip.decompress(Path(path).read_bytes()), prefix + data)
 
+    def failure_receipt(self, data, status, *flags):
+        # Run each failing child, but share the CLI interpreter across diagnostics.
+        out = io.StringIO()
+        (self.root / 'check').write_bytes(data)
+        script = f"import sys\nwith open('check', 'rb') as f: sys.stdout.buffer.write(f.read())\nsys.exit({status})"
+        with chdir(self.root), patch.dict(os.environ, XDG_STATE_HOME=str(self.root)), redirect_stdout(out):
+            code = cops.main(['553', *flags, sys.executable, '-IS', '-c', script])
+        self.assertEqual(code, status)
+        row = json.loads(out.getvalue())
+        self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
+        return row
+
     def test_structured_build_error_and_explicit_preview_controls(self):
         for line in ('x.c:7: error: no such type', 'src/a.ts(12,5): error TS2304: unknown name',
                      'src/lib.rs:28:3: error[E0425]: cannot find value',
@@ -346,13 +362,11 @@ class VerifyTests(unittest.TestCase):
                      'src/test.py:7: AssertionError', 'my file.py:16: ValueError: missing argument',
                      r'C:\src\demo.c(42): fatal error C1083: missing include'):
             data = (line + '\n' + 'progress\n' * 10).encode()
-            script = f'import os; os.write(1,{data!r}); raise SystemExit(2)'
-            row = json.loads(self.invoke('553', sys.executable, '-c', script, status=2).stdout)
+            row = self.failure_receipt(data, 2)
             self.assertEqual(row['first_error'], line)
             self.assertEqual(row['tail'], ['progress'] * 8)
-            self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
         for flag in ('-p', '-n0', '-n8', '-e2'):
-            row = json.loads(self.invoke('553', flag, sys.executable, '-c', script, status=2).stdout)
+            row = self.failure_receipt(data, 2, flag)
             self.assertNotIn('first_error', row)
 
     def test_cmake_install_failure_above_a_long_call_stack(self):
@@ -362,11 +376,9 @@ class VerifyTests(unittest.TestCase):
                 '  "build with\r\n  spaces/libgmock_main.a": No such file or directory.\r\n'
                 'Call Stack (most recent call first):\n'
                 + '  test/cmake_install.cmake:48 (include)\n' * 9).encode()
-        script = f'import os; os.write(1,{data!r}); raise SystemExit(1)'
-        row = json.loads(self.invoke('553', sys.executable, '-c', script, status=1).stdout)
+        row = self.failure_receipt(data, 1)
         self.assertEqual(row['first_error'], f'{where} {why}')
         self.assertEqual(row['tail'], ['  test/cmake_install.cmake:48 (include)'] * 8)
-        self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
 
     def test_rust_location_belongs_to_the_immediately_preceding_error(self):
         header = b'\x1b[1;31merror[E0308]\x1b[0m: mismatched types\r\n'
@@ -374,19 +386,14 @@ class VerifyTests(unittest.TestCase):
         for data in (header + where + b'warning\n' * 7,
                      b'x' * (65535 - len(header)) + b'\n' + header + where + b'warning\n' * 11,
                      b'error: invalid syntax\n\n --> old.rs:1:1\n' + header + where + b'warning\n' * 11):
-            (self.root / 'check').write_bytes(data)
-            script = "import os; os.write(1,open('check','rb').read()); raise SystemExit(1)"
-            row = json.loads(self.invoke('553', sys.executable, '-c', script, status=1).stdout)
+            row = self.failure_receipt(data, 1)
             self.assertEqual(row['first_error'], 'src/my lib.rs:2:24: error[E0308]: mismatched types')
-            self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
 
     def test_diagnostic_is_bounded_and_does_not_copy_terminal_controls(self):
         first = 'foo.c:20: error: ' + '失' * 380
         data = ('bad.c:8: error: \x1b[2J\n' + first + '\n' * 12).encode()
-        script = f'import os; os.write(1,{data!r}); raise SystemExit(1)'
-        row = json.loads(self.invoke('553', sys.executable, '-c', script, status=1).stdout)
+        row = self.failure_receipt(data, 1)
         self.assertEqual(row['first_error'], first[:240] + '…')
-        self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
 
     def test_no_duplicate_or_invented_diagnostics(self):
         for lines in (['progress'] * 12 + ['src/a.c:2: error: visible'],
@@ -409,8 +416,7 @@ class VerifyTests(unittest.TestCase):
                       ['Readme:1: Failure', 'check.cc:8: Failure expected here'] + ['done'] * 10,
                       ['x.c:2: error: repeat'] * 12):
             output = ('\n'.join(lines) + '\n').encode()
-            script = f'import os; os.write(1,{output!r}); raise SystemExit(7)'
-            row = json.loads(self.invoke('553', sys.executable, '-c', script, status=7).stdout)
+            row = self.failure_receipt(output, 7)
             self.assertNotIn('first_error', row)
             self.assertEqual(row['tail'], lines[-8:])
 
