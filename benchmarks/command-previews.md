@@ -24,23 +24,29 @@ Both command sequences ran in the checkout against the same recorded GitHub chec
 
 ### Checking several commits
 
-**19.0% fewer tokens** for two batches of five commits, down from 517 to 419 o200k tokens including commands and replies. The Fish loop and the batch both label each commit with eight hex digits. The batch drops `refs/` and the `.1` suffix on first attempts. It keeps the attempt number for reruns.
+**43.3% fewer tokens** for two batches of five commits with `84 -qj`. Counting each command and reply, the Fish loop used 517 o200k tokens, `84 -j` used 419 and `84 -qj` used 293. The last form prints fields shared by every run once. The Fish loop and the batch both label each commit with eight hex digits. The batch drops `refs/` and the `.1` suffix on first attempts. It keeps the attempt number for reruns.
 
 | Input | GitHub requests | o200k_base | cl100k_base |
 | --- | ---: | ---: | ---: |
 | Fish loop over Git output | 10 | 517 | 512 |
 | Two batches from Git output | 2 | 419 | 419 |
+| Same batches with `-qj` | 2 | 293 | 293 |
 | Ten separate commands with full hashes | 10 | 640 | 634 |
 | Two batches with full hashes | 2 | 610 | 609 |
+| Full hashes with `-qj` | 2 | 484 | 483 |
 
 The first group contains five main runs. The second contains 11 runs across five releases. All passed. We compared the saved check suites and JSON summaries for every commit. For the full-hash rows we substituted the 40-digit hashes directly into the commands. The separate commands in those rows have no extra headings.
+
+A batch with two successful runs and eight queued runs shared only the workflow name. Switching from `84 -j $shas -n5` to `84 -qj $shas -n5` took that read from 296 to 275 o200k tokens. Both commands used the same Fish list of ten hashes. With one run, the extra flag adds a token and the reply stays the same.
 
 ```fish
 for h in (git log --first-parent -5 --format=%H 53dfa166); echo (string sub -l8 $h); 84 -j $h; end
 84 -j (git log --first-parent -5 --format=%H 53dfa166)
+84 -qj (git log --first-parent -5 --format=%H 53dfa166)
 
 for h in (git log --no-walk --format=%H v0.16.{1,2,3,4,5}); echo (string sub -l8 $h); 84 -j $h; end
 84 -j (git log --no-walk --format=%H v0.16.{1,2,3,4,5})
+84 -qj (git log --no-walk --format=%H v0.16.{1,2,3,4,5})
 ```
 
 ## Reading a handler and its tests

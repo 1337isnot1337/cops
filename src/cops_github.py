@@ -76,6 +76,8 @@ def add_github_parsers(commands):
     p.add_argument('-n', '--limit', type=positive_int, default=20)
     for short, field in [('-w', 'workflow'), ('-b', 'branch'), ('-c', 'commit')]:
         p.add_argument(short, '--' + field)
+    p.add_argument('-q', '--brief', action='store_true',
+                   help='show shared fields once for --checks')
     p.add_argument('-j', '--checks', nargs='+', action='extend', metavar='SHA',
                    help='job totals for full commit SHAs, up to 100 suites in total')
     for watch in (False, True):
@@ -284,6 +286,7 @@ def run_checks(args):
             prefix = sha[:8] if all(s == sha or s[:8] != sha[:8] for s in shas) else sha
             lines.append(prefix if rows else prefix + ' no runs')
         lines.extend(rows)
+    lines = check_lines(lines, args.brief)
     if not batch:
         emit(args, results[0], lines, raw=commits[0])
     else:
@@ -321,7 +324,7 @@ def commit_checks(sha, commit, batch):
             run_id += f".{row['runAttempt']}"
         if batch and ref:
             ref = ref.removeprefix('refs/')
-        lines.append('\t'.join(map(tsv_cell, (run_id, state, summary, row['event'], ref or '-', row['workflowName']))))
+        lines.append((run_id, state, summary, row['event'], ref or '-', row['workflowName']))
         lines.extend('  ' + job['conclusion'] + '\t' + tsv_cell(job['name']) for job in failures)
         if counts['failed'] > len(failures):
             lines.append(f"  +{counts['failed'] - len(failures)}")
@@ -330,9 +333,27 @@ def commit_checks(sha, commit, batch):
     return {'sha': sha, 'rows': rows, 'suites_more': more}, lines
 
 
+def check_lines(lines, brief):
+    # Only run rows are tuples. Leave SHA headings, failure names and page counts in place.
+    runs = [line for line in lines if isinstance(line, tuple)] if brief else []
+    shared = {}
+    if len(runs) > 1:
+        for i, label in enumerate(('state', '', 'event', 'ref', 'workflow'), 1):
+            if all(row[i] == runs[0][i] for row in runs):
+                shared[i] = (label + '=' if label else '') + tsv_cell(runs[0][i])
+    output = ['all runs\t' + '\t'.join(shared.values())] if shared else []
+    for line in lines:
+        if isinstance(line, tuple):
+            line = '\t'.join(tsv_cell(value) for i, value in enumerate(line) if i not in shared)
+        output.append(line)
+    return output
+
+
 def run_list(args):
     if args.checks is not None:
         return run_checks(args)
+    if args.brief:
+        raise CopsError('--brief requires --checks')
     command = ['run', 'list', '--limit', str(args.limit)]
     for field in ('workflow', 'branch', 'commit'):
         if getattr(args, field):
