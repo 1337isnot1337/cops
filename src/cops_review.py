@@ -349,9 +349,9 @@ def review(args):
         raise CopsError('--untracked cannot be combined with --staged or --range')
     context = args.unified if args.unified is not None else 2 if args.patch else None
     locate = args.locations or args.symbols
-    if args.short and (args.staged or args.rev_range is not None or args.untracked or args.full
+    if args.short and (args.staged or args.rev_range is not None or args.full
                        or context is not None or locate):
-        raise CopsError('--short requires a worktree review without patches, locations, --untracked or --full')
+        raise CopsError('--short requires a worktree review without patches, locations or --full')
     if locate:
         if context is not None:
             raise CopsError('choose line ranges or patch context')
