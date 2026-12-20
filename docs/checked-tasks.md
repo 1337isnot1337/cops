@@ -185,6 +185,8 @@ When the rejection includes a complete, parseable proposal with several files, t
 
 Extra prose before or after a patch still stops the first attempt. If the first reply contains a single complete patch and no other patch or fence markers, the retry can refer to individual files from that block. The caller drops the surrounding prose from the retry prompt and checks every selected edit before writing.
 
+A reply missing the opening `*** Begin Patch` also fails. The retry can still name edits if the reply starts directly with a file header, contains multiple complete sections and ends with `*** End Patch`. A missing closing marker prevents reuse.
+
 ```text
 *** Begin Patch
 *** Reuse Edit: src/example.py

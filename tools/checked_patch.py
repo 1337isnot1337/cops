@@ -23,11 +23,14 @@ def retry_proposal(reply, previous):
     try:
         summary, sections = _sections(reply, previous)
     except ValueError:
-        # Extra prose still rejects the proposal. Only an explicit retry can
-        # select edits from a single complete block with no other directives.
+        # Only an explicit retry can select edits from a rejected response.
         if previous or len(reply) > 65536:
             return reply, False
         try:
+            if reply.startswith((b'*** New File: ', b'*** Add File: ', b'*** Update File: ')):
+                block = b'*** Begin Patch\n' + reply
+                _, sections = _sections(block)
+                return (block, True) if len(block) <= 65536 and len(sections) > 1 else (reply, False)
             lines = reply.decode().replace('\r\n', '\n').split('\n')
             start = lines.index('*** Begin Patch')
             stop = lines.index('*** End Patch', start + 1)

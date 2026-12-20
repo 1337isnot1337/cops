@@ -76,6 +76,20 @@ class ProposalTests(unittest.TestCase):
         self.assertFalse(Path('a').exists())
         self.assertFalse(Path('b').exists())
 
+    def test_missing_opener_needs_explicit_reuse_and_a_complete_end(self):
+        reply = b'*** New File: a\nfirst\n*** End File\n*** Update File: src\n@@\n-one\n+changed\n*** End Patch\n'
+        with self.assertRaisesRegex(ValueError, 'Begin Patch'):
+            apply_proposal(reply)
+        patch, reuse = retry_proposal(reply, b'')
+        self.assertTrue(reuse)
+        self.assertFalse(Path('a').exists())
+        apply_proposal(proposal('*** Reuse Edit: a'), previous=patch)
+        self.assertEqual(Path('a').read_bytes(), b'first\n')
+        self.assertEqual(self.src.read_bytes(), self.original)
+        for bad in (reply[:-4], reply + b'notes', b'notes\n' + reply, reply + reply,
+                    reply.replace(b'*** End File\n', b''), reply.replace(b'first', b'x' * 65440)):
+            self.assertEqual(retry_proposal(bad, b''), (bad, False))
+
     def test_literal_file_preserves_indentation_plus_blank_lines_and_directives(self):
         text = '+value\n\n\tindent\n@@\n---\n🎹\n'
         literal = '*** New File: example.txt\n' + text + '*** End File'
