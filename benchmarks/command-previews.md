@@ -533,6 +533,17 @@ On [four scoped queries](results/scoped-queries.json), `29 -e` cost 344 o200k_ba
 
 When you know a term but need the function names, `10 -SC1` returns the names and nearby lines in one call. In [five searches](results/scoped-windows.json) on v0.14.2, it gave the same excerpts as discovering names with `10 -Sl` and passing them to `29 -C1 -e`. It cost 1,315 vs 1,537 o200k_base tokens including the discovery step. The search for `per_file` showed 15 lines around seven hits in a 253-line function. If names and function boundaries do not matter, ordinary `10 -C1` cost 1,243 tokens across the five searches. Run `python3 benchmarks/scoped_windows.py` to check all five.
 
+## Checking diff totals
+
+**76% fewer tokens** for `50 -q` when the question was how many tracked files and lines changed and whether the whitespace checks passed. The brief form omits filenames and empty sections on success. It keeps the regular report for a failing diff.
+
+| Ten commands and replies | `50` | `50 -q` |
+| --- | ---: | ---: |
+| Staged changes | 565 | 130 |
+| Unstaged changes | 565 | 140 |
+
+We used the ten commits from `git log -10 --no-merges --format=%H 5b6198f0`. For each commit, we set HEAD to its parent and checked out the commit’s files. We ran both commands with the index set first to the commit and then to its parent. Each group covered 37 file changes, all in tracked files. Every check passed. The totals were identical in o200k_base and cl100k_base. With no changes, one call went from 28 tokens to 8.
+
 ## Short Git status
 
 We replayed a final Git check on 64 worktrees from [24 maintenance sessions](maintenance/README.md#results), [24 saved-rule sessions](maintenance/profile.md#results) and the first 16 sessions of the [batching comparison](maintenance/profile.md#compare-two-saved-rules). The first two studies covered python-dotenv, Click, Packaging, wheel, fmt and yaml-cpp. The 16 additional sessions covered the four Python projects.

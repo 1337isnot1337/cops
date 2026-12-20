@@ -47,6 +47,7 @@ class NativeRepoCheck(unittest.TestCase):
     def test_unborn_staged_unstaged_paths_and_boundaries(self):
         (self.repo / 'untracked').write_text('bad whitespace  \n')
         self.compare('repo', 'check')
+        self.assertEqual(self.compare(50, '-q'), (0, b'PASS 0 files\n', b''))
         self.compare('653', self.repo)
         for name in ('first', 'second'):
             (self.repo / name).write_text('one   \nsecond  \n')
@@ -56,7 +57,11 @@ class NativeRepoCheck(unittest.TestCase):
         index = self.repo / '.git/index'
         stamp = index.stat().st_mtime_ns
         self.compare(50, self.repo)
-        self.compare(153, self.repo)
+        self.assertEqual(self.compare(153, self.repo), self.compare(153, self.repo, '--brief'))
+        rc, text, _ = self.compare(50, '-q', '--limit', 1)
+        self.assertEqual(rc, 1)
+        self.assertIn(b'additional diagnostics', text)
+        self.assertTrue(text.endswith(b'PASS unstaged 1 file +1 -2\n'))
         self.compare(50, '--limit', 1)
         rc, value, err = self.compare(550, '--limit', 2)
         self.assertEqual((rc, err), (1, b''))

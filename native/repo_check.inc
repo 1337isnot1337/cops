@@ -6,7 +6,7 @@ struct repo_options {
     const char *pathspecs[64];
     size_t npaths;
     long limit, log, context;
-    bool staged, full, quiet, short_status, check_new, patch_page, locations;
+    bool staged, full, quiet, brief, short_status, check_new, patch_page, locations;
 };
 
 static bool repo_options(int id, int argc, char **argv, struct repo_options *opts) {
@@ -24,6 +24,8 @@ static bool repo_options(int id, int argc, char **argv, struct repo_options *opt
             opts->check_new = opts->short_status = true;
         } else if (id == 51 && (!strcmp(a, "--quiet") || !strcmp(a, "-q"))) {
             opts->quiet = true;
+        } else if ((id == 50 || id == 153) && (!strcmp(a, "-q") || !strcmp(a, "--brief"))) {
+            opts->brief = true;
         } else if (id != 49 && !strcmp(a, "--staged")) {
             opts->staged = true;
         } else if (id != 49 && !strcmp(a, "--range")) {
@@ -395,6 +397,10 @@ static int repo_diff(const char *root, const char *name, const char *spec, const
         append(out, "],\"diagnostics\":");
         write_json_string(out, output_text(&preview));
         append(out, ",\"diagnostics_truncated\":%s}", truncated ? "true" : "false");
+    } else if (opts->brief && ok) {
+        if (stats.count)
+            append(out, "PASS %s %zu %s +%" PRIu64 " -%" PRIu64 "\n", name, stats.count,
+                   stats.count == 1 ? "file" : "files", stats.added, stats.deleted);
     } else {
         append(out, "%s  %s  %zu files  +%" PRIu64 " -%" PRIu64 "\n", ok ? "PASS" : "FAIL",
                name, stats.count, stats.added, stats.deleted);
@@ -433,7 +439,10 @@ static int repo_check(int id, int argc, char **argv, bool json, struct output *o
         append(out, ",\"passed\":%s,\"revisions\":{", passed ? "true" : "false");
         if (opts.range) append(out, "\"base\":\"%s\",\"head\":\"%s\"", refs.base, refs.head);
         append(out, "},\"diffs\":[");
-    } else repo_paths(&opts, out);
+    } else {
+        repo_paths(&opts, out);
+        if (!groups.size) append(out, "PASS 0 files\n");
+    }
     append_bytes(out, output_text(&groups), groups.size);
     if (json) {
         append(out, "]");
