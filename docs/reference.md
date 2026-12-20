@@ -74,7 +74,7 @@ The parser installer stages a complete hash-checked tree before replacing the cu
 
 Large grammar libraries use zstd. The reader expands only the grammars requested by a cold lookup, using an anonymous memory file or a temporary file. A Python-only change regenerates command metadata.
 
-If the native inputs and executable still have their recorded checksums, a rebuild skips the C compiler. Use `make -B` to force compilation.
+When only the command table changes, for example when a Python command gains a flag, Make recompiles the table and relinks the executable. It can reuse the compiled handlers even if the number of flags changes. If the native inputs and executable still have their recorded checksums, a rebuild skips the C compiler. Use `make -B` to force compilation.
 
 ```sh
 make parsers

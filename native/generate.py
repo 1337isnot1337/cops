@@ -94,6 +94,10 @@ def constants():
 
 
 if __name__ == '__main__':
+    if '--tables' not in sys.argv:
+        constants()
+        sys.exit(0)
+
     # Pre-render noninteractive 80-column help from exactly the same parser.
     os.environ.update(COLUMNS='80', NO_COLOR='1', PYTHON_COLORS='0')
     sys.argv[0] = 'cops'
@@ -107,15 +111,6 @@ if __name__ == '__main__':
         sub = next((a for a in child._actions if isinstance(a, argparse._SubParsersAction)), None)
         if sub is not None:
             menus.append((group, child, sub))
-
-    if '--tables' not in sys.argv:
-        constants()
-        # Native lookup uses these sizes for bounds and fixed-size scratch arrays.
-        print(f'extern const struct entry entries[{len(entries)}];')
-        print(f'extern const struct menu menus[{len(menus)}];')
-        print(f'extern const struct flag_row flag_rows[{len(rows)}];')
-        print(f'extern const struct tool_name tool_names[{len(tools)}];')
-        sys.exit(0)
 
     print('#include "commands.h"')
     print('const char frame_guide[] =', literal(GUIDE), ';')
@@ -156,3 +151,5 @@ if __name__ == '__main__':
     for name, index in tools:
         print('    {', literal(name), ',', index, '},')
     print('};')
+    for table in ('entries', 'menus', 'flag_rows', 'tool_names'):
+        print(f'const size_t {table}_count = sizeof({table}) / sizeof(*{table});')

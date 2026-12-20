@@ -19,3 +19,8 @@ struct tool_name {
 
 extern const char frame_guide[], positional_frame_guide[], root_help[], full_help[], groups[];
 extern const char *const flag_text[];
+extern const struct entry entries[];
+extern const struct menu menus[];
+extern const struct flag_row flag_rows[];
+extern const struct tool_name tool_names[];
+extern const size_t entries_count, menus_count, flag_rows_count, tool_names_count;

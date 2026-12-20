@@ -210,13 +210,13 @@ static const struct entry *by_id(const char *s, bool *json) {
         *json = true;
         n -= json_offset;
     }
-    for (size_t i = 0; i < COUNT(entries); ++i)
+    for (size_t i = 0; i < entries_count; ++i)
         if (entries[i].id == n) return &entries[i];
     return NULL;
 }
 
 static const struct entry *by_name(int argc, char **argv, int *used) {
-    for (size_t i = 0; i < COUNT(entries); ++i) {
+    for (size_t i = 0; i < entries_count; ++i) {
         const char *s = entries[i].name;
         int j = 0;
         while (j < argc && *s) {
@@ -241,12 +241,12 @@ static int lookup(int argc, char **argv, struct output *out) {
         append(&query, "%s%s", i ? " " : "", argv[i]);
     }
     if (query.overflow) return DEFER;
-    for (size_t i = 0; i < COUNT(entries); ++i)
+    for (size_t i = 0; i < entries_count; ++i)
         if (!strcmp(query.bytes, entries[i].name)) {
             append(out, "%d\n", entries[i].id);
             return 0;
         }
-    for (size_t i = 0; i < COUNT(entries); ++i) {
+    for (size_t i = 0; i < entries_count; ++i) {
         const char *name = entries[i].name;
         if (!argc || (!strncmp(name, query.bytes, query.size) && name[query.size] == ' '))
             append(out, "%d %s\n", entries[i].id, name);
@@ -273,7 +273,7 @@ static size_t query_flags(char **words, size_t count, struct hit *hits) {
         --count;
     }
     size_t n = 0;
-    for (size_t i = 0; i < COUNT(flag_rows); ++i) {
+    for (size_t i = 0; i < flag_rows_count; ++i) {
         int id = flag_rows[i].id;
         if (selected && id != selected->id) continue;
         const char *name = flag_text[flag_rows[i].index];
@@ -308,7 +308,7 @@ static int shell_frame(int id, int argc, char **argv, bool json, struct output *
 static bool tool_option(const struct output *terms, const char *arg) {
     if (terms->overflow || !terms->size) return false;
     size_t n = terms->size - 1;  /* skip the initial space */
-    for (size_t i = 0; i < COUNT(tool_names); ++i) {
+    for (size_t i = 0; i < tool_names_count; ++i) {
         const char *s = tool_names[i].word;
         if (!strncasecmp(s, terms->bytes + 1, n) && s[n] == ' ' && !strcasecmp(s + n + 1, arg)) return true;
     }
@@ -375,7 +375,9 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
     bool numeric = true;
     for (size_t i = 0; i < count; ++i)
         if (strspn(words[i], "0123456789") != strlen(words[i])) numeric = false;
-    struct hit hits[COUNT(entries) + COUNT(flag_rows)];
+    /* The generated table bounds are fixed at link time. Numeric lookups can
+     * repeat an ID, so those need one slot per word. */
+    struct hit hits[flags ? flag_rows_count : numeric ? count : entries_count];
     size_t n = 0;
     if (flags) n = query_flags(words, count, hits);
     else if (numeric) {
@@ -390,14 +392,15 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
             }
         }
     } else {
-        bool selected[COUNT(entries)] = {false};
+        bool selected[entries_count];
+        memset(selected, 0, sizeof(selected));
         bool by_tool = false;
-        for (size_t i = 0; i < COUNT(tool_names); ++i) {
+        for (size_t i = 0; i < tool_names_count; ++i) {
             if (strcmp(phrase.bytes, tool_names[i].word)) continue;
             selected[tool_names[i].index] = true;
             by_tool = true;
         }
-        for (size_t i = 0; i < COUNT(entries); ++i) {
+        for (size_t i = 0; i < entries_count; ++i) {
             if (by_tool && !selected[i]) continue;
             const struct entry *e = &entries[i];
             bool found = true, name_match = true;
@@ -1153,7 +1156,7 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
             return 0;
         }
         if (!strcmp(name, "cops") && argc == 2 && help_flag(argv[1]) && plain_help()) {
-            for (size_t i = 0; i < COUNT(menus); ++i)
+            for (size_t i = 0; i < menus_count; ++i)
                 if (!strcmp(argv[0], menus[i].name)) {
                     append(out, "%s", menus[i].help);
                     return 0;
@@ -1170,7 +1173,7 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
         }
         if (!strcmp(argv[0], "id")) return lookup(argc - 1, argv + 1, out);
         if (argc == 1)
-            for (size_t i = 0; i < COUNT(menus); ++i)
+            for (size_t i = 0; i < menus_count; ++i)
                 if (!strcmp(argv[0], menus[i].name)) {
                     append(out, "%s\n", menus[i].children);
                     return 0;
@@ -1270,7 +1273,7 @@ int main(int argc, char **argv) {
     }
     if (argc == 2 && !strcmp(argv[1], "--native-ids") &&
         !isdigit((unsigned char)(slash ? slash[1] : argv[0][0]))) {
-        for (size_t i = 0; i < COUNT(entries); ++i)
+        for (size_t i = 0; i < entries_count; ++i)
             if (implementation(entries[i].id)) printf("%d\n", entries[i].id);
         return 0;
     }

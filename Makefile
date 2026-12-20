@@ -80,8 +80,8 @@ build/hash.so: native/hash.c native/lines.inc Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(HASH_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(HASH_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
-# Python edits regenerate the command tables. A help change only needs a
-# relink if the table sizes and constants seen by the native code still match.
+# Python edits regenerate the command tables. A change to help or table
+# sizes only needs a relink when the native constants stay the same.
 define compile_cached
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp" "$$tmp.sha256"' EXIT; \
 	if test -z "$(filter-out build/%,$?)" && test $(1) "$@" && test -f "$@.sha256" && \
