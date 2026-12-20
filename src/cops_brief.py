@@ -612,9 +612,10 @@ def pytest_context(task, chars):
         # A group can repeat a parameter label, or name a different test.
         # Only bare labels like "[one] [two]" still identify one function.
         params = r'(?:\[[^\[\]\r\n]*\](?: \[[^\[\]\r\n]*\])*)?'
-        # Adjacent assertions at the same location can omit the file and line.
-        detail = rf'(?:{file}:[1-9][0-9]*|assert|AssertionError:) .+'
-        match = re.fullmatch(r'(?:[1-9][0-9]*x )?' + node + params + ' ' + detail, task)
+        # Reports at a shared location only print the path and line once.
+        prefix = r'(?:[1-9][0-9]*x )?(?:(?:setup|teardown) )?'
+        detail = rf'(?:{file}:[1-9][0-9]*|assert|(?:\w+\.)*\w*(?:Error|Exception):) .+'
+        match = re.fullmatch(prefix + node + params + ' ' + detail, task)
     if not match or task.count('.py::') != 1:
         return None
     path = PurePosixPath(match[1].replace('\\', '/'))
