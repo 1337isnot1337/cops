@@ -208,10 +208,85 @@ SOURCE_PATTERNS = {
     'headings': ('Markdown ATX headings starting in column one', r'^#{1,6} '),
     'defs': ('column-one Python class and function declarations', r'^(async def |def |class )'),
     'lean': (
-        'column-one Lean theorem, lemma, def, abbrev, structure and inductive declarations',
-        r'^(theorem|lemma|def|abbrev|structure|inductive) ',
+        'column-one Lean declarations outside comments',
+        # Keep declaration candidates and anything that can change the lexical state.
+        r'^(@\[|[a-z]+)|/-|-/|"',
     ),
 }
+
+
+LEAN_MODIFIERS = frozenset('private protected noncomputable partial unsafe scoped local'.split())
+LEAN_KEYWORDS = frozenset('theorem lemma def abbrev structure inductive class instance axiom opaque example'.split())
+
+
+def lean_declaration(line):
+    i = 0
+    while line.startswith('@[', i):
+        i += 2
+        depth = 1
+        quoted = False
+        while i < len(line) and depth:
+            if quoted and line[i] == '\\':
+                i += 1
+            elif line[i] == '"':
+                quoted = not quoted
+            elif not quoted:
+                depth += (line[i] == '[') - (line[i] == ']')
+            i += 1
+        if depth:
+            return False
+        while i < len(line) and line[i] in ' \t':
+            i += 1
+    while True:
+        start = i
+        while i < len(line) and ('a' <= line[i] <= 'z'):
+            i += 1
+        word = line[start:i]
+        if word in LEAN_KEYWORDS:
+            return i < len(line) and line[i] in ' \t\r\n:{[('
+        if word not in LEAN_MODIFIERS or i == len(line) or line[i] not in ' \t':
+            return False
+        while i < len(line) and line[i] in ' \t':
+            i += 1
+
+
+def lean_scan(line, depth, string):
+    match = depth == 0 and not string and lean_declaration(line)
+    i = 0
+    while i < len(line):
+        pair = line[i:i + 2]
+        if depth:
+            if pair == '/-':
+                depth += 1
+                i += 2
+            elif pair == '-/':
+                depth -= 1
+                i += 2
+            else:
+                i += 1
+        elif string:
+            if line[i] == '\\':
+                i += 2
+            elif line[i] == '"':
+                string = False
+                i += 1
+            else:
+                i += 1
+        elif pair == '--':
+            break
+        elif pair == '/-':
+            depth += 1
+            i += 2
+        elif line[i] == "'" and line.startswith("'\"'", i):
+            i += 3
+        elif line[i] == "'" and line.startswith("'\\\"'", i):
+            i += 4
+        elif line[i] == '"':
+            string = True
+            i += 1
+        else:
+            i += 1
+    return match, depth, string
 
 
 def add_file_shortcuts(commands):

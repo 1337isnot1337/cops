@@ -17,7 +17,7 @@ struct search_options {
     size_t paths_count, globs_count;
     long limit, context, skip, per_file, window;
     long *scope_total;
-    bool fixed, word, ignore_case, json, hidden, counted, locations, ranges, scope, paths_only, tail;
+    bool fixed, word, ignore_case, json, hidden, counted, locations, ranges, scope, paths_only, tail, lean;
 };
 
 /* The last K hits and their neighbors occupy at most K*(2*C+1) rows.
@@ -324,7 +324,64 @@ enum rg_format { RG_JSON, RG_COLUMNS, RG_COUNTS, RG_STATS };
 static int text_search_stream(const char *const cmd[], bool single, enum rg_format format,
                               const struct search_options *o, struct output *out);
 
-/* Match only the three fixed, column-one ASCII patterns in text_search. */
+/* Lean declarations use the existing column-one convention. */
+static bool lean_decl(const char *p) {
+    static const char *const modifiers[] = {"private", "protected", "noncomputable", "partial",
+                                             "unsafe", "scoped", "local"};
+    static const char *const keywords[] = {"theorem", "lemma", "def", "abbrev", "structure",
+                                           "inductive", "class", "instance", "axiom", "opaque", "example"};
+    while (p[0] == '@' && p[1] == '[') {
+        size_t depth = 1;
+        bool quoted = false;
+        p += 2;
+        while (*p && *p != '\n' && depth) {
+            if (quoted && *p == '\\' && p[1]) ++p;
+            else if (*p == '"') quoted = !quoted;
+            else if (quoted) { ++p; continue; }
+            else if (*p == '[') ++depth;
+            else if (*p == ']') --depth;
+            ++p;
+        }
+        if (depth) return false;
+        while (*p == ' ' || *p == '\t') ++p;
+    }
+    for (;;) {
+        const char *start = p;
+        while (*p >= 'a' && *p <= 'z') ++p;
+        size_t len = (size_t)(p - start);
+        for (size_t i = 0; i < COUNT(keywords); ++i)
+            if (strlen(keywords[i]) == len && !strncmp(start, keywords[i], len))
+                return *p && strchr(" \t\r:{[(", *p);
+        bool modifier = false;
+        for (size_t i = 0; i < COUNT(modifiers); ++i)
+            if (strlen(modifiers[i]) == len && !strncmp(start, modifiers[i], len)) modifier = true;
+        if (!modifier || (*p != ' ' && *p != '\t')) return false;
+        while (*p == ' ' || *p == '\t') ++p;
+    }
+}
+
+static bool lean_scan(const char *p, size_t *depth, bool *string) {
+    bool match = !*depth && !*string && lean_decl(p);
+    while (*p && *p != '\n') {
+        if (*depth) {
+            if (p[0] == '/' && p[1] == '-') { ++*depth; p += 2; }
+            else if (p[0] == '-' && p[1] == '/') { --*depth; p += 2; }
+            else ++p;
+        } else if (*string) {
+            if (*p == '\\' && p[1]) p += 2;
+            else if (*p == '"') { *string = false; ++p; }
+            else ++p;
+        } else if (p[0] == '-' && p[1] == '-') break;
+        else if (p[0] == '/' && p[1] == '-') { ++*depth; p += 2; }
+        else if (!strncmp(p, "'\"'", 3)) p += 3;
+        else if (!strncmp(p, "'\\\"'", 4)) p += 4;
+        else if (*p == '"') { *string = true; ++p; }
+        else ++p;
+    }
+    return match;
+}
+
+/* Markdown and Python prefixes. Lean declarations need a stateful scan. */
 static bool text_prefix(int id, const char *line) {
     if (id == 110) {
         if (*line != '#') return false;
@@ -333,17 +390,8 @@ static bool text_prefix(int id, const char *line) {
         return line[n] == ' ';
     }
     if (*line == 'd') return !strncmp(line, "def ", 4);
-    if (id == 111)
-        return (*line == 'a' && !strncmp(line, "async def ", 10)) ||
-               (*line == 'c' && !strncmp(line, "class ", 6));
-    switch (*line) {
-    case 't': return !strncmp(line, "theorem ", 8);
-    case 'l': return !strncmp(line, "lemma ", 6);
-    case 'a': return !strncmp(line, "abbrev ", 7);
-    case 's': return !strncmp(line, "structure ", 10);
-    case 'i': return !strncmp(line, "inductive ", 10);
-    default: return false;
-    }
+    return (*line == 'a' && !strncmp(line, "async def ", 10)) ||
+           (*line == 'c' && !strncmp(line, "class ", 6));
 }
 
 static int text_prefixes(int id, const char *path, long limit, bool json, struct output *out) {
@@ -359,6 +407,20 @@ static int text_prefixes(int id, const char *path, long limit, bool json, struct
     if (json) append(out, "{\"matches\":[");
     long number = 1, hits = 0;
     char *p = data;
+    if (id == 112) {
+        size_t depth = 0;
+        bool string = false;
+        while (p && *p && hits < limit && !out->overflow) {
+            char *next = strchr(p, '\n');
+            if (next) *next++ = 0;
+            if (lean_scan(p, &depth, &string)) text_emit_match(out, path, number, p, hits++ == 0, 0);
+            p = next;
+            ++number;
+        }
+        free(data);
+        if (json) append(out, "]}\n");
+        return hits ? 0 : 1;
+    }
     while (p && hits < limit && !out->overflow) {
         /* A literal space is mandatory in every prefix. Count intervening
          * lines in bulk, even in a file with hundreds of thousands of rows. */
@@ -382,11 +444,13 @@ static int text_prefixes(int id, const char *path, long limit, bool json, struct
 
 static int text_search(int id, int argc, char **argv, bool json, struct output *out) {
     static const char *const patterns[] = {"^#{1,6} ", "^(async def |def |class )",
-                                           "^(theorem|lemma|def|abbrev|structure|inductive) "};
+                                           "^(@\\[|[a-z]+)|/-|-/|\""};
     const char *cmd[80] = {"rg", "--no-config", "--json", "--line-number", "-e",
-                           patterns[id - 110], "--"};
-    const size_t first_path = 7;
-    size_t args = first_path;
+                           patterns[id - 110]};
+    size_t args = 6;
+    if (id == 112) cmd[args++] = "--sort=path";
+    cmd[args++] = "--";
+    const size_t first_path = args;
     bool single = false, paths_ended = false;
     long limit = 20;
     for (int i = 0; i < argc; ++i) {
@@ -407,7 +471,7 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
         int rc = text_prefixes(id, cmd[first_path], limit, json, out);
         if (rc != DEFER) return rc;
     }
-    struct search_options opts = {.limit = limit, .json = json};
+    struct search_options opts = {.limit = limit, .json = json, .lean = id == 112};
     return text_search_stream(cmd, single, RG_JSON, &opts, out);
 }
 
@@ -693,7 +757,8 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
         char record[4 * TEXT_LIMIT];
         struct text_window w = {.lines.capacity = 8192, .matches.capacity = 8192};
         long remaining = o->limit ? o->context : 0;
-        bool ignored = false, seen_total = false;
+        bool ignored = false, seen_total = false, lean_string = false;
+        size_t lean_depth = 0;
         while ((o->counted || count < o->limit || remaining) && !out->overflow &&
                fgets(record, sizeof(record), stream)) {
             bool tail = count - o->skip >= o->limit;
@@ -740,6 +805,22 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
                     const char *path;
                     ignored = !json_unpack(event, "{s:{s:{s:s}}}", "data", "path", "text", &path)
                               && !scope_path(o, path);
+                }
+            }
+            if (event && o->lean) {
+                const char *type = json_string_value(json_object_get(event, "type"));
+                if (type && !strcmp(type, "begin")) { lean_depth = 0; lean_string = false; }
+                if (type && !strcmp(type, "match")) {
+                    const char *source = NULL;
+                    if (json_unpack(event, "{s:{s:{s:s}}}", "data", "lines", "text", &source)) {
+                        json_decref(event);
+                        complete = false;
+                        break;
+                    }
+                    if (!lean_scan(source, &lean_depth, &lean_string)) {
+                        json_decref(event);
+                        continue;
+                    }
                 }
             }
             int match = DEFER;
