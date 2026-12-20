@@ -282,6 +282,28 @@ class TokenTotalsTests(unittest.TestCase):
             self.assertIn('incomplete', self.invoke('56', '-', data=data)[0])
             self.invoke('56', 'original', '::', '-', data=data, error=True)
 
+    def test_saved_codex_final_answer_needs_a_new_usage_snapshot(self):
+        def notice(tag, **fields):
+            return dict(type='event_msg', payload=dict(type=tag, **fields))
+
+        start, end = notice('task_started'), notice('task_complete')
+        answer = dict(type='response_item', payload=dict(type='message', role='assistant', phase='final_answer'))
+        first, last = snapshot(), snapshot(180, 100, 20)
+        last['payload']['info']['total_token_usage'].update(reasoning_output_tokens=4, total_tokens=200)
+        base = events(start, answer, first, end)
+        (self.path / 'full').write_bytes(events(last))
+        for suffix in ([start, answer, end], [start, first, notice('task_complete', last_agent_message='answer')],
+                       [start, notice('agent_message', phase='final_answer'), end, first],
+                       [start, answer, end, first, start, answer, last, end]):
+            data = base + events(*suffix)
+            self.assertEqual(json.loads(self.invoke('556', '-d', '-', data=data)[0])['incomplete'], 1)
+            self.invoke('56', 'full', '::', '-', data=data, error=True)
+        for suffix in ([start, last, answer, end], [start, answer, end, first, last]):
+            data = base + events(*suffix)
+            self.assertIn('200→200 total', self.invoke('56', '-', '::', 'full', data=data)[0])
+        self.invoke('56', '-', '::', 'full', data=events(first, answer))
+        self.invoke('56', '-', '::', 'full', data=base + events(start, end))
+
     def test_savings_threshold_uses_unrounded_total_cost(self):
         (self.path / 'before').write_bytes(turn(9000, 8800, 1000))
         args = ('556', '-m40', 'before', '::', '-')
@@ -327,6 +349,7 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(row['first_update'], dict(input_tokens=90, cached_input_tokens=50,
                          cache_creation_input_tokens=3, output_tokens=10, uncached_plus_output=50))
         self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (4, 2, 2))
+        self.assertNotIn('exec_tool_calls', row)
         self.assertEqual(row['numeric_commands'], {'29': 2})
         # An asynchronous command may finish during a later turn or after the last.
         pending = notice('item/started', turnId='one', item=dict(type='commandExecution', id='c',
@@ -382,6 +405,70 @@ class TokenTotalsTests(unittest.TestCase):
         del second['model_usage_since_last_result']
         self.assertIsNone(json.loads(self.invoke('556', '-d', '-', data=events(second))[0])['reported_cost_usd'])
         self.assertIn('n/a USD', self.invoke('56', '-d', 'first.gz', '-', data=events(second))[1])
+
+    def test_claude_cumulative_usage_cannot_pass_a_token_comparison(self):
+        first, resumed = claude_result('a', 21, .04), claude_result('b', 22, .05)
+        resumed['model_usage_since_last_result'] = resumed['modelUsage']
+        resumed['modelUsage'] = {'model': dict(inputTokens=14, cacheReadInputTokens=60,
+                                               cacheCreationInputTokens=18, outputTokens=43, costUSD=.09)}
+        resumed['total_cost_usd'] = .09
+        (self.path / 'first').write_bytes(events(first))
+        self.invoke('56', 'first', '::', '-', data=events(resumed))
+        resumed['usage'] = {k: v + first['usage'][k] for k, v in resumed['usage'].items()}
+        row = json.loads(self.invoke('556', '-d', 'first', '-', data=events(resumed))[0])
+        self.assertEqual((row['total_tokens'], row['incomplete']), (202, 1))
+        self.assertIsNone(row['reported_cost_usd'])
+        self.invoke('56', 'first', '::', '-', data=events(resumed), error=True)
+        self.invoke('56', '-', '::', 'first', data=events(resumed), error=True)
+        # A helper can be listed with zero usage in only one table.
+        resumed['model_usage_since_last_result']['idle'] = dict(
+            inputTokens=0, cacheReadInputTokens=0, cacheCreationInputTokens=0, outputTokens=0, costUSD=0)
+        self.invoke('56', 'first', '::', '-', data=events(resumed), error=True)
+        self.invoke('56', '-', '::', 'first', data=events(resumed), error=True)
+        other = dict(resumed, session_id='another')
+        self.invoke('56', 'first', '::', '-', data=events(other))
+        del resumed['modelUsage']
+        self.invoke('56', 'first', '::', '-', data=events(resumed))
+
+    def test_claude_secondary_model_and_sparse_counts(self):
+        result = claude_result('a', 21, .04)
+        helper = dict(inputTokens=4, cacheReadInputTokens=2, cacheCreationInputTokens=0,
+                      outputTokens=1, costUSD=.01)
+        main = dict(inputTokens=3, cacheReadInputTokens=28, cacheCreationInputTokens=9,
+                    outputTokens=20, costUSD=.03)
+        result['model_usage_since_last_result'] = dict(main=main, helper=helper)
+        row = json.loads(self.invoke('556', '-d', '-', data=events(result))[0])
+        self.assertEqual((row['total_tokens'], row['incomplete'], row['reported_cost_usd']), (67, 0, .04))
+        prior = claude_result('p', 10, .02)
+        for recent in (dict(main=main), dict(main=main, helper={'inputTokens': 4}),
+                       dict(main=main, helper=dict(helper, outputTokens=2))):
+            result.update(modelUsage=dict(main=main, helper=helper), model_usage_since_last_result=recent)
+            row = json.loads(self.invoke('556', '-d', '-', data=events(prior, result))[0])
+            self.assertEqual((row['total_tokens'], row['incomplete']), (123, 0))
+            self.assertIsNone(row['reported_cost_usd'])
+        # An omitted helper alone cannot establish overlap after a reset,
+        # even if its counters happen to match the prior invocation.
+        previous = claude_result('previous', 1, .01)
+        previous.update(modelUsage=dict(helper=helper), usage=dict(
+            input_tokens=4, cache_read_input_tokens=2, cache_creation_input_tokens=0, output_tokens=1))
+        result.update(model_usage_since_last_result=dict(main=main))
+        row = json.loads(self.invoke('556', '-d', '-', data=events(previous, result))[0])
+        self.assertEqual((row['total_tokens'], row['incomplete']), (74, 0))
+        # Explicit zero counters identify the idle model across a switch.
+        idle = dict.fromkeys(helper, 0)
+        result.update(model_usage_since_last_result=dict(main=main, helper=idle))
+        (self.path / 'previous').write_bytes(events(previous))
+        self.invoke('56', 'previous', '::', '-', data=events(result), error=True)
+        self.invoke('56', '-', '::', 'previous', data=events(result), error=True)
+        no_work = dict(previous, uuid='noop', model_usage_since_last_result=dict(helper=idle))
+        row = json.loads(self.invoke('556', '-d', '-', data=events(previous, no_work))[0])
+        self.assertEqual((row['total_tokens'], row['incomplete']), (14, 1))
+        # Simulate omitted auxiliary work on the same model after a counter reset.
+        result.update(modelUsage=prior['modelUsage'], usage=prior['usage'],
+                      model_usage_since_last_result={'model': dict(helper)})
+        row = json.loads(self.invoke('556', '-d', '-', data=events(prior, result))[0])
+        self.assertEqual((row['total_tokens'], row['incomplete']), (112, 0))
+        self.assertIsNone(row['reported_cost_usd'])
 
     def test_claude_permission_denials_are_separate_from_recorded_calls(self):
         first, second = claude_result('a', 21, .04), claude_result('b', 22, .05)
@@ -624,8 +711,31 @@ class TokenTotalsTests(unittest.TestCase):
         data = events(*rows)
         row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
         self.assertEqual((row['tool_calls'], row['command_executions'], row['file_change_items']), (4, 2, 2))
-        self.assertNotIn('command_executions', json.loads(self.invoke('556', '-', data=data)[0]))
+        self.assertEqual(row['exec_tool_calls'], 1)
+        brief = json.loads(self.invoke('556', '-', data=data)[0])
+        self.assertNotIn('command_executions', brief)
+        self.assertNotIn('exec_tool_calls', brief)
         self.assertIn('4 tool calls', self.invoke('56', '-d', '-', data=data)[1])
+
+    def test_exec_command_can_outlive_turn_but_not_invocation(self):
+        wrapper = dict(type='tool_call', id='tool', tool='exec')
+        command = dict(type='command_execution', id='cmd')
+        start = dict(type='turn.started')
+        end = dict(type='turn.completed', usage=usage())
+        first = events(dict(type='thread.started', thread_id='one'), start,
+                       dict(type='item.started', item=wrapper),
+                       dict(type='item.started', item=dict(command, command='21 TRANSCRIPT_CANARY_72a4')),
+                       dict(type='item.completed', item=wrapper), end)
+        second = events(start, dict(type='item.completed', item=command), end)
+        row = json.loads(self.invoke('556', '-d', '-', data=first + second)[0])
+        self.assertEqual((row['tool_calls'], row['command_executions']), (1, 1))
+        self.assertEqual(row['numeric_commands'], {'21': 1})
+        for thread in ('one', 'two'):
+            # A fresh invocation can reuse item IDs, even when resuming the same thread.
+            data = first + events(dict(type='thread.started', thread_id=thread)) + second
+            row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
+            self.assertEqual((row['tool_calls'], row['exec_tool_calls'], row['command_executions']), (2, 1, 1))
+            self.assertIsNone(row['numeric_commands'])
 
     def test_claude_tool_mix_uses_ids_and_keeps_unknown_names_and_operands_private(self):
         def tool(key, name, command=None):
@@ -777,6 +887,13 @@ class TokenTotalsTests(unittest.TestCase):
         saved = earlier + events(dict(assistant('n'), sessionId='session'), state(second))
         self.invoke('56', '-', '::', 'result', data=saved, error=True)
         self.invoke('556', 'result', '::', '-', data=saved, error=True)
+        # One export can omit a model with no token usage.
+        idle = dict.fromkeys(second['modelUsage']['model'], 0)
+        extra = dict(state(second), modelUsage=dict(second['modelUsage'], helper=idle))
+        for pair in [('result', '::', '-'), ('-', '::', 'result')]:
+            self.invoke('556', '-d', *pair, data=earlier + events(extra), error=True)
+        idle['outputTokens'] = 1
+        self.invoke('56', 'result', '::', '-', data=earlier + events(extra))
         self.invoke('56', 'result', '::', '-', data=earlier)
         self.invoke('56', 'result', '::', '-', data=events(first))
         for changed in (dict(sessionId='another'), dict(totalAPIDuration=99),

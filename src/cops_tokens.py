@@ -187,6 +187,46 @@ def claude_cost(row, values):
     return sum(Fraction(str(c)) for c in costs)
 
 
+def claude_balance(counters):
+    # Exports can differ in whether idle models are listed.
+    return frozenset((name, values) for name, values in counters.items() if any(values))
+
+
+def claude_repeated_charge(row, values, seen):
+    """Require a matching earlier balance in the supplied results, in either file order."""
+    cumulative = claude_counters(row.get('modelUsage'))
+    if not cumulative:
+        return False
+    session = row['session_id']
+    balance = claude_balance(cumulative)
+    seen.add(('claude-balance', session, balance))
+    if ('claude-prefix', session, balance) in seen:
+        return True
+    recent = claude_counters(row.get('model_usage_since_last_result'))
+    if not recent or any(name not in cumulative and any(v) for name, v in recent.items()):
+        return False
+    # A mismatch alone can reflect auxiliary work. Require usage to equal the
+    # cumulative totals, with the difference accounted for model by model.
+    incoming, cached, outgoing, writes = values
+    if tuple(map(sum, zip(*cumulative.values()))) != (incoming - cached - writes, cached, outgoing, writes):
+        return False
+    prior = set()
+    for name, counts in cumulative.items():
+        delta = recent.get(name, (0, 0, 0, 0))
+        if counts != delta:
+            remainder = tuple(a - b for a, b in zip(counts, delta))
+            if min(remainder) < 0:
+                return False
+            prior.add((name, remainder))
+    # An omitted helper is ambiguous. An explicit zero after a model switch
+    # confirms that the earlier tokens did not accrue in this invocation.
+    if not any(name in recent for name, _ in prior):
+        return False
+    prefix = frozenset(prior)
+    seen.add(('claude-prefix', session, prefix))
+    return ('claude-balance', session, prefix) in seen
+
+
 def check_claude_overlap(row, cli, seen):
     session = row.get('session_id' if cli else 'sessionId')
     if not isinstance(session, str) or not session.strip():
@@ -202,10 +242,10 @@ def check_claude_overlap(row, cli, seen):
         elapsed = row.get('duration_api_ms' if cli else 'totalAPIDuration')
         if type(elapsed) is not int or elapsed <= 0:
             return
-        counters = claude_counters(row.get('modelUsage'))
-        if not counters or not any(any(values) for values in counters.values()):
+        balance = claude_balance(claude_counters(row.get('modelUsage')) or {})
+        if not balance:
             return
-        marker = (elapsed, frozenset(counters.items()))
+        marker = (elapsed, balance)
     if ('claude-export', session, marker, not cli) in seen:
         raise CopsError('Claude session overlaps a CLI export')
     seen.add(('claude-export', session, marker, cli))
@@ -302,7 +342,9 @@ def exec_item(row, counts, wrappers, nested):
         else:
             wrappers.discard(key)
             counts['calls'] += 1
+            counts['exec_tool_calls'] += item.get('tool') == 'exec'
     elif kind in ('command_execution', 'file_change'):
+        key = (kind, key) if type(key) in (str, int) and key != '' else None
         code = leading_id(item.get('command')) if kind == 'command_execution' else None
         if started:
             # A command can outlive the wrapper that launched it.
@@ -443,6 +485,7 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
     mode = None
     detail = claude_tools is not None
     waiting = active = pending = interrupted = saw_assistant = False
+    task_start, answered = None, False
     totals = (0, 0, 0, 0)
     counts, wrappers, nested = Counter(), set(), {}
     session = None
@@ -473,6 +516,7 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 if waiting or active or mode not in (None, 'codex-exec'):
                     raise ValueError
                 waiting = True
+                nested.clear()
                 finish_exec()
                 fingerprint = None
                 thread = row.get('thread_id')
@@ -511,6 +555,9 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 item = row.get('payload')
                 if isinstance(item, dict) and item.get('type') in ('function_call', 'custom_tool_call'):
                     counts['calls'] += 1
+                elif (pending and isinstance(item, dict) and item.get('type') == 'message'
+                      and item.get('role') == 'assistant' and item.get('phase') == 'final_answer'):
+                    answered = True
                 continue
             if kind in ('item.started', 'item.completed'):
                 if detail:
@@ -527,7 +574,8 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 continue
             if kind == 'turn.started' and not active:
                 wrappers.clear()
-                nested.clear()
+                # Identified actions can finish in another turn of the same invocation.
+                nested.pop(None, None)
                 waiting = False
                 active = True
                 continue
@@ -543,10 +591,15 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                     if isinstance(item, dict) and item.get('type') == 'CommandExecution':
                         count_command(counts, leading_id(item.get('command')))
                 if tag == 'task_started':
-                    interrupted |= pending
+                    # The snapshot can precede the answer or follow task_complete.
+                    interrupted |= pending or (answered and totals == task_start)
+                    task_start, answered = totals, False
                     pending = True
                 elif tag == 'task_complete':
+                    answered |= pending and bool(row['payload'].get('last_agent_message'))
                     pending = False
+                elif tag == 'agent_message' and pending and row['payload'].get('phase') == 'final_answer':
+                    answered = True
                 elif tag in ('turn_aborted', 'error'):
                     interrupted = True
                 if tag != 'token_count':
@@ -563,6 +616,7 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 interrupted |= (row.get('is_error', False) is not False or row.get('subtype') != 'success'
                                 or row.get('terminal_reason', 'completed') != 'completed'
                                 or row.get('api_error_status') is not None)
+                interrupted |= claude_repeated_charge(row, values, seen)
                 turns = row.get('num_turns')
                 if turns is not None and (type(turns) is not int or not 0 <= turns < 2**63):
                     raise ValueError
@@ -616,7 +670,7 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
         if ('codex-session', session) in seen:
             raise CopsError(f'input {number}: invalid or repeated session')
         seen.add(('codex-session', session))
-    return mode, totals, pending or interrupted, counts
+    return mode, totals, pending or interrupted or (answered and totals == task_start), counts
 
 
 def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None):
@@ -682,6 +736,8 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
             result.update(thought_tokens=counts['thoughts'], tool_input_tokens=counts['tool_input'])
         if mode in ('codex-exec', 'codex-app'):
             result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
+        if breakdown and mode == 'codex-exec':
+            result['exec_tool_calls'] = counts['exec_tool_calls']
         if breakdown and mode in ('codex-session', 'codex-app'):
             result['usage_updates'] = counts['usage_updates']
             result['first_update'] = dict(input_tokens=counts['first_input'],
