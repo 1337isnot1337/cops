@@ -4,7 +4,7 @@ Use Python 3.11 or newer. The file, JSON and Python source examples below work o
 
 ## Download or build a small copy
 
-Download [cops-portable.zip for 0.16.7](https://github.com/1337isnot1337/cops/releases/download/v0.16.7/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
+Download [cops-portable.zip for 0.16.8](https://github.com/1337isnot1337/cops/releases/download/v0.16.8/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
 
 ```sh
 python -m zipfile -e cops-portable.zip cops-cli
