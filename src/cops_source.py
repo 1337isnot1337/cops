@@ -36,7 +36,8 @@ def add_source(commands):
             detail.add_argument('-t', '--tree', action='store_true', help='indent nested names and omit line ranges')
             p.add_argument('-x', '--expand', metavar='NAME[,NAME...]',
                            help='include the bodies of these names in the outline')
-            p.add_argument('-m', '--match', default='', metavar='TEXT', help='case-insensitive part of a qualified name')
+            p.add_argument('-m', '--match', default='', metavar='TEXT[,TEXT...]',
+                           help='qualified name contains any term, ignoring case')
             p.add_argument('-s', '--skip', type=int, default=0, help='skip this many matching definitions')
         else:
             detail.add_argument('-s', '--signatures', action='store_true',
@@ -932,7 +933,11 @@ def read_sources(args, plain_budget, candidates, git=None):
         wanted = set()
     elif not focus or (patterns and wanted):
         wanted = None
-    match = '' if focus else args.match.casefold()
+    filters = args.match.casefold().split(',') if not focus and args.match else []
+    if '' in filters:
+        raise ValueError('--match requires nonempty comma-separated terms')
+    # Only a single filter can use a cached subset of the declarations.
+    match = filters[0] if len(filters) == 1 else ''
     # Reference scope labels require all declarations, even for one name.
     focus_name = names[0] if focus and not args.refs and len(names) == 1 and not patterns else ''
     if git:
@@ -1008,9 +1013,11 @@ def read_sources(args, plain_budget, candidates, git=None):
                     continue
                 if not locations and not signatures:
                     item['source'] = '\n'.join(lines[item['start'] - 1:item['end']])
-            elif match not in name.casefold():
-                continue
             else:
+                if filters:
+                    folded = name.casefold()
+                    if not any(term in folded for term in filters):
+                        continue
                 total_rows += 1
                 if counting and not save:
                     continue

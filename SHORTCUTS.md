@@ -99,7 +99,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `11 FILE [FIRST [LAST]]` | Whole file, one line or an inclusive range. `-n` adds original line numbers. |
 | `21 -c PATTERN [DIR ...]` | Total matching paths and an ordered page. `-s N` skips N paths. Use `-n0` for the count only. With `-c`, `-s` or `-n0`, `--save FILE` retains all matching paths. |
 | `28 -t [PATH ...]` | Names only. Nested declarations appear under the enclosing class or function. |
-| `28 [PATH ...]` | Class and function signatures with ranges. `-l` omits signatures. Filter by name with `-m TEXT`. The final `+ -s N` gives the next offset. |
+| `28 [PATH ...]` | Class and function signatures with ranges. `-l` omits signatures. Use `-m read,write` for names containing either term. The final `+ -s N` gives the next offset. |
 | `29 -e PATTERN NAME[,NAME...] FILE` | Match a Python regex inside each definition. Each header gives its range and name, even without hits. `-le PATTERN` lists just the numbers. `-C N` adds context within the definition. |
 | `29 NAME[,NAME...] [PATH ...]` | Up to six matching definitions and eight lexical references outside their bodies. `-s` gives signatures and references. `-l` gives locations only. `-p1` takes the first definition per name or prefix. `-n N` sets the overall limit. `-r0` skips references, `-r N` changes their limit, `-a` requests all references. Narrow by path, `-g GLOB` or a qualified name. |
 | `24 FILE [RANGE ...]` | Consecutive identical log lines with source coordinates. Combine ranges; `+N` gives the first unread selected line. |
