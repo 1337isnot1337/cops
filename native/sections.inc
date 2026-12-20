@@ -20,8 +20,8 @@ static bool md_load(void) {
     return section_parse && section_map;
 }
 
-/* Only accept top-level ATX headings we can locate in the original buffer.
- * Setext, synthesized text and unusual whitespace use the full block parser. */
+/* Locate top-level, single-line titles in the original buffer. Leave
+ * synthesized text and unusual whitespace to the full block parser. */
 struct md_section {
     const char *position;
     char *start, *title;
@@ -61,9 +61,10 @@ static int md_span(MD_SPANTYPE type, void *detail, void *arg) {
 }
 
 static int md_position(MD_TEXTTYPE type, const char *p, MD_SIZE len, void *arg) {
-    (void)type;
     struct md_document *doc = arg;
-    if (!doc->heading || !len) return 0;
+    if (!doc->heading) return 0;
+    if (type == MD_TEXT_BR || type == MD_TEXT_SOFTBR) return 1;
+    if (!len) return 0;
     struct md_section *h = &doc->sections[doc->count - 1];
     if (!h->position) {
         uintptr_t offset = (uintptr_t)p - (uintptr_t)doc->data;
@@ -76,6 +77,18 @@ static int md_position(MD_TEXTTYPE type, const char *p, MD_SIZE len, void *arg) 
 static bool md_fold(const char *s, utf8proc_uint8_t **dest) {
     if (!*s || *s == ' ' || s[strlen(s) - 1] == ' ' || strstr(s, "  ") || !py_printable(s)) return false;
     return section_map((const utf8proc_uint8_t *)s, 0, dest, UTF8PROC_NULLTERM | UTF8PROC_CASEFOLD) >= 0;
+}
+
+/* MD4C has already identified a heading. Require its underline on the
+ * very next line so a multiline Setext title cannot be truncated. */
+static bool md_underline(const char *end, unsigned level) {
+    if (*end != '\n' || level > 2) return false;
+    const char *line = end + 1, *s = line + strspn(line, " ");
+    char marker = level == 1 ? '=' : '-';
+    if (s - line > 3 || *s != marker) return false;
+    while (*s == marker) ++s;
+    s += strspn(s, " \t");
+    return !*s || *s == '\n';
 }
 
 enum section_view { SECTION_BODY, SECTION_LOCATIONS, SECTION_TREE };
@@ -100,16 +113,20 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
         h->start = line;
         h->first = number;
         char *s = line + strspn(line, " ");
-        if (s - line > 3 || strspn(s, "#") != h->level) return DEFER;
-        s += h->level;
-        if (*s != ' ' && *s != '\t') return DEFER;
-        s += strspn(s, " \t");
+        if (s - line > 3) return DEFER;
+        bool atx = strspn(s, "#") == h->level && (s[h->level] == ' ' || s[h->level] == '\t');
+        if (atx) {
+            s += h->level;
+            s += strspn(s, " \t");
+        } else if (!md_underline(end, h->level)) return DEFER;
         while (end > s && (end[-1] == ' ' || end[-1] == '\t')) --end;
-        char *closing = end;
-        while (closing > s && closing[-1] == '#') --closing;
-        if (closing < end && (closing == s || closing[-1] == ' ' || closing[-1] == '\t')) {
-            end = closing;
-            while (end > s && (end[-1] == ' ' || end[-1] == '\t')) --end;
+        if (atx) {
+            char *closing = end;
+            while (closing > s && closing[-1] == '#') --closing;
+            if (closing < end && (closing == s || closing[-1] == ' ' || closing[-1] == '\t')) {
+                end = closing;
+                while (end > s && (end[-1] == ' ' || end[-1] == '\t')) --end;
+            }
         }
         h->title = strndup(s, (size_t)(end - s));
         if (!h->title || !md_fold(h->title, &h->folded)) return DEFER;

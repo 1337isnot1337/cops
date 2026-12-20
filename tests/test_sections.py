@@ -61,7 +61,7 @@ class SectionTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('git'), 'requires Git')
     def test_staged_section_stays_distinct_from_working_copy(self):
         subprocess.run(['git', 'init', '-q'], check=True)
-        Path('tree.md').write_bytes(b'# Guide\r\n## Local\r\nbody\r\n')
+        Path('tree.md').write_bytes(b'Guide\r\n=====\r\nLocal\r\n---\r\nbody\r\n')
         Path('nul.md').write_bytes(b'# Snapshot\nbefore\0after\n')
         subprocess.run(['git', 'add', 'guide.md', 'tree.md', 'nul.md'], check=True)
         Path('guide.md').write_text('# Local\nWork in progress\n')
@@ -97,8 +97,8 @@ class SectionTests(unittest.TestCase):
             p = subprocess.run([BINARY, *args], env={**os.environ, 'PATH': ''}, capture_output=True)
             self.assertEqual((p.returncode, p.stdout, p.stderr), (status, expected.encode(), b''), args)
 
-        body = ('# Project\n## Straße ##\nBuild\n### Local\n~~~md\n## Example\n~~~\n'
-                '> # Quote\n\n<!--\n# Comment\n-->\n## Build more\n\n## Build\nOne\n## Build\nTwo\n')
+        body = ('Project ###\n=====\n## Straße ##\nBuild\n### Local\n~~~md\n## Example\n~~~\n'
+                '> # Quote\n\n<!--\n# Comment\n-->\nBuild more\n  ---\n\n## Build\nOne\n## Build\nTwo\n')
         for data in [body, '\ufeff' + body.rstrip('\n').replace('\n', '\r\n')]:
             Path('file').write_bytes(data.encode())
             for query in [['file'], ['file', 'build'], ['file', 'STRASSE'], ['file', 'uil', 'Build'],
@@ -111,6 +111,7 @@ class SectionTests(unittest.TestCase):
         compare('613', '-l', 'file', 'missing', status=1)
 
     @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
-    def test_fallback_for_setext_and_nontrivial_headings(self):
+    def test_fallback_for_multiline_setext_and_nontrivial_headings(self):
+        Path('guide.md').write_text('My\n' + self.source)
         for args in [['613', 'guide.md'], ['113', 'guide.md', 'Build']]:
             self.assertEqual(subprocess.check_output([BINARY, *args], text=True), self.invoke(*args))
