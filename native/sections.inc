@@ -78,8 +78,10 @@ static bool md_fold(const char *s, utf8proc_uint8_t **dest) {
     return section_map((const utf8proc_uint8_t *)s, 0, dest, UTF8PROC_NULLTERM | UTF8PROC_CASEFOLD) >= 0;
 }
 
+enum section_view { SECTION_BODY, SECTION_LOCATIONS, SECTION_TREE };
+
 static int md_render(struct md_document *doc, int argc, char **argv, bool json,
-                     bool locations, struct output *out) {
+                     enum section_view view, struct output *out) {
     const MD_PARSER parser = {.enter_block = md_begin, .leave_block = md_end,
         .enter_span = md_span, .leave_span = md_span, .text = md_position};
     if (section_parse(doc->data, (MD_SIZE)doc->size, &parser, doc)) return DEFER;
@@ -142,7 +144,7 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
         json_path(out, argv[0]);
         append(out, ",\"sections\":[");
     }
-    bool bodies = argc > 1 && !locations;
+    bool bodies = argc > 1 && view == SECTION_BODY;
     unsigned shown = 0, through = 0;
     for (size_t i = 0; i < doc->count; ++i) {
         struct md_section *h = &rows[i];
@@ -154,6 +156,8 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
             append(out, "%s{\"heading\":", shown ? "," : "");
             write_json_string(out, h->title);
             append(out, ",\"level\":%u,\"first\":%u,\"last\":%u", h->level, h->first, through);
+        } else if (view == SECTION_TREE) {
+            append(out, "%*s%s\n", 2 * ((int)h->level - 1), "", h->title);
         } else if (!bodies) {
             append(out, "%u-%u %.*s %s\n", h->first, through, (int)h->level, "######", h->title);
         }
@@ -187,8 +191,11 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
 
 static int markdown_sections(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
-    bool locations = argc && (!strcmp(argv[0], "-l") || !strcmp(argv[0], "--locations"));
-    if (locations) {
+    if (!argc) return DEFER;
+    enum section_view view = SECTION_BODY;
+    if (!strcmp(argv[0], "-l") || !strcmp(argv[0], "--locations")) view = SECTION_LOCATIONS;
+    if (!strcmp(argv[0], "-t") || !strcmp(argv[0], "--tree")) view = SECTION_TREE;
+    if (view != SECTION_BODY) {
         ++argv;
         --argc;
     }
@@ -207,7 +214,7 @@ static int markdown_sections(int id, int argc, char **argv, bool json, struct ou
         } else data[doc.size++] = *s++;
     }
     data[doc.size] = 0;
-    int rc = valid_utf8(data) ? md_render(&doc, argc, argv, json, locations, out) : DEFER;
+    int rc = valid_utf8(data) ? md_render(&doc, argc, argv, json, view, out) : DEFER;
     for (size_t i = 0; i < doc.count; ++i) {
         free(doc.sections[i].title);
         free(doc.sections[i].folded);

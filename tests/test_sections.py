@@ -35,6 +35,8 @@ class SectionTests(unittest.TestCase):
     def test_outline_ignores_code_and_quotes_and_reads_setext(self):
         self.assertEqual(self.invoke('113', 'guide.md'),
                          '1-14 # Project\n3-10 ## Build\n5-10 ### Local\n11-12 ## Build more\n13-14 ## Notes\n')
+        self.assertEqual(self.invoke('113', '-t', 'guide.md'),
+                         'Project\n  Build\n    Local\n  Build more\n  Notes\n')
         self.assertEqual(self.invoke('text', 'section', 'guide.md', 'NOTES'), '@@13-14\n## Notes\nD\n')
 
     def test_exact_wins_over_substrings_and_nested_body_is_not_repeated(self):
@@ -73,6 +75,8 @@ class SectionTests(unittest.TestCase):
                           ['file', 'local', 'straße', 'Local'], ['--locations', 'file', 'local', 'straße', 'Local']]:
                 for code in ['113', '613']:
                     compare(code, *query)
+        compare('113', '--tree', 'file', 'local', 'Straße')
+        compare('613', '-t', 'file', 'Build')
         compare('113', 'file', 'absent', 'Build', 'absent', 'Other', status=1)
         compare('613', '-l', 'file', 'missing', status=1)
 

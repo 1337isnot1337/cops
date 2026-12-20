@@ -53,10 +53,13 @@ def section(args):
                 missing.append(title)
             selected.update(r['first'] for r in exact or matches)
         headings = [row for row in headings if row['first'] in selected]
-    if not args.titles or args.locations:
+    if not args.titles or args.locations or args.tree:
         result['sections'] = headings
         for row in headings:
-            rendered.append(f"{row['first']}-{row['last']} {'#' * row['level']} {row['heading']}")
+            if args.tree:
+                rendered.append('  ' * (row['level'] - 1) + row['heading'])
+            else:
+                rendered.append(f"{row['first']}-{row['last']} {'#' * row['level']} {row['heading']}")
     else:
         rows = result['sections'] = []
         for row in headings:
