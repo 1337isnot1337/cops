@@ -147,6 +147,8 @@ class NativeSymbols(unittest.TestCase):
                      ('29', '-sp1', 'Client.f*,f*,ex*'),
                      ('529', '--per-name=2', '-n3', 'fetch*,ex*,missing'),
                      ('29', '-lp1', 'fetch*,fetch*,example'),
+                     ('29', '-n1', 'fetch*,Client.fetch,example,ex*,absent'),
+                     ('529', '-n1', 'fetch*,Client.fetch,example,ex*,absent'),
                      ('529', '-cp1', 'fetch,ex*')]:
             self.compare(*args, *files)
 

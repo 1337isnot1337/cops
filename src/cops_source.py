@@ -887,6 +887,7 @@ def read_sources(args, plain_budget, candidates, git=None):
     per_name = getattr(args, 'per_name', None)
     remaining = dict.fromkeys(names, per_name) if per_name else {}
     sample = []
+    shown_names = set()
     total_rows = total_refs = 0
     wanted = terms if save or signatures or getattr(args, 'json', False) else set()
     if diff or locations or (counting and not save):
@@ -963,6 +964,8 @@ def read_sources(args, plain_budget, candidates, git=None):
                     show = bool(eligible) and len(sample) < args.limit
                 else:
                     show = total_rows <= args.limit
+                if show and len(names) > 1:
+                    shown_names.update(matches)
                 if not save and (counting or not show):
                     continue
                 if not locations and not signatures:
@@ -1019,6 +1022,11 @@ def read_sources(args, plain_budget, candidates, git=None):
             result['next'] = offset + args.limit
             text.append(f"+ -s {result['next']}")
     if focus:
+        if 'more_definitions' in result and len(names) > 1:
+            omitted = [key for key in names if key in found and key not in shown_names]
+            if omitted:
+                result['omitted_names'] = omitted
+                text.append('omitted: ' + ','.join(omitted))
         missing = [key for key in names if key not in found]
         if missing:
             result['missing'] = missing

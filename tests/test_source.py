@@ -201,6 +201,13 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual([d['name'] for d in capped['definitions']], ['read_one', 'read_two'])
         self.assertEqual(capped['missing'], ['absent*'])
         self.assertEqual(capped['more_definitions'], 4)
+        self.assertEqual(capped['omitted_names'], ['run*'])
+        self.assertNotIn('omitted_names', page)
+        query = 'read*,read_one,run_case,run*'
+        one = self.invoke('529', '-n1', query, *files, '--save', 'all.json')
+        self.assertEqual(one['omitted_names'], ['run_case', 'run*'])
+        self.assertNotIn('omitted_names', json.loads(Path('all.json').read_text()))
+        self.assertTrue(self.invoke('29', '-n1', query, *files).endswith('omitted: run_case,run*\n'))
         grep = self.invoke('529', '-p1', '-e', 'pass', 'read*,run*', *files)
         self.assertEqual([d['name'] for d in grep['definitions']], ['read_one', 'run_case'])
         for flag in ('-p0', '-p-1'):

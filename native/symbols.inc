@@ -519,6 +519,7 @@ struct symbol_page {
     struct output references;
     const char *first_ref, *prev_ref, *prev_def;
     long definitions, shown, refs, picked[16];
+    unsigned shown_names;
     bool many_defs;
 };
 
@@ -644,6 +645,7 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
             if (!take) continue;
         }
         ++page->shown;
+        page->shown_names |= d->selected;
         if (out->json) {
             if (page->shown > 1) append(out, ",");
             if (!declaration_json(out, q, path, d, lines)) {
@@ -832,6 +834,19 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
     return ok;
 }
 
+static void omitted_names(struct output *out, const struct symbol_query *q, const struct symbol_page *page) {
+    unsigned omitted = q->found & ~page->shown_names;
+    if (!q->focus || q->count || !omitted) return;
+    append(out, out->json ? ",\"omitted_names\":[" : "omitted: ");
+    const char *sep = "";
+    for (size_t i = 0; i < q->names_count; ++i) {
+        if (!(omitted & (1u << i))) continue;
+        append(out, out->json ? "%s\"%s%s\"" : "%s%s%s", sep, q->names[i], q->suffix[i]);
+        sep = ",";
+    }
+    append(out, out->json ? "]" : "\n");
+}
+
 static int finish_symbol_json(struct output *out, const struct symbol_query *q, struct symbol_page *page) {
     if (q->count) {
         append(out, "%ld", page->definitions);
@@ -847,6 +862,7 @@ static int finish_symbol_json(struct output *out, const struct symbol_query *q, 
         if (q->outline && page->definitions - q->skip > q->limit)
             append(out, ",\"next\":%ld", q->skip + q->limit);
     }
+    omitted_names(out, q, page);
     bool missing = false;
     for (size_t i = 0; i < q->names_count; ++i) {
         if (q->found & (1u << i)) continue;
@@ -904,6 +920,7 @@ static int symbol_result(const char *root, int id, struct symbol_query *q, bool 
     else if (!q->count && q->focus && page.definitions > page.shown)
         append(out, "+%ld definitions\n", page.definitions - page.shown);
     if (!q->count && page.refs > q->refs) append(out, "+%ld references\n", page.refs - q->refs);
+    omitted_names(out, q, &page);
     bool missing = false;
     for (size_t i = 0; i < q->names_count; ++i) {
         if (q->found & (1u << i)) continue;
