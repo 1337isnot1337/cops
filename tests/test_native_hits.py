@@ -37,6 +37,8 @@ class NativeHitsTests(unittest.TestCase):
         self.compare('hits', '--tail', 'blue,red,green', 'b', 'a')
         self.compare('54', '-tln2', 'red,green', 'a', 'b')
         self.compare('54', 'missing,absent', 'a')
+        self.compare('54', '-itn2', 'Red,RED,bLue', 'a', 'b')
+        self.compare('54', '--ignore-case', '-W1', 'RED,Green', 'a')
 
     def test_bare_counts_keep_repeats_without_repeating_samples(self):
         self.compare('54', '-bn0', 'red,none,blue,red', 'a', 'b')
@@ -100,7 +102,8 @@ class NativeHitsTests(unittest.TestCase):
         (self.root / 'c.gz').write_bytes(gzip.compress(b'red\n') * 2)
         (self.root / 'raw').write_bytes(b'red\xff\nred\x00blue')
         (self.root / 'long').write_bytes(b'x' * 80000 + b'red\n')
-        for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'RED', 'a'), ('red', 'a', '--json'),
+        (self.root / 'fold').write_text('Straße\n', encoding='utf-8')
+        for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'STRASSE', 'fold'), ('red', 'a', '--json'),
                      ('red', 'a', 'raw'), ('-n0', 'red', 'long'), ('red', 'a', 'missing'),
                      ('red,,blue', 'a'), ('red', 'a', '-t', 'b'), ('-C0', 'red', 'a')]:
             self.compare('54', *args, fallback=True)

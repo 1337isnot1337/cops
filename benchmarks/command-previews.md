@@ -180,6 +180,20 @@ For a JSON Lines log with 16 MiB of text in its first record, a single `10 -cn1 
 
 [Timings and memory](results/keyword-resources.json) are medians of seven runs after one warmup, alternating order. The [script](keyword_resources.py) starts one Bash process per file and method and checks the output against a separate scan. For the module set it sums elapsed and CPU time across all files and takes the largest per-call peak RSS. The log is 17,096,598 bytes. Run `make` then `python3 benchmarks/keyword_resources.py` in a full checkout. These times include shell startup. They depend on the machine and filesystem cache.
 
+### Counting three terms regardless of case
+
+`54 -ibn0 INPUT,OUTPUT,TOKEN FILE` used **17.3% fewer tokens** than a loop over `grep -ic` across 158 searches. The flags ignore case, print counts in argument order and omit sample lines. Both versions of `54` produced the same output. The change here is speed. On this Linux laptop the median call took 1.81 ms in C, down from 92.94 ms with Python.
+
+| Command for one of the two sets | Tokens across both sets |
+| --- | ---: |
+| `54 -ibn0 INPUT,OUTPUT,TOKEN FILE` | 4,536 |
+| `for k in INPUT OUTPUT TOKEN;do grep -ic "$k" FILE;done` | 5,484 |
+| `for k in INPUT OUTPUT TOKEN;do rg -ic --include-zero "$k" FILE;done` | 5,958 |
+
+Use all 79 tracked JSON Lines files in [this benchmark directory](https://github.com/1337isnot1337/cops/tree/38e1db730803d82e3f8e68f497236048119952f0/benchmarks) and its subdirectories. From the repository root, substitute each relative path for `FILE`. Run each command again with `ERROR`, `FAILED` and `PASS`. The first set matched in 68 files and the second in five. All 474 counts agreed with an independent line scan. The loops report the exit status of the last search. `54` succeeds if any term matched.
+
+The totals include the command and stdout, counted separately. o200k_base and cl100k_base gave the same totals. We timed one direct CLI call per file and term set for each build, rotating the order. All inputs were ASCII. Unicode case folding still uses Python.
+
 ## Finding a C function
 
 For a current definition in a known directory, `29 -r0 NAME DIR` was cheapest. For an indexed read without a directory hint, `52 -xr NAME` found 533 of 553 complete functions on its first try with the optional parsers installed. The old version found 68. First replies cost 15.4% more with the new selector. Once we charged for looking up missing code, the total fell 40.2%.
