@@ -66,6 +66,7 @@ Use `8 -q 10 28 29 51 113 115 116 125` for the arguments to eight common command
 | Review a checkout with the latest three commits | `51 -l3` |
 | Check a path and keep history short when clean | `51 -q -l2 -g src` |
 | Review only staged changes with patch hunks | `51 -p --staged` |
+| Find Markdown headings and their ranges | `113 -l FILE HEADING` |
 | Retrieve one or more Markdown sections | `113 FILE 'Heading' 'Other heading'` |
 | Discover JSON fields, then select a few | `115 FILE items` and `116 FILE -p items id status` |
 | Read five recent failures from a JSONL log | `116 -ctn5 -wstatus=failed FILE id error.message` |
@@ -183,7 +184,7 @@ The three source searches use ripgrep’s file and ignore rules and return the f
 | `110 [PATH ...]` | Markdown headings starting with one to six hashes and a space. |
 | `111 [PATH ...]` | Python `def`, `async def` and `class` declarations. |
 | `112 [PATH ...]` | Lean declarations starting in column one, including attributes and modifiers. Skips nested block comments. |
-| `113 FILE [HEADING ...]` | Markdown ranges, or sections including subsections. Exact titles take precedence over substring matches. |
+| `113 [-l] FILE [HEADING ...]` | Markdown ranges, or sections including subsections. Use `-l` for matching headings only. Exact titles take precedence over substring matches. |
 | `114 FILE:LINES ...` | Merge windows around comma-separated lines and inclusive ranges. `-C N` sets context per side (default 2). `-C0` keeps labels with no context. `-b` prints just the lines in file order. `-G` also accepts `REV:FILE:LINES` and `:FILE:LINES` for Git and index reads. `-s` gives enclosing declarations once each, `-l` their names and ranges. Both use the source formats of `28`. |
 | `115 FILE [FIELD]` | Type, lengths, keys and one array sample, with no scalar values. `-t` samples the last item. |
 | `116 FILE COLUMN...` | Tab-separated fields from JSON arrays or JSON Lines. `-p FIELD` selects a nested array. `-w KEY=VALUE` repeats for multiple conditions. `-t` selects the last page. `-c` adds the total. `?` means absent and `null` is a JSON null. |

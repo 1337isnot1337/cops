@@ -41,6 +41,8 @@ class SectionTests(unittest.TestCase):
         result = json.loads(self.invoke('613', 'guide.md', 'notes', 'local', 'BUILD', 'build'))
         self.assertEqual([s['first'] for s in result['sections']], [3, 13])
         self.assertEqual(result['sections'][0]['source'], '\n'.join(self.source.splitlines()[2:10]))
+        positions = self.invoke('113', '-l', 'guide.md', 'local', 'BUILD', 'missing', status=1)
+        self.assertEqual(positions, '3-10 ## Build\n5-10 ### Local\nmissing: missing\n')
         result = json.loads(self.invoke('613', 'guide.md', 'uild', 'missing', status=1))
         self.assertEqual(result['missing'], ['missing'])
         self.assertEqual([s['first'] for s in result['sections']], [3, 11])
@@ -61,9 +63,10 @@ class SectionTests(unittest.TestCase):
                 '> # Quote\n\n<!--\n# Comment\n-->\n## Build more\n\n## Build\nOne\n## Build\nTwo\n')
         for data in [body, '\ufeff' + body.rstrip('\n').replace('\n', '\r\n')]:
             Path('file').write_bytes(data.encode())
-            for query in [[], ['build'], ['STRASSE'], ['local', 'straße', 'Local'], ['uil', 'Build']]:
+            for query in [['file'], ['file', 'build'], ['file', 'STRASSE'], ['file', 'uil', 'Build'],
+                          ['file', 'local', 'straße', 'Local'], ['--locations', 'file', 'local', 'straße', 'Local']]:
                 for code in ['113', '613']:
-                    args = [code, 'file', *query]
+                    args = [code, *query]
                     expected = self.invoke(*args)
                     p = subprocess.run([BINARY, *args], env={**os.environ, 'PATH': ''}, capture_output=True)
                     self.assertEqual((p.returncode, p.stdout, p.stderr), (0, expected.encode(), b''), args)
