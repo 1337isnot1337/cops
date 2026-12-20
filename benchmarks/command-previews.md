@@ -77,6 +77,20 @@ The replay used each top-level pytest fixture in six test files from [wheel 0.45
 
 If you only need the first line of each top-level declaration, `111 FILE` and `27 NAME FILE` took 4,351 o200k_base tokens. That pair omits the ends of multiline signatures and the line ranges of other definitions.
 
+### Two bodies in an outline
+
+**2.9% fewer tokens** than the cheapest of three two-call sequences for each file. We used the first two top-level functions in every `tests/test_*.py` file that had at least two at commit `fd48146`. For example, `28 -x plan,record tests/test_agent_report.py` displays both helpers and the remaining signatures. The source for all 16 helpers matched the original lines.
+
+| Reads across eight files | Calls | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| `28 FILE` and `27 A,B FILE` | 16 | 4,107 | 4,103 |
+| `28 -x A FILE` and `27 B FILE` | 16 | 4,033 | 4,028 |
+| `28 -x B FILE` and `27 A FILE` | 16 | 4,028 | 4,023 |
+| Cheapest pair for each file | 16 | 4,009 | 4,004 |
+| `28 -x A,B FILE` | 8 | 3,894 | 3,891 |
+
+With the native index warm, median elapsed time across the eight files fell from 24.5 ms for the first row to 12.2 ms for the last. We alternated the order over eight rounds. With `-lx`, the combined reads took 3,634 o200k tokens and 11.2 ms. That form omits the signatures of the other declarations.
+
 ## One example per prefix
 
 To see how python-dotenv tests each CLI command, ask for one example per prefix.
