@@ -41,9 +41,10 @@ class RunBriefTests(unittest.TestCase):
         raw = [[dict(databaseId=42)], snapshot(), snapshot(), snapshot('link'), snapshot('test', True)]
         with (patch.object(cops_github, 'run', side_effect=[subprocess.CompletedProcess(
                 [], 0, stdout=json.dumps(data)) for data in raw]) as gh, patch.object(cops_github.time, 'sleep')):
-            code, out = invoke('86', 'o/r', '-q', '-w', 'ci.yml', '-bmain', '-c', 'abc')
+            code, out = invoke('86', '-q', '-w', 'ci.yml', '-bmain', '-c', 'abc')
         self.assertEqual(code, 3)
         self.assertEqual(gh.call_count, len(raw))
+        self.assertTrue(all('--repo' not in call.args[0] for call in gh.call_args_list))
         self.assertEqual(gh.call_args_list[0].args[0][-6:], ['--workflow', 'ci.yml', '--branch', 'main', '--commit', 'abc'])
         self.assertTrue(all(c.args[0][1:4] == ['run', 'view', '42'] for c in gh.call_args_list[1:]))
         self.assertEqual(out.count('42.2\t'), 3)
@@ -54,14 +55,15 @@ class RunBriefTests(unittest.TestCase):
         self.assertNotIn('install', out)
 
     def test_brief_json_includes_all_counts_and_save_keeps_original(self):
-        raw = snapshot()
+        raw = dict(snapshot(), url='https://github.com/o/r/actions/runs/42')
         with tempfile.TemporaryDirectory() as tmp:
             saved = Path(tmp) / 'run'
             with patch.object(cops_github, 'run', return_value=subprocess.CompletedProcess(
                     [], 0, stdout=json.dumps(raw))):
-                rc, out = invoke('585', 'o/r', '42', '--brief', '-n1', '--save', str(saved))
+                rc, out = invoke('585', '42', '--brief', '-n1', '--save', str(saved))
             self.assertEqual(rc, 0)
             data = json.loads(out)
+            self.assertEqual(data['repository'], 'o/r')
             self.assertEqual(data['jobs_more'], 1)
             self.assertEqual(data['job_totals'], dict(success=1, queued=1, in_progress=1, failure=1))
             self.assertEqual(data['jobs'], [dict(id=4, name='test', state='failure',
@@ -147,9 +149,10 @@ exec /bin/cat pending
             self.assertEqual(first, second)
             self.assertIn('run view 42 ', first)
             (base / 'selection').write_text('[]')
-            result = run('585', 'o/r')
-            self.assertEqual(result.returncode, 1)
-            self.assertEqual(json.loads(result.stdout), dict(repository='o/r', read_event='no_match'))
+            for args, repo in [(('585', 'o/r'), 'o/r'), (('585',), None)]:
+                result = run(*args)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(json.loads(result.stdout), dict(repository=repo, read_event='no_match'))
 
     @unittest.skipUnless(BINARY.is_file(), 'build COPS first')
     def test_watch_fallback_keeps_previous_event_and_selected_run(self):
@@ -169,14 +172,14 @@ exec /bin/cat pending
             # The native string reader defers embedded NULs.
             terminal['jobs'][0]['name'] = 'lint\0check'
             (base / 'final').write_text(json.dumps(terminal))
-            p = subprocess.run([BINARY, '586', 'o/r', '--branch', 'main', '--interval=.001'], cwd=tmp,
+            p = subprocess.run([BINARY, '586', '--branch', 'main', '--interval=.001'], cwd=tmp,
                                env=dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH']),
                                capture_output=True, timeout=12)
             self.assertEqual((p.returncode, p.stderr), (3, b''))
             first, last = map(json.loads, p.stdout.splitlines())
             self.assertEqual((first['read_event'], last['read_event']), ('snapshot', 'change'))
             self.assertIn('lint\0check', [j['name'] for j in last['jobs']])
-            self.assertEqual((base / 'trace').read_text().splitlines(), ['list:--repo', 'view:42', 'view:42'])
+            self.assertEqual((base / 'trace').read_text().splitlines(), ['list:--all', 'view:42', 'view:42'])
 
     @unittest.skipUnless(BINARY.is_file(), 'build COPS first')
     def test_explicit_watch_timeout_includes_last_snapshot(self):
@@ -209,9 +212,10 @@ exec /bin/cat pending
                                                     name='install ' + 'x' * 150)] * 16)
             large['jobs'][:0] = [dict(ok, databaseId=100 + i) for i in range(100)]
             for data in [snapshot(), snapshot('test', True), dict(snapshot(), jobs=[]), large]:
+                data['url'] = 'https://github.com/o/r/actions/runs/42'
                 (Path(tmp) / 'payload').write_text(json.dumps(data))
                 for args in [('85', 'o/r', '42'), ('585', 'o/r', '42', '-n2'),
-                             ('85', 'o/r', '42', '-q', '-n1'), ('585', 'o/r', '42', '--brief')]:
+                             ('85', 'o/r', '42', '-q', '-n1'), ('585', '42', '--brief')]:
                     with self.subTest(args=args):
                         with patch.object(cops_github, 'run', return_value=subprocess.CompletedProcess(
                                 [], 0, stdout=json.dumps(data))) as gh:
