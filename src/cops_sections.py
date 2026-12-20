@@ -33,10 +33,20 @@ def sections(text, last):
 
 
 def section(args):
-    path = Path(args.file).expanduser().absolute()
-    if not path.is_file():
-        raise CopsError(f'{path}: expected a regular file')
-    text = path.read_text(encoding='utf-8-sig')
+    from cops_symbol import is_git_path
+    if args.git and is_git_path(args.file):
+        from cops_lookup import read_git_blobs
+        path = args.file
+        try:
+            data = read_git_blobs(1, lambda blobs: blobs.source(path))
+            text = data.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+        except ValueError as error:
+            raise CopsError(f'{path}: {error}') from None
+    else:
+        path = Path(args.file).expanduser().absolute()
+        if not path.is_file():
+            raise CopsError(f'{path}: expected a regular file')
+        text = path.read_text(encoding='utf-8-sig')
     lines = text.removesuffix('\n').split('\n')
     headings = sections(text, len(lines))
     result = dict(file=str(path))
