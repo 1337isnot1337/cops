@@ -71,6 +71,20 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(row['unittest_summary'], counts)
         self.assertIn(b'Ran 2 tests in ', gzip.decompress(Path(row['log']).read_bytes()))
 
+    @unittest.skipUnless(os.name == 'posix', 'executable symlink')
+    def test_unittest_interpreter_build_suffixes(self):
+        names = ('python3.14t', 'python3.11d', 'python3.15td', 'python3.tool')
+        for name in names:
+            (self.root / name).symlink_to(sys.executable)
+        (self.root / 'test_build.py').write_text(
+            'import unittest\nclass Build(unittest.TestCase):\n    def test_run(self): pass\n')
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            for name in names:
+                with self.subTest(name=name, native=native):
+                    result = self.invoke('53', self.root / name, '-m', 'unittest', native=native)
+                    expected = b'ok' if name == 'python3.tool' else b'ok (1 test)'
+                    self.assertEqual(result.stdout.splitlines(), [expected])
+
     def test_unittest_requires_a_final_success_footer(self):
         (self.root / 'unittest.py').write_text(
             "import sys\nsys.stdout.buffer.write(open('report', 'rb').read())\n")

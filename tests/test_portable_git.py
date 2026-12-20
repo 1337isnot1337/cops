@@ -119,6 +119,20 @@ class PortableGitTests(unittest.TestCase):
                 self.assertEqual(restored.splitlines(), (body + f"    return '{version}'\n".encode()).splitlines())
 
     @unittest.skipUnless(shutil.which('git'), 'Git is optional')
+    def test_long_definition_hint_with_a_bare_carriage_return(self):
+        root, run = self.repository()
+        body = b'def read():\n' + b'    x = 42\n' * 500 + b'    return x'
+        (root / 'x.py').write_bytes(b'# comment\r' + body + b'\nOTHER = 9\n')
+        run('git', 'add', 'x.py')
+        for name in ('x.py', ':x.py'):
+            with self.subTest(name=name):
+                preview = run(sys.executable, '-S', CLI, '27', '-G', 'read', name)
+                hint = shlex.split(preview.decode().splitlines()[-1].removeprefix('... '))
+                self.assertEqual(hint[0], '527')
+                restored = json.loads(run(sys.executable, '-S', CLI, *hint))
+                self.assertEqual(restored['definitions'][0]['source'], body.decode())
+
+    @unittest.skipUnless(shutil.which('git'), 'Git is optional')
     def test_mixed_absolute_worktree_index_and_tree(self):
         root, run = self.repository()
         relative = 'pkg/sample file.py'

@@ -240,7 +240,7 @@ def signature_hints(records, lines, requested):
         yield index, cops_index.header_span(item, lines, True)
 
 
-def definitions(path, names, batch=None, git=None):
+def definitions(path, names, batch=None, git=None, mismatched_lines=None):
     import cops_index
     if git and is_git_path(path):
         try:
@@ -254,6 +254,9 @@ def definitions(path, names, batch=None, git=None):
             data = stream.read()
     text = python_text(data, path)
     lines = text.split('\n')
+    # Python counts a bare CR as a newline. sed and 114 count only LF bytes.
+    if mismatched_lines is not None and b'\r' in data and len(lines) != data.count(b'\n') + 1:
+        mismatched_lines.add(path)
     matches = []
     slot = cops_index.location(data, batch=batch)
     records = cops_index.read(slot, len(lines)) if slot else None
@@ -379,11 +382,12 @@ def read_symbols(args, plain, git=None):
         names = {name: normalize('NFKC', name) for name in selectors}
     wanted = set(names.values())
     rows, errors, found = [], [], set()
+    mismatched_lines = set()
     import cops_index
     batch = cops_index.Batch()
     for path in dict.fromkeys(args.files):
         try:
-            matches = definitions(path, wanted, batch, git)
+            matches = definitions(path, wanted, batch, git, mismatched_lines)
         except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError) as error:
             if isinstance(error, SyntaxError):
                 errors.append(f'{path}:{error.lineno or 1}: {error.msg}')
@@ -431,7 +435,10 @@ def read_symbols(args, plain, git=None):
         body = row['source']
         if len(header) + len(body) + 2 > budget:
             import shlex
-            if git and is_git_path(row['path']):
+            if row['path'] in mismatched_lines:
+                flag = '-G ' if git and is_git_path(row['path']) else ''
+                hint = f"\n... 527 {flag}{shlex.quote(row['name'])} -- {shlex.quote(row['path'])}"
+            elif git and is_git_path(row['path']):
                 selection = f"{row['path']}:{row['start']}-{row['end']}"
                 hint = f"\n... 114 -Gb {shlex.quote(selection)}"
             else:

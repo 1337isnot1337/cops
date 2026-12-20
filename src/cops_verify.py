@@ -208,7 +208,7 @@ def python_test_summary(command, tail, size):
     name = os.path.normcase(os.path.basename(command[0]))
     if os.name == 'nt':
         name = name.removesuffix('.exe')
-    module = re.fullmatch(r'python[0-9.]*', name) and command[1:2] == ['-m']
+    module = re.fullmatch(r'python([0-9][0-9.]*t?d?)?', name) and command[1:2] == ['-m']
     unit = module and command[2:3] == ['unittest']
     if name not in ('pytest', 'py.test') and not (unit or module and command[2:3] == ['pytest']):
         return None

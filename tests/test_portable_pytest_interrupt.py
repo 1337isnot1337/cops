@@ -35,6 +35,19 @@ class PytestInterruptTests(unittest.TestCase):
                         self.assertIn('stopping after 1 fail', p.stdout)
                         self.assertIn('\nlog ', p.stdout)
 
+    def test_maxfail_and_explicit_stop_keep_both_reasons(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTEST_ADDOPTS='',
+                       PYTEST_PLUGINS='', TMPDIR=tmp, TMP=tmp, TEMP=tmp)
+            (Path(tmp) / 'test_stop.py').write_text(
+                'def test_fail(request):\n'
+                '    request.session.shouldstop = "service offline"\n    assert False\n')
+            p = subprocess.run([sys.executable, str(ROOT / 'cops.py'), '526', '-x'],
+                               cwd=tmp, env=env, capture_output=True, text=True, timeout=30)
+            diagnostics = ' '.join(json.loads(p.stdout)['diagnostics'])
+            self.assertIn('service offline', diagnostics)
+            self.assertIn('stopping after 1 fail', diagnostics)
+
     def test_interruption_after_failure_and_collection_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTEST_ADDOPTS='',

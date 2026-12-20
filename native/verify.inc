@@ -310,12 +310,21 @@ static char **verify_test_command(char **argv) {
     return *cmd ? cmd : argv;
 }
 
+static bool verify_python_name(const char *name) {
+    if (strncmp(name, "python", 6)) return false;
+    const char *version = name + 6;
+    const char *suffix = version + strspn(version, "0123456789.");
+    if (!isdigit((unsigned char)*version)) return !*version;
+    if (*suffix == 't') ++suffix;
+    if (*suffix == 'd') ++suffix;
+    return !*suffix;
+}
+
 /* The default success view can reuse the tail after the log has been written. */
 static const char *verify_python_summary(char **argv, struct verify_check *s) {
     const char *slash = strrchr(*argv, '/');
     const char *name = slash ? slash + 1 : *argv;
-    bool module = !strncmp(name, "python", 6) && !name[6 + strspn(name + 6, "0123456789.")] &&
-                  argv[1] && !strcmp(argv[1], "-m") && argv[2];
+    bool module = verify_python_name(name) && argv[1] && !strcmp(argv[1], "-m") && argv[2];
     bool unit = module && !strcmp(argv[2], "unittest");
     if (!unit && strcmp(name, "pytest") && strcmp(name, "py.test") &&
         !(module && !strcmp(argv[2], "pytest"))) return NULL;

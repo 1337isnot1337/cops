@@ -465,9 +465,10 @@ def worker(report_fd, log, json_mode, args):
         # exits before collection or its terminal plugin has been disabled.
         if status != 5 or summary == 'pytest exit 5':
             candidates = [short(line) for line in lines if line and line != summary]
-    reason = trace and (trace.interruption or trace.failure_stop)
-    if reason and not any(reason in line for line in candidates[-5:]):
-        candidates.append(reason)
+    if trace:
+        for reason in (trace.failure_stop, trace.interruption):
+            if reason and not any(reason in line for line in candidates[-5:]):
+                candidates.append(reason)
     diagnostics = (['…'] if len(candidates) > 5 else []) + candidates[-5:]
     output = failure_lines(details)
     if omitted:
