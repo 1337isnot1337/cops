@@ -44,6 +44,13 @@ def definitions(name):
     return source, nodes
 
 
+@functools.cache
+def dependencies(node):
+    # A statement shared by several handlers only needs one walk, including
+    # defaults, decorators and dependencies of nested functions.
+    return frozenset(n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load))
+
+
 def selection(module, wanted, core):
     source, nodes = definitions(module)
     used = set()
@@ -54,8 +61,7 @@ def selection(module, wanted, core):
         used.add(node)
         if isinstance(node, ast.ImportFrom) and node.module == 'cops':
             core.update(item.name for item in node.names)
-        # Include defaults, decorators and dependencies of nested functions.
-        wanted.update(n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load))
+        wanted.update(dependencies(node))
     spans = sorted((min([n.lineno] + [d.lineno for d in getattr(n, 'decorator_list', ())]) - 1, n.end_lineno)
                    for n in used)
     return worker_digest(source, spans), spans
