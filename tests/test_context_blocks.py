@@ -17,6 +17,22 @@ class DiagnosticBlocks(unittest.TestCase):
     def run_mode(self, args, raw):
         return subprocess.run([BINARY, *args], input=raw, capture_output=True, timeout=4)
 
+    def test_short_repeats_fill_only_gaps_between_long_references(self):
+        a, b, x = (c * 49 + b'\n' for c in (b'a', b'b', b'x'))
+        pair = a + b
+        short = pair[1:] * 2
+        self.assertEqual(self.run_mode(['--blocks'], short).stdout, short)
+        self.assertEqual(self.run_mode(['--blocks'], pair * 2).stdout, b'@@=4\n' + pair + b'@@=1+2\n')
+
+        # Matching the second x+a would consume the first line of a longer repeat.
+        block = pair + b'c\nd\n'
+        prefix = block + x + a + x
+        raw = prefix + block + pair
+        packed = self.run_mode(['--blocks'], raw)
+        self.assertEqual(packed.stdout, b'@@=13\n' + prefix + b'@@=1+4\n@@=8+2\n')
+        restored = self.run_mode(['--unpack'], packed.stdout)
+        self.assertEqual((restored.returncode, restored.stdout), (0, raw))
+
     def test_nested_references_raw_bytes_and_boundaries(self):
         groups = [self.block + b'@@=23+11\n@@@\n' + self.block + b'\0\xff\r\n']
         raw = b''.join(groups * 710) + b'z' * 131071 + b'\n' + self.block * 3 + b'no final LF'

@@ -167,7 +167,8 @@ static int pack(FILE *input) {
     char data[65536];
     size_t length;
     struct group g = {0};
-    struct range_path previous = {0};
+    struct range_path previous;
+    previous.length = previous.rows = 0;
     bool only_matches = true;
     while (!closed_pipe && (length = line_piece(input, data, sizeof(data), getc_unlocked(input)))) {
         struct row row = {.data = data, .length = length};
@@ -440,7 +441,8 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
 
 static int unpack(FILE *input) {
     char data[65537];
-    struct range_path previous = {0};
+    struct range_path previous;
+    previous.length = previous.rows = 0;
     int result = 0;
     int first;
     while ((first = getc_unlocked(input)) != EOF) {

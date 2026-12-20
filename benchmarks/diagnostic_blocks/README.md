@@ -2,7 +2,7 @@
 
 `g ---- COMMAND ARG...` runs a command once and folds blocks of stdout that repeat earlier in the same output. Without a command it accepts stdin. On successful formatting the command's exit status is preserved, including signal statuses. Child stderr goes directly to the caller. The long spelling is `g --blocks`. Three hyphens (`g ---`) pack paths. Four (`g ----`) fold repeated blocks. To search for four literal hyphens, use `g -- ----`.
 
-A frame starts with `@@=N`, where N is the number of original lines in the frame. Inside it, `@@=L+K` refers to K earlier original lines starting at L (1-based within the frame). The first occurrence remains literal. Limits are 512 complete lines and 64 KiB per frame. A reference requires at least four matching lines and 100 bytes. A quiet pipe releases buffered output after 25 ms, including partial lines. A single leading `@` may wait for a second byte to determine its escaping. Long rows pass through as literals.
+A frame starts with `@@=N`, where N is the number of original lines in the frame. Inside it, `@@=L+K` refers to K earlier original lines starting at L (1-based within the frame). The first occurrence remains literal. Limits are 512 complete lines and 64 KiB per frame. The encoder looks for repeats of four or more lines first, then checks the gaps for repeats of two or more lines. Each reference must cover at least 100 bytes. A quiet pipe releases buffered output after 25 ms, including partial lines. A single leading `@` may wait for a second byte to determine its escaping. Long rows pass through as literals.
 
 **Recover the exact output** by feeding a complete packed stream to `g --unpack`. It expands references from the bytes it received. A truncated frame returns status 2 and emits its verified prefix. If a calling tool discards bytes, later recovery requires retaining them when the command runs. For example, the following Bash commands assume `$packed` already identifies a private output file. The first command preserves the compiler's status and the second reads its complete original stdout. COPS creates no files for this mode.
 
@@ -11,7 +11,25 @@ A frame starts with `@@=N`, where N is the number of original lines in the frame
 g --unpack < "$packed"
 ```
 
+## Shorter repeats
+
+The first 80 lines of [wheel’s file tests](https://github.com/pypa/wheel/blob/7855525de4093257e7bfb434877265e227356566/tests/test_wheelfile.py#L1-L80) contain the same pair of lines at 49, 57 and 75. The [four-line encoder](https://github.com/1337isnot1337/cops/blob/6c9befac3416222ee21f0644141f17238afb7fc9/native/context_blocks.inc) returned the full 2,388 bytes. The new encoder used two references and returned 2,188 bytes. In o200k_base, the output fell from 766 to 692 tokens.
+
+To check this in Bash from that wheel checkout, run `head -n 80 tests/test_wheelfile.py | g --blocks | wc -c`. To check recovery, run `head -n 80 tests/test_wheelfile.py | g --blocks | g --unpack | cmp - <(head -n 80 tests/test_wheelfile.py)`.
+
+We checked 1,477 completed shell calls from [88 Codex sessions](../maintenance/profile.md). We set aside 100 CTest calls and 32 grouped filename listings. Of the remaining 1,345 replies, 484 had at least 200 bytes and four complete lines with a repeated pair.
+
+| Formatter on those 484 replies | Bytes | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| Original output | 1,512,590 | 374,656 | 372,257 |
+| Four-line minimum | 1,477,297 | 366,825 | 364,478 |
+| Shorter repeats in the gaps | 1,472,264 | 365,690 | 363,407 |
+
+The second pass kept all 174 existing references and added 42 two-line and seven three-line references. It shortened 49 replies across 34 sessions. None grew. Both decoder versions restored every reply byte for byte. These totals count output alone, excluding commands and the rest of each session.
+
 ## Completed shell results
+
+The following measurements used the four-line minimum.
 
 We inspected actual Codex and Claude shell completions over two seven-day UTC windows ending November 26 and December 3, 2026 at 11:37. The recent window contained 57,313 completed shells including 11,400 Claude Bash calls. Most C, make and Cargo commands shared their shell with other work. The audit found two standalone C compiler completions, both empty, ten make/ninja completions totaling 308 tokens, and no eligible standalone `tsc`, mypy, pyright or `cargo check` result.
 

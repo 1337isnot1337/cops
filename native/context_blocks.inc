@@ -3,33 +3,29 @@
 
 /* A frame names its restored line count. Only complete LF-terminated lines can be
  * referenced. Byte and row limits apply to both generated and untrusted frames. */
-enum { BLOCK_BYTES = 65536, BLOCK_ROWS = 512, BLOCK_ANCHOR = 4, BLOCK_BUCKETS = 1024 };
+enum { BLOCK_BYTES = 65536, BLOCK_ROWS = 512, BLOCK_MIN_BYTES = 100, BLOCK_BUCKETS = 1024 };
 
 struct block_window {
     char data[BLOCK_BYTES];
     size_t ends[BLOCK_ROWS + 1], count;
 };
 
-static void emit_block_window(struct block_window *w) {
-    uint32_t hash[BLOCK_ROWS];
-    unsigned short recent[BLOCK_BUCKETS][4] = {{0}}, start[BLOCK_ROWS], length[BLOCK_ROWS] = {0};
+static bool find_blocks(const struct block_window *w, const uint32_t *hash, size_t anchor,
+                        unsigned short *start, unsigned short *length) {
+    if (w->count < 2 * anchor || w->ends[w->count] < 2 * BLOCK_MIN_BYTES) return false;
+    unsigned short recent[BLOCK_BUCKETS][4] = {{0}};
     bool matched = false;
-    for (size_t i = 0; i < w->count; ++i) {
-        uint32_t h = UINT32_C(2166136261);
-        for (size_t b = w->ends[i]; b < w->ends[i + 1]; ++b)
-            h = (h ^ (unsigned char)w->data[b]) * UINT32_C(16777619);
-        hash[i] = h;
-    }
     size_t next = 0;
-    for (size_t i = 0; i + BLOCK_ANCHOR <= w->count; ++i) {
+    for (size_t i = 0; i + anchor <= w->count; ++i) {
         uint32_t key = 0;
-        for (size_t j = 0; j < BLOCK_ANCHOR; ++j) key = key * 31 + hash[i + j];
+        for (size_t j = 0; j < anchor; ++j) key = key * 31 + hash[i + j];
         unsigned short *bucket = recent[key % BLOCK_BUCKETS];
+        if (length[i]) next = i + length[i];
         if (i >= next) {
             size_t best = 0, source = 0;
             for (size_t c = 0; c < 4 && bucket[c]; ++c) {
                 size_t prev = bucket[c] - 1u, n = 0;
-                while (prev + n < i && i + n < w->count && hash[prev + n] == hash[i + n]) {
+                while (prev + n < i && i + n < w->count && !length[i + n] && hash[prev + n] == hash[i + n]) {
                     size_t bytes = w->ends[i + n + 1] - w->ends[i + n];
                     if (bytes != w->ends[prev + n + 1] - w->ends[prev + n] ||
                         memcmp(w->data + w->ends[i + n], w->data + w->ends[prev + n], bytes))
@@ -38,7 +34,7 @@ static void emit_block_window(struct block_window *w) {
                 }
                 if (n > best) { best = n; source = prev; }
             }
-            if (best >= BLOCK_ANCHOR && w->ends[i + best] - w->ends[i] >= 100) {
+            if (best >= anchor && w->ends[i + best] - w->ends[i] >= BLOCK_MIN_BYTES) {
                 start[i] = (unsigned short)(source + 1);
                 length[i] = (unsigned short)best;
                 next = i + best;
@@ -48,6 +44,21 @@ static void emit_block_window(struct block_window *w) {
         memmove(bucket + 1, bucket, 3 * sizeof(*bucket));
         bucket[0] = (unsigned short)(i + 1);
     }
+    return matched;
+}
+
+static void emit_block_window(struct block_window *w) {
+    uint32_t hash[BLOCK_ROWS];
+    unsigned short start[BLOCK_ROWS], length[BLOCK_ROWS] = {0};
+    for (size_t i = 0; i < w->count; ++i) {
+        uint32_t h = UINT32_C(2166136261);
+        for (size_t b = w->ends[i]; b < w->ends[i + 1]; ++b)
+            h = (h ^ (unsigned char)w->data[b]) * UINT32_C(16777619);
+        hash[i] = h;
+    }
+    /* Preserve the original four-line matches before filling gaps with shorter ones. */
+    bool matched = find_blocks(w, hash, 4, start, length);
+    if (find_blocks(w, hash, 2, start, length)) matched = true;
     if (matched) printf("@@=%zu\n", w->count);
     for (size_t i = 0; i < w->count && !closed_pipe;) {
         if (length[i]) {
