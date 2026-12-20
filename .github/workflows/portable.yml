@@ -55,6 +55,8 @@ jobs:
             sudo apt-get install -y --no-install-recommends libjansson-dev zlib1g-dev libssl-dev ripgrep jq
           fi
           make build/cops build/cops-context
+          # Also check the translation unit without optional library flags.
+          cc -std=c17 -Ibuild -fsyntax-only native/cops.c
           build/cops --native-ids | tr ' ' '\n' | grep -x 116
           build/cops --native-ids | tr ' ' '\n' | grep -x 53
           python -m unittest discover -s tests -p test_native_verify.py
