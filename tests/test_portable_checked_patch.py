@@ -131,13 +131,32 @@ class ProposalTests(unittest.TestCase):
         update = '*** Update File: src\n@@\n-one\n+first\n@@'
         for extra, message in (
                 ('', 'empty hunk'),
-                ('\n three', 'no change'),
-                ('\n-three\n+three', 'no change'),
                 ('\n+last', 'include an exact context line')):
             with self.subTest(extra=extra):
                 with self.assertRaisesRegex(ValueError, 'src hunk 2: ' + message):
                     apply_proposal(proposal(update + extra))
                 self.assertEqual(self.src.read_bytes(), self.original)
+
+    def test_unchanged_hunks_can_anchor_a_real_edit_in_the_same_file(self):
+        for end in (' three', '-three\n+three', '+three\n-three'):
+            with self.subTest(end=end):
+                self.src.write_bytes(b'one\r\ntwo\r\nthree')
+                patch = '*** Update File: src\n@@\n one\n@@\n' + end + '\n@@\n-two\n+second'
+                apply_proposal(proposal(patch))
+                self.assertEqual(self.src.read_bytes(), b'one\r\nsecond\r\nthree')
+
+    def test_unchanged_hunks_still_require_a_unique_match_and_a_changed_file(self):
+        start = '*** Add File: other\n+text\n*** Update File: src\n@@\n'
+        for hunks, message in (
+                (' one\n@@\n-three\n+three', 'no change'),
+                ('-one\n+first\n@@\n missing', 'missing exact'),
+                ('-one\n+first\n@@\n two', 'ambiguous'),
+                ('-one\n+first\n@@\n one', 'overlapping')):
+            with self.subTest(hunks=hunks):
+                with self.assertRaisesRegex(ValueError, message):
+                    apply_proposal(proposal(start + hunks))
+                self.assertEqual(self.src.read_bytes(), self.original)
+                self.assertFalse(Path('other').exists())
 
     def test_missing_prefix_names_first_bad_line_without_quoting_content(self):
         update = '*** Update File: src\n@@\n-one\n+first'

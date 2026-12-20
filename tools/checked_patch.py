@@ -133,15 +133,14 @@ def _update(name, before, body):
             raise ValueError(f'{label}: empty hunk, remove the extra @@')
         if not old:
             raise ValueError(f'{label}: include an exact context line starting with a space to anchor the insertion')
-        if old == new:
-            raise ValueError(f'{label}: no change, drop this hunk or include the intended edit')
         needle = '\n' + '\n'.join(old) + '\n'
         pos = text.find(needle)
         if pos < 0 or not before:
             raise ValueError(f'{label}: missing exact old lines {needle[1:121]!r}')
         if text.find(needle, pos + 1) >= 0:
             raise ValueError(f'{label}: ambiguous old lines, include unique surrounding context')
-        edits.append((pos, pos + len(needle) - 1, n, new, lines[-1].startswith('-')))
+        deletes_last = old != new and lines[-1].startswith('-')
+        edits.append((pos, pos + len(needle) - 1, n, new, deletes_last))
 
     # All positions refer to the original file, even when a replacement creates a match.
     result, cursor = [], 0
@@ -156,7 +155,10 @@ def _update(name, before, body):
     deleted_tail = cursor == len(text) - 1 and deletes_last
     if not before.endswith(b'\n') and not deleted_tail:
         updated = updated.removesuffix('\n')
-    return updated.encode().replace(b'\n', eol)
+    after = updated.encode().replace(b'\n', eol)
+    if after == before:
+        raise ValueError(f'{name}: no change, drop this file or include the intended edit')
+    return after
 
 
 def _check_visible(paths):
