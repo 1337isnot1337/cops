@@ -269,7 +269,7 @@ For a long session, use streaming output. The 32 MiB record limit applies to a w
 
 For Claude CLI results, `-d` includes the number of turns and the CLI’s estimated USD cost. `556 -d` calls these fields `num_turns` and `reported_cost_usd`. A resumed run can include earlier charges in `total_cost_usd`. COPS adds each result’s per-model costs only when the input, cache and output counts match that result. Otherwise it shows `n/a` (`null` in JSON).
 
-For resumed Claude Code sessions, include each result once. If the per-model counters show that a result includes an earlier balance from the same session, COPS marks the input incomplete and stops comparisons. It leaves the reported totals intact for inspection. The check needs both cumulative and incremental model counters.
+For resumed Claude Code sessions, include each result once. If the per-model counters show that a result includes an earlier balance from the same session, COPS marks the input incomplete and stops comparisons. It leaves the reported totals intact for inspection. The check needs both cumulative and incremental model counters. If the increment omits helpers, COPS checks the earlier balance with and without their tokens. An omitted helper alone cannot establish overlap.
 
 For Claude Code, `56 -d` shows permission denials when either side reports a positive count. For example, `2→0 denied` means the first run reported two denials and the second reported none. A missing or malformed list gives `n/a` for that side.
 

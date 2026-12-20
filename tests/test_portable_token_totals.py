@@ -430,6 +430,27 @@ class TokenTotalsTests(unittest.TestCase):
         del resumed['modelUsage']
         self.invoke('56', 'first', '::', '-', data=events(resumed))
 
+    def test_claude_new_helper_missing_from_increment(self):
+        # 50 tokens in the earlier result, 60 more on the main model and 7 on a new helper.
+        first = claude_result('first', 4, .02)
+        resumed = claude_result('resumed', 14, .03)
+        resumed['model_usage_since_last_result'] = resumed['modelUsage']
+        resumed['modelUsage'] = dict(
+            model=dict(inputTokens=14, cacheReadInputTokens=60, cacheCreationInputTokens=18,
+                       outputTokens=18, costUSD=.05),
+            helper=dict(inputTokens=4, cacheReadInputTokens=2, cacheCreationInputTokens=0,
+                        outputTokens=1, costUSD=.01))
+        resumed['total_cost_usd'] = .06
+        (self.path / 'first').write_bytes(events(first))
+        for cumulative in (False, True):
+            past = first['usage'] if cumulative else {}
+            resumed['usage'] = {k: v + past.get(k, 0) for k, v in dict(
+                input_tokens=11, cache_read_input_tokens=32, cache_creation_input_tokens=9, output_tokens=15).items()}
+            row = json.loads(self.invoke('556', '-d', 'first', '-', data=events(resumed))[0])
+            self.assertEqual((row['total_tokens'], row['incomplete']), (167, 1) if cumulative else (117, 0))
+            self.invoke('56', 'first', '::', '-', data=events(resumed), error=cumulative)
+            self.invoke('56', '-', '::', 'first', data=events(resumed), error=cumulative)
+
     def test_claude_secondary_model_and_sparse_counts(self):
         result = claude_result('a', 21, .04)
         helper = dict(inputTokens=4, cacheReadInputTokens=2, cacheCreationInputTokens=0,

@@ -218,13 +218,16 @@ def claude_repeated_charge(row, values, seen):
             if min(remainder) < 0:
                 return False
             prior.add((name, remainder))
-    # An omitted helper is ambiguous. An explicit zero after a model switch
-    # confirms that the earlier tokens did not accrue in this invocation.
-    if not any(name in recent for name, _ in prior):
+    # An omitted helper may be new or idle. Require evidence on an explicit
+    # model, then check for the exact earlier balance with or without helpers.
+    explicit = frozenset((name, v) for name, v in prior if name in recent)
+    if not explicit:
         return False
-    prefix = frozenset(prior)
-    seen.add(('claude-prefix', session, prefix))
-    return ('claude-balance', session, prefix) in seen
+    for prefix in {explicit, frozenset(prior)}:
+        seen.add(('claude-prefix', session, prefix))
+        if ('claude-balance', session, prefix) in seen:
+            return True
+    return False
 
 
 def check_claude_overlap(row, cli, seen):
