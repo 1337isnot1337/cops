@@ -1,6 +1,7 @@
 """Prepare the pinned parser wheels, keeping large grammars compressed."""
 from contextlib import ExitStack
 from pathlib import Path
+import platform
 import shutil
 import signal
 import subprocess
@@ -23,10 +24,13 @@ def compact_debug(binding, scratch):
 
 
 def main():
+    if (sys.platform != 'linux' or platform.machine() != 'x86_64'
+            or sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 14)):
+        raise SystemExit('The pinned parser wheels require CPython 3.14 on Linux x86-64')
     try:
         from compression import zstd
     except ImportError:
-        raise SystemExit('make parsers requires Python 3.14 with zstd support on Linux x86-64') from None
+        raise SystemExit('The parser installer requires Python with zstd support') from None
     root = Path(__file__).resolve().parents[1]
     target = root / 'build/grammars'
     target.parent.mkdir(exist_ok=True)

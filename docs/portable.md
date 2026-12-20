@@ -91,8 +91,10 @@ with gzip.open(FILE, "rb") as source:
 | Git status, review and task context | Git on PATH. Mixed revision and working file reads with `-G` use Git's `cat-file --batch-command -Z`. Use forward slashes for Git paths. On Windows, `--include` and `--excerpt` also accept relative paths such as `.\src\app.py`. Qualify a one-letter branch as `refs/heads/X:path` to distinguish it from a drive. |
 | Recursive search and source discovery | ripgrep on PATH. For compact numbered results on macOS or Linux, build [the optional C formatter](reference.md#ripgrep-and-diagnostic-output) from the source checkout. |
 | `26` and `526` | pytest in the selected Python environment. Failed checks retain their log. |
-| Non-Python syntax parsing | Optional parsers described in the [reference](reference.md#install-in-the-agent-shell) |
+| Non-Python outlines and Markdown sections | Optional [parsers](reference.md#optional-parsers-and-rebuilds) |
 | SSH and GitHub queries | The corresponding external client and its usual configuration |
+
+On Linux x86-64 with CPython 3.14, pip and zstd support, run `python3 native/install_parsers.py` from the extracted directory to add the optional parsers. The installer downloads the wheels listed in `requirements-parsers.txt`, checks their hashes and installs them under `build/grammars`. Ordinary reads never run the installer.
 
 The ZIP omits the native Linux binaries, parser libraries, the standalone pytest plugin distribution, developer tools, tests and benchmarks. Agent Mail needs the native transport. Linux process and service commands require the corresponding host facilities. File permissions and timestamps follow the host filesystem. On Windows, private state relies on the user directory's inherited access controls.
 

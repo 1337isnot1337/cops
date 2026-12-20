@@ -27,7 +27,8 @@ def public_files(directory):
     # and any stale worker index. The generator itself stays out of the ZIP.
     generator = 'native/worker_index.py'
     files = {}
-    for name in (*MODULES, 'LICENSE.md', 'NOTICE', generator):
+    for name in (*MODULES, 'LICENSE.md', 'NOTICE', generator,
+                 'native/install_parsers.py', 'requirements-parsers.txt'):
         source = ROOT / name
         if not source.is_file() or source.resolve() != source:
             raise ValueError(f'expected a regular file: {source}')
