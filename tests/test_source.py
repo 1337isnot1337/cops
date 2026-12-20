@@ -446,7 +446,7 @@ class NavigationTests(unittest.TestCase):
         Path('last.ts').write_text('export class Client { Read() {} }\n')
         with patch.dict(os.environ, XDG_RUNTIME_DIR=str(Path.cwd()), COPS_SOURCE_CACHE='1'):
             with patch.object(cops_trees, 'tree_symbols', wraps=cops_trees.tree_symbols) as parsed:
-                page = self.invoke('528', '-m', 'read', *files)
+                page = self.invoke('528', '-m', 'absent,read', *files)
                 self.assertEqual([s['name'] for s in page['symbols']], ['Client.Read'])
                 self.assertEqual([c.args[0] for c in parsed.call_args_list], ['typescript', 'typescript', 'javascript'])
             binary = ROOT / 'build/cops'
@@ -454,15 +454,16 @@ class NavigationTests(unittest.TestCase):
                 env = dict(os.environ, PATH='')
                 env.pop('PYTHONWARNINGS', None)
                 env.pop('PYTHONINTMAXSTRDIGITS', None)
-                output = subprocess.check_output([binary, '528', '-l', '-m', 'read', *files], env=env)
+                output = subprocess.check_output([binary, '528', '-l', '-m', 'absent,read', *files], env=env)
                 self.assertEqual([s['name'] for s in json.loads(output)['symbols']], ['Client.Read'])
-            self.assertEqual(self.invoke('528', '-m', 'Client.Read', *files), page)
+            self.assertEqual(self.invoke('528', '-m', 'read', *files), page)
+            self.assertEqual(self.invoke('528', '-m', 'Client.Read,absent', *files), page)
             Path('other.ts').write_text('export function Straße() {}\n')
             names = self.invoke('528', '-m', 'STRASSE', *files)
             self.assertEqual([s['name'] for s in names['symbols']], ['Straße'])
             Path('other.ts').write_bytes(b'// bad \xff\n')
             Path('bad.py').write_text('def broken(\n')
-            result = self.invoke('528', '-m', 'read', *files, 'bad.py', status=2)
+            result = self.invoke('528', '-m', 'absent,read', *files, 'bad.py', status=2)
             self.assertEqual(result['symbols'], page['symbols'])
             self.assertEqual([e.split(':')[0] for e in result['errors']], ['other.ts', 'bad.py'])
 

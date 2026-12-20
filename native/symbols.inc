@@ -500,13 +500,15 @@ static bool declaration_json(struct output *out, const struct symbol_query *q, c
     return !out->overflow;
 }
 
+static bool outline_match(const struct symbol_query *q, const char *text) {
+    for (size_t i = 0; i < q->match_count; ++i)
+        if (strcasestr(text, q->matches[i])) return true;
+    return !q->match_count;
+}
+
 /* Keep every matching selector. Apply per-name limits after sorting by source line. */
 static unsigned declaration_match(struct symbol_query *q, const char *name, bool binding) {
-    if (q->outline) {
-        for (size_t i = 0; i < q->match_count; ++i)
-            if (strcasestr(name, q->matches[i])) return 1;
-        return !q->match_count;
-    }
+    if (q->outline) return outline_match(q, name);
     const char *dot = strrchr(name, '.');
     const char *leaf = dot ? dot + 1 : name;
     size_t len = strlen(name);
@@ -855,7 +857,9 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
             selector = query;
         }
     }
-    bool sparse = match && !strchr(match, '.');
+    bool sparse = q->match_count != 0;
+    for (size_t i = 0; i < q->match_count; ++i)
+        if (strchr(q->matches[i], '.')) sparse = false;
     /* Large directory scans reuse buckets. Parsing mutates the scratch copy only. */
     struct span_block *blocks = q->paths_count > 256 ? calloc(256, sizeof(*blocks)) : NULL;
     for (size_t i = 0; ok && i < q->paths_count; ++i) {
@@ -868,7 +872,7 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
          * restriction and always keep Python syntax diagnostics. */
         if (sparse && data && lang && strcmp(lang, "python")) {
             struct parser_tag *tag = parser_tag_for(lang);
-            if (tag && tag->lang && ascii(data) && !strcasestr(data, match)) {
+            if (tag && tag->lang && ascii(data) && !outline_match(q, data)) {
                 free(data);
                 continue;
             }
