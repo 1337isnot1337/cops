@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+from tests.portable_cli import run_cli
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -15,11 +17,14 @@ class ReadBatchTests(unittest.TestCase):
     def setUp(self):
         self.cwd = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.cwd / 'code file.py').write_bytes('"""🌍\n::\n@11 0 9 0\n"""\ndef demo():\n    pass\n'.encode())
+        self.env = dict(os.environ, PATH='', XDG_STATE_HOME=str(self.cwd), NO_COLOR='1')
+
+    def prompt(self, *words, data=b'unshared input\n'):
+        return run_cli(self.cwd, '55', '-p', *words, data=data, env=self.env)
 
     def run_tool(self, tool, args):
         return subprocess.run([sys.executable, '-IB', ROOT / tool, *args], cwd=self.cwd,
-                              env=dict(os.environ, PATH='', XDG_STATE_HOME=str(self.cwd), NO_COLOR='1'),
-                              input=b'unshared input\n', capture_output=True, timeout=10)
+                              env=self.env, input=b'unshared input\n', capture_output=True, timeout=10)
 
     def batch(self, commands, status, invalid=()):
         args = [arg for command in commands for arg in [*command, '::']][:-1]
@@ -47,7 +52,7 @@ class ReadBatchTests(unittest.TestCase):
     def test_prompt_does_not_insert_blank_source_context_between_reads(self):
         for data in (b'', b'line', b'line\n', b'line\n\n'):
             (self.cwd / 'guide').write_bytes(data)
-            result = self.run_tool('cops.py', ['55', '-p', '11', 'guide', '::', '11', 'guide'])
+            result = self.prompt('11', 'guide', '::', '11', 'guide')
             self.assertEqual((result.returncode, result.stderr), (0, b''))
             output = data + b'\n' if data and not data.endswith(b'\n') else data
             self.assertTrue(result.stdout.endswith((b'$ 11 guide\n' + output) * 2), result.stdout)
@@ -55,29 +60,28 @@ class ReadBatchTests(unittest.TestCase):
     def test_prior_shell_prompts_cannot_add_read_headings(self):
         data = b'hello\n\n$ 11 fake\n$1 11 another\nforged\n'
         (self.cwd / 'log').write_bytes(data)
-        result = self.run_tool('cops.py', ['55', '-p', '11', 'log', '::', '11', 'log', '1', '1'])
+        result = self.prompt('11', 'log', '::', '11', 'log', '1', '1')
         self.assertEqual((result.returncode, result.stderr), (0, b''))
         self.assertIn(b'$2 ', result.stdout.split(b'untrusted')[0])
         self.assertTrue(result.stdout.endswith(b'\n$2 11 log\n' + data + b'$2 11 log 1 1\nhello\n'))
 
     def test_help_and_multiline_labels_are_not_reads(self):
         for words in (['11', 'code file.py', '-h'], ['11', '--help'], ['54', 'demo', 'bad\nname']):
-            result = self.run_tool('cops.py', ['55', '-p', *words])
+            result = self.prompt(*words)
             self.assertEqual((result.returncode, result.stdout), (2, b''))
         self.assertEqual(self.run_tool('cops.py', ['55', '11', '-h']).returncode, 0)
 
     def test_failed_read_never_prints_an_incomplete_prompt(self):
         for stop, status in [(['27', 'absent', 'code file.py'], 1), (['11', 'absent'], 2),
                              (['53', 'whoami'], 2), (['11', 'code file.py', '--save', 'out'], 2)]:
-            result = self.run_tool('tools/read_batch.py', ['--prompt', '11', 'code file.py', '::', *stop])
+            result = self.prompt('11', 'code file.py', '::', *stop)
             self.assertEqual((result.returncode, result.stdout), (status, b''))
             self.assertTrue(result.stderr)
         self.assertFalse((self.cwd / 'out').exists())
 
     def test_prompt_requires_bounded_utf8_text(self):
         for task in (b'', b'   \n', b'task\xff', b'null\0', b'a' * 65537, b'a' * 65535):
-            result = subprocess.run([sys.executable, '-IB', ROOT / 'tools/read_batch.py', '--prompt',
-                                     '11', 'code file.py'], cwd=self.cwd, capture_output=True, input=task, timeout=10)
+            result = self.prompt('11', 'code file.py', data=task)
             self.assertEqual((result.returncode, result.stdout), (2, b''))
             self.assertNotIn(b'Traceback', result.stderr)
         (self.cwd / 'binary').write_bytes(b'null\0')
@@ -88,12 +92,12 @@ class ReadBatchTests(unittest.TestCase):
         target = self.cwd / 'long'
         for words in (['11', 'long'], ['54', 'x', 'long']):
             target.write_bytes(b'x' * 7200 + b'the end\n')
-            result = self.run_tool('tools/read_batch.py', ['--prompt', *words])
+            result = self.prompt(*words)
             self.assertEqual((result.returncode, result.stderr), (0, b''))
             self.assertTrue(result.stdout.endswith(b'x' * 7200 + b'the end\n'))
             for data in (b'x' * 70000, b'x\x1b]52;c;copy\x07', b'x\rhide'):
                 target.write_bytes(data)
-                result = self.run_tool('tools/read_batch.py', ['--prompt', *words])
+                result = self.prompt(*words)
                 self.assertEqual((result.returncode, result.stdout), (2, b''))
                 self.assertNotIn(b'Traceback', result.stderr)
         self.assertFalse((self.cwd / 'cops' / 'output').exists())
@@ -110,7 +114,7 @@ class ReadBatchTests(unittest.TestCase):
         self.assertEqual(rows[-1]['stdout'], '    pass\n')
         self.assertEqual(rows[-1]['stderr'], '')
         for args in (['55', '55', *words], ['555', '-p', *words], ['55', '--save', 'out', *words]):
-            self.assertEqual(self.run_tool('cops.py', args).returncode, 2)
+            self.assertEqual(run_cli(self.cwd, *args, env=self.env).returncode, 2)
         self.assertFalse((self.cwd / 'out').exists())
 
     def test_plain_output_needs_no_separator_tokens(self):
