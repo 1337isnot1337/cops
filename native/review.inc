@@ -178,12 +178,58 @@ static bool review_codes(struct repo_data *status, json_t *diffs, json_t *tracke
     return !rc;
 }
 
+/* A short success needs no line counts. Check a few small, regular files
+ * directly. Larger sets use the portable handler's batched directory diff. */
+enum { REVIEW_NEW_LIMIT = 4 };
+
+static int review_new_files(const char *root, const char *names[], size_t count) {
+    struct stat before[REVIEW_NEW_LIMIT];
+    char path[PATH_MAX], resolved[PATH_MAX];
+    uint64_t budget = 32 * 1024 * 1024;
+    for (size_t i = 0; i < count; ++i) {
+        const char *name = names[i];
+        if (!valid_utf8(name) || !py_printable(name) ||
+            snprintf(path, sizeof(path), "%s/%s", root, name) >= (int)sizeof(path) ||
+            !realpath(path, resolved) || strcmp(path, resolved) ||
+            lstat(path, &before[i]) || !S_ISREG(before[i].st_mode)) return DEFER;
+        /* One diagnostic per byte bounds even an all-newline file. */
+        size_t cost = strlen(name) + 96;
+        if ((uint64_t)before[i].st_size > budget / cost) return DEFER;
+        budget -= before[i].st_size * cost;
+    }
+
+    for (size_t i = 0; i < count; ++i) {
+        if (snprintf(path, sizeof(path), "./%s", names[i]) >= (int)sizeof(path)) return DEFER;
+        const char *cmd[] = {"git", "-C", root, "diff", "--no-index", "--no-ext-diff",
+                             "--no-textconv", "--no-color", "--check", "--", "/dev/null", path, NULL};
+        REPO_DATA(check);
+        check.reject_stderr = true;
+        check.no_index = true;
+        int rc = repo_git(cmd, &check, false);
+        if (rc) return rc;
+        if (check.len) return DEFER;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        struct stat after, *st = &before[i];
+        if (snprintf(path, sizeof(path), "%s/%s", root, names[i]) >= (int)sizeof(path)) return DEFER;
+        if (lstat(path, &after) || st->st_dev != after.st_dev || st->st_ino != after.st_ino ||
+            st->st_mode != after.st_mode || st->st_size != after.st_size ||
+            st->st_mtim.tv_sec != after.st_mtim.tv_sec || st->st_mtim.tv_nsec != after.st_mtim.tv_nsec ||
+            st->st_ctim.tv_sec != after.st_ctim.tv_sec || st->st_ctim.tv_nsec != after.st_ctim.tv_nsec) {
+            fprintf(stderr, "cops: %s: changed during untracked review\n", names[i]);
+            return 2;
+        }
+    }
+    return 0;
+}
+
 static int repo_review(int id, int argc, char **argv, bool json, struct output *out) {
     /* Source reviews use the same isolated Python environment as outlines. */
     for (int i = 0; i < argc; ++i)
         if (!strcmp(argv[i], "-S") || !strcmp(argv[i], "--symbols")) return SOURCE_READ;
     struct repo_options opts;
     if (!repo_options(id, argc, argv, &opts)) return DEFER;
+    if (opts.check_new && (json || !opts.short_status)) return DEFER;
     out->capacity = 8192;
     out->json = json;
     /* Porcelain -z and diff --no-relative both report root-relative paths.
@@ -192,7 +238,7 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
     const char *root = opts.path;
     char resolved[PATH_MAX];
     int rc;
-    if (json || opts.range || opts.npaths || getenv("GIT_DIR") || getenv("GIT_WORK_TREE")) {
+    if (json || opts.check_new || opts.range || opts.npaths || getenv("GIT_DIR") || getenv("GIT_WORK_TREE")) {
         rc = repo_resolve(opts.path, opts.range, resolved, &refs);
         if (rc) return rc;
         root = resolved;
@@ -201,6 +247,7 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
     json_auto_t *revisions = json_object(), *diffs = json_array();
     if (!branch || !tracked || !changes || !revisions || !diffs) return DEFER;
     bool sides[] = {false, false};
+    const char *new_files[REVIEW_NEW_LIMIT];
     REPO_DATA(status);
     OUTPUT_BUFFER(untracked);
     long total = 0, unknown = 0;
@@ -210,7 +257,9 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
         sides[0] = true;
     } else {
         const char *status_cmd[] = {"git", "-C", root, "status", "--porcelain=v2", "--branch", "-z",
+                                    opts.check_new ? "--untracked-files=all" :
                                     opts.staged ? "--untracked-files=no" : "--untracked-files=normal", NULL};
+        status.reject_stderr = opts.check_new;
         rc = repo_scoped(status_cmd, &opts, &status, false);
         if (rc) return rc;
         char *p = status.bytes, *end = p + status.len;
@@ -223,7 +272,10 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
             if (++total <= opts.limit && (json || opts.short_status) && !repo_add_change(changes, &row))
                 return DEFER;
             if (!strcmp(code, "??")) {
-                if (++unknown <= opts.limit && !json) {
+                if (opts.check_new) {
+                    if (unknown == REVIEW_NEW_LIMIT) return DEFER;
+                    new_files[unknown++] = row.path;
+                } else if (++unknown <= opts.limit && !json) {
                     if (!valid_utf8(row.path)) return DEFER;
                     append(&untracked, "?? ");
                     review_name(&untracked, row.path);
@@ -254,6 +306,11 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
             rc = repo_whitespace(root, i ? NULL : "--cached", &opts, captures[i]);
             if (rc) return rc;
             passed &= captures[i]->status == 0;
+        }
+        if (opts.check_new && unknown) {
+            if (!passed) return DEFER;
+            rc = review_new_files(root, new_files, unknown);
+            if (rc) return rc;
         }
     }
     for (int i = 0; i < 2; ++i) {
