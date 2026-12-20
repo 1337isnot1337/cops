@@ -339,10 +339,18 @@ class Reports:
         crash = getattr(report.longrepr, 'reprcrash', None)
         frame = None
         if crash:
-            path = crash.path
+            path, lineno = crash.path, crash.lineno
+            # unittest assertions can end in TestCase.fail. Pytest hides those
+            # frames in its displayed traceback but retains them in reprcrash.
+            if path == getattr(sys.modules.get('unittest.case'), '__file__', None):
+                traceback = getattr(report.longrepr, 'reprtraceback', None)
+                entries = getattr(traceback, 'reprentries', None)
+                loc = entries and getattr(entries[-1], 'reprfileloc', None)
+                if loc and loc.path and loc.lineno:
+                    path, lineno = loc.path, loc.lineno
             if os.path.isabs(path):
                 path = report_path(path)
-            location = f'{path}:{crash.lineno}'
+            location = f'{path}:{lineno}'
             frame, message = child_status_message(crash.message, chained_only=self.groups is None)
         else:
             location = getattr(report, 'cops_collect_location', None) or report.nodeid.split('::', 1)[0]
