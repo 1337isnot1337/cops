@@ -140,34 +140,52 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(result['pytest_summary'], counts.decode())
         self.assertEqual(gzip.decompress(Path(result['log']).read_bytes()), colored)
 
+    def test_only_pytest_counts_match_complete_summaries(self):
+        import cops  # Add the checkout’s src directory to the import path.
+        from cops_verify import python_test_summary
+
+        native = (ROOT / 'build/cops').is_file()
+        pytest = self.root / 'pytest'
+        if native:
+            pytest.write_text('#!/bin/sh\nprintf "%s\\n" "$1"\n')
+            pytest.chmod(0o755)
+
+        def summary(report, counts=None):
+            data = (report + '\n').encode()
+            expected = ('pytest_summary', counts) if counts else None
+            self.assertEqual(python_test_summary(['pytest'], data, len(data)), expected, report)
+            if native:
+                text = self.invoke('53', pytest, report, native=True).stdout
+                self.assertEqual(text, f'ok ({counts})\n'.encode() if counts else b'ok\n', report)
+
+        summary('...\n4 passed, 1 skipped in 1.23s', '4 passed, 1 skipped')
+        summary('15 deselected, 1 xfailed', '15 deselected, 1 xfailed')
+        counts = '1 passed, 3 deselected, 2 subtests passed'
+        summary(counts, counts)
+        summary('==== ' + counts + ' in 0.02s ====', counts)
+        summary('2 subtests passed')
+        summary('1 test collected in 0.12s', '1 test collected')
+        summary('== 6/8 tests collected (2 deselected) in 0.02s ==', '6/8 tests collected (2 deselected)')
+        for counts in ('4 deselected, 1 xpassed, 1 warning', '3 deselected, 1 xfailed, 1 xpassed, 1 warning'):
+            summary(counts + ' in 0.01s', counts)
+        for fragment in ('15 deselected', '15 deselected, 1 warning', '15 deselected, 1 xfailed, 2 passed'):
+            summary(fragment)
+        long_run = '26921 passed, 6 warnings in 65.42s (0:01:05)'
+        summary(long_run, '26921 passed, 6 warnings')
+        summary(long_run + ' extra')
+        summary('4 passed\nnext stage')
+        summary('1 passed, private')
+        summary('1 passed\n')
+
     def test_only_pytest_counts_are_kept_from_passing_runs(self):
         (self.root / 'pytest.py').write_text('import sys\nprint(sys.argv[1])\nsys.exit(int(sys.argv[2]))\n')
-        run = [sys.executable, '-m', 'pytest']
+        run = [sys.executable, '-S', '-m', 'pytest']
         report = '175 passed, 41 warnings\nlog /tmp/cops-pytest-private'
         for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
             def check(*args, status=0):
                 return self.invoke('53', *args, native=native, status=status).stdout.splitlines()
             self.assertEqual(check('PYTHONPATH=.', *run, report, '0'), [b'ok (175 passed, 41 warnings)'])
-            self.assertEqual(check(*run, '...\n4 passed, 1 skipped in 1.23s', '0'), [b'ok (4 passed, 1 skipped)'])
-            self.assertEqual(check(*run, '15 deselected, 1 xfailed', '0'), [b'ok (15 deselected, 1 xfailed)'])
-            counts = '1 passed, 3 deselected, 2 subtests passed'
-            for data in (counts, '==== ' + counts + ' in 0.02s ===='):
-                self.assertEqual(check(*run, data, '0'), [f'ok ({counts})'.encode()])
-            self.assertEqual(check(*run, '2 subtests passed', '0'), [b'ok'])
-            self.assertEqual(check(*run, '1 test collected in 0.12s', '0'), [b'ok (1 test collected)'])
-            self.assertEqual(check(*run, '== 6/8 tests collected (2 deselected) in 0.02s ==', '0'),
-                             [b'ok (6/8 tests collected (2 deselected))'])
-            for counts in ('4 deselected, 1 xpassed, 1 warning', '3 deselected, 1 xfailed, 1 xpassed, 1 warning'):
-                self.assertEqual(check(*run, counts + ' in 0.01s', '0'), [f'ok ({counts})'.encode()])
-            for fragment in ('15 deselected', '15 deselected, 1 warning', '15 deselected, 1 xfailed, 2 passed'):
-                self.assertEqual(check(*run, fragment, '0'), [b'ok'])
-            long_run = '26921 passed, 6 warnings in 65.42s (0:01:05)'
-            self.assertEqual(check(*run, long_run, '0'), [b'ok (26921 passed, 6 warnings)'])
-            self.assertEqual(check(*run, long_run + ' extra', '0'), [b'ok'])
-            self.assertEqual(check(*run, '4 passed\nnext stage', '0'), [b'ok'])
-            self.assertEqual(check(*run, '1 passed, private', '0'), [b'ok'])
             self.assertEqual(check(*run, 'x' * 4100 + '\n12 passed', '0'), [b'ok (12 passed)'])
-            self.assertEqual(check(*run, '1 passed\n', '0'), [b'ok'])
             self.assertEqual(check(*run, '1 passed', '1', status=1)[0], b'exit 1')
             self.assertEqual(check(sys.executable, '-c', 'print("1 passed")'), [b'ok'])
             self.assertEqual(check('-n0', *run, report, '0'), [b'ok'])
