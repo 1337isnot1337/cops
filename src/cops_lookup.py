@@ -350,6 +350,7 @@ def read_windows(args, grouped, git=None):
         from cops_source import scope_windows
         return scope_windows(args, {str(p): ranges for p, ranges in grouped.items()}, git=git.source if git else None)
     blocks, lines, errors = [], [], []
+    suggest = not git
     bounded = args.width and not (getattr(args, 'json', False) or getattr(args, 'save', None))
     full = [] if args.preview and getattr(args, 'save', None) else None
     for path, ranges in grouped.items():
@@ -372,12 +373,13 @@ def read_windows(args, grouped, git=None):
                 source = git.open(str(path)) if git and is_git_path(str(path)) else open_input(path)
                 stream = stack.enter_context(source)
             except OSError as error:
-                if git:
+                # Pay for at most one same-name lookup in the Git index.
+                if suggest and isinstance(error, FileNotFoundError):
+                    suggest = False
+                    errors.append(str(missing_file(path)))
+                else:
                     errors.append(f'{display(str(path))}: {error.strerror}')
-                    continue
-                if isinstance(error, FileNotFoundError):
-                    raise missing_file(path) from None
-                raise
+                continue
             except ValueError as error:
                 errors.append(f'{display(str(path))}: {error}')
                 continue

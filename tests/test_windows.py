@@ -338,6 +338,34 @@ class WindowTests(unittest.TestCase):
         for flag in ('-C1', '-b', '-p2', '-s', '-l'):
             self.assertEqual(self.run_cli('114', flag, '-u', 'other:1', fast=False)[0], 2)
 
+    def test_labeled_reads_keep_neighbors_when_a_local_file_is_missing(self):
+        args = ('other:4-20', 'gone:1', 'a:b:1')
+        code, text, err = self.run_cli('114', '-u', *args, fast=False)
+        self.assertEqual(code, 2)
+        self.assertEqual(text, b'other\n@@4-5\n4\n5\na:b\n@@1-1\nfirst\n')
+        self.assertIn(b'gone: file not found', err)
+        code, data, err = self.run_cli('614', '-C0', 'gone:1', 'other:1', '--save', 'result', fast=False)
+        self.assertEqual(code, 2)
+        result = json.loads(data)
+        self.assertTrue(result['partial'])
+        self.assertIn('gone', result['diagnostic'])
+        self.assertEqual(result['blocks'], [dict(path='other', first=1, last=1, lines=['test'])])
+        self.assertEqual(Path(result.pop('saved_to')), (self.base / 'result').resolve())
+        self.assertEqual(json.loads((self.base / 'result').read_bytes()), result)
+        code, data, err = self.run_cli('114', '-u', *args, '--save', 'gone', fast=False)
+        self.assertEqual((code, data), (2, b''))
+        self.assertIn(b'overwrite', err)
+        self.assertFalse((self.base / 'gone').exists())
+        self.assertEqual(self.run_cli('114', '-b', *args, fast=False)[:2], (2, b''))
+        self.assertEqual(self.run_cli('614', '-u', 'gone:1', 'absent:1', fast=False)[:2], (2, b''))
+
+    def test_short_range_does_not_suppress_the_first_missing_file_hint(self):
+        self.revisions()
+        code, text, err = self.run_cli('114', '-u', 'other:6', 'wrong/file name.py:1',
+                                       'another/file name.py:2', 'a:b:3', fast=False)
+        self.assertEqual((code, text), (2, b'a:b\n@@3-3\n3\n'))
+        self.assertEqual(err.count(b'Same name: file name.py'), 1, err)
+
     def test_bounded_windows_up_to_keeps_git_blobs_separate(self):
         self.revisions()
         (self.base / 'git').symlink_to(shutil.which('git'))
