@@ -1094,7 +1094,7 @@ def parser(command=None):
 
     # Discovery and usage errors need the complete menu. Ordinary requests only
     # load the module and argparse branch that will actually handle them.
-    if command == 'q' or command not in {route[0] for route in COMMANDS.values()} | {'id', 'link'}:
+    if command not in {route[0] for route in COMMANDS.values()} | {'id', 'link'}:
         command = None
     p = CliParser(formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''cops GROUP lists commands. ID+500 for JSON.
@@ -1119,7 +1119,7 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'outline', 'focus'):
         from cops_source import add_source
         add_source(commands)
-    if command in (None, 'id', 'link'):
+    if command in (None, 'q', 'id', 'link'):
         add_code_parsers(commands)
     if command in (None, 'mail'):
         from cops_mail import add_mail_parsers

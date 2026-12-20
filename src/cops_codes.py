@@ -160,9 +160,26 @@ SEARCH_HINTS = {
 }
 
 
-def command_metadata(root_menu):
+def lookup_menu(command=None):
+    from cops import parser
+    return next(a for a in parser(command)._actions if isinstance(a, argparse._SubParsersAction))
+
+
+def command_metadata(root_menu=None, *, numbers=None):
+    # Native help supplies a complete menu. A targeted query only needs the
+    # groups that own its IDs, even when several IDs use the same parser.
+    if root_menu is None and numbers is None:
+        root_menu = lookup_menu()
+    menus = {}
     for number, command in COMMANDS.items():
+        if numbers is not None and number not in numbers:
+            continue
         menu, name = root_menu, command[0]
+        if menu is None:
+            if name not in menus:
+                menu = lookup_menu(name)
+                menus.update(dict.fromkeys(menu.choices, menu))
+            menu = menus[name]
         leaf = menu.choices[name]
         sub = next((a for a in leaf._actions if isinstance(a, argparse._SubParsersAction)), None)
         if sub is not None:
@@ -187,9 +204,9 @@ def fixed_options(command, leaf):
     return fixed
 
 
-def flag_rows(menu):
+def flag_rows(menu=None, *, numbers=None):
     """Generate the native and Python flag index from the same parser actions."""
-    for number, command, _, leaf in sorted(command_metadata(menu)):
+    for number, command, _, leaf in sorted(command_metadata(menu, numbers=numbers)):
         fixed = fixed_options(command, leaf)
         fmt = argparse.HelpFormatter(prog=str(number), width=10000)
         for action in leaf._actions:
@@ -229,28 +246,30 @@ def signature(shown, command, leaf, options):
     return usage + ' # ' + label
 
 
-def query_commands(args, root_menu):
+def lookup_ids(keys):
+    return {number for number in COMMANDS if str(number) in keys or str(number + JSON_OFFSET) in keys}
+
+
+def query_commands(args):
     terms = ' '.join(args.terms).casefold().split()
     if args.flags:
         key = terms.pop(0) if terms and terms[0].isascii() and terms[0].isdecimal() else ''
         rows = []
-        for number, name, text in flag_rows(root_menu):
-            if key and key not in (str(number), str(number + JSON_OFFSET)):
-                continue
+        for number, name, text in flag_rows(numbers=lookup_ids({key}) if key else None):
             if key and terms == [name]:
                 return emit_signatures(args, [f'{key} {text}'], 0)
             if all(term in text.casefold() for term in terms):
                 rows.append(f'{key or number} {text}')
         return emit_signatures(args, rows[:args.limit], max(0, len(rows) - args.limit))
     if not terms:
-        names = list(root_menu.choices)
+        names = list(lookup_menu().choices)
         emit(args, {'groups': names}, [' '.join(names)])
         return 0
     by_id = all(term.isascii() and term.isdecimal() for term in terms)
     matches = []
     if by_id:
         index = {str(n + offset): (0, n + offset, command, leaf)
-                 for n, command, _, leaf in command_metadata(root_menu) for offset in (0, JSON_OFFSET)}
+                 for n, command, _, leaf in command_metadata(numbers=lookup_ids(set(terms))) for offset in (0, JSON_OFFSET)}
         for term in terms:
             if term in index:
                 matches.append(index[term])
@@ -259,9 +278,7 @@ def query_commands(args, root_menu):
     else:
         phrase = ' '.join(terms)
         tools = {n for n, names in TOOL_NAMES.items() if phrase in names}
-        for number, command, description, leaf in command_metadata(root_menu):
-            if tools and number not in tools:
-                continue
+        for number, command, description, leaf in command_metadata(numbers=tools or None):
             if not tools and not all(t in description for t in terms):
                 continue
             label = ' '.join(command)
@@ -330,7 +347,7 @@ def add_code_parsers(commands):
                         help='find flags by name or meaning, optionally start with one command ID')
     q.add_argument('-n', '--limit', type=positive_int, default=8)
     output_flags(q)
-    q.set_defaults(handler=lambda args: query_commands(args, commands))
+    q.set_defaults(handler=lambda args: query_commands(args))
     lookup = commands.add_parser('id', help='look up command IDs')
     lookup.add_argument('words', nargs=argparse.REMAINDER)
     lookup.set_defaults(handler=command_ids)
