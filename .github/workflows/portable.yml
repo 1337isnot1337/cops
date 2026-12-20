@@ -96,3 +96,21 @@ jobs:
           python -m unittest discover -s tests -p test_task_context.py -k related -k cpp
           python -m unittest discover -s tests -p test_source.py
           python -m unittest discover -s tests -p test_native_symbols.py -k header_cache
+      - name: Check pytest discovers the installed wheel outside the checkout
+        if: matrix.python == '3.14'
+        shell: python {0}
+        run: |
+          import os, subprocess, sys, tempfile
+          from pathlib import Path
+
+          with tempfile.TemporaryDirectory() as work:
+              site = Path(work) / "site"
+              subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", site, "."], check=True)
+              (Path(work) / "test_sample.py").write_text("def test_ok(): pass\n")
+              for flag in ("0", "1"):
+                  env = dict(os.environ, PYTHONPATH=str(site), COPS_PYTEST=flag)
+                  report = subprocess.check_output([sys.executable, "-m", "pytest", "-q"], cwd=work, env=env, text=True)
+                  if flag == "1":
+                      assert report.strip() == "1 passed", report
+                  else:
+                      assert "1 passed in " in report, report
