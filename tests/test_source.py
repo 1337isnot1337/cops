@@ -474,6 +474,21 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(c['name'], 'lock')
         self.assertEqual(header, dict(c, path='lock.h'))
 
+    @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C and C++')
+    def test_prototype_outline_excludes_function_pointers_and_keeps_definition_reads_separate(self):
+        Path('api.h').write_text('int read(void), *write(int);\nint (*callback)(int);\n'
+                                 'typedef int (*handler)(int);\nint (*pick(int))(int);\n'
+                                 'extern int close(void) __THROW;\n/*\nextern int hidden(void) __THROW;\n*/\n')
+        Path('api.hpp').write_text('struct File {\n int size() const;\n void (*done)();\n};\n')
+        self.assertEqual(self.invoke('28', '-l', 'api.h', status=1), '')
+        rows = self.invoke('528', '--prototypes', 'api.h')['symbols']
+        self.assertEqual([s['name'] for s in rows], ['read', 'write', 'pick', 'close'])
+        self.assertEqual(rows[-1]['signature'], 'extern int close(void) __THROW')
+        self.assertEqual(rows[1]['signature'], 'int *write(int)')
+        self.assertEqual(self.invoke('28', '-pt', 'api.hpp'), 'File\n  size\n')
+        self.assertEqual(self.invoke('28', '-l', 'api.h', status=1), '')
+        self.assertEqual(self.invoke('529', '-r0', 'read', 'api.h', status=1)['definitions'], [])
+
     @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C++')
     def test_cpp_declaration_names_exclude_templates_and_reference_parameters(self):
         source = ('LIB_BEGIN_NAMESPACE\nnamespace detail {\n'

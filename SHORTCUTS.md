@@ -98,6 +98,7 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `10 -lc PATTERN [PATH ...]` | Total matching lines and the first page as `FILE:LINES`. Use `-l` alone for locations or `-c` alone for the count and source text. `-s N` skips N matching lines and implies `-c`. Use `-n0` for just the count. |
 | `11 FILE [FIRST [LAST]]` | Whole file, one line or an inclusive range. `-n` adds original line numbers. |
 | `21 -c PATTERN [DIR ...]` | Total matching paths and an ordered page. `-s N` skips N paths. Use `-n0` for the count only. With `-c`, `-s` or `-n0`, `--save FILE` retains all matching paths. |
+| `28 -pm read,write api.h` | Include C and C++ function prototypes in the outline. Add `-l` for ranges or `-t` for nested names. |
 | `28 -t [PATH ...]` | Names only. Nested declarations appear under the enclosing class or function. |
 | `28 [PATH ...]` | Class and function signatures with ranges. `-l` omits signatures. Use `-m read,write` for names containing either term. The final `+ -s N` gives the next offset. |
 | `29 -e PATTERN NAME[,NAME...] FILE` | Match a Python regex inside each definition. Each header gives its range and name, even without hits. `-le PATTERN` lists just the numbers. `-C N` adds context within the definition. |

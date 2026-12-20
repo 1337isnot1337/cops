@@ -34,6 +34,7 @@ def add_source(commands):
                                  'count definitions and reference lines before paging (-r0 skips references)')
         if name == 'outline':
             detail.add_argument('-t', '--tree', action='store_true', help='indent nested names and omit line ranges')
+            p.add_argument('-p', '--prototypes', action='store_true', help='include C and C++ function prototypes')
             p.add_argument('-x', '--expand', metavar='NAME[,NAME...]',
                            help='include the bodies of these names in the outline')
             p.add_argument('-m', '--match', default='', metavar='TEXT[,TEXT...]',
@@ -79,12 +80,13 @@ def plain_source(command, operands, json_mode):
                            signatures=False, count=False, git=False, tree=False)
     if any(word.startswith('-') for word in argv):
         long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
-        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else ['match=', 'skip=', 'expand=', 'tree']
+        long_flags += (['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else
+                       ['match=', 'skip=', 'expand=', 'tree', 'prototypes'])
         allowed = {f.rstrip('=') for f in long_flags}
         if any(word.startswith('--') and word[2:].partition('=')[0] not in allowed for word in argv):
             return None
         from getopt import GetoptError, getopt
-        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'tm:s:x:'), long_flags)
+        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'ptm:s:x:'), long_flags)
         try:
             options, argv = getopt(argv, *flags)
             if focus and argv:
@@ -117,6 +119,8 @@ def plain_source(command, operands, json_mode):
                 args.locations = True
             elif not focus and flag in ('-t', '--tree'):
                 args.tree = True
+            elif not focus and flag in ('-p', '--prototypes'):
+                args.prototypes = True
             elif flag in ('-c', '--count'):
                 args.count = True
             elif focus and flag in ('-i', '--no-overloads'):
@@ -287,15 +291,16 @@ def python_symbols(nodes, wanted, match, *, simple=False, prefetch=False):
         yield dict(name=name, kind=kind, start=start, end=end, signature=sig)
 
 
-def document(path, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=()):
+def document(path, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=(), prototypes=False):
     with open(path, 'rb') as stream:
         data = stream.read(65536)
         if len(data) == 65536:
             data += stream.read(MAX_BYTES + 1 - len(data))
-    return source_document(path, data, wanted, batch, match, focus_name=focus_name, ranges=ranges, bindings=bindings)
+    return source_document(path, data, wanted, batch, match, focus_name=focus_name, ranges=ranges,
+                           bindings=bindings, prototypes=prototypes)
 
 
-def source_document(path, data, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=()):
+def source_document(path, data, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=(), prototypes=False):
     """The caller supplies the exact bytes being inspected, including Git blobs."""
     import cops_index
     lang = language(path)
@@ -313,7 +318,9 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
                 and text.isascii() and match not in text.lower()):
             return (), ()
     lines = text.split('\n')
-    slot = cops_index.location(data, lang, batch)
+    # Prototype rows must never enter the shared definition index.
+    prototypes = prototypes and lang in ('c', 'header', 'cpp')
+    slot = None if prototypes else cops_index.location(data, lang, batch)
     # Python can normalize Unicode identifiers. Only rule out absent names
     # in ASCII files so the ordinary index remains usable in mixed queries.
     bindings = bool(bindings) and lang == 'python' and (not text.isascii() or any(k in text for k in bindings))
@@ -358,7 +365,7 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
             nodes = python_symbols(records, wanted, match, prefetch=bool(slot))
     else:
         from cops_trees import tree_symbols
-        nodes = tree_symbols(lang, data)
+        nodes = tree_symbols(lang, data, prototypes=prototypes)
     symbols = sorted(nodes, key=lambda x: x['start'])
     if match and batch:
         batch.checked.add(lang)
@@ -944,13 +951,15 @@ def read_sources(args, plain_budget, candidates, git=None):
         from cops_symbol import is_git_path
     import cops_index
     batch = cops_index.Batch()
+    prototypes = getattr(args, 'prototypes', False)
     for path in paths:
         try:
             if git and is_git_path(path):
                 lines, symbols = source_document(path, git(path), wanted, batch, match,
-                                                 focus_name=focus_name, bindings=bindings)
+                                                 focus_name=focus_name, bindings=bindings, prototypes=prototypes)
             else:
-                lines, symbols = document(path, wanted, batch, match, focus_name=focus_name, bindings=bindings)
+                lines, symbols = document(path, wanted, batch, match, focus_name=focus_name,
+                                          bindings=bindings, prototypes=prototypes)
         except (SyntaxError, ValueError, OSError, RecursionError) as error:
             if diff:
                 raise ValueError(f'{display(path)}: {error}') from None

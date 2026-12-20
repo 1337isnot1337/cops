@@ -111,6 +111,10 @@ def node_name(node):
                 name = inner
             else:
                 break
+    return qualified_name(name)
+
+
+def qualified_name(name):
     if not name:
         return ''
     if name.type != 'qualified_identifier':
@@ -129,6 +133,80 @@ def node_name(node):
         name = leaf
     parts.append(name.text.decode())
     return '.'.join(parts).replace('::', '.')
+
+
+def prototype_name(declarator):
+    # The operator nearest the name decides. A function returning a pointer
+    # and a variable holding a function pointer both contain a parameter list.
+    function = False
+    while declarator:
+        kind = declarator.type
+        if kind in ('identifier', 'field_identifier', 'qualified_identifier', 'destructor_name', 'operator_name'):
+            return qualified_name(declarator) if function else ''
+        if kind == 'function_declarator':
+            function = True
+        elif kind in ('pointer_declarator', 'array_declarator', 'reference_declarator'):
+            function = False
+        elif kind != 'parenthesized_declarator':
+            return ''
+        child = declarator.child_by_field_name('declarator')
+        if not child and kind in ('reference_declarator', 'parenthesized_declarator'):
+            child = next((c for c in declarator.named_children if c.type != 'comment'), None)
+        declarator = child
+    return ''
+
+
+def mask_extern_annotations(root, data):
+    """Keep offsets while hiding trailing reserved macros such as __THROW."""
+    import re
+    masked = bytearray(data)
+    for decl in re.finditer(rb'(?m)^[ \t]*(extern)\b[^#;{}]{1,4096};', data):
+        # Never turn an example inside a comment or a string into a declaration.
+        token = root.descendant_for_byte_range(*decl.span(1))
+        if not token or token.type != 'extern':
+            continue
+        depth, start = 0, None
+        for token in re.finditer(rb'\w+|\S', decl[0][:-1]):
+            word = token[0]
+            if word == b'(':
+                depth += 1
+            elif word == b')':
+                depth -= 1
+                if depth < 0:
+                    break
+                if not depth and start is None:
+                    start = decl.start() + token.end()
+            elif not depth and not word.startswith(b'__'):
+                start = None
+        end = decl.end() - 1
+        if start and not depth and data[start:end].lstrip().startswith(b'__'):
+            masked[start:end] = re.sub(rb'[^\r\n]', b' ', data[start:end])
+    return bytes(masked)
+
+
+def prototype_rows(node, scope, data):
+    outer = node
+    while outer.parent and outer.parent.type == 'template_declaration':
+        outer = outer.parent
+    parts = node.children_by_field_name('declarator')
+    declaration = data[outer.start_byte:outer.end_byte]
+    incomplete = node.has_error or outer.text != declaration
+    for part in parts:
+        name = prototype_name(part)
+        if not name:
+            continue
+        if len(parts) > 1:
+            # In 'int f(void), *g(int)' only the type is shared.
+            header = data[outer.start_byte:parts[0].start_byte] + data[part.start_byte:part.end_byte]
+        else:
+            header = declaration
+        signature = ' '.join(header.decode().split()).rstrip(';')
+        item = dict(name='.'.join(filter(None, [scope, name])), kind='prototype',
+                    start=outer.start_point.row + 1, end=outer.end_point.row + 1,
+                    signature=signature if len(signature) <= 160 else signature[:159] + '…')
+        if incomplete:
+            item['incomplete'] = True
+        yield item
 
 
 def bounded_function(node, body):
@@ -237,8 +315,12 @@ def source_root(lang, data):
     return cpp if clean and c.has_error else c
 
 
-def tree_symbols(lang, data, *, allow_body_errors=False, needle=None):
+def tree_symbols(lang, data, *, allow_body_errors=False, needle=None, prototypes=False):
     root = source_root(lang, data)
+    if prototypes and root.has_error:
+        masked = mask_extern_annotations(root, data)
+        if masked != data:
+            root = source_root(lang, masked)
     todo = [(root, '')]
     while todo:
         node, scope = todo.pop()
@@ -263,6 +345,8 @@ def tree_symbols(lang, data, *, allow_body_errors=False, needle=None):
                 scope = owner.text.decode().partition('<')[0]
         elif node_type in ('namespace_definition', 'mod_item', 'namespace_declaration'):
             scope = '.'.join(filter(None, [scope, node_name(node)]))
+        if prototypes and node_type in ('declaration', 'field_declaration'):
+            yield from prototype_rows(node, scope, data)
         if kind and (name := node_name(node)):
             if lang == 'go' and (receiver := node.child_by_field_name('receiver')):
                 rec_type = receiver.named_children[0].child_by_field_name('type') if receiver.named_child_count else None
