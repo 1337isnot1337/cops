@@ -634,9 +634,13 @@ def unittest_context(task, chars):
     """Accept unittest headings and the dotted test IDs printed by 23 -k."""
     import re
     task = task.strip()
-    header = re.fullmatch(r'(?:FAIL|ERROR): (\w+) \(([\w.]+)\)', task)
+    header = None
+    if '(' in task and len(task) <= 4096:
+        from cops_verify import UNITTEST_SUBTEST
+        # 23 prints the same row without unittest's leading FAIL: or ERROR:.
+        header = re.fullmatch(r'(?:(?:FAIL|ERROR): )?(\w+) \(([\w.]+)\)' + UNITTEST_SUBTEST, task)
     if header:
-        label, task = header.groups()
+        label, task = header[1], header[2]
         if label in ('setUpClass', 'tearDownClass'):
             task += '.' + label
         elif not task.endswith('.' + label):
