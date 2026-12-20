@@ -112,7 +112,7 @@ struct document_input {
 
 static struct document_input document_open(const char *path) {
     struct stat st;
-    int fd = regular_fd(path, &st);
+    int fd = log_fd(path, &st);
     if (fd >= 0 && st.st_size > 0 && st.st_size <= 32 * 1024 * 1024)
         return (struct document_input){fd, (size_t)st.st_size};
     if (fd >= 0) close(fd);
@@ -237,7 +237,8 @@ static int json_get(int id, int argc, char **argv, bool json, struct output *out
             fields[count++] = argv[i];
     }
     if (!path || !simple_path(path) || !count) return DEFER;
-    if (gzip_path(path)) return DEFER;
+    /* A save must check aliases against the original file, not its inflated copy. */
+    if (dest && gzip_path(path)) return DEFER;
     DOCUMENT_INPUT(input, path);
     if (input.fd < 0) return DEFER;
     LOCAL_SAVE(saved, dest, compressed);

@@ -57,6 +57,13 @@ class NativeCompressed(unittest.TestCase):
         self.source.write_text(json.dumps({'items': [{'id': i} for i in range(3000)]}))
         self.compare('503', 'src', 'items', '--chars', '10')
         self.compare('616', 'src', '-p', 'items', 'id', '-n1')
+        (self.base / 'src.GZ').write_bytes(gzip.compress(self.source.read_bytes()))
+        field = self.invoke('503', 'src.GZ', 'items.1.id')
+        self.assertEqual((field.returncode, field.stderr), (0, b''))
+        self.assertEqual(json.loads(field.stdout)['values'], {'items.1.id': 1})
+        (self.base / 'rows.ndjson.gz').write_bytes(gzip.compress(b'{"id":1}\n{"id":2}\n'))
+        tail = self.invoke('116', 'rows.ndjson.gz', 'id', '-tn1')
+        self.assertEqual((tail.returncode, tail.stdout, tail.stderr), (0, b'id\n...\n2\n', b''))
 
     def test_aliases_conflicts_and_failed_final_write_do_not_publish(self):
         import resource

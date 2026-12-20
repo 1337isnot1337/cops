@@ -51,31 +51,40 @@ done:
 }
 #endif
 
-static FILE *open_log_input(const char *path) {
-    if (!gzip_path(path)) return open_regular(path);
+/* Document readers use positional reads on the same inflated bytes. */
+static int log_fd(const char *path, struct stat *st) {
+    if (!gzip_path(path)) return regular_fd(path, st);
 #ifdef COPS_ZLIB
     struct rlimit limit;
-    if (getrlimit(RLIMIT_FSIZE, &limit) || limit.rlim_cur < GZIP_LOG_LIMIT) return NULL;
-    struct stat st;
-    int input = regular_fd(path, &st);
-    if (input < 0) return NULL;
-    FILE *stream = NULL;
+    if (getrlimit(RLIMIT_FSIZE, &limit) || limit.rlim_cur < GZIP_LOG_LIMIT) return -1;
+    int input = regular_fd(path, st);
+    if (input < 0) return -1;
     /* The trailer can rule out a large log early. Enforce the actual limit
      * while inflating too, since the size field wraps at 4 GiB. */
     uint32_t size;
-    if (st.st_size >= 18 && st.st_size <= GZIP_LOG_LIMIT &&
-        pread(input, &size, sizeof(size), st.st_size - 4) == 4 && le32toh(size) <= GZIP_LOG_LIMIT) {
+    if (st->st_size >= 18 && st->st_size <= GZIP_LOG_LIMIT &&
+        pread(input, &size, sizeof(size), st->st_size - 4) == 4 && le32toh(size) <= GZIP_LOG_LIMIT) {
         int fd = memfd_create("cops-log", MFD_CLOEXEC);
         if (fd >= 0) {
-            if (inflate_log(input, fd) && lseek(fd, 0, SEEK_SET) == 0) stream = fdopen(fd, "rb");
-            if (!stream) close(fd);
+            if (inflate_log(input, fd) && lseek(fd, 0, SEEK_SET) == 0 && !fstat(fd, st)) {
+                close(input);
+                return fd;
+            }
+            close(fd);
         }
     }
     close(input);
-    return stream;
-#else
-    return NULL;
 #endif
+    return -1;
+}
+
+static FILE *open_log_input(const char *path) {
+    struct stat st;
+    int fd = log_fd(path, &st);
+    if (fd < 0) return NULL;
+    FILE *stream = fdopen(fd, "rb");
+    if (!stream) close(fd);
+    return stream;
 }
 
 struct gzip_writer {

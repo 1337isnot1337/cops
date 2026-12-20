@@ -72,9 +72,10 @@ static bool table_options(int argc, char **argv, struct table_options *o) {
     if (!o->path || !simple_path(o->path) || (o->tally ? o->count > 1 : !o->shape && !o->count) ||
         (o->field && !ascii(o->field)))
         return false;
-    const char *dot = strrchr(o->path, '.');
-    if (dot && !strcasecmp(dot, ".gz")) return false;
-    if (dot && (!strcasecmp(dot, ".jsonl") || !strcasecmp(dot, ".ndjson"))) o->log = true;
+    size_t n = strlen(o->path);
+    if (gzip_path(o->path)) n -= 3;
+    if ((n >= 6 && !strncasecmp(o->path + n - 6, ".jsonl", 6)) ||
+        (n >= 7 && !strncasecmp(o->path + n - 7, ".ndjson", 7))) o->log = true;
     return !o->log || o->shape || !o->field;
 }
 
@@ -483,7 +484,7 @@ static bool table_record(struct table_options *o, json_t *rows, char *data, size
 /* A cut line is read again in the next window, so neither direction
  * needs to assemble or parse partial JSON. */
 static bool table_log(struct table_options *o, json_t *rows, bool *projected, const char *dest) {
-    FILE *f = open_regular(o->path);
+    FILE *f = open_log_input(o->path);
     if (!f) return false;
     struct stat st;
     if (fstat(fileno(f), &st) || st.st_size < 0 || (dest && !save_begin(o->save, dest, fileno(f)))) {
@@ -652,7 +653,7 @@ static int table_query(int id, int argc, char **argv, bool json, struct output *
     struct tally tally = {0};
     struct table_options o = {.shape = id == 115, .limit = 12, .chars = 200, .json = json,
                               .tally = id == 117 ? &tally : NULL, .save = save};
-    if (!table_options(argc, argv, &o)) return DEFER;
+    if (!table_options(argc, argv, &o) || (dest && gzip_path(o.path))) return DEFER;
     o.preview_rows = o.log && id == 116 && !save;
     json_auto_t *counts = NULL;
     if (o.tally && o.count) {
