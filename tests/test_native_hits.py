@@ -1,4 +1,4 @@
-"""Compare the plain file fast path and its handoff to the Python reader."""
+"""Compare the native search and its handoff to the Python reader."""
 import gzip
 import os
 from pathlib import Path
@@ -92,9 +92,12 @@ class NativeHitsTests(unittest.TestCase):
             b'red red\n' * 8192 + b'blue red\r\n' * 8191 + b'red\n' * 8190 + b'green red')
         for flags in ('-n0', '-n4', '-tln3', '-tn4'):
             self.compare('54', flags, 'red,blue,red red,green', 'a', 'dense', 'b')
+        if b'53' in subprocess.check_output([BINARY, '--native-ids']).split():  # zlib
+            (self.root / 'dense.GZ').write_bytes(gzip.compress((self.root / 'dense').read_bytes()))
+            self.compare('54', '-tn2', 'red,green,blue', 'a', 'dense.GZ', 'b')
 
     def test_unsupported_inputs_preserve_python_behavior(self):
-        (self.root / 'c.gz').write_bytes(gzip.compress(b'red\n'))
+        (self.root / 'c.gz').write_bytes(gzip.compress(b'red\n') * 2)
         (self.root / 'raw').write_bytes(b'red\xff\nred\x00blue')
         (self.root / 'long').write_bytes(b'x' * 80000 + b'red\n')
         for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'RED', 'a'), ('red', 'a', '--json'),
