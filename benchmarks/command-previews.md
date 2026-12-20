@@ -83,6 +83,12 @@ We replayed the four issues in this repository (10, 13, 16 and 211), including u
 
 With an 80-character limit per body, `-q` saved about 30% in both encodings. At the default 1,000 characters, the same header changes saved about 7%.
 
+## Listing Markdown titles
+
+**26% fewer tokens** across the 76 Markdown files with headings at `c129e101`. We ran `113 FILE` and `113 -t FILE` on each one. Each pair returned the same titles and heading levels. The tree view omits ranges and uses two spaces for each level below the first.
+
+Counting commands and replies for all 519 headings, totals fell from 5,601 to 4,124 tokens in o200k_base and from 5,600 to 4,123 in cl100k_base. Every file used fewer tokens in both encodings. One other tracked Markdown file had no headings.
+
 ## Finding Markdown headings
 
 `113 -l FILE git` lists matching headings and their line ranges. In `SHORTCUTS.md`, it finds the heading “Git”. Piping the outline through `rg -i git` also finds “GitHub”. The exact heading wins in `113`.
