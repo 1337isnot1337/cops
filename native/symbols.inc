@@ -25,7 +25,7 @@ struct symbol_query {
     const char *names[16], *terms[16], *globs[16], **blobs;
     char *paths[512];
     size_t names_count, paths_count, globs_count;
-    const char *match;
+    const char *match, *expand;
     const char *candidates;
     long skip, limit, refs, per_name;
 };
@@ -71,6 +71,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                 else if ((arg = numeric_option(argc, argv, &i, 0, "--glob"))) flags = "g";
                 else if (q->focus && (arg = numeric_option(argc, argv, &i, 0, "--refs"))) flags = "r";
                 else if (q->focus && (arg = numeric_option(argc, argv, &i, 0, "--per-name"))) flags = "p";
+                else if (q->outline && (arg = numeric_option(argc, argv, &i, 0, "--expand"))) flags = "x";
                 else if (q->outline && (arg = numeric_option(argc, argv, &i, 0, "--skip"))) flags = "s";
                 else if (q->outline && (arg = numeric_option(argc, argv, &i, 0, "--match"))) flags = "m";
                 else return false;
@@ -107,6 +108,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                     } else if (q->outline && *p == 's') {
                         if (!context_size(arg, &q->skip)) return false;
                     } else if (q->outline && *p == 'm' && ascii(arg)) q->match = arg;
+                    else if (q->outline && *p == 'x' && symbol_name(arg, true)) q->expand = arg;
                     else return false;
                     break;
                 }
@@ -156,6 +158,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
     if ((q->focus || q->outline) && !q->paths_count) q->scan = true;
     if (q->count + q->locations + q->signatures > 1) return false;
     if (q->outline) {
+        if (q->expand && q->count) return false;
         q->signatures = !q->locations && !q->count;
         return true;
     }
@@ -449,7 +452,7 @@ static bool declaration_header(struct output *out, struct declaration *d, char *
 }
 
 static bool declaration_json(struct output *out, const struct symbol_query *q, const char *path,
-                             struct declaration *d, char **lines) {
+                             struct declaration *d, char **lines, bool body) {
     bool details = (q->focus || q->outline) && !q->locations;
     if (details && !d->header) return false;
     append(out, "{\"path\":");
@@ -462,7 +465,7 @@ static bool declaration_json(struct output *out, const struct symbol_query *q, c
     }
     append(out, ",\"start\":%ld,\"end\":%ld", d->first, d->last);
     if (details && !declaration_header(out, d, lines)) return false;
-    if (!q->locations && !q->signatures) {
+    if (body) {
         append(out, ",\"source\":\"");
         for (long j = d->first; j <= d->last && !out->overflow; ++j) {
             if (j != d->first) append(out, "\\n");
@@ -621,7 +624,7 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     if (!total && !q->refs) return true;
     bool skip_overloads = q->no_overloads && !strcmp(lang, "python");
     char **lines = NULL;
-    if (skip_overloads || (!q->locations && !q->count)) {
+    if (skip_overloads || q->expand || (!q->locations && !q->count)) {
         lines = malloc((count + 1) * sizeof(*lines));
         if (!lines) return false;
         for (long i = 1; i <= count; ++i) lines[i] = strsep(&data, "\n");
@@ -646,9 +649,14 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
         }
         ++page->shown;
         page->shown_names |= d->selected;
+        bool body = !q->locations && !q->signatures;
+        if (q->expand) {
+            size_t n = strlen(d->name), m = strlen(q->expand);
+            body = n >= m && (n == m || d->name[n - m - 1] == '.') && !strcmp(d->name + (n - m), q->expand);
+        }
         if (out->json) {
             if (page->shown > 1) append(out, ",");
-            if (!declaration_json(out, q, path, d, lines)) {
+            if (!declaration_json(out, q, path, d, lines, body)) {
                 free(lines);
                 return false;
             }
@@ -661,20 +669,20 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
         page->prev_def = path;
         append(out, "%ld", d->first);
         if (d->last != d->first) append(out, "-%ld", d->last);
-        if (q->signatures) {
+        if (q->signatures && !body) {
             if (!declaration_header(out, d, lines)) {
                 free(lines);
                 return false;
             }
             continue;
         }
-        if (q->locations || (q->focus && strchr(d->name, '.'))) append(out, " %s", d->name);
-        if (q->focus && !q->locations && nested_body(shown, d)) {
+        if (!body || ((q->focus || q->outline) && strchr(d->name, '.'))) append(out, " %s", d->name);
+        if (body && (q->focus || q->outline) && nested_body(shown, d)) {
             append(out, " [above]\n");
             continue;
         }
         append(out, "\n");
-        if (q->locations) continue;
+        if (!body) continue;
         for (long j = d->first; j <= d->last && !out->overflow; ++j) append(out, "%s\n", lines[j]);
         shown = d;
     }

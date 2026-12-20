@@ -126,7 +126,7 @@ SEARCH_HINTS = {
     21: 'list locate find files search filenames glob count paths page',
     26: 'run local project suite python',
     27: 'python source code method definition git revision index',
-    28: 'source code map methods functions classes symbols signatures api locations ranges count git revision index',
+    28: 'source code map expand body methods functions classes symbols signatures api locations ranges count git revision index',
     29: 'source code symbol lookup callers usages references definitions method function tests compact signatures locations count git revision index compare diff grep lines search inside declaration',
     30: 'git committed file lines range bytes',
     32: 'staged changes',

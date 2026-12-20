@@ -33,6 +33,7 @@ def add_source(commands):
                             help='count matching declarations before paging' if name == 'outline' else
                                  'count definitions and reference lines before paging (-r0 skips references)')
         if name == 'outline':
+            p.add_argument('-x', '--expand', metavar='NAME', help='include the body of this name in the outline')
             p.add_argument('-m', '--match', default='', metavar='TEXT', help='case-insensitive part of a qualified name')
             p.add_argument('-s', '--skip', type=int, default=0, help='skip this many matching definitions')
         else:
@@ -75,12 +76,12 @@ def plain_source(command, operands, json_mode):
                            signatures=False, count=False, git=False)
     if any(word.startswith('-') for word in argv):
         long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
-        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else ['match=', 'skip=']
+        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else ['match=', 'skip=', 'expand=']
         allowed = {f.rstrip('=') for f in long_flags}
         if any(word.startswith('--') and word[2:].partition('=')[0] not in allowed for word in argv):
             return None
         from getopt import GetoptError, getopt
-        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'm:s:'), long_flags)
+        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'm:s:x:'), long_flags)
         try:
             options, argv = getopt(argv, *flags)
             if focus and argv:
@@ -123,6 +124,8 @@ def plain_source(command, operands, json_mode):
                 args.json = True
             elif flag in ('-g', '--glob'):
                 args.glob.append(value)
+            elif flag in ('-x', '--expand'):
+                args.expand = value
             elif flag == '-m':
                 args.match = value
             elif value.isdecimal() and len(value) <= 10:
@@ -843,6 +846,10 @@ def read_sources(args, plain_budget, candidates, git=None):
     locations = args.locations or grep is not None
     counting = args.count
     signatures = focus and args.signatures
+    expand = getattr(args, 'expand', None)
+    if expand is not None:
+        if counting or not all(part.replace('$', '_').isidentifier() for part in expand.split('.')):
+            raise ValueError('--expand requires one symbol name and cannot be used with --count')
     names, terms, patterns, bindings = [], set(), {}, set()
     if focus:
         names = list(dict.fromkeys(args.names.replace('::', '.').split(',')))
@@ -978,6 +985,9 @@ def read_sources(args, plain_budget, candidates, git=None):
                     continue
             if locations:
                 item = {k: v for k, v in item.items() if k in ('name', 'start', 'end', 'incomplete')}
+            if (expand and (save or args.skip < total_rows <= args.skip + args.limit)
+                    and (name == expand or name.endswith('.' + expand))):
+                item['source'] = '\n'.join(lines[item['start'] - 1:item['end']])
             if grep is not None:
                 matches = (n for n in range(item['start'], item['end'] + 1) if grep.search(lines[n - 1]))
                 if args.locations:
