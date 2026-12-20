@@ -208,9 +208,15 @@ def python_test_summary(command, tail, size):
     name = os.path.normcase(os.path.basename(command[0]))
     if os.name == 'nt':
         name = name.removesuffix('.exe')
-    module = re.fullmatch(r'python([0-9][0-9.]*t?d?)?', name) and command[1:2] == ['-m']
-    unit = module and command[2:3] == ['unittest']
-    if name not in ('pytest', 'py.test') and not (unit or module and command[2:3] == ['pytest']):
+    unit = False
+    if re.fullmatch(r'python([0-9][0-9.]*t?d?)?', name):
+        i = 1
+        while i < len(command) and re.fullmatch(r'-[bBdEIOPqRsSuv]+', command[i]):
+            i += 1
+        if i + 1 >= len(command) or command[i] != '-m' or command[i + 1] not in ('unittest', 'pytest'):
+            return None
+        unit = command[i + 1] == 'unittest'
+    elif name not in ('pytest', 'py.test'):
         return None
     clipped = size != len(tail)
     tail = re.sub(COLOR_ESCAPE.encode(), b'', tail)

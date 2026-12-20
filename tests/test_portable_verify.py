@@ -71,6 +71,23 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(row['unittest_summary'], counts)
         self.assertIn(b'Ran 2 tests in ', gzip.decompress(Path(row['log']).read_bytes()))
 
+    def test_interpreter_flags_before_test_modules(self):
+        (self.root / 'test_example.py').write_text(
+            'import unittest\nclass Example(unittest.TestCase):\n    def test_ok(self): pass\n')
+        (self.root / 'pytest.py').write_text('print("2 passed in 0.01s")\n')
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            for args, expected in [
+                (['-B', '-m', 'unittest', '-q'], b'ok (1 test)'),
+                (['-Bu', '-E', '-m', 'pytest'], b'ok (2 passed)'),
+                (['-B', '-c', 'print("2 passed in 0.01s")', '-m', 'pytest'], b'ok'),
+                (['-B', 'pytest.py', '-m', 'pytest'], b'ok'),
+            ]:
+                with self.subTest(args=args, native=native):
+                    result = self.invoke('53', sys.executable, *args, native=native)
+                    self.assertEqual(result.stdout.splitlines(), [expected])
+        row = json.loads(self.invoke('553', sys.executable, '-B', '-m', 'pytest').stdout)
+        self.assertEqual(row['pytest_summary'], '2 passed')
+
     @unittest.skipUnless(os.name == 'posix', 'executable symlink')
     def test_unittest_interpreter_build_suffixes(self):
         names = ('python3.14t', 'python3.11d', 'python3.15td', 'python3.tool')

@@ -324,10 +324,16 @@ static bool verify_python_name(const char *name) {
 static const char *verify_python_summary(char **argv, struct verify_check *s) {
     const char *slash = strrchr(*argv, '/');
     const char *name = slash ? slash + 1 : *argv;
-    bool module = verify_python_name(name) && argv[1] && !strcmp(argv[1], "-m") && argv[2];
-    bool unit = module && !strcmp(argv[2], "unittest");
-    if (!unit && strcmp(name, "pytest") && strcmp(name, "py.test") &&
-        !(module && !strcmp(argv[2], "pytest"))) return NULL;
+    bool unit = false;
+    if (verify_python_name(name)) {
+        /* Only interpreter flags that take no argument. Never scan past a script or -c. */
+        ++argv;
+        while (*argv && (*argv)[0] == '-' && (*argv)[1] &&
+               !(*argv)[1 + strspn(*argv + 1, "bBdEIOPqRsSuv")]) ++argv;
+        if (!*argv || strcmp(*argv, "-m") || !argv[1]) return NULL;
+        unit = !strcmp(argv[1], "unittest");
+        if (!unit && strcmp(argv[1], "pytest")) return NULL;
+    } else if (strcmp(name, "pytest") && strcmp(name, "py.test")) return NULL;
     if (!s->kept || memchr(s->tail, 0, s->kept)) return NULL;
     s->tail[s->kept] = 0;
     verify_uncolor(s->tail);

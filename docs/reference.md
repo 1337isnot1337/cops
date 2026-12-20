@@ -545,6 +545,8 @@ Success normally prints `ok`. On failure you get the exit status, the last eight
 
 To stop at the first failed step, use `53 cmake --build build && 53 ctest --test-dir build --output-on-failure --no-tests=error && git diff --check`.
 
+Interpreter flags such as `-B` and `-u` can precede `-m`. For example, `53 python3 -B -m pytest -q` still reports the counts. COPS stops looking for a test module at a script name, `-c` or an option it doesn’t recognize.
+
 `53 python -m unittest discover` shows the total, including skips and expected failures. For example, `ok (2 tests, skipped=1, expected failures=1)` keeps all three counts. A skipped class can add a skip without increasing the test count. `553` includes `unittest_summary`. Older Python versions can exit successfully with no tests. In that case you get `ok (0 tests)` and `"no_tests": true`. An empty suite that exits with status 5 still reports `exit 5`.
 
 A short CTest run can return `ok (3 passed)`. This counts CTest entries, including fixture setup and cleanup. One entry can run a whole GoogleTest suite. `553` puts the count in `ctest_summary`. The report must fit in 4,096 bytes and every entry must have a passing result that agrees with the final count. Skips, disabled tests and unrecognized reports keep the usual `ok`. Use `-n0` to hide the count.
