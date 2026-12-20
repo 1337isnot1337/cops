@@ -44,6 +44,16 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_extensions.py -k test_macos_disk_tool_selection
           python -m unittest discover -s tests -p test_cops.py -k test_process_current_and_missing
+      - name: Check disk and SSH paths under a linked temporary directory
+        if: runner.os != 'Windows' && matrix.python == '3.14'
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && ! command -v gdu; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils
+          fi
+          mkdir "$RUNNER_TEMP/path-tests"
+          ln -s "$RUNNER_TEMP/path-tests" "$RUNNER_TEMP/linked-tmp"
+          TMPDIR="$RUNNER_TEMP/linked-tmp" python -m unittest discover -v -s tests -p test_extensions.py \
+            -k test_disk_names_sizes_and_limit -k test_ssh_argv_quoting_cwd_and_exit
       - name: Check the standalone C formatter on macOS
         if: runner.os == 'macOS' && matrix.python == '3.14'
         run: |

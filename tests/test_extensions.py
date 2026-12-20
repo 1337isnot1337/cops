@@ -50,7 +50,7 @@ class ExtensionTests(unittest.TestCase):
                              'import json,os,sys;print(json.dumps([os.getcwd(),sys.argv[1]]));sys.exit(7)', value)
         self.assertEqual(result.returncode, 7, result.stderr)
         data = json.loads(result.stdout)
-        self.assertEqual(json.loads(data['stdout']), [str(directory), value])
+        self.assertEqual(json.loads(data['stdout']), [str(directory.resolve()), value])
         options = json.loads((self.root / 'ssh-args.json').read_text())
         self.assertEqual(options[-2:], ['fixture', 'bash -s'])
         self.assertIn('BatchMode=yes', options)
