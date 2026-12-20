@@ -657,11 +657,28 @@ def unittest_id(task):
     return paths, cls + '.' + method
 
 
+def indexed_test_spans(data, body, lines, names):
+    # Index large test modules by their blob bytes. Outline records also
+    # include classes, which must never satisfy an exact test lookup.
+    slot = records = None
+    if len(data) >= 65536:
+        import cops_index
+        if location := cops_index.location(data):
+            slot = cops_index.symbol_location(location, '!tests')
+            records = cops_index.read(slot, len(lines))
+    if records is None:
+        import ast
+        records = [(key, decorator_start(node, lines, body), node.end_lineno, '')
+                   for key, node in python_definitions(body)
+                   if (slot or key in names) and not isinstance(node, ast.ClassDef)]
+        if slot:
+            cops_index.write(slot, records)
+    return [(start, end, key) for key, start, end, _ in records if key in names]
+
+
 def indexed_tests(task, limit, chars, arguments=()):
     """Resolve every test ID against one index listing or return no source."""
-    import ast
     from cops_review import review_blobs
-    from cops_symbol import decorator_start
 
     def identify_all(values):
         cases = []
@@ -713,9 +730,7 @@ def indexed_tests(task, limit, chars, arguments=()):
         try:
             body = data.decode()
             lines = source_lines(body)
-            spans = [(decorator_start(node, lines, body), node.end_lineno, key)
-                     for key, node in python_definitions(body)
-                     if key in names and not isinstance(node, ast.ClassDef)]
+            spans = indexed_test_spans(data, body, lines, names)
         except (SyntaxError, ValueError, RecursionError, OverflowError):
             return missing
         if len(spans) != len(names) or {key for _, _, key in spans} != names:

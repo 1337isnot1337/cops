@@ -105,7 +105,8 @@ def symbol_location(slot, name):
     byte to keep partial answers out of outline and reference lookups.
     A bare Python selector is exact (27), '?' marks a casefolded outline
     substring (28), ':' a qualified suffix with references off (29),
-    '=' a Python index including module assignments (29), and
+    '=' a Python index including module assignments (29),
+    '!tests' the indexed Python functions without classes (52), and
     '@' the exact sorted line ranges for a scope query (10, 51, 114).
     None of these prefixes can appear in a Python identifier.
     """

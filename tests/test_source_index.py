@@ -29,6 +29,20 @@ class SourceIndexTests(unittest.TestCase):
                      b'        return "BODY_MARKER"\n')
         self.path.write_bytes(self.data)
 
+    def test_indexed_test_spans_reuse_functions_but_not_classes(self):
+        import cops_brief
+
+        def spans(data, *names):
+            body = data.decode()
+            return cops_brief.indexed_test_spans(data, body, cops_brief.source_lines(body), set(names))
+
+        data = self.data + b'def test_next(): pass\n#' + b'x' * 65536
+        self.assertEqual(spans(data, 'test_next'), [(105, 105, 'test_next')])
+        with patch.object(cops_brief, 'python_definitions', side_effect=AssertionError('unexpected reparse')):
+            self.assertEqual(spans(data, 'Client', 'Client.fetch'), [(102, 104, 'Client.fetch')])
+        self.assertNotIn(b'BODY_MARKER', cops_index.location(data)[2])
+        self.assertEqual(spans(data.replace(b'test_next', b'test_done'), 'test_next'), [])
+
     def test_assignment_markers_survive_the_header_budget(self):
         self.path.write_bytes(self.data + b'LIMIT = "PRIVATE_MARKER"\n')
         with patch.object(cops_index, 'ROW_LIMIT', 53):
