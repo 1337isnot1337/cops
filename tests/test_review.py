@@ -85,6 +85,20 @@ class ReviewTests(unittest.TestCase):
         self.invoke('51', '-s', '-n1', '--save', '../full', native=False)
         self.assertEqual(len(json.loads(Path('../full').read_text())['changes']), 3)
 
+    def test_short_review_checks_individual_new_files_from_a_subdirectory(self):
+        Path('src').mkdir()
+        Path('src/a').write_text('ok\n')
+        Path('src/b').write_text('ok\n')
+        with chdir('src'):
+            self.assertEqual(self.invoke('51', '-su'), '?? src/a\n?? src/b\n')
+            self.assertEqual(self.invoke('51', '-s', '-u', '-n1'), '?? src/a\n+1 files\n')
+        Path('src/b').write_text('bad  \n')
+        full = self.invoke('51', '-u', '-n1', native=False, status=1)
+        self.assertIn('src/b:1:', full)
+        if self.native:
+            child = subprocess.run([BINARY, '51', '-su', '-n1'], capture_output=True, timeout=30)
+            self.assertEqual((child.returncode, child.stdout), (1, full.encode()))
+
     def test_short_review_keeps_full_diagnostics_even_beyond_limit(self):
         Path('a').write_text('one\n')
         Path('b').write_text('two\n')

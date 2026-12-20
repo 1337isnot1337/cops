@@ -6,7 +6,7 @@ struct repo_options {
     const char *pathspecs[64];
     size_t npaths;
     long limit, log, context;
-    bool staged, full, quiet, short_status, patch_page, locations;
+    bool staged, full, quiet, short_status, check_new, patch_page, locations;
 };
 
 static bool repo_options(int id, int argc, char **argv, struct repo_options *opts) {
@@ -18,6 +18,10 @@ static bool repo_options(int id, int argc, char **argv, struct repo_options *opt
             opts->full = true;
         } else if (id == 51 && (!strcmp(a, "--short") || !strcmp(a, "-s"))) {
             opts->short_status = true;
+        } else if (id == 51 && (!strcmp(a, "-u") || !strcmp(a, "--untracked"))) {
+            opts->check_new = true;
+        } else if (id == 51 && (!strcmp(a, "-su") || !strcmp(a, "-us"))) {
+            opts->check_new = opts->short_status = true;
         } else if (id == 51 && (!strcmp(a, "--quiet") || !strcmp(a, "-q"))) {
             opts->quiet = true;
         } else if (id != 49 && !strcmp(a, "--staged")) {
@@ -75,6 +79,7 @@ struct repo_data {
     char *bytes;
     size_t len, offset;
     int status;
+    bool reject_stderr, no_index;
     char small[4096];
 };
 
@@ -97,7 +102,9 @@ static int repo_git(const char *const cmd[], struct repo_data *data, bool check)
     data->status = c.status;
     struct stat st;
     rc = DEFER;
-    if ((!c.status || (check && c.status == 2)) && !fstat(c.out_fd, &st) &&
+    /* A clean --no-index comparison against /dev/null exits 1 for a new file. */
+    if ((c.status == (data->no_index ? 1 : 0) || (check && c.status == 2)) &&
+        (!data->reject_stderr || (!fstat(c.err_fd, &st) && !st.st_size)) && !fstat(c.out_fd, &st) &&
         st.st_size >= 0 && st.st_size <= 32 * 1024 * 1024) {
         data->len = (size_t)st.st_size;
         if (data->len < sizeof(data->small)) {
