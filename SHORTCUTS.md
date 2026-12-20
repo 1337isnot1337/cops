@@ -8,7 +8,7 @@ The first column gives the complete agent invocation. Run a command with `--help
 
 ## Common workflows
 
-Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace a number with that number plus 500 for structured output, for example `529`. Prefer a narrower path or field when the target is known.
+Use `8 -q 10 28 29 51 113 115 116 125` for the arguments to eight common commands. Drop `-q` to include optional flags. Replace a number with that number plus 500 for structured output, for example `529`. Prefer a narrower path or field when the target is known.
 
 | Goal | Command |
 | --- | --- |

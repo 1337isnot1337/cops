@@ -559,6 +559,18 @@ We tried all 24 Git phrases in [the lookup table](../src/cops_codes.py) against 
 
 The intended command appeared first in 5 of 24 searches before and all 24 after. Answering the empty searches raised the total from 280 to 362 tokens. To reproduce, run `8` with each phrase beginning with `git `, quoting the entire phrase if it includes an option. Count the shell spelling and stdout separately. Without the quotes, the same 24 new lookups cost 334 tokens. All 30 [existing search probes](agent_discovery.py) kept the same output and status.
 
+## Looking up several commands
+
+**71.6% fewer tokens** for the eight IDs in [the shortcut guide](../SHORTCUTS.md) when you only need the arguments. The counts include the commands and replies. The full view also lists optional flags.
+
+| Lookup | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| `8 10 28 29 51 113 115 116 125` | 342 | 331 |
+| Eight keyword searches with `8 -n1` | 132 | 132 |
+| `8 -q 10 28 29 51 113 115 116 125` | 97 | 97 |
+
+The keyword searches used `match`, `outline`, `focus`, `repo review`, `text section`, `json shape`, `json rows` and `fs lines`. Each first result matched the corresponding line from `8 -q`. If a command has no optional flags, skip `-q`. For example, `8 125` took 13 tokens and `8 -q 125` took 15 for the same reply.
+
 ## Finding a shell shortcut
 
 At [03154a3](https://github.com/1337isnot1337/cops/commit/03154a35e0895a86318c3b66da673a30f431b80d), `8 rg` returned seven suggestions, starting with Git divergence. None was the search command. Now it returns one line, `10 pattern [PATH ...] # match`.
