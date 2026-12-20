@@ -316,12 +316,17 @@ static const char *verify_pytest_summary(char **argv, struct verify_check *s) {
          !argv[1] || strcmp(argv[1], "-m") || !argv[2] || strcmp(argv[2], "pytest"))) return NULL;
     if (!s->kept || memchr(s->tail, 0, s->kept)) return NULL;
     s->tail[s->kept] = 0;
+    verify_uncolor(s->tail);
+    size_t n = strlen(s->tail);
+    if (n && s->tail[n - 1] == '\n') --n;
+    if (n && s->tail[n - 1] == '\r') --n;
+    const char *pattern = n && s->tail[n - 1] == '=' ? PYTEST_FOOTER : PYTEST_SUMMARY;
     regex_t summary;
-    if (regcomp(&summary, PYTEST_SUMMARY, REG_EXTENDED)) return NULL;
+    if (regcomp(&summary, pattern, REG_EXTENDED)) return NULL;
     regmatch_t m[3];
     int rc = regexec(&summary, s->tail, COUNT(m), m, 0);
     regfree(&summary);
-    if (rc || (!m[2].rm_so && s->clipped) || m[2].rm_eo - m[2].rm_so > 160) return NULL;
+    if (rc || (!m[1].rm_eo && s->clipped) || m[2].rm_eo - m[2].rm_so > 160) return NULL;
     s->tail[m[2].rm_eo] = 0;
     return s->tail + m[2].rm_so;
 }

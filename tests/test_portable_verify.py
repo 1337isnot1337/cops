@@ -56,6 +56,29 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()).splitlines(), [b'ran'])
         self.assertFalse((self.root / 'child').exists())
 
+    def test_pytest_footer_counts_and_color_leave_the_saved_log_intact(self):
+        (self.root / 'pytest.py').write_text(
+            "import sys\nsys.stdout.buffer.write(open('report', 'rb').read())\n")
+        run = [sys.executable, '-m', 'pytest']
+        counts = b'2 passed, 1 skipped'
+        timed = counts + b' in 0.03s'
+        colored = b'\x1b[32m===== \x1b[1m' + counts + b'\x1b[0m in 0.03s ======\x1b[0m\r\n'
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            for report in (b'==== ' + timed + b' =====\n', colored,
+                           b'\x1b[32m' + timed + b'\x1b[0m\n', b'x' * 4500 + b'\n' + colored):
+                (self.root / 'report').write_bytes(report)
+                result = self.invoke('53', *run, native=native)
+                self.assertEqual(result.stdout.splitlines(), [b'ok (' + counts + b')'])
+            for report in (b'==== ' + counts + b' ====\n', b'==== ' + timed + b'\n',
+                           timed + b' ====\n', colored + b'extra\n', b'\0' + colored,
+                           b'x' * 100 + b'=' * (4096 - len(timed) - 6) + b' ' + timed + b' ===\n'):
+                (self.root / 'report').write_bytes(report)
+                self.assertEqual(self.invoke('53', *run, native=native).stdout.splitlines(), [b'ok'])
+        (self.root / 'report').write_bytes(colored)
+        result = json.loads(self.invoke('553', '-k', *run).stdout)
+        self.assertEqual(result['pytest_summary'], counts.decode())
+        self.assertEqual(gzip.decompress(Path(result['log']).read_bytes()), colored)
+
     def test_only_pytest_counts_are_kept_from_passing_runs(self):
         (self.root / 'pytest.py').write_text('import sys\nprint(sys.argv[1])\nsys.exit(int(sys.argv[2]))\n')
         run = [sys.executable, '-m', 'pytest']

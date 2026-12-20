@@ -32,13 +32,15 @@ EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-
                '\r?\n' r'\[  PASSED  \] 0 tests\.'
                '(\r?\nWARNING: filter "[^\r\n]*" did not match any test; no tests were run'
                '|(\r?\n){2}  YOU HAVE [1-9][0-9]* DISABLED TESTS?)?[\r\n]*$')
-# The compact reporter can put one example or up to two warning groups before its log path.
 # A filtered run can start with deselections when only XFAIL or XPASS follows.
-PYTEST_SUMMARY = ('(^|\n)' r'([1-9][0-9]* ((passed|skipped|xfailed|xpassed)'
-                  r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*'
-                  r'|deselected, [1-9][0-9]* (xfailed(, [1-9][0-9]* xpassed)?|xpassed)'
-                  r'(, [1-9][0-9]* warnings?)?))'
-                  r'( in [0-9]+[.][0-9]+s( \(([0-9]+ days?, )?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]\))?)?'
+PYTEST_COUNTS = (r'([1-9][0-9]* ((passed|skipped|xfailed|xpassed)'
+                 r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*'
+                 r'|deselected, [1-9][0-9]* (xfailed(, [1-9][0-9]* xpassed)?|xpassed)'
+                 r'(, [1-9][0-9]* warnings?)?))')
+PYTEST_TIME = r'( in [0-9]+[.][0-9]+s( \(([0-9]+ days?, )?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]\))?)'
+# The ordinary footer includes elapsed time. Compact output can omit it and end with a log path.
+PYTEST_FOOTER = '(^|\n)=+ ' + PYTEST_COUNTS + PYTEST_TIME + ' =+\r?\n$'
+PYTEST_SUMMARY = ('(^|\n)' + PYTEST_COUNTS + PYTEST_TIME + '?'
                   '((\r?\neg [^\r\n]+|(\r?\nwarn [^\r\n]+){1,2})?'
                   '\r?\nlog [^\r\n]*cops-pytest-[a-zA-Z0-9_]+)?\r?\n$')
 
@@ -204,8 +206,11 @@ def pytest_summary(command, tail, size):
     if name not in ('pytest', 'py.test') and not (
             re.fullmatch(r'python[0-9.]*', name) and command[1:3] == ['-m', 'pytest']):
         return None
-    match = re.search(PYTEST_SUMMARY.encode(), tail)
-    if match and match.end() == len(tail) and (size == len(tail) or match.start(2)) and len(match[2]) <= 160:
+    clipped = size != len(tail)
+    tail = re.sub(COLOR_ESCAPE.encode(), b'', tail)
+    pattern = PYTEST_FOOTER if tail.endswith((b'=\n', b'=\r\n')) else PYTEST_SUMMARY
+    match = re.search(pattern.encode(), tail)
+    if match and match.end() == len(tail) and (not clipped or match.end(1)) and len(match[2]) <= 160:
         return match[2].decode('ascii')
 
 

@@ -53,6 +53,13 @@ class NativeVerifyTests(unittest.TestCase):
             self.assertEqual((result.stdout, result.stderr), (b'ok\n', b''))
         self.assertFalse((self.root / 'state').exists())
 
+    def test_ordinary_pytest_footer_without_python_or_a_second_call(self):
+        child = self.root / 'pytest'
+        child.write_text("#!/bin/sh\necho once >> ran\nprintf '\\033[32m==== 2 passed in 0.01s ====\\033[0m\\n'\n")
+        child.chmod(0o755)
+        self.assertEqual(self.invoke('pytest').stdout, b'ok (2 passed)\n')
+        self.assertEqual((self.root / 'ran').read_text(), 'once\n')
+
     def test_pytest_count_survives_env_without_a_second_run(self):
         child = self.root / 'python'
         child.write_text('#!/bin/sh\necho once >> ran\necho "175 passed, 41 warnings"\n'
