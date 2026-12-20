@@ -58,6 +58,15 @@ All eight submissions passed 152 upstream tests and missed the same independent 
 
 </details>
 
+<details>
+<summary>9.9% median token savings in six Claude Code pairs across three projects</summary>
+
+With compact pytest and helper instructions, Claude Code used fewer tokens than stock in **four of six pairs**. Across all six, it used **2.3% fewer tokens**, or **2.8% fewer excluding cache reads**. Its cost estimate fell 2.9%.
+
+[All 24 submissions](benchmarks/claude-maintenance/README.md) across four setups passed the upstream and independent checks. Click accounted for the overall saving. Without Click, total tokens rose 4.4%. Compact pytest alone used 16.6% more tokens than stock. No session used a shortcut.
+
+</details>
+
 ## 3.9% fewer tokens across 24 Codex sessions, 3.5% fewer excluding cache hits
 
 We gave Codex [five linked requests](benchmarks/maintenance/profile.md) on each of six Python and C++ projects. On fmt, it built a file size formatter, then added transfer rates and rounding. It chose what to read, edited files and ran tests. We ran each sequence twice per setup and reversed the order in round two. The cops sessions used a four-line rule saved in the agent’s profile, compact search and the pytest reporter.
