@@ -479,7 +479,8 @@ def self_check(args):
     passed = code == 0 and count is not None and count > 0
     if code == 0 and not passed:
         code = 2
-    failures = [s[:160] for s in re.findall(r'(?m)^(?:FAIL|ERROR): (.+)', log)[:5]]
+    names = re.finditer(r'(?m)^(?:FAIL|ERROR): ([^\r\n]+)', log)
+    failures = [m[1][:160] for m in islice(names, 5)]
     result = {'suite': 'cops', 'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
               'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures}
     scope = ''
@@ -494,6 +495,17 @@ def self_check(args):
     unit = 'test' if count == 1 else 'tests'
     lines = [f"{status}: {count if count is not None else 'unknown'} COPS {unit} ({scope}{result['elapsed_seconds']}s)",
              *failures]
+    if args.patterns and failures and not passed and not timed_out:
+        from cops_pytest import child_traceback, failure_preview
+        lines[1:] = [re.sub(r'^(\w+) \(([\w.]+\.\1)\)$', r'\2', name) for name in failures]
+        # Never borrow the second failure's traceback if the first one has none.
+        header = re.search(r'(?m)^={70}\r?\n(?:FAIL|ERROR): ([^\r\n]+)\r?\n-{70}\r?\n', stderr)
+        if header and header[1][:160] == failures[0]:
+            block = stderr[header.end():header.end() + 65536].partition('\n' + '=' * 70)[0]
+            detail = child_traceback(block)
+            if detail and detail.isprintable():
+                result['first_failure'] = failure_preview(detail, True)
+                lines.insert(2, '  ' + result['first_failure'])
     clean = passed and not stdout and re.fullmatch(
         r'-+\nRan \d+ tests? in [\d.]+s\n\nOK\n?', stderr.replace('\r\n', '\n'))
     if not (args.patterns and clean) or getattr(args, 'json', False) or getattr(args, 'save', None):
