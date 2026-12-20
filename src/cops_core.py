@@ -906,6 +906,11 @@ def repo_check(args):
         preview = '\n'.join(check.stdout.splitlines()[:args.limit])[:2000]
         groups.append({**group, 'files': files[:args.limit], 'diagnostics': preview,
                        'diagnostics_truncated': preview != check.stdout.removesuffix('\n')})
+        if args.brief and group['passed']:
+            if files:
+                unit = 'file' if len(files) == 1 else 'files'
+                lines.append(f"PASS {name} {len(files)} {unit} +{group['added']} -{group['deleted']}")
+            continue
         label = 'PASS' if group['passed'] else 'FAIL'
         lines.append(f"{label}  {name}  {len(files)} files  +{group['added']} -{group['deleted']}")
         for f in files[:args.limit]:
@@ -917,6 +922,8 @@ def repo_check(args):
             if groups[-1]['diagnostics_truncated']:
                 lines.append('  … additional diagnostics available with --save')
     result = {'root': root, 'passed': all(g['passed'] for g in groups), 'revisions': revisions, 'diffs': groups}
+    if not lines:
+        lines.append('PASS 0 files')
     show_pathspecs(result, lines, args.pathspec)
     emit(args, result, lines, raw={**result, 'diffs': raw_groups})
     return 0 if result['passed'] else 1
@@ -1293,6 +1300,7 @@ cops ssh HOST -- COMMAND ARG...''')
         scope.add_argument('--staged', action='store_true', help='check only the staged diff')
         scope.add_argument('--range', dest='rev_range', metavar='BASE...HEAD', help='check BASE..HEAD or BASE...HEAD')
         diff_paths(q)
+        q.add_argument('-q', '--brief', action='store_true', help='show only totals for passing diffs')
         q.add_argument('--limit', type=positive_int, default=12, help='file rows and diagnostic lines per diff')
         remote_flags(q); output_flags(q); q.set_defaults(handler=repo_check)
         add_review(sub)

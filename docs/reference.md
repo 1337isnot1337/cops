@@ -859,6 +859,8 @@ Inspecting a run returns 0 after a successful read, including for a failed run. 
 
 `repo check` reports changed tracked paths, insertion and deletion totals, and Git's own whitespace and conflict-marker diagnostics. By default it checks staged and unstaged changes separately, including staged additions before the first commit. Use `repo inspect` to list untracked files.
 
+Use `50 -q` for totals or `153 -q` for staged totals alone. Each passing diff with changes gets one line, such as `PASS unstaged 2 files +8 -3`. An empty selection prints `PASS 0 files`. Untracked files can still exist. Failing diffs keep their file list and diagnostics, subject to `--limit`. The option also accepts `--brief`. JSON and saved results stay the same. [Token counts](../benchmarks/command-previews.md#checking-diff-totals)
+
 A revision range resolves both commits once. Two dots compare the endpoints and three dots compare the merge base with the head.
 
 `--limit` bounds displayed files and diagnostic lines per diff. `--save FILE` preserves the complete results. The command returns 0 when Git's checks pass, 1 for reported defects, and 2 for read or revision errors. The same check works through `--host HOST`.
