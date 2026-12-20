@@ -1,4 +1,5 @@
 """Retrieve Markdown sections by heading, in document order."""
+import os
 from pathlib import Path
 import sys
 
@@ -33,14 +34,22 @@ def sections(text, last):
 
 
 def section(args):
-    from cops_symbol import git_sources, is_git_path
+    from cops_symbol import is_git_path
     if args.git and is_git_path(args.file):
         path = args.file
         try:
             captured = getattr(args, 'source_candidates', None)
-            data = git_sources([path], captured, lambda read: read(path))
+            if captured is None:
+                from cops_lookup import read_git_blobs
+                data = read_git_blobs(1, lambda blobs: blobs.source(path))
+            else:
+                # One path and one blob. Only the name and final terminator frame the data.
+                name, _, body = captured.partition(b'\0')
+                if os.fsdecode(name) != path or not body.endswith(b'\0'):
+                    raise ValueError('invalid Git snapshot')
+                data = body[:-1]
             text = data.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
-        except ValueError as error:
+        except (CopsError, ValueError) as error:
             raise CopsError(f'{path}: {error}') from None
     else:
         path = Path(args.file).expanduser().absolute()

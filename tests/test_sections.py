@@ -62,7 +62,8 @@ class SectionTests(unittest.TestCase):
     def test_staged_section_stays_distinct_from_working_copy(self):
         subprocess.run(['git', 'init', '-q'], check=True)
         Path('tree.md').write_bytes(b'# Guide\r\n## Local\r\nbody\r\n')
-        subprocess.run(['git', 'add', 'guide.md', 'tree.md'], check=True)
+        Path('nul.md').write_bytes(b'# Snapshot\nbefore\0after\n')
+        subprocess.run(['git', 'add', 'guide.md', 'tree.md', 'nul.md'], check=True)
         Path('guide.md').write_text('# Local\nWork in progress\n')
         saved = Path('result.json')
         saved.write_text('previous')
@@ -81,9 +82,10 @@ class SectionTests(unittest.TestCase):
                 self.assertEqual(subprocess.check_output([BINARY, *args], env=env), self.invoke(*args).encode())
                 trace = Path.cwd() / 'trace'
                 env = dict(os.environ, GIT_TRACE=str(trace))
-                args = ['113', '-Gt', ':guide.md']  # Setext needs the Python parser.
-                self.assertEqual(subprocess.check_output([BINARY, *args], env=env), self.invoke(*args).encode())
-                self.assertEqual(trace.read_text().count('cat-file'), 1)
+                for args in [['113', '-Gt', ':guide.md'], ['613', '-G', ':nul.md', 'Snapshot']]:
+                    trace.write_text('')
+                    self.assertEqual(subprocess.check_output([BINARY, *args], env=env), self.invoke(*args).encode())
+                    self.assertEqual(trace.read_text().count('cat-file'), 1)
 
     @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
     def test_native_scoped_markdown_with_fences_and_unicode(self):
