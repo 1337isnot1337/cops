@@ -127,6 +127,18 @@ class ProposalTests(unittest.TestCase):
         apply_proposal(proposal('*** Update File: src\n@@\n one\n \n-one\n+last'))
         self.assertEqual(self.src.read_bytes(), b'one\n\nlast\n')
 
+    def test_hunk_without_an_edit_or_anchor_gives_distinct_repairs(self):
+        update = '*** Update File: src\n@@\n-one\n+first\n@@'
+        for extra, message in (
+                ('', 'empty hunk'),
+                ('\n three', 'no change'),
+                ('\n-three\n+three', 'no change'),
+                ('\n+last', 'include an exact context line')):
+            with self.subTest(extra=extra):
+                with self.assertRaisesRegex(ValueError, 'src hunk 2: ' + message):
+                    apply_proposal(proposal(update + extra))
+                self.assertEqual(self.src.read_bytes(), self.original)
+
     def test_missing_prefix_names_first_bad_line_without_quoting_content(self):
         update = '*** Update File: src\n@@\n-one\n+first'
         for extra, message in (

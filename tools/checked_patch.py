@@ -129,8 +129,12 @@ def _update(name, before, body):
                 raise ValueError(f'{label} {kind} {i}: prefix with a space for context, + to add or - to remove')
         old = [line[1:] for line in lines if line[0] != '+']
         new = [line[1:] for line in lines if line[0] != '-']
-        if not old or old == new:
-            raise ValueError(f'{label}: need exact old lines and a change')
+        if not lines:
+            raise ValueError(f'{label}: empty hunk, remove the extra @@')
+        if not old:
+            raise ValueError(f'{label}: include an exact context line starting with a space to anchor the insertion')
+        if old == new:
+            raise ValueError(f'{label}: no change, drop this hunk or include the intended edit')
         needle = '\n' + '\n'.join(old) + '\n'
         pos = text.find(needle)
         if pos < 0 or not before:
