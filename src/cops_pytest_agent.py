@@ -12,7 +12,7 @@ import tempfile
 import pytest
 from _pytest.terminal import TerminalReporter
 
-from cops_pytest import ANSI, Reports, child_trace_plugin, failure_lines, report_path, short
+from cops_pytest import ANSI, Reports, child_trace_plugin, failure_lines, failure_preview, report_path, short
 
 SILENT_SUMMARY_MODULES = frozenset(('_hypothesis_pytestplugin', 'xdist.plugin', 'xdist.dsession'))
 SHORT_OPTS_WITH_VALUE = frozenset('kmocpWrnb')
@@ -358,7 +358,7 @@ def _ordinary_pass(log, session, terminal, summary):
     return True
 
 
-def warning_example(report):
+def warning_line(report, limit=None):
     message = getattr(report, 'message', '')
     location = getattr(report, 'fslocation', None)
     if not isinstance(message, str):
@@ -369,8 +369,9 @@ def warning_example(report):
         prefix = f'{location[0]}:{location[1]}: '
         if message.startswith(prefix):
             start = len(prefix)
-    first_line = message[start:start + 512].partition('\n')[0]
-    return short(first_line, 160)
+    stop = start + limit if limit is not None else len(message)
+    end = message.find('\n', start, stop)
+    return message[start:stop if end < 0 else end]
 
 
 def grouped_warnings(warnings, limit=2):
@@ -379,7 +380,8 @@ def grouped_warnings(warnings, limit=2):
     in_workspace = {}
     order = {}
     for idx, report in enumerate(warnings):
-        text = warning_example(report)
+        # Group before clipping so distinct diagnostic codes keep their own counts.
+        text = ' '.join(ANSI.sub('', warning_line(report)).split())
         if not text:
             continue
         counts[text] += 1
@@ -392,7 +394,8 @@ def grouped_warnings(warnings, limit=2):
     out = []
     for text in ranked[:limit]:
         n = counts[text]
-        out.append(f'warn {n}x {text}' if n > 1 else f'warn {text}')
+        preview = failure_preview(text, True, 160)
+        out.append(f'warn {n}x {preview}' if n > 1 else f'warn {preview}')
     return out
 
 
@@ -457,7 +460,7 @@ def pytest_sessionfinish(session):
     lines.append(f'{summary} {duration}' if duration else summary)
     if warnings and not status and not session.config.option.disable_warnings:
         if mode == 'warnings':
-            example = warning_example(warnings[0])
+            example = short(warning_line(warnings[0], 512), 160)
             if example:
                 lines.append(f'eg {example}')
         elif mode == 'detail':

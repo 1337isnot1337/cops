@@ -592,7 +592,7 @@ If that environment disables plugin autoload, add `cops_pytest_optin` to its com
 
 Set `COPS_PYTEST=warnings` to include one bounded warning example on a successful run. The full warning report remains available through the printed log path. An explicit `--disable-warnings` suppresses the example. [Measured cost on a release task](../benchmarks/pytest_warnings.md)
 
-Set `COPS_PYTEST=detail` to add the run time to the count line and up to two grouped warnings, listing warnings from files under the working directory first.
+Set `COPS_PYTEST=detail` to add the run time to the count line and up to two grouped warnings, listing warnings from files under the working directory first. The reporter groups warnings by the full first line, ignoring the file location, color and spacing. Long previews keep both ends so you can see trailing error codes.
 
 ### Reports and full logs
 

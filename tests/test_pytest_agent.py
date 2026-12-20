@@ -426,16 +426,16 @@ class AutomaticPytestTests(unittest.TestCase):
         self.test.write_text(
             'import warnings\n'
             'def test_w():\n'
-            '    for _ in range(4):\n'
-            '        warnings.warn("repeated warning")\n'
-            '    warnings.warn("other warning", DeprecationWarning)\n'
+            '    for code in ("E411", "E410", "E410", "E410", "E410"):\n'
+            '        warnings.warn("a" * 768 + " code=" + code)\n'
         )
         p = self.invoke('-q', '-W', 'always')
         self.assertEqual(p.returncode, 0, p.stderr)
         lines = p.stdout.splitlines()
         self.assertRegex(lines[0], r'^1 passed, 5 warnings in [\d.]+s$')
-        self.assertIn('warn 4x UserWarning: repeated warning', lines[1])
-        self.assertIn('warn DeprecationWarning: other warning', lines[2])
+        self.assertRegex(lines[1], r'^warn 4x UserWarning: a+…a+ code=E410$')
+        self.assertRegex(lines[2], r'^warn UserWarning: a+…a+ code=E411$')
+        self.assertLessEqual(len(lines[1]), len('warn 4x ') + 160)
         self.assertTrue(lines[3].startswith('log '))
         self.test.write_text(
             'import helper\n'
