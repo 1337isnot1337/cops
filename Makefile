@@ -99,11 +99,11 @@ build/hash.so: native/hash.c native/lines.inc Makefile build/hash.so.flags
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(HASH_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(HASH_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
-# Python edits regenerate the command tables. A change to help or table
-# sizes only needs a relink when the native constants stay the same.
+# A checkout can update timestamps without changing the inputs. Reuse the
+# checked output unless -B is in GNU Make's initial group of short flags.
 define compile_cached
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp" "$$tmp.sha256"' EXIT; \
-	if test -z "$(filter-out build/%,$?)" && test $(1) "$@" && test -f "$@.sha256" && \
+	if test -z "$(findstring B,$(firstword -$(MAKEFLAGS)))" && test $(1) "$@" && test -f "$@.sha256" && \
 	   sha256sum $^ "$@" | cmp -s "$@.sha256" -; then touch "$@"; exit 0; fi; \
 	sha256sum $^ > "$$tmp.sha256"; \
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $(2) -o "$$tmp"; \
