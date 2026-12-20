@@ -34,6 +34,9 @@ class NativeHitsTests(unittest.TestCase):
         self.compare('54', '-n0', 'red,blue', 'a', 'b', 'a')
         self.compare('54', 'red,blue', './a', 'a', '././a', 'b')
         self.compare('54', 'red,blue', 'a', str(self.root / 'a'), fallback=True)
+        self.compare('554', '-b', 'red,red,green,absent', 'a', 'b')
+        self.compare('554', '-tLn3', 'red,green,blue', 'a', 'b')
+        self.compare('54', '-ln0', 'red', 'a', '--json')
         self.compare('hits', '--tail', 'blue,red,green', 'b', 'a')
         self.compare('54', '-tln2', 'red,green', 'a', 'b')
         self.compare('54', '-btLn3', 'red,green,blue', 'a', 'b')
@@ -108,7 +111,7 @@ class NativeHitsTests(unittest.TestCase):
         (self.root / 'raw').write_bytes(b'red\xff\nred\x00blue')
         (self.root / 'long').write_bytes(b'x' * 80000 + b'red\n')
         (self.root / 'fold').write_text('Straße\n', encoding='utf-8')
-        for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'STRASSE', 'fold'), ('red', 'a', '--json'),
+        for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'STRASSE', 'fold'),
                      ('red', 'a', 'raw'), ('red', 'a', 'long'), ('red', 'a', 'missing'),
                      ('red,,blue', 'a'), ('red', 'a', '-t', 'b'), ('-C0', 'red', 'a')]:
             self.compare('54', *args, fallback=True)

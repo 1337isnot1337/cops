@@ -191,10 +191,11 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         const char *p = arg + 1 + strspn(arg + 1, "itlLb");
         if (*p != 'n' && *p != 'W' && (*p || p == arg + 1)) return DEFER;
     }
-    if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count ||
+    if (!search_options(argc, argv, &o, true, &bare) || !o.paths_count ||
         o.limit > (o.locations ? HIT_LOCATIONS : HIT_SAMPLES) ||
         (o.ignore_case ? !ascii(o.pattern) : !valid_utf8(o.pattern)) ||
         strpbrk(o.pattern, "\r\n") || strlen(o.pattern) > TEXT_LIMIT) return DEFER;
+    if (json) bare = false;  /* JSON always has one count per distinct key. */
     char words[TEXT_LIMIT + 1], *next = strcpy(words, o.pattern);
     struct hit_term terms[MAX_TERMS] = {0}, *order[MAX_TERMS];
     size_t count = 0, labels = 0;
@@ -237,13 +238,15 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     size_t n = 0;
     status = 1;
     out->capacity = 8192;
+    out->json = json;
+    if (json) append(out, "{\"counts\":{");
     for (size_t i = 0; i < labels; ++i) {
         struct hit_term *t = order[i];
-        if (i) append(out, " ");
+        if (i) append(out, json ? "," : " ");
         if (!bare) {
-            if (strpbrk(t->name, " =\"") || !py_printable(t->name)) write_json_string(out, t->name);
+            if (json || strpbrk(t->name, " =\"") || !py_printable(t->name)) write_json_string(out, t->name);
             else append(out, "%s", t->name);
-            append(out, "=");
+            append(out, json ? ":" : "=");
         }
         append(out, "%ld", t->count);
         if (t->count) status = 0;
@@ -252,7 +255,8 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         for (size_t j = 0; j < terms[i].page.count; ++j) rows[n++] = &terms[i].page.rows[j];
     qsort(rows, n, sizeof(*rows), hit_order);
     struct text_window locations = {0};
-    if (o.locations && n) append(out, "\n");
+    if (json) append(out, o.locations ? "},\"locations\":[" : "},\"matches\":[");
+    else if (o.locations && n) append(out, "\n");
     for (size_t i = 0; i < n; ++i) {
         struct recent_row *r = rows[i];
         bool first = !i || r->offset != rows[i - 1]->offset;
@@ -262,13 +266,16 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
                 status = DEFER;
                 goto done;
             }
+        } else if (json) {
+            text_emit_match(out, r->data, r->number, r->data + strlen(r->data) + 1, !i, 0);
         } else {
             if (first && o.paths_count > 1) append(out, "\n%s", r->data);
             append(out, "\n%ld:%s", r->number, r->data + strlen(r->data) + 1);
         }
     }
     if (o.ranges) text_flush(&locations, out);
-    append(out, "\n");
+    if (json && o.locations && n) append(out, "]}");
+    append(out, json ? "]}\n" : "\n");
 done:
     for (size_t i = 0; i < count; ++i) recent_free(&terms[i].page);
     return status;
