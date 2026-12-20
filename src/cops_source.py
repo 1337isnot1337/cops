@@ -306,6 +306,7 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
     lang = language(path)
     if len(data) > MAX_BYTES:
         raise ValueError('exceeds 4 MiB source limit')
+    prototypes = prototypes and lang in ('c', 'header', 'cpp')
     if lang == 'python':
         from cops_symbol import python_spans, python_text
         text = python_text(data)
@@ -314,13 +315,15 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
         # Tree-sitter names come from source tokens joined by dots. After
         # confirming this grammar works, a missing name rules out the file.
         # Check the size and encoding first. Python still needs diagnostics.
-        if batch and batch.literals and lang in batch.checked and text.isascii():
-            folded = text.lower()
+        # Native index reads only skip ASCII files. Keep their Unicode entries
+        # warm, but uncached reads can use the same case fold as name matching.
+        if (batch and batch.literals and lang in batch.checked
+                and (prototypes or not batch.directory or text.isascii())):
+            folded = text.casefold()
             if not any(term in folded for term in batch.literals):
                 return (), ()
     lines = text.split('\n')
     # Prototype rows must never enter the shared definition index.
-    prototypes = prototypes and lang in ('c', 'header', 'cpp')
     slot = None if prototypes else cops_index.location(data, lang, batch)
     # Python can normalize Unicode identifiers. Only rule out absent names
     # in ASCII files so the ordinary index remains usable in mixed queries.
