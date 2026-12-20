@@ -173,6 +173,25 @@ def gemini_log(row, rows, seen):
     return 'gemini-cli', (incoming, cached, outgoing, 0), incomplete, counts
 
 
+def claude_details(data, counts):
+    """Read optional parts of the final usage, never add them to the totals."""
+    creation = data.get('cache_creation')
+    if isinstance(creation, dict):
+        short = creation.get('ephemeral_5m_input_tokens')
+        long = creation.get('ephemeral_1h_input_tokens')
+        if (all(type(n) is int and n >= 0 for n in (short, long))
+                and short + long == data['cache_creation_input_tokens']):
+            counts['writes_5m'] += short
+            counts['writes_1h'] += long
+
+    output = data.get('output_tokens_details')
+    thoughts = output.get('thinking_tokens') if isinstance(output, dict) else None
+    if type(thoughts) is int and 0 <= thoughts <= data['output_tokens']:
+        counts['thoughts'] += thoughts
+    elif data['output_tokens']:
+        counts['missing_thoughts'] += 1
+
+
 def claude_counters(models):
     if not isinstance(models, dict) or not models:
         return None
@@ -642,13 +661,8 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 source, values = 'codex-session', usage(info['total_token_usage'])
             elif kind == 'result':
                 source, values = 'claude-cli', usage(row['usage'], claude=True)
-                creation = row['usage'].get('cache_creation')
-                if detail and isinstance(creation, dict):
-                    short = creation.get('ephemeral_5m_input_tokens')
-                    long = creation.get('ephemeral_1h_input_tokens')
-                    if all(type(n) is int and n >= 0 for n in (short, long)) and short + long == values[3]:
-                        counts['writes_5m'] += short
-                        counts['writes_1h'] += long
+                if detail:
+                    claude_details(row['usage'], counts)
                 key = row.get('uuid', row['session_id'])
                 if not isinstance(key, str) or not key.strip() or key in results:
                     raise ValueError
@@ -797,6 +811,8 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
                 result.update(model_mismatches=len(gaps) - gaps.count(None),
                               first_model_mismatch=next(filter(None, gaps)))
             if breakdown:
+                if 'thoughts' in counts and not counts['missing_thoughts']:
+                    result['thought_tokens'] = counts['thoughts']
                 if writes:
                     short, long = counts['writes_5m'], counts['writes_1h']
                     result['cache_creation'] = dict(ephemeral_5m_input_tokens=short, ephemeral_1h_input_tokens=long,

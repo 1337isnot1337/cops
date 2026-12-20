@@ -452,6 +452,24 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(row['reported_cost_usd'], .7)
         self.assertNotIn('cache_creation', json.loads(self.invoke('556', '-', data=data)[0]))
 
+    def test_claude_thoughts_are_part_of_output_and_need_complete_counts(self):
+        first, second = claude_result('a', 4, .1), claude_result('b', 7, .2)
+        first['usage']['output_tokens_details'] = dict(thinking_tokens=4)
+        second['usage']['output_tokens_details'] = dict(thinking_tokens=2)
+        (self.path / 'first').write_bytes(events(first))
+        both = events(first, second)
+        row = json.loads(self.invoke('556', '-d', '-', data=both)[0])
+        self.assertEqual((row['total_tokens'], row['output_tokens'], row['thought_tokens']), (103, 11, 6))
+        self.assertEqual(row['reported_cost_usd'], .3)
+        self.assertIn('4→2 thoughts', self.invoke('56', '-d', 'first', '::', '-', data=events(second))[2])
+        for detail in (None, {}, dict(thinking_tokens=-1), dict(thinking_tokens=True), dict(thinking_tokens=8)):
+            second['usage']['output_tokens_details'] = detail
+            row = json.loads(self.invoke('556', '-d', 'first', '-', data=events(second))[0])
+            self.assertNotIn('thought_tokens', row)
+            self.assertEqual(row['output_tokens'], 11)
+        second['usage']['output_tokens_details'] = dict(thinking_tokens=0)
+        self.assertEqual(json.loads(self.invoke('556', '-d', '-', data=events(second))[0])['thought_tokens'], 0)
+
     def test_claude_cumulative_usage_cannot_pass_a_token_comparison(self):
         first, resumed = claude_result('a', 21, .04), claude_result('b', 22, .05)
         resumed['model_usage_since_last_result'] = resumed['modelUsage']
