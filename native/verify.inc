@@ -29,6 +29,7 @@ static bool verify_hint(const char *data, size_t n) {
     /* Match both error and Error. Test progress often mentions every .py
      * file, and ordinary Go logs commonly have a line but no column. */
     if (memmem(data, n, "rror", 4) || (memchr(data, 'E', n) && memmem(data, n, "Exception", 9))) return true;
+    if (memmem(data, n, "FAIL:", 5) || memmem(data, n, "ERROR:", 6)) return true;
     if (memmem(data, n, "defin", 5)) return true;  /* GNU ld: undefined or multiple definition */
     if (memmem(data, n, "find -l", 7)) return true;  /* GNU ld: cannot find -lNAME */
     if (memmem(data, n, ": Failure", 9)) return true;
@@ -85,7 +86,8 @@ static bool verify_diagnostic(struct verify_check *s) {
         s->pending = true;
         return false;
     }
-    /* A bare ld diagnostic starts at column zero but needs no second line. */
+    /* unittest headings and bare ld errors start at column zero and stand alone. */
+    if (!strncmp(s->line, "FAIL: ", 6) || !strncmp(s->line, "ERROR: ", 7)) return true;
     if (m.rm_so || !strncmp(s->line + strspn(s->line, "/\\-"), "ld", 2)) return true;
     /* Rust follows the error with a location, CMake does the reverse. */
     if (!strncmp(s->line, "error", 5) || !strncmp(s->line, "CMake ", 6)) {

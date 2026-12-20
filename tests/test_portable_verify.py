@@ -359,6 +359,8 @@ class VerifyTests(unittest.TestCase):
                      'test/round trip.cc:71: Failure',
                      'demo.c:(.text+0x1): multiple definition of main',
                      'main.go:3:13: undefined: noStart', 'pkg/cli.go:14:8: cannot use nil as int',
+                     'FAIL: test_bad_header (test_compare.ParseTests.test_bad_header)',
+                     'ERROR: setUpClass (test_compare.ParseTests)',
                      'src/test.py:7: AssertionError', 'my file.py:16: ValueError: missing argument',
                      r'C:\src\demo.c(42): fatal error C1083: missing include'):
             data = (line + '\n' + 'progress\n' * 10).encode()
@@ -414,6 +416,9 @@ class VerifyTests(unittest.TestCase):
                        'ld: cannot find -l', 'ld.lld: error: unable to find library -l',
                        'ld: warning: cannot find entry symbol _start'] + ['done'] * 10,
                       ['Readme:1: Failure', 'check.cc:8: Failure expected here'] + ['done'] * 10,
+                      ['ERROR: test runner crashed', 'FAIL: test_name (unknown)',
+                       'FAIL: test_a (a.b) ignored', 'note: ERROR: test_b (a.b)'] + ['done'] * 10,
+                      ['done'] * 10 + ['FAIL: test_a (example.Tests.test_a)'],
                       ['x.c:2: error: repeat'] * 12):
             output = ('\n'.join(lines) + '\n').encode()
             row = self.failure_receipt(output, 7)
