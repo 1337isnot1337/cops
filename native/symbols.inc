@@ -42,6 +42,7 @@ static bool symbol_name(const char *name, bool dollar) {
 
 static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *json) {
     bool all = false, refs = false, paths_done = false;
+    size_t filter_bytes = 0, selector_bytes = 0;
     for (int i = 0; i < argc; ++i) {
         const char *s = argv[i];
         if (*s == '-') {
@@ -111,18 +112,20 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                     } else if (q->outline && *p == 's') {
                         if (!context_size(arg, &q->skip)) return false;
                     } else if (q->outline && *p == 'm' && ascii(arg)) {
-                        if (strlen(arg) >= sizeof(q->filters)) return false;
-                        char *rest = strcpy(q->filters, arg);
-                        q->match_count = 0;
+                        size_t len = strlen(arg) + 1;
+                        if (len > sizeof(q->filters) - filter_bytes) return false;
+                        char *rest = memcpy(q->filters + filter_bytes, arg, len);
+                        filter_bytes += len;
                         while (rest) {
                             char *part = strsep(&rest, ",");
                             if (!*part || q->match_count == COUNT(q->matches)) return false;
                             q->matches[q->match_count++] = part;
                         }
                     } else if (q->outline && *p == 'x') {
-                        if (strlen(arg) >= sizeof(q->selectors)) return false;
-                        char *rest = strcpy(q->selectors, arg);
-                        q->expand_count = 0;
+                        size_t len = strlen(arg) + 1;
+                        if (len > sizeof(q->selectors) - selector_bytes) return false;
+                        char *rest = memcpy(q->selectors + selector_bytes, arg, len);
+                        selector_bytes += len;
                         while (rest) {
                             char *name = strsep(&rest, ",");
                             if (q->expand_count == COUNT(q->expand) || !symbol_name(name, true)) return false;

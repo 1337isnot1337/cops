@@ -35,10 +35,10 @@ def add_source(commands):
         if name == 'outline':
             detail.add_argument('-t', '--tree', action='store_true', help='indent nested names and omit line ranges')
             p.add_argument('-p', '--prototypes', action='store_true', help='include C and C++ function prototypes')
-            p.add_argument('-x', '--expand', metavar='NAME[,NAME...]',
-                           help='include the bodies of these names in the outline')
-            p.add_argument('-m', '--match', default='', metavar='TEXT[,TEXT...]',
-                           help='qualified name contains any term, ignoring case')
+            p.add_argument('-x', '--expand', action='append', metavar='NAME[,NAME...]',
+                           help='include the bodies of these names, repeatable')
+            p.add_argument('-m', '--match', action='append', default=[], metavar='TEXT[,TEXT...]',
+                           help='qualified name contains any term, ignoring case, repeatable')
             p.add_argument('-s', '--skip', type=int, default=0, help='skip this many matching definitions')
         else:
             detail.add_argument('-s', '--signatures', action='store_true',
@@ -76,7 +76,7 @@ def plain_source(command, operands, json_mode):
     focus = command == 'focus'
     argv = list(operands)
     args = SimpleNamespace(command=command, json=json_mode, limit=FOCUS_LIMIT if focus else OUTLINE_LIMIT,
-                           refs=REF_LIMIT, match='', skip=0, glob=[], hidden=False, locations=False,
+                           refs=REF_LIMIT, match=[], expand=[], skip=0, glob=[], hidden=False, locations=False,
                            signatures=False, count=False, git=False, tree=False)
     if any(word.startswith('-') for word in argv):
         long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
@@ -134,9 +134,9 @@ def plain_source(command, operands, json_mode):
             elif flag in ('-g', '--glob'):
                 args.glob.append(value)
             elif flag in ('-x', '--expand'):
-                args.expand = value
+                args.expand.append(value)
             elif flag == '-m':
-                args.match = value
+                args.match.append(value)
             elif value.isdecimal() and len(value) <= 10:
                 number = int(value)
                 if flag in ('-n', '-p') and not number:
@@ -882,13 +882,16 @@ def read_sources(args, plain_budget, candidates, git=None):
     counting = args.count
     signatures = focus and args.signatures
     expand = getattr(args, 'expand', None)
-    if expand is not None:
+    if expand:
         if tree:
             raise ValueError('--tree cannot be combined with --expand')
-        expand = set(expand.split(','))
+        expand = set(','.join(expand).split(','))
         if counting or any(not part.replace('$', '_').isidentifier() for key in expand for part in key.split('.')):
             raise ValueError('--expand requires symbol names and cannot be used with --count')
         suffixes = tuple('.' + key for key in expand)
+    filters = ','.join(args.match).casefold().split(',') if not focus and args.match else []
+    if '' in filters:
+        raise ValueError('--match requires nonempty comma-separated terms')
     names, terms, patterns, bindings = [], set(), {}, set()
     if focus:
         names = list(dict.fromkeys(args.names.replace('::', '.').split(',')))
@@ -940,9 +943,6 @@ def read_sources(args, plain_budget, candidates, git=None):
         wanted = set()
     elif not focus or (patterns and wanted):
         wanted = None
-    filters = args.match.casefold().split(',') if not focus and args.match else []
-    if '' in filters:
-        raise ValueError('--match requires nonempty comma-separated terms')
     # Only a single filter can use a cached subset of the declarations.
     match = filters[0] if len(filters) == 1 else ''
     # Reference scope labels require all declarations, even for one name.
