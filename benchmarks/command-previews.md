@@ -394,6 +394,25 @@ All 64 checks passed. `51 -s` printed the same 352 status rows as `git status --
 
 We counted the command and its stdout separately on each checkout, including the final newline in stdout. The six tokens saved per call against the Git commands came entirely from the shorter command. Regular `51` includes the branch, commit and line counts. Both forms of `51` also check staged changes when present.
 
+### Checking whitespace in new files
+
+`51 -su` used **52.2% fewer tokens** than `51 -u` across [64 changes to COPS](results/short-untracked.jsonl). Both commands check whitespace in tracked and new files. The short form leaves out the branch, commit, sizes and line counts when the checks pass.
+
+| Command plus reply | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| `51 -u` | 8,772 | 8,802 |
+| `51 -su` | 4,191 | 4,174 |
+
+We took the 64 most recent first-parent changes that added a file, starting at `c43538f`.
+
+```sh
+git log --no-patch -m --first-parent --diff-filter=A --max-count=64 --format=%H c43538f
+```
+
+For each commit, we checked out its files with the index and detached HEAD set to its first parent. That left all edits unstaged. Git listed 719 status rows, including 414 new files. Short output matched `git -c core.quotePath=false status --short --untracked-files=all` through the first 20 rows, with an omitted count on the four larger changes. The index bytes and modification time stayed the same. All checks passed, so these totals cover the success case.
+
+The [per-commit counts](results/short-untracked.jsonl) add the shell text and stdout separately. Each pair lists o200k_base first, then cl100k_base. The short form cost fewer tokens in every replay with both encodings.
+
 ## Finding a Git shortcut
 
 `8 git diff` used to return five suggestions, starting with a symbol search. Now it returns `51 [path] # repo review`. Use `51 -p` to include the patch. For a path list, `8 git diff --name-only` finds `32`. Both quoted and unquoted Git phrases work.
