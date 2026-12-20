@@ -38,14 +38,44 @@ static unsigned number(const char *s, size_t length, size_t *at) {
     return v;
 }
 
+/* A filename like build-2-old.jsonl can look like a numbered context
+ * row. Look for an extension before the next separator, skipping the
+ * whole suffix when it belongs to the path. */
+static size_t filename_end(const char *data, size_t length, size_t start) {
+    size_t ext = 0;
+    for (size_t i = start; i < length; ++i) {
+        unsigned char c = (unsigned char)data[i];
+        if (c == '.') ext = i + 1;
+        else if (c == '/') ext = 0;
+        else if (ext && i > ext && (c == ':' || c == '-')) return i;
+        else if (c == ':' || c <= ' ' || c == '"' || c == '{') break;
+    }
+    return 0;
+}
+
 static bool parse(struct row *r) {
+    bool extension = false;
     for (size_t i = 0; i < r->length; ++i) {
+        if (r->data[i] == '/') extension = false;
+        if (r->data[i] == '.') extension = true;
         if (i && r->data[i - 1] != '-' && r->data[i - 1] != ':') continue;
+        /* Stop at the beginning of an unnumbered hit or JSON context.
+         * Numbers inside the source belong to the body. */
         size_t end = i;
         unsigned n = number(r->data, r->length, &end);
-        if (!n || end == r->length) continue;
-        char sep = r->data[end];
-        if ((sep != ':' && sep != '-') || (i && (i == 1 || r->data[i - 1] != sep))) continue;
+        char sep = end < r->length ? r->data[end] : 0;
+        if (!n || (sep != ':' && sep != '-') || (i && (i == 1 || r->data[i - 1] != sep))) {
+            if (i && (r->data[i - 1] == ':' || r->data[i] == '{')) return false;
+            continue;
+        }
+        if (sep == '-' && !extension) {
+            size_t path = filename_end(r->data, r->length, end + 1);
+            if (path) {
+                extension = true;
+                i = path;
+                continue;
+            }
+        }
         r->num = n;
         r->sep = sep;
         r->path = i ? i - 1 : 0;
@@ -67,6 +97,7 @@ static bool plain_match(struct row *r) {
         /* A dash may be part of the filename. Keep the first possible
          * boundary as a grouping key until a hit confirms the full path. */
         if (path && !r->path && (c == '-' || c == ':')) r->path = i;
+        if (c == '-' && i + 1 < r->length && r->data[i + 1] == '{') break;
         if (c == ':') {
             if (!path) return false;
             r->body = i + 1;

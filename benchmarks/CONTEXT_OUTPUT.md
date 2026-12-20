@@ -2,6 +2,19 @@
 
 Build the optional terminal formatter with `make build/cops-context`. Use `make install-context BINDIR=/path/to/agent/bin` to give the binary the one-token name `g` on an agent’s PATH. The target preserves any existing command with that name. The formatter passes ordinary ripgrep arguments unchanged to `rg` and groups matches by path. Use `g --exec COMMAND ARG...` to format the final stdout of an existing command or shell pipeline. Both forms pass through the command's stderr and shell exit status. The formatter may buffer up to 64 result rows per block, so stdout and stderr may interleave differently. Use this format at the point where an agent reads the result. Programs that consume conventional ripgrep rows can read the expanded stream.
 
+## Numbers in filenames
+
+**5.9% fewer tokens** across 48 searches of 44 JSON Lines files. In a name like `click-1-both.jsonl`, the old formatter read `-1-` as a context line number. Its 170 group headers all showed partial filenames. The new formatter printed 1,749 explicit paths and every one matched a tracked file. Both versions restored the original ripgrep bytes on every search.
+
+| Commands and complete replies | `rg` | `rg --heading` | `g` at c4c4419 | Updated `g` |
+| --- | ---: | ---: | ---: | ---: |
+| o200k_base | 1,989,254 | 1,842,726 | 1,963,910 | 1,847,673 |
+| cl100k_base | 1,986,672 | 1,840,144 | 1,961,328 | 1,845,091 |
+
+`rg --heading` cost 0.27% less overall. The updated `g` cost less on 13 calls and kept the distinction between hits and surrounding rows in uncolored output. These are search costs alone. The sample deliberately selects names containing a number between dashes.
+
+To repeat the comparison, use the `benchmarks` tree at `c4c4419cdbdf2b7b1a9018b2864ae77ffcd25322` with ripgrep 16.0.0 on Linux. Run each command with `--sort path -F TERM -g '*-[0-9]-*.jsonl' benchmarks`. Repeat with `-n`, `-C2` and `-n -C2` before `-F`. Use `message`, `usage`, `input`, `output`, `tokens`, `Grep`, `Read`, `Bash`, `Edit`, `Write`, `tool_use` and `assistant`. Count the command from `shlex.join` and stdout separately with `tiktoken` 0.14.0 `encode_ordinary`. Stderr was empty. Check each explicit header path against `git ls-files` and compare `g --unpack` with plain ripgrep for the same flags.
+
 ## Plain searches and context ranges
 
 We compared the same 12 searches in three modes on each of two source trees. Plain searches now group repeated paths. With surrounding lines, consecutive ranges can reuse the preceding filename. Numbered searches without context served as a control.
