@@ -180,7 +180,7 @@ static bool review_codes(struct repo_data *status, json_t *diffs, json_t *tracke
 
 /* A short success needs no line counts. Check a few small, regular files
  * directly. Larger sets use the portable handler's batched directory diff. */
-enum { REVIEW_NEW_LIMIT = 4 };
+enum { REVIEW_NEW_LIMIT = 16 };
 
 static int review_new_files(const char *root, const char *names[], size_t count) {
     struct stat before[REVIEW_NEW_LIMIT];

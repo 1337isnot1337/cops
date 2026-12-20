@@ -91,7 +91,9 @@ class ReviewTests(unittest.TestCase):
         Path('src/b').write_text('ok\n')
         with chdir('src'):
             self.assertEqual(self.invoke('51', '-su'), '?? src/a\n?? src/b\n')
-            self.assertEqual(self.invoke('51', '-s', '-u', '-n1'), '?? src/a\n+1 files\n')
+            for i in range(14):
+                Path(f'a{i}').write_text('ok\n')
+            self.assertEqual(self.invoke('51', '-s', '-u', '-n1'), '?? src/a\n+15 files\n')
         Path('src/b').write_text('bad  \n')
         full = self.invoke('51', '-u', '-n1', native=False, status=1)
         self.assertIn('src/b:1:', full)
