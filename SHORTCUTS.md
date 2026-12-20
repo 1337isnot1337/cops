@@ -179,7 +179,7 @@ The three source searches use ripgrep’s file and ignore rules and return the f
 | --- | --- |
 | `110 [PATH ...]` | Markdown headings starting with one to six hashes and a space. |
 | `111 [PATH ...]` | Python `def`, `async def` and `class` declarations. |
-| `112 [PATH ...]` | Lean `theorem`, `lemma`, `def`, `abbrev`, `structure` and `inductive` declarations. |
+| `112 [PATH ...]` | Lean declarations starting in column one, including attributes and modifiers. Skips nested block comments. |
 | `113 FILE [HEADING ...]` | Markdown ranges, or sections including subsections. Exact titles take precedence over substring matches. |
 | `114 FILE:LINES ...` | Merge windows around comma-separated lines and inclusive ranges. `-C N` sets context per side (default 2). `-C0` keeps labels with no context. `-b` prints just the lines in file order. `-G` also accepts `REV:FILE:LINES` and `:FILE:LINES` for Git and index reads. `-s` gives enclosing declarations once each, `-l` their names and ranges. Both use the source formats of `28`. |
 | `115 FILE [FIELD]` | Type, lengths, keys and one array sample, with no scalar values. `-t` samples the last item. |
