@@ -164,11 +164,11 @@ def indexed_excerpt(path, body, terms, *, inferred=None, parse=parse_python):
         inferred.update(name for _, _, name in spans)
     label = 'Python definitions'
     if names != terms or lang != 'python':
-        from cops_lookup import location
+        from cops import closed_ranges
         label = 'selected lines'
         try:
             for term in terms - names:
-                for start, end in location(path + ':' + term)[1]:
+                for start, end in closed_ranges(term):
                     if start < 0:
                         start, end = len(lines) + start + 1, len(lines)
                     if start < 1 or end > len(lines):

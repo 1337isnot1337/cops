@@ -12,8 +12,8 @@ import signal
 import subprocess
 import sys
 
-from cops import (CopsError, emit, emit_search, gzip_input, open_input, output_flags, page_number, positive_float,
-                  positive_int, run, skip_line_blocks, slice_lines, stderr_file)
+from cops import (CopsError, emit, emit_search, gzip_input, line_range, open_input, output_flags, page_number,
+                  positive_float, positive_int, run, skip_line_blocks, slice_lines, stderr_file)
 
 
 def add_peek(commands):
@@ -369,18 +369,6 @@ def file_lines(args):
             return emit_lines(args, lines, file=str(path.absolute()))
         line_bounds(args)
         return emit_lines(args, slice_lines(args, source), file=str(path.absolute()))
-
-
-def line_range(value):
-    first, dash, last = value.partition('-')
-    if first.isascii() and first.isdecimal() and int(first) > 0:
-        if not dash:
-            return int(first), int(first)
-        if not last:
-            return int(first), None
-        if last.isascii() and last.isdecimal() and int(last) >= int(first):
-            return int(first), int(last)
-    raise argparse.ArgumentTypeError('expected N, N-M or N- with positive, ordered line numbers')
 
 
 def selected_lines(stream, ranges):
