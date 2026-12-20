@@ -41,7 +41,7 @@ literal content without added prefixes
 -old line
 +new line
 *** End Patch
-One section per path. Bare @@ per ordered, nonoverlapping hunk. Prefix all update lines
+One section per path. Bare @@ per nonoverlapping hunk. Prefix all update lines
 (even blanks) with space, - or +. Use minimal context for a unique match.
 Close each *** New File with *** End File. If a line starts with "*** ", use
 *** Add File: PATH instead, prefix every line with + and omit *** End File.

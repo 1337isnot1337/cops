@@ -150,6 +150,19 @@ class ProposalTests(unittest.TestCase):
             self.git('update-index', '--no-' + flag, 'src')
             self.assertEqual(self.src.read_bytes(), self.original)
 
+    def test_reversed_edits_use_original_lines_and_preserve_the_last_ending(self):
+        for eol in (b'\n', b'\r\n'):
+            self.src.write_bytes(eol.join([b'one', b'two', b'three']))
+            apply_proposal(proposal('*** Update File: src\n@@\n-three\n@@\n-two\n+three\n@@\n-one\n+two'))
+            self.assertEqual(self.src.read_bytes(), b'two' + eol + b'three' + eol)
+
+    def test_reversed_edits_still_reject_partial_overlap_and_ambiguous_lines(self):
+        for hunks in ('@@\n-two\n three\n@@\n one\n two\n-two', '@@\n-three\n+last\n@@\n-two\n+second'):
+            with self.subTest(hunks=hunks), self.assertRaises(ValueError):
+                apply_proposal(proposal('*** Add File: new\n+content\n*** Update File: src\n' + hunks))
+            self.assertFalse(Path('new').exists())
+            self.assertEqual(self.src.read_bytes(), self.original)
+
     def test_delete_unterminated_line_preserves_previous_eol(self):
         for eol in [b'\n', b'\r\n']:
             self.src.write_bytes(b'first' + eol + b'last')

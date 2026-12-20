@@ -167,7 +167,7 @@ def test_value():
 *** End Patch
 ```
 
-Each path has one section. Use a bare `@@` before each update hunk. Context and removed lines must match exactly once in the original file. Order hunks by position without overlap.
+Each path has one section. Use a bare `@@` before each update hunk. Context and removed lines must match exactly once in the original file. COPS applies hunks in source order and rejects overlaps.
 
 Write a new file literally between `*** New File: PATH` and `*** End File`. COPS preserves leading spaces, blank lines and literal plus signs. For content with a line starting with `*** `, use `*** Add File: PATH`, prefix every line with `+` and omit the end-of-file directive. Both formats use the same validation.
 

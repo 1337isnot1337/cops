@@ -98,7 +98,7 @@ def _update(name, before, body):
     text = '\n' + before.decode().replace('\r\n', '\n').removesuffix('\n') + '\n'
     if not body or body[0] != '@@':
         raise ValueError(f'{name}: start each update hunk with a bare @@')
-    result, cursor = [], 0
+    edits = []
     starts = [i for i, line in enumerate(body) if line == '@@'] + [len(body)]
     for n, (first, last) in enumerate(zip(starts, starts[1:]), 1):
         label = f'{name} hunk {n}'
@@ -115,14 +115,19 @@ def _update(name, before, body):
             raise ValueError(f'{label}: missing exact old lines {needle[1:121]!r}')
         if text.find(needle, pos + 1) >= 0:
             raise ValueError(f'{label}: ambiguous old lines, include unique surrounding context')
+        edits.append((pos, pos + len(needle) - 1, n, new, lines[-1].startswith('-')))
+
+    # All positions refer to the original file, even when a replacement creates a match.
+    result, cursor = [], 0
+    for pos, end, n, new, deletes_last in sorted(edits):
         if pos < cursor:
-            raise ValueError(f'{label}: combine overlapping edits, use original file order')
+            raise ValueError(f'{name} hunk {n}: combine overlapping edits')
         result.append(text[cursor:pos])
         result.extend('\n' + line for line in new)
-        cursor = pos + len(needle) - 1
+        cursor = end
     updated = (''.join(result) + text[cursor:])[1:]
     # Deleting an unterminated last row leaves the preceding newline intact.
-    deleted_tail = cursor == len(text) - 1 and lines[-1].startswith('-')
+    deleted_tail = cursor == len(text) - 1 and deletes_last
     if not before.endswith(b'\n') and not deleted_tail:
         updated = updated.removesuffix('\n')
     return updated.encode().replace(b'\n', eol)
