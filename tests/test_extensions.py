@@ -409,7 +409,7 @@ esac""",
         data = json.loads(result.stdout)
         self.assertEqual(data['entries_total'], 2); self.assertEqual(len(data['entries']), 1)
         self.assertTrue(data['complete']); self.assertGreater(data['filesystem']['total_bytes'], 0)
-        self.assertEqual(data['entries'][0]['path'], str(directory / 'directory'))
+        self.assertEqual(data['entries'][0]['path'], str((directory / 'directory').resolve()))
 
     def test_capacity_skips_du_and_bounded_inspections_save_the_full_order(self):
         directory = self.root / 'capacity'
