@@ -173,6 +173,8 @@ class NativeVerifyTests(unittest.TestCase):
                      b'ld.gold: error: cannot find libwidgets.so\n' + b'note\n' * 12,
                      b'ld.lld: \x1b[31merror:\x1b[m unable to find library -lwidgets\n' + b'note\n' * 12,
                      b'cli.go:\x1b[34m2:6\x1b[0m: invalid operation\n' + b'note\n' * 10,
+                     b'\x1b[31mFAIL: \x1b[0mtest_a (example.Tests.test_a)\r\n' + b'next\n' * 10,
+                     b'ERROR: setUpClass (test_compare.ParseTests)\n' + b'next\n' * 10,
                      b'src/test.py:7: AssertionError\n' + b'next\n' * 10,
                      b'test.py:13: pkg.CustomException\n' + b'next\n' * 10,
                      b'x' * 65510 + b'\nCMake Error at my install.cmake:7 (file):\r\n  missing library\n' + b'\n' * 10,

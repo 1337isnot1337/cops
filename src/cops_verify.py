@@ -17,6 +17,8 @@ SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'|\.(c|cc|cpp|cxx|h|hh|hpp|hxx):[0-9]+: Failure$'
                 r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
                 r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
+                r'|^(FAIL|ERROR): (test[A-Za-z0-9_]*|runTest|setUpClass|tearDownClass) '
+                r'\([A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\)$'
                 r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$'
                 r'|^CMake Error at .+:[0-9]+ \([A-Za-z0-9_]+\):$')
 COLOR_ESCAPE = r'\x1b\[[0-9;]*[mK]'
@@ -81,6 +83,7 @@ def first_diagnostic(stream, copy=None):
     def possible(data):
         # GNU ld can report a missing symbol or library without the word "error".
         return (b'rror' in data or b'Exception' in data or b'.go' in data
+                or b'FAIL:' in data or b'ERROR:' in data
                 or b'defin' in data or b'find -l' in data or b': Failure' in data)
 
     def read(method, limit):
@@ -127,6 +130,8 @@ def first_diagnostic(stream, copy=None):
                     paragraph = previous, paragraph[1], reason
                 header = previous
                 continue
+            if line.startswith(('FAIL: ', 'ERROR: ')) and not match.start():
+                return (line,)
             if not match.start() and not line.lstrip('/\\-').startswith('ld'):
                 if line.startswith(('error', 'CMake ')):
                     header = line
