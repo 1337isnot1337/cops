@@ -178,9 +178,9 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
         if (*arg != '-' || !strcmp(arg, "--tail") || !strcmp(arg, "--locations") ||
-            !strcmp(arg, "--bare") || !strcmp(arg, "--ignore-case") ||
+            !strcmp(arg, "--ranges") || !strcmp(arg, "--bare") || !strcmp(arg, "--ignore-case") ||
             !strncmp(arg, "--limit", 7) || !strncmp(arg, "--window", 8)) continue;
-        const char *p = arg + 1 + strspn(arg + 1, "itlb");
+        const char *p = arg + 1 + strspn(arg + 1, "itlLb");
         if (*p != 'n' && *p != 'W' && (*p || p == arg + 1)) return DEFER;
     }
     if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count || o.limit > HIT_SAMPLES ||
@@ -242,18 +242,23 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     for (size_t i = 0; i < count; ++i)
         for (size_t j = 0; j < terms[i].page.count; ++j) rows[n++] = &terms[i].page.rows[j];
     qsort(rows, n, sizeof(*rows), hit_order);
+    struct text_window locations = {0};
+    if (o.locations && n) append(out, "\n");
     for (size_t i = 0; i < n; ++i) {
         struct recent_row *r = rows[i];
         bool first = !i || r->offset != rows[i - 1]->offset;
         if (!first && r->number == rows[i - 1]->number) continue;
         if (o.locations) {
-            if (first) append(out, "\n%s", r->data);
-            append(out, "%c%ld", first ? ':' : ',', r->number);
+            if (!text_location(&locations, out, r->data, r->number, &o)) {
+                status = DEFER;
+                goto done;
+            }
         } else {
             if (first && o.paths_count > 1) append(out, "\n%s", r->data);
             append(out, "\n%ld:%s", r->number, r->data + strlen(r->data) + 1);
         }
     }
+    if (o.ranges) text_flush(&locations, out);
     append(out, "\n");
 done:
     for (size_t i = 0; i < count; ++i) recent_free(&terms[i].page);

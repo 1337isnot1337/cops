@@ -69,6 +69,8 @@ def add_reads(commands):
     p.add_argument('-i', '--ignore-case', action='store_true', help='case-insensitive matching')
     samples = p.add_mutually_exclusive_group()
     samples.add_argument('-l', '--locations', action='store_true', help='show sample locations for 114 instead of text')
+    samples.add_argument('-L', '--ranges', action='store_true',
+                         help='merge consecutive sample locations as FILE:2-8,12 for 114')
     samples.add_argument('-W', '--window', type=positive_int, metavar='N',
                          help='show each literal’s first hit on sampled lines with N characters on both sides')
     search_scope_options(p)
@@ -616,7 +618,8 @@ def hit_windows(parts, needles, args):
 def collect_hits(stream, index, args, needles, counts, pages, discovered):
     """Keep samples per term. Yield each matching line once for an optional save."""
     saving = hasattr(args, 'save')
-    need_text = not args.locations and (saving or (args.limit and not args.window))
+    locations = args.locations or args.ranges
+    need_text = not locations and (saving or (args.limit and not args.window))
     offset = 0
     while raw := stream.read(65536):
         if discovered and not offset and b'\0' in raw:
@@ -655,7 +658,7 @@ def collect_hits(stream, index, args, needles, counts, pages, discovered):
                             previews[n] = hit_windows(pieces, needles, args)[1]
                         text = previews[n]
                     else:
-                        text = '' if args.locations else lines[n].removesuffix('\r')
+                        text = '' if locations else lines[n].removesuffix('\r')
                     pages[term].append((index, offset + n + 1, text))
         if save:
             for n in sorted(save):
@@ -672,6 +675,23 @@ def collect_hits(stream, index, args, needles, counts, pages, discovered):
                 yield offset, ''
 
 
+def saved_hit_locations(matches, ranges):
+    """Stream the full set, keeping only one pending range per file."""
+    first = last = None
+    for number, _ in matches:
+        if not ranges:
+            yield str(number)
+            continue
+        if last is None:
+            first = number
+        elif number != last + 1:
+            yield f'[{first},{last}]'
+            first = number
+        last = number
+    if last is not None:
+        yield f'[{first},{last}]'
+
+
 def hits(args):
     """Count lines per literal and take the union of their separate sample pages."""
     from contextlib import nullcontext
@@ -683,7 +703,7 @@ def hits(args):
     needles = [(term, term.casefold() if args.ignore_case else term) for term in terms]
     counts = dict.fromkeys(terms, 0)
     pages = {term: deque(maxlen=min(args.limit, sys.maxsize)) for term in terms}
-    field = 'locations' if args.locations else 'matches'
+    field = 'locations' if args.locations or args.ranges else 'matches'
     output = nullcontext((None, None))
     if hasattr(args, 'save'):
         if paths == ['-']:
@@ -699,34 +719,38 @@ def hits(args):
     with output as (writer, saved_to):
         if writer:
             writer.write('{"' + field + '":[')
-            previous = None
+            separator = ''
         for index, path in enumerate(paths):
             source = Path(path)
             discovered = walk and path not in named
             if discovered and source.name.lower().endswith('.gz'):
                 continue
             with nullcontext(sys.stdin.buffer) if path == '-' else open_input(source) as stream:
-                for number, text in collect_hits(stream, index, args, needles, counts, pages, discovered):
-                    if args.locations and index == previous:
-                        writer.write(',' + str(number))
-                        continue
-                    if previous is not None:
-                        writer.write(']},' if args.locations else ',')
-                    previous = index
-                    writer.write('{"path":' + json.encoder.encode_basestring(path))
-                    if args.locations:
-                        writer.write(',"lines":[' + str(number))
-                    else:
+                matches = collect_hits(stream, index, args, needles, counts, pages, discovered)
+                if writer and field == 'locations':
+                    values = saved_hit_locations(matches, args.ranges)
+                    first = next(values, None)
+                    if first is not None:
+                        key = 'ranges' if args.ranges else 'lines'
+                        writer.write(separator + '{"path":' + json.encoder.encode_basestring(path))
+                        writer.write(',"' + key + '":[' + first)
+                        for value in values:
+                            writer.write(',' + value)
+                        writer.write(']}')
+                        separator = ','
+                else:
+                    for number, text in matches:
+                        writer.write(separator + '{"path":' + json.encoder.encode_basestring(path))
                         writer.write(',"line":%d,"text":%s}' % (number, json.encoder.encode_basestring(text)))
+                        separator = ','
         if writer:
-            if previous is not None and args.locations:
-                writer.write(']}')
             writer.write('],"counts":' + json.dumps(counts, ensure_ascii=False) + '}')
 
     # The same line can answer several questions. Keep file and line order.
     rows = []
+    sample = 'ranges' if args.ranges else field
     for index, number, text in sorted(set(chain.from_iterable(pages.values()))):
-        add_match(rows, field, paths[index], number, text, True)
+        add_match(rows, sample, paths[index], number, text, True)
     result = {'counts': counts, field: rows}
 
     def label(term):
@@ -738,7 +762,7 @@ def hits(args):
         lines = [' '.join(str(counts[k]) for k in args.terms.split(','))]
     else:
         lines = [' '.join(f'{label(k)}={v}' for k, v in counts.items())]
-    lines.extend(render_matches(rows, field, len(args.paths) == 1 and not walk))
+    lines.extend(render_matches(rows, sample, len(args.paths) == 1 and not walk))
     if saved_to:
         result['saved_to'] = saved_to
         render_output(args, result, lines)
