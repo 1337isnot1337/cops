@@ -490,10 +490,13 @@ def check_search_output(args, sources, error, found):
 
 
 def emit_search(args, field, rows, lines, *, sources, error='', total=None, full=None, saved_to=None):
-    from cops_source import search_page
     if saved_to is None:
         check_search_output(args, sources, error, rows or total)
-    result, lines, status = search_page(args, field, rows, lines, total)
+    if total is None:
+        result, status = {field: rows}, 0 if rows else 1
+    else:
+        from cops_source import search_page
+        result, lines, status = search_page(args, field, rows, lines, total)
     if error:
         result.update(partial=True, diagnostic=error)
     if saved_to is not None:
@@ -1194,7 +1197,10 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'paths', 'tree', 'checks', 'steps', 'workflows', 'body'):
         from cops_brief import add_brief_reads
         add_brief_reads(commands)
-    if command in (None, 'symbol', 'where', 'at', 'windows', 'tb'):
+    if command in (None, 'symbol'):
+        from cops_symbol import add_symbol
+        add_symbol(commands)
+    if command in (None, 'where', 'at', 'windows', 'tb'):
         from cops_lookup import add_lookups
         add_lookups(commands)
     if command in (None, 'outline', 'focus'):
