@@ -4,7 +4,7 @@ Use Python 3.11 or newer. The file, JSON and Python source examples below work o
 
 ## Download or build a small copy
 
-Download [cops-portable.zip for 0.15.0](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
+Download [cops-portable.zip for 0.16.0](https://github.com/1337isnot1337/cops/releases/download/v0.16.0/cops-portable.zip) or build it at the root of a trusted checkout with `python tools/portable.py cops-portable.zip`. In the directory containing the ZIP, extract it and try these reads.
 
 ```sh
 python -m zipfile -e cops-portable.zip cops-cli
@@ -70,7 +70,7 @@ Use `python cops-cli/cops.py 53 -p COMMAND` to preview both ends even on success
 
 ## Compressed output
 
-The source checkout supports [optional log expiry](reference.md#output-and-saved-files). Set `COPS_OUTPUT_DAYS=7` to mark new recovery files for removal after a week. The next successful capture with expiry enabled removes old marked files. Leave it unset to keep everything.
+The ZIP supports [optional log expiry](reference.md#output-and-saved-files). Set `COPS_OUTPUT_DAYS=7` to mark new recovery files for removal after a week. The next successful capture with expiry enabled removes old marked files. Leave it unset to keep everything.
 
 Use `--save-gz results.json.gz` in place of `--save results.json` where supported. Both save the full selected JSON. To compress long text previews' recovery files too, set `COPS_TEXT_GZIP=1` in the process environment. The reported position counts bytes in the decompressed text starting at one. With Python, substitute the printed position for `N` and the actual path for `FILE`.
 

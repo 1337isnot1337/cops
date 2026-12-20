@@ -126,7 +126,7 @@ In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent 
 
 We repeated [one python-dotenv request in 16 fresh Codex sessions](benchmarks/maintenance/profile.md#repeat-the-first-dotenv-request). With the four-line rule and tools, Codex used **53.5% more tokens** and **31.3% more excluding cache hits**. It made 28 shell calls against 16 for stock. All 16 solutions passed our checks.
 
-To [compare your own runs](docs/reference.md#compare-token-usage), give both setups the same task and tests. Include retries. Ask your agent to run `56 -d before.jsonl :: after.jsonl` on local logs. The [current source build](docs/reference.md#usage-by-log-format) reads Codex and Claude Code logs, Gemini CLI JSON and Antigravity CLI streams. With v0.15.0, use Codex or Claude Code session logs and omit `-d`.
+To [compare your own runs](docs/reference.md#compare-token-usage), give both setups the same task and tests. Include retries. Ask your agent to run `56 -d before.jsonl :: after.jsonl` on local logs. [Supported formats](docs/reference.md#usage-by-log-format) include Codex and Claude Code logs, Gemini CLI JSON and Antigravity CLI streams.
 
 <details>
 <summary>Earlier comparisons with shell shortcuts and compact pytest</summary>
@@ -196,9 +196,9 @@ Save that preference in my global instructions.
   <sub>
     <a name="one-token-commands-for-agents" href="docs/reference.md#one-token-commands-for-agents">Command reference</a> ·
     <a name="agent-mail" href="docs/reference.md#agent-mail">Agent Mail</a> ·
-    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-portable.zip">Portable Python ZIP</a> ·
-    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
-    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops_pytest_agent-0.15.0-py3-none-any.whl">pytest wheel</a> (v0.15.0)
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.16.0/cops-portable.zip">Portable Python ZIP</a> ·
+    <a name="native-source-reads-for-agents" href="https://github.com/1337isnot1337/cops/releases/download/v0.16.0/cops-read-linux-x86_64">Linux x86-64 source reader</a> ·
+    <a href="https://github.com/1337isnot1337/cops/releases/download/v0.16.0/cops_pytest_agent-0.16.0-py3-none-any.whl">pytest wheel</a> (v0.16.0)
   </sub>
 </p>
 

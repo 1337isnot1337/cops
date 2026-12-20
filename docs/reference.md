@@ -199,7 +199,7 @@ For a single term with a short answer, a [single ripgrep call](../benchmarks/com
 
 In text output a negative change means fewer tokens. The first line includes cache hits and the second excludes them. `556` returns both groups as JSON. Its `saved_percent` uses positive numbers for savings. A zero denominator gives `n/a` in text and `null` in JSON.
 
-The source checkout adds `-d`, `-w` and `--usd` after v0.15.0. `-d` separates plain input, cache reads, cache writes and generated output. It counts each Claude tool-use ID once. In Codex session logs it counts function and custom tool calls. A log with only token counters has no recorded calls.
+Version 0.16.0 adds `-d`, `-w` and `--usd`. `-d` separates plain input, cache reads, cache writes and generated output. It counts each Claude tool-use ID once. In Codex session logs it counts function and custom tool calls. A log with only token counters has no recorded calls.
 
 In `codex exec --json` logs, `tool_calls` counts completed tool calls and standalone commands and edits. In `556 -d`, `exec_tool_calls` counts just the completed `exec` calls. A single `exec` can run several commands. An action with a recorded ID can finish in a later turn of the same invocation. COPS treats actions that start during an `exec` as part of that call. Overlapping independent calls can make this estimate low. For the [method used in issue #16](https://github.com/1337isnot1337/cops/issues/16), add `command_executions` and `file_change_items` from `556 -d`. That sum includes actions inside `exec`. Keep it separate from `tool_calls`.
 
@@ -221,7 +221,7 @@ Use one format per group and supply disjoint logs. COPS rejects repeated files, 
 
 #### Compare paired log files
 
-On the current source build, use `56 -p` to count how often the second setup used less. Use one file per run and list the tasks in the same order on both sides of `::`. COPS pairs the first file on the left with the first on the right, regardless of the filenames.
+Use `56 -p` to count how often the second setup used less. Use one file per run and list the tasks in the same order on both sides of `::`. COPS pairs the first file on the left with the first on the right, regardless of the filenames.
 
 ```sh
 56 -p -w.025,5 stock/click.jsonl stock/fmt.jsonl :: cops/click.jsonl cops/fmt.jsonl
@@ -478,7 +478,7 @@ For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` fo
 
 Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](../benchmarks/source-ranges.md).
 
-Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.16.0/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -578,9 +578,9 @@ The [C preview](../benchmarks/command-previews.md#previewing-both-ends-in-c) han
 
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.15.0/cops_pytest_agent-0.15.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.16.0/cops_pytest_agent-0.16.0-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
-Install from source for Claude Code capture on macOS and for [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). The v0.15.0 wheel predates both fixes. Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
+The v0.16.0 wheel supports Claude Code capture on macOS and includes [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
 
 If that environment disables plugin autoload, add `cops_pytest_optin` to its comma-separated `PYTEST_PLUGINS`. This keeps the `COPS_PYTEST` switch working. Loading `cops_pytest_agent` directly bypasses the switch.
 
@@ -596,9 +596,9 @@ With `pytest -q`, the reporter keeps the counts for passed, skipped and expected
 
 If `-x` or `--maxfail` stops pytest early, the compact report includes pytest’s reason. This also applies when the project sets the limit in `addopts`.
 
-On failure it shows up to five distinct diagnostics and the private log path for the complete report. A count such as `8x` counts failed reports, including repeats of the same test. The [source checkout lists up to eight test names per group](../benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together), omitting repeated file paths or showing just the remaining parameter IDs. Extra names get 160 characters per group. An ellipsis means you can find more in the log. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
+On failure it shows up to five distinct diagnostics and the private log path for the complete report. A count such as `8x` counts failed reports, including repeats of the same test. The [reporter lists up to eight test names per group](../benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together), omitting repeated file paths or showing just the remaining parameter IDs. Extra names get 160 characters per group. An ellipsis means you can find more in the log. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
 
-If pytest fails during collection, the source checkout can [locate a broken import](../benchmarks/PYTEST_FEEDBACK.md#finding-a-broken-import) in the working directory. Syntax errors use the parser’s line. Import errors use the innermost project line in the traceback. `26` and the reporter group repeated errors there, while `526` keeps the individual records up to its usual limit.
+If pytest fails during collection, the reporter can [locate a broken import](../benchmarks/PYTEST_FEEDBACK.md#finding-a-broken-import) in the working directory. Syntax errors use the parser’s line. Import errors use the innermost project line in the traceback. `26` and the reporter group repeated errors there, while `526` keeps the individual records up to its usual limit.
 
 To read a full report directly in that session, run `python -m pytest -p no:cops_pytest_agent -q`. Explicit reporting modes, interactive terminals and redirected log files use pytest's regular reporter.
 
