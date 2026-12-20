@@ -49,6 +49,15 @@ class CopsError(Exception):
     pass
 
 
+def stderr_file():
+    """Drain child errors separately while streaming stdout without filling a second pipe."""
+    try:
+        return os.fdopen(os.memfd_create('cops-stderr'), 'w+b')
+    except (AttributeError, OSError):
+        import tempfile
+        return tempfile.TemporaryFile()
+
+
 def run(argv, *, check=True, timeout=30, cwd=None, input_bytes=None, binary=False):
     env = {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'} if argv[0] == 'git' else None
     if argv[0] in ['ps', 'du', 'systemctl', 'journalctl']:

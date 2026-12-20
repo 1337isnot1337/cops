@@ -6,7 +6,7 @@ import json
 from os.path import commonprefix
 from posixpath import dirname
 
-from cops import emit, output_flags, page_number, positive_int, run
+from cops import emit, output_flags, page_number, positive_int, run, stderr_file
 from cops_github import tsv_cell
 from cops_symbol import decorator_start
 
@@ -285,7 +285,6 @@ def index_entries(paths=(), *, snapshot=None):
     """Yield NUL-terminated records in bounded blocks, including across UTF-8 splits."""
     import os
     import subprocess
-    import tempfile
     import threading
     from cops import CopsError
 
@@ -293,7 +292,7 @@ def index_entries(paths=(), *, snapshot=None):
     if paths and sum(len(p.encode()) + 3 for p in paths) < 16000:
         cmd.insert(1, '--literal-pathspecs')
         cmd.extend(['--', *paths])
-    with tempfile.TemporaryFile() as errors, subprocess.Popen(
+    with stderr_file() as errors, subprocess.Popen(
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors,
         env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
     ) as proc:
