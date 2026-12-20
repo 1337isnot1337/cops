@@ -23,7 +23,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Compare a function in HEAD, the index and the working tree | `29 -Gr0 NAME HEAD:FILE :FILE FILE` |
 | Read just the changes to one definition | `29 -Gd NAME HEAD:FILE FILE` or `29 -d NAME OLD NEW` |
 | List declarations in a Git revision | `28 -Gl REV:FILE` |
-| Read one body alongside the other signatures | `28 -x NAME FILE` or `28 -lx NAME FILE` for names and ranges around it |
+| Read selected bodies in an outline | `28 -x NAME[,NAME...] FILE` or `28 -lx NAME[,NAME...] FILE` for names and ranges around them |
 | Map declarations and their line ranges | `28 FILE` or `28 -m TERM DIR` |
 | Find files containing text | `10 -f PATTERN DIR` or `10 -fc` for the total and first page |
 | Read the last five matching log lines | `10 -itn5 ERROR FILE` or `10 -ictn5 ERROR FILE` for the total too |

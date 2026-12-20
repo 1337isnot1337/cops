@@ -60,6 +60,9 @@ class NavigationTests(unittest.TestCase):
         self.assertIn('@staticmethod', saved[1]['source'])
         self.assertEqual(self.invoke('28', '-lxread', '-s1', '-n2', 'app.py'),
                          '3-7 Client.read\n' + saved[1]['source'] + '\n9-10 caller\n+ -s 3\n')
+        both = self.invoke('528', '-lx', 'Client.read,caller,read', 'app.py')['symbols']
+        self.assertEqual([row['name'] for row in both if 'source' in row], ['Client.read', 'caller'])
+        self.assertEqual(self.invoke('28', '-x', 'read,,caller', 'app.py', status=2), '')
         self.assertEqual(self.invoke('28', '-cxread', 'app.py', status=2), '')
         self.assertEqual(self.invoke('28', '-mNothing', 'app.py', status=1), '')
         self.assertEqual(self.invoke('28', '-s-1', 'app.py', status=2), '')

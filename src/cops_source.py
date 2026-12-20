@@ -33,7 +33,8 @@ def add_source(commands):
                             help='count matching declarations before paging' if name == 'outline' else
                                  'count definitions and reference lines before paging (-r0 skips references)')
         if name == 'outline':
-            p.add_argument('-x', '--expand', metavar='NAME', help='include the body of this name in the outline')
+            p.add_argument('-x', '--expand', metavar='NAME[,NAME...]',
+                           help='include the bodies of these names in the outline')
             p.add_argument('-m', '--match', default='', metavar='TEXT', help='case-insensitive part of a qualified name')
             p.add_argument('-s', '--skip', type=int, default=0, help='skip this many matching definitions')
         else:
@@ -848,8 +849,10 @@ def read_sources(args, plain_budget, candidates, git=None):
     signatures = focus and args.signatures
     expand = getattr(args, 'expand', None)
     if expand is not None:
-        if counting or not all(part.replace('$', '_').isidentifier() for part in expand.split('.')):
-            raise ValueError('--expand requires one symbol name and cannot be used with --count')
+        expand = set(expand.split(','))
+        if counting or any(not part.replace('$', '_').isidentifier() for key in expand for part in key.split('.')):
+            raise ValueError('--expand requires symbol names and cannot be used with --count')
+        suffixes = tuple('.' + key for key in expand)
     names, terms, patterns, bindings = [], set(), {}, set()
     if focus:
         names = list(dict.fromkeys(args.names.replace('::', '.').split(',')))
@@ -986,7 +989,7 @@ def read_sources(args, plain_budget, candidates, git=None):
             if locations:
                 item = {k: v for k, v in item.items() if k in ('name', 'start', 'end', 'incomplete')}
             if (expand and (save or args.skip < total_rows <= args.skip + args.limit)
-                    and (name == expand or name.endswith('.' + expand))):
+                    and (name in expand or name.endswith(suffixes))):
                 item['source'] = '\n'.join(lines[item['start'] - 1:item['end']])
             if grep is not None:
                 matches = (n for n in range(item['start'], item['end'] + 1) if grep.search(lines[n - 1]))
