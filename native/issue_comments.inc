@@ -3,7 +3,7 @@
 struct comment_options {
     const char *repo;
     long chars;
-    bool count, url;
+    bool count, url, brief;
 };
 
 static const char *gh_string(json_t *row, const char *key) {
@@ -66,9 +66,11 @@ static int inspect_issue(json_t *issue, json_t *nodes, json_t *total,
         const char *title = gh_string(issue, "title"), *url = gh_string(issue, "url");
         const char *state = gh_string(issue, "state"), *body = gh_string(issue, "body");
         if (!title || !url || !state || !json_is_integer(number)) return DEFER;
-        append(out, "#%" JSON_INTEGER_FORMAT " %s [%s]  %s\n", json_integer_value(number), title, state, url);
+        append(out, "#%" JSON_INTEGER_FORMAT " %s [%s]%s%s\n", json_integer_value(number), title, state,
+               o->brief ? "" : "  ", o->brief ? "" : url);
         if (*body) append(out, "%s%s\n", body, json_is_true(json_object_get(issue, "body_truncated")) ? "…" : "");
-        append(out, "Newest comments (%zu of %" JSON_INTEGER_FORMAT ")\n", json_array_size(nodes), json_integer_value(total));
+        append(out, o->brief ? "comments %zu/%" JSON_INTEGER_FORMAT "\n" : "Newest comments (%zu of %" JSON_INTEGER_FORMAT ")\n",
+               json_array_size(nodes), json_integer_value(total));
     }
     size_t i;
     json_t *node;
@@ -80,7 +82,8 @@ static int inspect_issue(json_t *issue, json_t *nodes, json_t *total,
         if (!login && !json_is_null(author) && (!json_is_object(author) || json_object_get(author, "login"))) return DEFER;
         const char *created = gh_string(node, "createdAt"), *url = gh_string(node, "url");
         if (!created || !url) return DEFER;
-        append(out, "%s  %s  %s\n%s%s\n", created, login ? login : "[deleted]", url, gh_string(node, "body"),
+        append(out, "%s  %s%s%s\n%s%s\n", created, login ? login : "[deleted]",
+               o->brief ? "" : "  ", o->brief ? "" : url, gh_string(node, "body"),
                json_is_true(json_object_get(node, "body_truncated")) ? "…" : "");
     }
     if (out->json) {
@@ -134,6 +137,8 @@ static int issue_comments(int id, int argc, char **argv, bool json, struct outpu
             else if (!positive(value, &last) || last > 100) return DEFER;
         } else if (tail && (value = numeric_option(argc, argv, &i, 'm', "--chars"))) {
             if (!positive(value, &o.chars)) return DEFER;
+        } else if (inspect && (!strcmp(arg, "-q") || !strcmp(arg, "--brief"))) {
+            o.brief = true;
         } else if (!inspect && !strcmp(arg, "--count")) {
             o.count = true;
         } else if (!inspect && !strcmp(arg, "--url")) {

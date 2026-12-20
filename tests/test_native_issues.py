@@ -232,11 +232,14 @@ exit "$GH_EXIT"
                      ['c', 'issue', 'recent', '42', '--count', '--chars=4', '-u'],
                      ['78', '42', '--url'], ['c', 'issue', 'comments', '42', '-Rowner/name', '--count'],
                      ['578', '42'], ['150', '42'], ['650', '42'], ['151', '42'], ['651', '42'],
-                     ['79', 'owner/name', '42', '-n2', '-m4'], ['579', '42', '--chars', '3']):
+                     ['79', 'owner/name', '42', '-n2', '-m4'], ['79', '42', '-q'], ['579', '42', '--chars', '3']):
             with self.subTest(args=args):
                 expected = self.invoke('reference', args)
                 self.assertEqual(expected[0][0], 0)
                 self.assertEqual(expected[1].count(b'graphql'), 1)
+                if '-q' in args:
+                    self.assertTrue(expected[0][1].startswith(b'#42 Heading [OPEN]\n'))
+                    self.assertIn(b'comments 2/202\nday  [deleted]\n', expected[0][1])
                 self.assertEqual(self.invoke('native', args, standalone=True), expected)
 
     def test_comment_missing_and_errors_never_repeat_the_request(self):

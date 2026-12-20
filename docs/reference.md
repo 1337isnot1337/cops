@@ -821,7 +821,7 @@ Pass fields to choose the reply, for example `68 issue 42 title labels.name` or 
 86 OWNER/REPO --workflow ci.yml --branch main --timeout 600
 ```
 
-`79 123 -n2` reads issue 123 and its two newest comments in one query. It uses the repository selected by `gh`. For another repository, use `79 OWNER/REPO 123 -n2`. The default is three comments, oldest first within the selected tail. `--last 0` returns the issue and total comment count. `--chars` controls each body's preview length. `--save FILE` includes the full bodies of the issue and the selected comments.
+`79 123 -n2` reads issue 123 and its two newest comments in one query. It uses the repository selected by `gh`. For another repository, use `79 OWNER/REPO 123 -n2`. The default is three comments, oldest first within the selected tail. `--last 0` returns the issue and total comment count. `--chars` controls each body's preview length. `-q` or `--brief` hides links in the issue and comment headers. In this view, `comments 2/6` means you’re reading the newest two of six comments. Links in the bodies stay visible. JSON keeps all header links. `--save FILE` includes the full bodies of the issue and the selected comments.
 
 ### Run status and failure details
 

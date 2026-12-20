@@ -65,6 +65,7 @@ def add_github_parsers(commands):
     p.add_argument('number', type=positive_int)
     p.add_argument('-n', '--last', type=int, default=3, help='newest comments to fetch, 0–100 (default: 3)')
     p.add_argument('-m', '--chars', type=positive_int, default=1000, help='preview characters per body')
+    p.add_argument('-q', '--brief', action='store_true', help='omit issue and comment links in text output')
     output_flags(p)
     p.set_defaults(handler=issue_inspect)
 
@@ -141,13 +142,17 @@ def issue_inspect(args):
               'body_truncated': len(issue['body']) > args.chars, 'comments_total': comments['totalCount'],
               'comments': [{**c, 'body': c['body'][:args.chars], 'body_truncated': len(c['body']) > args.chars}
                            for c in comments['nodes']]}
-    lines = [f"#{issue['number']} {issue['title']} [{issue['state']}]  {issue['url']}"]
+    lines = [f"#{issue['number']} {issue['title']} [{issue['state']}]"]
+    if not args.brief:
+        lines[0] += f"  {issue['url']}"
     if issue['body']:
         lines.append(result['body'] + ('…' if result['body_truncated'] else ''))
-    lines.append(f"Newest comments ({len(result['comments'])} of {result['comments_total']})")
+    shown, total = len(result['comments']), result['comments_total']
+    lines.append(f"comments {shown}/{total}" if args.brief else f"Newest comments ({shown} of {total})")
     for comment in result['comments']:
         who = (comment['author'] or {}).get('login', '[deleted]')
-        lines.extend([f"{comment['createdAt']}  {who}  {comment['url']}",
+        link = '' if args.brief else f"  {comment['url']}"
+        lines.extend([f"{comment['createdAt']}  {who}{link}",
                       comment['body'] + ('…' if comment['body_truncated'] else '')])
     emit(args, result, lines, raw={'repository': args.repo, **issue})
     return 0
