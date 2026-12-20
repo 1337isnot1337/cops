@@ -666,6 +666,37 @@ class TokenTotalsTests(unittest.TestCase):
         self.invoke('56', '-', data=events(record, record), error=True)
         self.invoke('56', '-', data=events(record)[:-3], error=True)
 
+    def test_increment_disagreement_locates_first_result_without_exposing_model_names(self):
+        (self.path / 'ok').write_bytes(events(claude_result('first', 9, .02)))
+        a = claude_result('second', 6663, .05)
+        b = claude_result('third', 45, .03)
+        for row, output in ((a, 6695), (b, 13)):
+            model = row['modelUsage']['model']
+            row['model_usage_since_last_result'] = {'TRANSCRIPT_CANARY_72a4': dict(model, outputTokens=output)}
+        data = b'\n' + events(a, b)
+        row = json.loads(self.invoke('556', '-d', 'ok', '-', data=data)[0])
+        self.assertEqual((row['output_tokens'], row['incomplete'], row['reported_cost_usd']), (6717, 0, None))
+        self.assertEqual(row['model_mismatches'], 2)
+        self.assertEqual(row['first_model_mismatch'], dict(input=2, line=2, delta=dict(output_tokens=32)))
+        proc = subprocess.run([sys.executable, '-IS', CLI, '56', '--usd', 'ok', '::', '-'], input=data,
+                              cwd=self.path, capture_output=True, timeout=10)
+        self.assertEqual((proc.returncode, proc.stdout), (2, b''))
+        self.assertIn(b'after input 1, line 2', proc.stderr)
+        self.assertIn(b'output_tokens +32', proc.stderr)
+        self.assertNotIn(b'TRANSCRIPT_CANARY_72a4', proc.stderr)
+
+    def test_increment_differences_exclude_cumulative_model_usage(self):
+        result = claude_result('resume', 8, .05)
+        model = result['modelUsage']['model']
+        model.update(inputTokens=5, cacheReadInputTokens=35, cacheCreationInputTokens=6)
+        row = json.loads(self.invoke('556', '-d', '-', data=events(result))[0])
+        self.assertIsNone(row['reported_cost_usd'])
+        self.assertNotIn('first_model_mismatch', row)
+        result['model_usage_since_last_result'] = result['modelUsage']
+        row = json.loads(self.invoke('556', '-d', '-', data=events(result))[0])
+        self.assertEqual(row['first_model_mismatch']['delta'],
+                         dict(input_tokens=-2, cache_read_input_tokens=5, cache_creation_input_tokens=-3))
+
     def test_claude_cost_requires_matching_model_counts(self):
         result = claude_result('a', 21, .04)
         del result['num_turns']

@@ -190,20 +190,30 @@ def claude_counters(models):
 
 def claude_cost(row, values):
     # On resume, modelUsage and total_cost_usd can include previous invocations.
-    models = row.get('model_usage_since_last_result') or row.get('modelUsage')
+    recent = row.get('model_usage_since_last_result')
+    models = recent or row.get('modelUsage')
     incoming, cached, outgoing, writes = values
     counts = claude_counters(models)
     if not counts:
-        return None
+        return None, None
     totals = tuple(sum(column) for column in zip(*counts.values()))
-    if totals != (incoming - cached - writes, cached, outgoing, writes):
-        return None
+    expected = incoming - cached - writes, cached, outgoing, writes
+    if totals != expected:
+        if not recent:
+            return None, None
+        fields = ('input_tokens', 'cache_read_input_tokens', 'output_tokens', 'cache_creation_input_tokens')
+        return None, {k: n - m for k, n, m in zip(fields, totals, expected) if n != m}
     costs = [m.get('costUSD') for m in models.values()]
     if any(type(c) not in (int, float) or not 0 <= c < 2**63 for c in costs):
-        return None
+        return None, None
     # Keep decimal sums exact for thresholds, e.g. 0.1 + 0.2 versus 0.3.
     from fractions import Fraction
-    return sum(Fraction(str(c)) for c in costs)
+    return sum(Fraction(str(c)) for c in costs), None
+
+
+def mismatch_text(gap):
+    delta = ', '.join(f'{key} {value:+}' for key, value in gap['delta'].items())
+    return f"input {gap['input']}, line {gap['line']} (model increment minus usage, {delta})"
 
 
 def claude_balance(counters):
@@ -642,8 +652,9 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 turns = row.get('num_turns')
                 if turns is not None and (type(turns) is not int or not 0 <= turns < 2**63):
                     raise ValueError
-                results[key] = (turns, claude_cost(row, values) if detail else None, not saw_assistant,
-                                claude_denials(row) if detail else None)
+                cost, delta = claude_cost(row, values) if detail else (None, None)
+                gap = dict(input=number, line=line, delta=delta) if delta else None
+                results[key] = (turns, cost, not saw_assistant, claude_denials(row) if detail else None, gap)
                 saw_assistant = False
             elif kind == 'assistant':
                 message = row['message']
@@ -719,7 +730,7 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
                 raise CopsError('paired files share a usage record')
             messages.update(file_messages)
             results.update(file_results)
-            costs = [cost for _, cost, _, _ in file_results.values()]
+            costs = [cost for _, cost, _, _, _ in file_results.values()]
             samples.append(dict(total_tokens=a + c, uncached_plus_output=a - b + c,
                                 plain_input_tokens=a - b - w, cached_input_tokens=b,
                                 cache_creation_input_tokens=w, output_tokens=c,
@@ -774,7 +785,10 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
         if breakdown and mode == 'codex-app':
             result.update(late_commands=counts['late_commands'], unfinished_commands=counts['unfinished_commands'])
         if results:
-            turns, costs, result_only, denials = zip(*results.values())
+            turns, costs, result_only, denials, gaps = zip(*results.values())
+            if any(gaps):
+                result.update(model_mismatches=len(gaps) - gaps.count(None),
+                              first_model_mismatch=next(filter(None, gaps)))
             if breakdown:
                 by_tool = sum(denials, Counter()) if None not in denials else None
                 result.update(permission_denials=sum(by_tool.values()) if by_tool is not None else None,
@@ -899,13 +913,16 @@ def tokens(args):
 
     samples = [] if args.paired else None
 
-    def collect(paths):
+    def collect(paths, side=''):
         row = group(paths, args.detail or args.usd or args.weights is not None, seen,
                     breakdown=args.detail, comparing=split is not None, samples=samples)
         cost = row.get('reported_cost_usd')
         if cost is not None:
             row['reported_cost_usd'] = float(cost)
         elif args.usd:
+            if 'first_model_mismatch' in row:
+                where = side + mismatch_text(row['first_model_mismatch'])
+                raise CopsError(f'--usd cannot match the cost estimate for {where}')
             raise CopsError('--usd requires a matching Claude CLI cost estimate for every result')
         return row, cost
 
@@ -923,8 +940,8 @@ def tokens(args):
             result['weighted_tokens'] = float(weighted(result, args.weights))
             lines.append(f"{result['weighted_tokens']} weighted")
     else:
-        before, before_cost = collect(files[:split])
-        after, after_cost = collect(files[split + 1:])
+        before, before_cost = collect(files[:split], 'before ')
+        after, after_cost = collect(files[split + 1:], 'after ')
         if before['incomplete'] or after['incomplete']:
             raise CopsError('cannot compare incomplete sessions')
         saved, lines = {}, []

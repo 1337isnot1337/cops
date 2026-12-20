@@ -279,6 +279,8 @@ In `556 -d`, `permission_denials` counts entries in the permission lists that Cl
 
 Use `56 --usd` for the Claude CLI estimate alone. Every result must include model costs whose input, cache and output counts agree with usage. Missing or inconsistent estimates stop the check. You can add `-d` to see the token and call counts alongside the estimate. Choose either `--usd` or `-w`. In JSON, `saved_percent.reported_cost_usd` gives the percentage saved. The percentage needs both estimates and a positive baseline. The estimates may differ from your bill. [Replay a case where fewer tokens cost more](../benchmarks/claude-networkx/README.md#when-fewer-tokens-cost-more).
 
+If Claude reports different token counts in `model_usage_since_last_result` and `usage`, `--usd` points to the first affected input and line. `556 -d` gives the number of affected results in `model_mismatches` and the first difference in `first_model_mismatch`. For example, `"delta":{"output_tokens":32}` means the models reported 32 more output tokens than the request. COPS keeps the request count and leaves the cost null. It skips this diagnostic for cumulative counters alone.
+
 To test a Claude setup, run the same task in three fresh sessions with COPS absent, installed but unused, then active. Hold the model, effort, inputs and grading fixed. Count retries and check the result independently. Compare each group with the first. From a source checkout without numeric links, run `python3 cops.py 56 -d off.jsonl :: on.jsonl`. Share just the totals if your logs contain private material.
 
 See the [counter replay](../benchmarks/command-previews.md#counting-tokens-in-saved-runs) and [checked edit trials](../benchmarks/lookups.md).
