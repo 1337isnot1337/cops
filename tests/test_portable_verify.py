@@ -56,6 +56,36 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()).splitlines(), [b'ran'])
         self.assertFalse((self.root / 'child').exists())
 
+    def test_unittest_reports_tests_run_including_skips_and_expected_failures(self):
+        (self.root / 'test_sample.py').write_text(
+            "import unittest\nclass Example(unittest.TestCase):\n"
+            "    @unittest.skip('offline')\n    def test_a(self): pass\n"
+            "    @unittest.expectedFailure\n    def test_b(self): self.fail()\n")
+        run = [sys.executable, '-m', 'unittest', 'discover']
+        counts = '2 tests, skipped=1, expected failures=1'
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            result = self.invoke('53', *run, native=native)
+            self.assertEqual(result.stdout.splitlines(), [f'ok ({counts})'.encode()])
+            self.assertEqual(self.invoke('53', '-n0', *run, native=native).stdout.splitlines(), [b'ok'])
+        row = json.loads(self.invoke('553', '-k', *run).stdout)
+        self.assertEqual(row['unittest_summary'], counts)
+        self.assertIn(b'Ran 2 tests in ', gzip.decompress(Path(row['log']).read_bytes()))
+
+    def test_unittest_requires_a_final_success_footer(self):
+        (self.root / 'unittest.py').write_text(
+            "import sys\nsys.stdout.buffer.write(open('report', 'rb').read())\n")
+        run = [sys.executable, '-m', 'unittest']
+        empty = b'Ran 0 tests in 0.000s\r\n\r\nOK\r\n'
+        one = b'x' * 4200 + b'\nRan 1 test in 0.001s\n\n\x1b[32mOK\x1b[0m\n'
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            for report, result in ((one, b'ok (1 test)'), (one + b'other\n', b'ok'),
+                                   (b'\0' + empty, b'ok'), (empty, b'ok (0 tests)')):
+                (self.root / 'report').write_bytes(report)
+                self.assertEqual(self.invoke('53', *run, native=native).stdout.splitlines(), [result])
+            other = self.invoke('53', sys.executable, 'unittest.py', native=native)
+            self.assertEqual(other.stdout.splitlines(), [b'ok'])
+        self.assertTrue(json.loads(self.invoke('553', *run).stdout)['no_tests'])
+
     def test_pytest_footer_counts_and_color_leave_the_saved_log_intact(self):
         (self.root / 'pytest.py').write_text(
             "import sys\nsys.stdout.buffer.write(open('report', 'rb').read())\n")

@@ -311,12 +311,14 @@ static char **verify_test_command(char **argv) {
 }
 
 /* The default success view can reuse the tail after the log has been written. */
-static const char *verify_pytest_summary(char **argv, struct verify_check *s) {
+static const char *verify_python_summary(char **argv, struct verify_check *s) {
     const char *slash = strrchr(*argv, '/');
     const char *name = slash ? slash + 1 : *argv;
-    if (strcmp(name, "pytest") && strcmp(name, "py.test") &&
-        (strncmp(name, "python", 6) || name[6 + strspn(name + 6, "0123456789.")] ||
-         !argv[1] || strcmp(argv[1], "-m") || !argv[2] || strcmp(argv[2], "pytest"))) return NULL;
+    bool module = !strncmp(name, "python", 6) && !name[6 + strspn(name + 6, "0123456789.")] &&
+                  argv[1] && !strcmp(argv[1], "-m") && argv[2];
+    bool unit = module && !strcmp(argv[2], "unittest");
+    if (!unit && strcmp(name, "pytest") && strcmp(name, "py.test") &&
+        !(module && !strcmp(argv[2], "pytest"))) return NULL;
     if (!s->kept || memchr(s->tail, 0, s->kept)) return NULL;
     s->tail[s->kept] = 0;
     verify_uncolor(s->tail);
@@ -324,13 +326,22 @@ static const char *verify_pytest_summary(char **argv, struct verify_check *s) {
     if (n && s->tail[n - 1] == '\n') --n;
     if (n && s->tail[n - 1] == '\r') --n;
     const char *pattern = n && s->tail[n - 1] == '=' ? PYTEST_FOOTER : PYTEST_SUMMARY;
+    if (unit) pattern = UNITTEST_SUMMARY;
     regex_t summary;
     if (regcomp(&summary, pattern, REG_EXTENDED)) return NULL;
-    regmatch_t m[3];
+    regmatch_t m[5];
     int rc = regexec(&summary, s->tail, COUNT(m), m, 0);
     regfree(&summary);
-    if (rc || (!m[1].rm_eo && s->clipped) || m[2].rm_eo - m[2].rm_so > 160) return NULL;
-    s->tail[m[2].rm_eo] = 0;
+    if (rc || (!m[1].rm_eo && s->clipped)) return NULL;
+    size_t end = m[2].rm_eo;
+    if (unit && m[4].rm_so >= 0) {
+        size_t len = m[4].rm_eo - m[4].rm_so;
+        memcpy(s->tail + end, ", ", 2);
+        memmove(s->tail + end + 2, s->tail + m[4].rm_so, len);
+        end += len + 2;
+    }
+    if (end - m[2].rm_so > 160) return NULL;
+    s->tail[end] = 0;
     return s->tail + m[2].rm_so;
 }
 
@@ -410,7 +421,7 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
         status = rc == DEFER ? 2 : rc;
     } else if (ok) {
         char **test = !status && tail < 0 && !edges ? verify_test_command(argv + assignments) : NULL;
-        const char *counts = test ? verify_pytest_summary(test, &s) : NULL;
+        const char *counts = test ? verify_python_summary(test, &s) : NULL;
         long ctest = test ? verify_ctest_count(*test, &s) : -1;
         if (status) append(out, "exit %d\n", status);
         else if (counts) append(out, "ok (%s)\n", counts);

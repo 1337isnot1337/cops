@@ -32,6 +32,9 @@ EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-
                '\r?\n' r'\[  PASSED  \] 0 tests\.'
                '(\r?\nWARNING: filter "[^\r\n]*" did not match any test; no tests were run'
                '|(\r?\n){2}  YOU HAVE [1-9][0-9]* DISABLED TESTS?)?[\r\n]*$')
+UNITTEST_SUMMARY = ('(^|\n)Ran (0 tests|1 test|[2-9] tests|[1-9][0-9]+ tests) in [0-9]+[.][0-9]+s\r?\n\r?\n'
+                    r'OK( \((skipped=[1-9][0-9]*(, expected failures=[1-9][0-9]*)?|expected failures=[1-9][0-9]*)\))?'
+                    '\r?\n$')
 # A filtered run can start with deselections when only XFAIL or XPASS follows.
 PYTEST_COUNTS = (r'([1-9][0-9]* ((passed|skipped|xfailed|xpassed)'
                  r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?|subtests passed))*'
@@ -198,22 +201,28 @@ def _test_command(command):
     return command[start:] or command
 
 
-def pytest_summary(command, tail, size):
+def python_test_summary(command, tail, size):
     import re
     if b'\0' in tail:
         return None
     name = os.path.normcase(os.path.basename(command[0]))
     if os.name == 'nt':
         name = name.removesuffix('.exe')
-    if name not in ('pytest', 'py.test') and not (
-            re.fullmatch(r'python[0-9.]*', name) and command[1:3] == ['-m', 'pytest']):
+    module = re.fullmatch(r'python[0-9.]*', name) and command[1:2] == ['-m']
+    unit = module and command[2:3] == ['unittest']
+    if name not in ('pytest', 'py.test') and not (unit or module and command[2:3] == ['pytest']):
         return None
     clipped = size != len(tail)
     tail = re.sub(COLOR_ESCAPE.encode(), b'', tail)
-    pattern = PYTEST_FOOTER if tail.endswith((b'=\n', b'=\r\n')) else PYTEST_SUMMARY
+    if unit:
+        pattern = UNITTEST_SUMMARY
+    else:
+        pattern = PYTEST_FOOTER if tail.endswith((b'=\n', b'=\r\n')) else PYTEST_SUMMARY
     match = re.search(pattern.encode(), tail)
-    if match and match.end() == len(tail) and (not clipped or match.end(1)) and len(match[2]) <= 160:
-        return match[2].decode('ascii')
+    if match and match.end() == len(tail) and (not clipped or match.end(1)):
+        counts = match[2] + (b', ' + match[4] if unit and match[4] else b'')
+        if len(counts) <= 160:
+            return 'unittest_summary' if unit else 'pytest_summary', counts.decode('ascii')
 
 
 def verify(args):
@@ -290,11 +299,14 @@ def verify(args):
     text = ['ok' if not code else f'exit {code}']
     if not code and args.tail is None and not args.edges:
         command = _test_command(command)
-        summary = pytest_summary(command, tail, size)
+        summary = python_test_summary(command, tail, size)
         count = ctest_count(command[0], tail, size)
         if summary:
-            result['pytest_summary'] = summary
-            text[0] = f'ok ({summary})'
+            field, counts = summary
+            result[field] = counts
+            if counts.startswith('0 tests'):
+                result['no_tests'] = True
+            text[0] = f'ok ({counts})'
         elif count:
             result['ctest_summary'] = f'{count} passed'
             text[0] = f'ok ({count} passed)'
