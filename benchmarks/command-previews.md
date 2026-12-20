@@ -490,6 +490,8 @@ These are o200k_base totals for commands and replies. With cl100k_base the combi
 
 We used the responses for PRs 175 through 186 in `1337isnot1337/cops`. The first ten each had nine successful checks. At capture, [185](https://github.com/1337isnot1337/cops/pull/185) had two successes and seven pending checks, and [186](https://github.com/1337isnot1337/cops/pull/186) had one success and eight pending. To compare live results without a race, save a full response once, replay the fields each form requests, and count the commands without `--save` and their stdout separately. All twelve agreed on head SHA, state, draft status, merge state, review decision and check totals. A later capture can have different results.
 
+For a single status line, `100 -qn0 OWNER/REPO N` took **64.7% fewer tokens** than `100 -q OWNER/REPO N` on four open PRs with 31 pending checks. The total fell from 626 to 221. We replayed PRs 185, 186, 189 and 190 with the same counting method. The first line was identical each time. On eleven merged PRs with no pending or failed checks (175–184 and 188), the extra flag cost one token per call.
+
 ## Finding a Git shortcut
 
 `8 git diff` used to return five suggestions, starting with a symbol search. Now it returns `51 [path] # repo review`. Use `51 -p` to include the patch. For a path list, `8 git diff --name-only` finds `32`. Both quoted and unquoted Git phrases work.

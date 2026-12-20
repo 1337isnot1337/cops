@@ -749,6 +749,8 @@ GNU du is required on the machine being inspected. Scans never delete files.
 
 For a status check, use [`100 -q NUMBER`](../benchmarks/command-previews.md#checking-a-pull-request). With no repository argument, `gh` selects the repository. The first line includes the full head SHA, draft flag when set, merge state, review decision and check totals. `review=-` means GitHub reported no decision. `checks=0` means no checks were returned. A successful read does not establish permission to merge.
 
+Use `100 -qn0 NUMBER` for only the first line. The totals still include failures and pending checks. Drop `n0` when you need names. In either view, `-n N` or `--limit N` caps each section separately. Zero hides the detail rows. The JSON totals and `--save` contents are unchanged.
+
 Failed checks come first, followed by unknown and pending checks. `+N` counts additional names beyond `--limit`. `600 -q` returns those rows in `checks`, the overflow count in `checks_more` and totals for all returned checks. The brief query omits files and review history, including from a save.
 
 Display lists use `--limit` (default 20). `files_incomplete` flags when GitHub returned fewer files than the reported total. Full saved data means the complete fetched response, not an assertion of unlimited upstream pagination. Patch hunks and review/merge writes are not requested.
