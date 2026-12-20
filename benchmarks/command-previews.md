@@ -11,21 +11,6 @@ These measurements count the command and its visible reply. They exclude model r
 | What’s at each end of the log? | `sed` with known line numbers → `119` | 429 → 404 | 431 → 406 |
 | Is the results file valid JSON? | `python3 -m json.tool` with stdout redirected → `53` | 13 → 13 | 13 → 13 |
 
-## One body in an outline
-
-**5.2% fewer tokens** for the signatures in a file and the body of one named fixture. The combined read avoids repeating the path and the selected signature. For example, `28 -x wheelpath tests/cli/test_tags.py` shows the fixture with its decorator and keeps the ten test signatures around it.
-
-| Reads across 14 fixtures | Calls | o200k_base | cl100k_base |
-| --- | ---: | ---: | ---: |
-| `28 FILE` and `27 NAME FILE` | 28 | 5,563 | 5,458 |
-| `28 -x NAME FILE` | 14 | 5,276 | 5,183 |
-| `28 -l FILE` and `27 NAME FILE` | 28 | 3,626 | 3,539 |
-| `28 -lx NAME FILE` | 14 | 3,435 | 3,358 |
-
-The replay used each top-level pytest fixture in six test files from [wheel 0.45.1](WHEEL_SOURCE_READS.md#reproduction) once, with its name known up front. Each body matched `27`. With the native index warm, the median time for all 14 signature reads fell from 37.4 to 18.7 ms across ten rounds in alternating order.
-
-If you only need the first line of each top-level declaration, `111 FILE` and `27 NAME FILE` took 4,351 o200k_base tokens. That pair omits the ends of multiline signatures and the line ranges of other definitions.
-
 ## Reading a handler and its tests
 
 On [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594), five tests begin with `test_get_`. An exact search for `test_get` misses all five. This command reads the handler and its tests, including decorators.
@@ -44,6 +29,21 @@ We repeated the read for `list`, `set`, `unset` and `run`, covering all five com
 | Supply the test name prefix | 5 | 2,772 | 2,752 |
 
 For the first route we ran `rg -o 'test_get\w*' tests/test_cli.py` and joined its output with commas. For the third we used `get,$(rg -o 'test_get\w*' tests/test_cli.py|paste -sd,)` in place of the quoted names. These are command and reply costs. [Issue #16](https://github.com/1337isnot1337/cops/issues/16) covers a full coding task, including edits and checks.
+
+## One body in an outline
+
+**5.2% fewer tokens** for the signatures in a file and the body of one named fixture. The combined read avoids repeating the path and the selected signature. For example, `28 -x wheelpath tests/cli/test_tags.py` shows the fixture with its decorator and keeps the ten test signatures around it.
+
+| Reads across 14 fixtures | Calls | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| `28 FILE` and `27 NAME FILE` | 28 | 5,563 | 5,458 |
+| `28 -x NAME FILE` | 14 | 5,276 | 5,183 |
+| `28 -l FILE` and `27 NAME FILE` | 28 | 3,626 | 3,539 |
+| `28 -lx NAME FILE` | 14 | 3,435 | 3,358 |
+
+The replay used each top-level pytest fixture in six test files from [wheel 0.45.1](WHEEL_SOURCE_READS.md#reproduction) once, with its name known up front. Each body matched `27`. With the native index warm, the median time for all 14 signature reads fell from 37.4 to 18.7 ms across ten rounds in alternating order.
+
+If you only need the first line of each top-level declaration, `111 FILE` and `27 NAME FILE` took 4,351 o200k_base tokens. That pair omits the ends of multiline signatures and the line ranges of other definitions.
 
 ## One example per prefix
 
