@@ -153,17 +153,17 @@ The first command previews the exact instructions. A valid reply can include one
 
 ```diff
 *** Begin Patch
-*** Update File: src/example.py
-@@
- def value():
--    return 41
-+    return 42
 *** New File: tests/test_example.py
 from example import value
 
 def test_value():
     assert value() == 42
 *** End File
+*** Update File: src/example.py
+@@
+ def value():
+-    return 41
++    return 42
 *** End Patch
 ```
 

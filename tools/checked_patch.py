@@ -37,6 +37,7 @@ def _sections(reply, previous=b''):
     lines = reply.decode().replace('\r\n', '\n').removesuffix('\n').split('\n')
     if any(ord(c) < 32 and c != '\t' for line in lines for c in line):
         raise ValueError('expected UTF-8 text with LF or CRLF line endings')
+    original_length = len(lines)
     summary = ''
     if lines[0] != '*** Begin Patch':
         summary = lines.pop(0).strip()
@@ -50,14 +51,14 @@ def _sections(reply, previous=b''):
     reusable = None
     body = None
     literal = False
-    for line in lines[1:-1]:
+    for number, line in enumerate(lines[1:-1], original_length - len(lines) + 2):
         if literal:
             if line == '*** End File':
                 if not body:
                     raise ValueError(f'{name}: expected literal file content')
                 literal, body = False, None
             elif line.startswith('*** '):
-                raise ValueError(f'{name}: expected *** End File before another directive')
+                raise ValueError(f'{name}: expected *** End File before line {number} ({line[:120]!r})')
             else:
                 body.append('+' + line)
         elif line.startswith('*** '):

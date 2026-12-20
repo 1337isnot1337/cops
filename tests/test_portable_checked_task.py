@@ -431,6 +431,26 @@ print('Return the result.\n*** Begin Patch\n*** Add File: answer.txt\n+42\n*** E
                 self.assertNotIn('check exit', out)
                 self.assertFalse((self.root / 'answer.txt').exists())
 
+    def test_retry_locates_a_missing_file_terminator_in_the_omitted_middle(self):
+        agent = r"""
+if 'Proposal rejected' in task:
+    assert 'middle omitted' in task and '*** Reuse Edit' not in task
+    assert 'answer.txt: expected *** End File before line 6' in task
+    assert task.count('*** Update File: example.txt') == 1
+    assert not Path('answer.txt').exists() and Path('example.txt').read_bytes() == b'original\n'
+    print('*** Begin Patch\n*** New File: answer.txt\n42\n*** End File\n'
+          '*** Update File: example.txt\n@@\n-original\n+changed\n*** End Patch')
+else:
+    assert '*** End File\n*** Update File: ' in task
+    pad = 'x' * 34000
+    print('Summary\n\n*** Begin Patch\n*** New File: answer.txt\n' + pad +
+          '\n*** Update File: example.txt\n@@\n-original\n+' + pad + '\n*** End Patch')
+"""
+        out = self.workflow(agent, CHECK, '--proposal', '--attempts', '2')
+        self.assertEqual(out.count('check exit'), 1)
+        self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+        self.assertEqual((self.root / 'example.txt').read_bytes(), b'changed\n')
+
     def test_retry_reuses_only_explicit_edits_from_the_rejected_patch(self):
         agent = r"""
 if 'Proposal rejected' in task:

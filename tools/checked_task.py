@@ -32,19 +32,20 @@ GUIDE = (
 PROPOSAL = """Read-only. Batch missing reads. Do not edit, run tests or check status.
 Caller applies, tests and reviews. Include requested tests and docs. Return only:
 *** Begin Patch
+*** New File: path/to/new
+literal content without added prefixes
+*** End File
 *** Update File: path/to/existing
 @@
  exact context
 -old line
 +new line
-*** New File: path/to/new
-literal content without added prefixes
-*** End File
 *** End Patch
 One section per path. Bare @@ per ordered, nonoverlapping hunk. Prefix all update lines
 (even blanks) with space, - or +. Use minimal context for a unique match.
-New files are literal. If any line starts with "*** ", use *** Add File: PATH instead,
-prefix every line with + and omit *** End File. No fences, renames or file deletions."""
+Close each *** New File with *** End File. If a line starts with "*** ", use
+*** Add File: PATH instead, prefix every line with + and omit *** End File.
+No fences, renames or file deletions."""
 
 
 @contextmanager
