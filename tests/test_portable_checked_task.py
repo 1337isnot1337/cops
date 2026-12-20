@@ -354,14 +354,18 @@ sys.stderr.buffer.write(b'err\x80')
 p = Path('answer.txt')
 if p.exists():
     assert 'prefix' not in task and 'expected 42' in task
+    assert '[ 60%]' not in task and '[progress 61%]' in task
+    assert '....F... [ 62%]' in task and '........ [ 63%]' in task
     assert 'Check exit 4' in task and 'Review exit 1' in task and 'trailing whitespace' in task
     p.write_bytes(b'42\n')
 else:
     p.write_bytes(b'41 \n')
 """
-        check = r"""
+        rows = b'\n........ [ 60%]\n........ [ 61%]\n....F... [ 62%]\n........ [ 63%]\n'
+        check = rf"""
 if Path('answer.txt').read_bytes() != b'42\n':
-    sys.stdout.buffer.write(b'prefix' + b'x' * 65526 + b'expected 42')
+    rows = {rows!r}
+    sys.stdout.buffer.write(b'prefix' + b'x' * (65526 - len(rows)) + rows + b'expected 42')
     sys.exit(4)
 sys.stdout.buffer.write(b'repaired')
 """
@@ -371,7 +375,7 @@ sys.stdout.buffer.write(b'repaired')
         self.assertNotIn('prefix', out)
         self.assertNotIn('expected 42', out)
         data = gzip.decompress(log.read_bytes())
-        self.assertTrue(data.startswith(b'prefix' + b'x' * 65526 + b'expected 42'))
+        self.assertTrue(data.startswith(b'prefix' + b'x' * (65526 - len(rows)) + rows + b'expected 42'))
         self.assertLess(data.index(b'trailing whitespace'), data.index(b'repaired'))
         self.assertIn(b'answer.txt', data.split(b'repaired')[1])
 
