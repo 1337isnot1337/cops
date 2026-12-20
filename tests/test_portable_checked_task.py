@@ -2,11 +2,12 @@
 import gzip
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from tests.git_fixture import GitFixture
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'checked_task.py'
@@ -15,19 +16,9 @@ CHECK = r"assert Path('answer.txt').read_bytes() == b'42\n'; print('checked')"
 PATCH = b'*** Begin Patch\n*** Add File: answer.txt\n+42\n*** End Patch\n'
 
 
-@unittest.skipUnless(shutil.which('git'), 'needs Git')
-class CheckedTaskTests(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
-        self.cmd('git', 'init', '-q')
-        self.cmd('git', 'config', 'core.autocrlf', 'false')
-        (self.root / 'example.txt').write_bytes(b'original\n')
-        self.cmd('git', 'add', 'example.txt')
-        self.cmd('git', '-c', 'user.name=Tester', '-c', 'user.email=tests@example.org', 'commit', '-qm', 'start')
+class CheckedTaskTests(GitFixture):
+    files = {'example.txt': b'original\n'}
+    commit = 'start'
 
     def cmd(self, *args, status=0, stdin='Implement café'.encode(), cwd=None):
         result = subprocess.run(args, input=stdin, cwd=cwd or self.root, env=self.env,
