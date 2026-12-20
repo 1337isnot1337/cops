@@ -837,7 +837,9 @@ The default is 20 check suites per commit. Set `-n` from 1 to 100. The limit tim
 
 `run watch` selects the ID once, then prints the initial summary and subsequent changes. The interval defaults to ten seconds and the deadline to five minutes. Use `--json` for one object per update or `--save FILE` for the most recently emitted full GitHub snapshot.
 
-Use `85 owner/repo 42 -q` to find the failing job and step, or `86 owner/repo -q -w ci.yml -b main` to watch the latest matching run. `-c` selects a commit and `-n` sets the job limit. Brief mode shows the run ID and attempt, overall state and counts for every job state.
+In a checkout, use `85 42 -q` to find a failed job and step, or `86 -q -w ci.yml -b main` to watch the latest matching run. Both use the repository selected by `gh`. To specify another repository, put it first, as in `85 owner/repo 42 -q`. `-c` selects a commit and `-n` sets the job limit. Brief mode shows the run ID and attempt, overall state and counts for every job state.
+
+If you omit the repository, JSON reports the owner and repository from the run URL. The field is `null` if no URL is available, for example when the filters match no runs. [Token counts for completed runs](../benchmarks/command-previews.md#inspecting-a-run-from-its-checkout).
 
 Rows contain the state, job ID, name and relevant steps for unsuccessful or active jobs. `+N` counts additional jobs in those two categories. The watch selects the run once and keeps its ID even if another run starts.
 

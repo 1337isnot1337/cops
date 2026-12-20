@@ -51,8 +51,8 @@ Use `8 -q 10 28 29 51 113 115 116 125` for the arguments to eight common command
 | Count matching filenames and show the first page | `21 -cn20 PATTERN DIR` |
 | Count paths in a PR or a local tree | `12 42 -n0` or `13 HEAD -n0` |
 | Check branch and tag runs by commit | `84 -j SHA [SHA ...]` |
-| Inspect failed and active jobs with their step names | `85 owner/repo 42 -q` |
-| Follow changes on a branch | `86 owner/repo -b main -q` |
+| Inspect failed and active jobs with their step names | `85 42 -q` in the checkout, or `85 owner/repo 42 -q` |
+| Watch the latest run on a branch | `86 -b main -q` |
 | Get changed line ranges without patch text | `51 -L` or `551 -L` for JSON |
 | Check tracked and new files in one call | `51 -u` includes sizes, added lines and whitespace checks for nonignored new files. |
 | Find source, tests and docs named in a task | `52 package.module` or `52 - < task.txt` searches the Git index. |

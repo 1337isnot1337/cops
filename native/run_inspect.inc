@@ -180,6 +180,19 @@ static int run_text(const struct run_options *o, json_t *doc, json_t *totals, js
     return 0;
 }
 
+/* gh already returns the run URL. Keep explicit repository arguments intact. */
+static json_t *run_repository(const struct run_options *o, json_t *doc) {
+    if (o->repo) return json_string(o->repo);
+    const char *url = gh_string(doc, "url");
+    const char *end = NULL;
+    for (const char *p = url; p && (p = strstr(p, "/actions/runs/")); ++p) end = p;
+    if (!end) return json_null();
+    const char *mid = memrchr(url, '/', end - url);
+    const char *start = mid ? memrchr(url, '/', mid - url) : NULL;
+    if (!start || start + 1 == mid || mid + 1 == end) return json_null();
+    return json_stringn(start + 1, end - start - 1);
+}
+
 static int render_run(const struct run_options *o, json_t *doc, json_t *previous, json_t **sample,
                       struct output *out) {
     json_t *jobs = json_object_get(doc, "jobs");
@@ -214,7 +227,7 @@ static int render_run(const struct run_options *o, json_t *doc, json_t *previous
     if (!result || json_object_set(result, "jobs", shown) ||
         json_object_set_new(result, o->brief ? "jobs_more" : "jobs_total", json_integer(o->brief ? count - take : count)) ||
         json_object_set(result, "job_totals", totals) ||
-        json_object_set_new(result, "repository", json_string(o->repo))) return DEFER;
+        json_object_set_new(result, "repository", run_repository(o, doc))) return DEFER;
     if (o->id == 86) {
         *sample = json_copy(result);
         if (!*sample) return DEFER;
@@ -245,7 +258,7 @@ static int run_timeout(const struct run_options *o, json_t *previous, struct out
         return 124;
     }
     json_auto_t *last = previous ? json_incref(previous) :
-        json_pack("{s:s,s:o}", "repository", o->repo, "databaseId",
+        json_pack("{s:o,s:o}", "repository", o->repo ? json_string(o->repo) : json_null(), "databaseId",
                   *o->number ? json_integer(strtoll(o->number, NULL, 10)) : json_null());
     out->capacity = 8192;
     out->json = true;
@@ -267,7 +280,8 @@ static int run_select(struct run_options *o, json_t *rows, struct output *out) {
             out->json = true;
             out->capacity = 8192;
             append(out, "{\"repository\":");
-            write_json_string(out, o->repo);
+            if (o->repo) write_json_string(out, o->repo);
+            else append(out, "null");
             append(out, ",\"read_event\":\"no_match\"}\n");
         } else append(out, "No matching Actions run\n");
         return 1;
@@ -321,6 +335,19 @@ static int run_step(struct run_options *o, const char *const cmd[], json_t **pre
     return rc;
 }
 
+static size_t run_command(const struct run_options *o, const char **cmd) {
+    size_t n = 0;
+    cmd[n++] = "gh";
+    cmd[n++] = "run";
+    cmd[n++] = *o->number ? "view" : "list";
+    if (*o->number) cmd[n++] = o->number;
+    if (o->repo) {
+        cmd[n++] = "--repo";
+        cmd[n++] = o->repo;
+    }
+    return n;
+}
+
 static int run_inspect(int id, int argc, char **argv, bool json, struct output *out) {
     struct run_options o = {.id = id, .argc = argc, .argv = argv, .json = json, .limit = 10,
                             .timeout = id == 86 ? 300 : 30, .interval = 10};
@@ -343,7 +370,11 @@ static int run_inspect(int id, int argc, char **argv, bool json, struct output *
         else if (!o.repo) o.repo = s;
         else if (number || strlen(s) > 32 || !positive(s, &number)) return DEFER;
     }
-    if (!o.repo || (number && (o.workflow || o.branch || o.commit)) ||
+    if (o.repo && !strchr(o.repo, '/')) {
+        if (number || strlen(o.repo) > 32 || !positive(o.repo, &number)) return DEFER;
+        o.repo = NULL;
+    }
+    if ((number && (o.workflow || o.branch || o.commit)) ||
         (id == 86 && o.brief && o.limit > 256)) return DEFER;
     o.deadline = job_monotonic() + o.timeout;
     if (id == 86) {
@@ -351,10 +382,14 @@ static int run_inspect(int id, int argc, char **argv, bool json, struct output *
     } else signal(SIGPIPE, SIG_IGN);
     json_auto_t *previous = NULL;
     if (!number) {
-        const char *list[] = {"gh", "run", "list", "--repo", o.repo, "--all", "--limit", "1",
-                              "--json", "databaseId", NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+        const char *list[17] = {0};
+        size_t n = run_command(&o, list);
+        list[n++] = "--all";
+        list[n++] = "--limit";
+        list[n++] = "1";
+        list[n++] = "--json";
+        list[n++] = "databaseId";
         const char *filters[] = {"--workflow", o.workflow, "--branch", o.branch, "--commit", o.commit};
-        size_t n = 10;
         for (size_t i = 0; i < COUNT(filters); i += 2) {
             const char *v = filters[i + 1];
             if (!v) continue;
@@ -365,7 +400,10 @@ static int run_inspect(int id, int argc, char **argv, bool json, struct output *
         int rc = run_step(&o, list, &previous, out);
         if (rc != RUN_AGAIN) return rc;
     } else snprintf(o.number, sizeof(o.number), "%ld", number);
-    const char *cmd[] = {"gh", "run", "view", o.number, "--repo", o.repo, "--json", GH_RUN_FIELDS, NULL};
+    const char *cmd[9] = {0};
+    size_t n = run_command(&o, cmd);
+    cmd[n++] = "--json";
+    cmd[n] = GH_RUN_FIELDS;
     while (!job_interrupted) {
         int rc = run_step(&o, cmd, &previous, out);
         if (rc != RUN_AGAIN) return rc;

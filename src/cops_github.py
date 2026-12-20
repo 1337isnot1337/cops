@@ -83,7 +83,7 @@ def add_github_parsers(commands):
     for watch in (False, True):
         p = sub.add_parser('watch' if watch else 'inspect',
                            help='follow one run to completion' if watch else 'summarize one run')
-        p.add_argument('repo', metavar='OWNER/REPO')
+        p.add_argument('repo', metavar='OWNER/REPO', nargs='?', help='defaults to the gh repository for this checkout')
         p.add_argument('run_id', type=positive_int, nargs='?', metavar='RUN_ID',
                        help='omit to select the latest matching run')
         for short, field in [('-w', 'workflow'), ('-b', 'branch'), ('-c', 'commit')]:
@@ -367,7 +367,7 @@ def run_jobs(args):
     return emit_rows(args, raw['jobs'], ['name', 'status', 'conclusion'])
 
 
-def select_run(args):
+def select_run(args, repo):
     filters = []
     for field in ('workflow', 'branch', 'commit'):
         value = getattr(args, field)
@@ -377,7 +377,7 @@ def select_run(args):
         if filters:
             raise CopsError('choose a run ID or latest-run filters')
         return args.run_id
-    rows = json.loads(run(['gh', 'run', 'list', '--repo', args.repo, '--all', '--limit', '1', '--json', 'databaseId',
+    rows = json.loads(run(['gh', 'run', 'list', *repo, '--all', '--limit', '1', '--json', 'databaseId',
                            *filters], timeout=args.timeout).stdout)
     return rows[0]['databaseId'] if rows else None
 
@@ -447,6 +447,11 @@ def run_lines(result, run_id, previous, brief):
 
 def actions_run(args):
     from cops import CAPTURED_VIEW
+    if args.repo is not None and '/' not in args.repo:
+        if args.run_id is not None or not re.fullmatch('[0-9]+', args.repo) or int(args.repo) < 1:
+            raise CopsError('expected [OWNER/REPO] [positive run ID]')
+        args.run_id, args.repo = int(args.repo), None
+    repo = ['--repo', args.repo] if args.repo is not None else []
     deadline = time.monotonic() + args.timeout
     result = raw = previous = run_id = None
     pending = getattr(CAPTURED_VIEW, 'watch_resume', None)
@@ -459,16 +464,22 @@ def actions_run(args):
             # latest result could switch to a new run between polls.
             run_id = int(CAPTURED_VIEW.args[3])
         else:
-            run_id = select_run(args)
+            run_id = select_run(args, repo)
             pending = None
         if run_id is None:
             emit(args, {'repository': args.repo, 'read_event': 'no_match'}, ['No matching Actions run'])
             return 1
         while pending or (remaining := deadline - time.monotonic()) > 0:
-            raw = json.loads(run(['gh', 'run', 'view', str(run_id), '--repo', args.repo, '--json', RUN_FIELDS],
+            raw = json.loads(run(['gh', 'run', 'view', str(run_id), *repo, '--json', RUN_FIELDS],
                                  timeout=args.timeout if pending else min(args.timeout, remaining)).stdout)
             pending = None
-            result = {**summarize_run(raw, args.limit, args.brief), 'repository': args.repo}
+            repository = args.repo
+            if repository is None:
+                prefix = (raw.get('url') or '').rpartition('/actions/runs/')[0]
+                parts = prefix.rsplit('/', 2)
+                if len(parts) == 3 and parts[1] and parts[2]:
+                    repository = '/'.join(parts[1:])
+            result = {**summarize_run(raw, args.limit, args.brief), 'repository': repository}
             if result != previous:
                 lines = [] if getattr(args, 'json', False) else run_lines(result, run_id, previous, args.brief)
                 event = 'change' if previous is not None else 'snapshot'
