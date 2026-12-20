@@ -41,6 +41,21 @@ We repeated the read for `list`, `set`, `unset` and `run`, covering all five com
 
 For the first route we ran `rg -o 'test_get\w*' tests/test_cli.py` and joined its output with commas. For the third we used `get,$(rg -o 'test_get\w*' tests/test_cli.py|paste -sd,)` in place of the quoted names. These are command and reply costs. [Issue #16](https://github.com/1337isnot1337/cops/issues/16) covers a full coding task, including edits and checks.
 
+## One body in an outline
+
+**5.2% fewer tokens** for the signatures in a file and the body of one named fixture. The combined read avoids repeating the path and the selected signature. For example, `28 -x wheelpath tests/cli/test_tags.py` shows the fixture with its decorator and keeps the ten test signatures around it.
+
+| Reads across 14 fixtures | Calls | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| `28 FILE` and `27 NAME FILE` | 28 | 5,563 | 5,458 |
+| `28 -x NAME FILE` | 14 | 5,276 | 5,183 |
+| `28 -l FILE` and `27 NAME FILE` | 28 | 3,626 | 3,539 |
+| `28 -lx NAME FILE` | 14 | 3,435 | 3,358 |
+
+The replay used each top-level pytest fixture in six test files from [wheel 0.45.1](WHEEL_SOURCE_READS.md#reproduction) once, with its name known up front. Each body matched `27`. With the native index warm, the median time for all 14 signature reads fell from 37.4 to 18.7 ms across ten rounds in alternating order.
+
+If you only need the first line of each top-level declaration, `111 FILE` and `27 NAME FILE` took 4,351 o200k_base tokens. That pair omits the ends of multiline signatures and the line ranges of other definitions.
+
 ## One example per prefix
 
 To see how python-dotenv tests each CLI command, ask for one example per prefix.

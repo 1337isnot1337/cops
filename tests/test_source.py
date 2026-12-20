@@ -53,6 +53,14 @@ class NavigationTests(unittest.TestCase):
         data = self.invoke('528', '-mCLIENT', '-n1', 'app.py', '--save', 'index.json')
         self.assertEqual(len(data['symbols']), 1)
         self.assertEqual(len(json.loads(Path('index.json').read_text())['symbols']), 2)
+        page = self.invoke('528', '-x', 'Client.read', '-n1', 'app.py', '--save', 'expanded.json')
+        self.assertNotIn('source', page['symbols'][0])
+        saved = json.loads(Path('expanded.json').read_text())['symbols']
+        self.assertEqual([s['name'] for s in saved if 'source' in s], ['Client.read'])
+        self.assertIn('@staticmethod', saved[1]['source'])
+        self.assertEqual(self.invoke('28', '-lxread', '-s1', '-n2', 'app.py'),
+                         '3-7 Client.read\n' + saved[1]['source'] + '\n9-10 caller\n+ -s 3\n')
+        self.assertEqual(self.invoke('28', '-cxread', 'app.py', status=2), '')
         self.assertEqual(self.invoke('28', '-mNothing', 'app.py', status=1), '')
         self.assertEqual(self.invoke('28', '-s-1', 'app.py', status=2), '')
 
