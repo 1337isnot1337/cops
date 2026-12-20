@@ -281,7 +281,7 @@ def prompt_summary(request, paths, files, clean):
     return ('\n'.join(rows) + '\n').encode()
 
 
-def index_entries(paths=()):
+def index_entries(paths=(), *, snapshot=None):
     """Yield NUL-terminated records in bounded blocks, including across UTF-8 splits."""
     import os
     import subprocess
@@ -310,9 +310,17 @@ def index_entries(paths=()):
         timer.start()
         try:
             pending = b''
+            remaining = 1024 * 1024
             while block := proc.stdout.read(131072):
                 records = (pending + block).split(b'\0')
                 pending = records.pop()
+                if snapshot is not None:
+                    remaining -= len(block)
+                    if remaining >= 0:
+                        snapshot.extend(records)
+                    else:
+                        snapshot.clear()
+                        snapshot = None
                 yield from records
             status = proc.wait()
             if expired:
@@ -741,9 +749,15 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     names.difference_update({'test', 'tests', 'src', 'lib', 'docs'})
     keywords = names | qualified
 
+    # Reuse the filename scan for source lookup if the listing fits in 1 MiB.
+    listing = [] if loose else None
+
+    def source_entries():
+        return listing or index_entries()
+
     def candidates():
         # Without search terms only explicit paths can match.
-        for entry in index_entries(pinned if not keywords else ()):
+        for entry in index_entries(pinned if not keywords else (), snapshot=listing):
             if not entry.startswith(b'100'):
                 continue
             meta, _, raw = entry.partition(b'\t')
@@ -819,7 +833,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     if loose:
         location_limit = limit if report_ambiguity else 1
         try:
-            for path, body, ranges, window in related_sources(text, index_entries, blob_limit, location_limit,
+            for path, body, ranges, window in related_sources(text, source_entries, blob_limit, location_limit,
                                                               symbol, phrase):
                 section, label = indexed_excerpt(path, body, ranges) if ranges else (body, None)
                 if len(section) > left:
