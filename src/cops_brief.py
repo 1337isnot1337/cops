@@ -658,29 +658,31 @@ def unittest_id(task):
     return paths, cls + '.' + method
 
 
-def indexed_tests(task, limit, chars):
+def indexed_tests(task, limit, chars, arguments=()):
     """Resolve every test ID against one index listing or return no source."""
     import ast
     from cops_review import review_blobs
     from cops_symbol import decorator_start
 
-    def identify(value):
-        return pytest_id(value) if '.py::' in value else unittest_id(value)
-
-    # Keep a single report intact, including spaces in parameter labels.
-    case = identify(task)
-    if case is not None:
-        cases = [case]
-    else:
-        words = task.split()
-        if len(words) < 2:
-            return None
+    def identify_all(values):
         cases = []
-        for word in words:
-            case = identify(word)
+        for value in values:
+            case = pytest_id(value) if '.py::' in value else unittest_id(value)
             if case is None:
                 return None
             cases.append(case)
+        return cases
+
+    # A pytest failure message can absorb the next ID if we join arguments first.
+    # Respect quoted reports or stdin lines when each identifies a test.
+    parts = arguments if len(arguments) > 1 else task.strip().splitlines()
+    cases = identify_all(part for part in parts if part.strip()) if len(parts) > 1 else None
+    if not cases:
+        cases = identify_all([task])
+    if not cases:
+        words = task.split()
+        if len(words) < 2 or not (cases := identify_all(words)):
+            return None
 
     missing = [], [], False
     candidates = {path.encode(): path for paths, _ in cases for path in paths}
@@ -727,7 +729,8 @@ def indexed_tests(task, limit, chars):
     return list(selected), files, False
 
 
-def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False, report_ambiguity=False):
+def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False,
+                 report_ambiguity=False, arguments=()):
     """Use the index for both names and bytes. Never follow a worktree symlink."""
     import heapq
     from pathlib import PurePath
@@ -760,7 +763,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         from cops_relevance import AmbiguousSource, implementation, related_sources, task_phrase, task_symbol
     loose = related and left and not pinned
     if loose:
-        case = indexed_tests(text, limit, left)
+        case = indexed_tests(text, limit, left, arguments)
         if case is not None:
             return case
     phrase = task_phrase(text) if loose else None
@@ -1031,7 +1034,8 @@ def task_brief(args):
         text = ' '.join(args.words)
     compact = args.summary or args.context or args.compact or args.related or bool(args.excerpt)
     paths, files, more = task_context(text, limit, left, compact=compact, include=args.include,
-                                      excerpt=args.excerpt, related=args.related, report_ambiguity=args.context)
+                                      excerpt=args.excerpt, related=args.related, report_ambiguity=args.context,
+                                      arguments=args.words)
     if args.summary:
         clean = clean_worktree()
         request = (compact_prompt(text, paths, files, clean=clean) + '\n').encode()

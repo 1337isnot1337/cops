@@ -483,6 +483,12 @@ class BriefTests(unittest.TestCase):
         self.assertLess(result.index('Tests.test_a L2-2'), result.index('Tests.test_c L4-4'))
         self.assertIn('@mark.slow\ndef test_it()', result)
         self.assertNotIn('test_b', result)
+        failed = f'FAILED {c}[two words] - assert 1 == 2'
+        header = f"FAIL: test_a ({a}) (key='two words')"
+        compact = f'{other} tests/test_other.py:2 assert False'
+        self.assertEqual(self.cmd(*args, failed, header, compact), result)
+        self.assertEqual(self.cmd(*args, '-', stdin=f'{header}\n{failed}\n{compact}\n'), result)
+        self.assertEqual(self.cmd(*args, failed, a + '_missing', status=1), '')
         for extra in ((a, c + '_missing'), (a, c, '-c60'), (a, other, '-n1')):
             self.assertEqual(self.cmd(*args, *extra, status=1), '')
 
