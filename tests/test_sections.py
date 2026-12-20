@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -56,6 +57,20 @@ class SectionTests(unittest.TestCase):
         self.invoke('113', 'file', '--save', 'file', status=2)
         self.assertEqual(Path('file').read_text(), '# One\n# One\n')
         self.invoke('113', 'file', ' ', status=2)
+
+    @unittest.skipUnless(shutil.which('git'), 'requires Git')
+    def test_staged_section_stays_distinct_from_working_copy(self):
+        subprocess.run(['git', 'init', '-q'], check=True)
+        subprocess.run(['git', 'add', 'guide.md'], check=True)
+        Path('guide.md').write_text('# Local\nWork in progress\n')
+        saved = Path('result.json')
+        saved.write_text('previous')
+        self.assertEqual(self.invoke('113', '-G', ':absent.md', '--save', str(saved), status=2), '')
+        self.assertEqual(saved.read_text(), 'previous')
+        data = json.loads(self.invoke('613', '-G', ':guide.md', 'Local'))
+        self.assertEqual(data['file'], ':guide.md')
+        self.assertEqual(data['sections'][0]['source'], '\n'.join(self.source.splitlines()[4:10]))
+        self.assertEqual(self.invoke('113', '-Gt', 'guide.md'), 'Local\n')
 
     @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
     def test_native_scoped_markdown_with_fences_and_unicode(self):

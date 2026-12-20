@@ -299,8 +299,10 @@ def add_file_shortcuts(commands):
         p.add_argument('-n', '--limit', type=positive_int, default=20, help='maximum hits (default 20)')
         p.set_defaults(ignore_case=False, pattern=pattern, skip=None, count=False, locations=False)
     from cops_sections import section
+    from cops_symbol import git_option
     p = read_parser(sub, 'section', 'Markdown outline and named sections with nested headings', section)
     p.add_argument('file', metavar='FILE')
+    git_option(p)
     view = p.add_mutually_exclusive_group()
     view.add_argument('-l', '--locations', action='store_true', help='list matching headings and ranges only')
     view.add_argument('-t', '--tree', action='store_true', help='indent Markdown headings by level and omit ranges')
