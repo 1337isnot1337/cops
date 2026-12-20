@@ -278,11 +278,14 @@ static long verify_ctest_count(const char *program, struct verify_check *s) {
 
 static bool verify_empty_gtest(const struct verify_check *s) {
     static const char hint[] = "0 tests from 0 test suites ran.";
-    if (!memmem(s->tail, s->kept, hint, sizeof(hint) - 1) || memchr(s->tail, 0, s->kept)) return false;
+    if (s->clipped || memchr(s->tail, 0, s->kept) ||
+        !memmem(s->tail, s->kept, hint, sizeof(hint) - 1)) return false;
     char text[sizeof(s->tail)];
     memcpy(text, s->tail, s->kept);
     text[s->kept] = 0;
     verify_uncolor(text);
+    const char *passed = strstr(text, "[  PASSED  ]");
+    if (!passed || strstr(passed + 1, "[  PASSED  ]")) return false;
     regex_t summary;
     if (regcomp(&summary, EMPTY_GTEST, REG_EXTENDED | REG_NOSUB)) return false;
     bool empty = !regexec(&summary, text, 0, NULL, 0);

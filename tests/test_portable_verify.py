@@ -89,6 +89,10 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(check('PYTHONPATH=.', *run, report, '0'), [b'ok (175 passed, 41 warnings)'])
             self.assertEqual(check(*run, '...\n4 passed, 1 skipped in 1.23s', '0'), [b'ok (4 passed, 1 skipped)'])
             self.assertEqual(check(*run, '15 deselected, 1 xfailed', '0'), [b'ok (15 deselected, 1 xfailed)'])
+            counts = '1 passed, 3 deselected, 2 subtests passed'
+            for data in (counts, '==== ' + counts + ' in 0.02s ===='):
+                self.assertEqual(check(*run, data, '0'), [f'ok ({counts})'.encode()])
+            self.assertEqual(check(*run, '2 subtests passed', '0'), [b'ok'])
             for counts in ('4 deselected, 1 xpassed, 1 warning', '3 deselected, 1 xfailed, 1 xpassed, 1 warning'):
                 self.assertEqual(check(*run, counts + ' in 0.01s', '0'), [f'ok ({counts})'.encode()])
             for fragment in ('15 deselected', '15 deselected, 1 warning', '15 deselected, 1 xfailed, 2 passed'):
@@ -197,7 +201,10 @@ class VerifyTests(unittest.TestCase):
         empty = ran + b' (0 ms total)\n' + passed
         warning = b'WARNING: filter "Typo.*" did not match any test; no tests were run\n'
         skipped = b'[==========] 1 test from 1 test suite ran.\n' + passed
+        success = b'[==========] 1 test from 1 test suite ran.\n[  PASSED  ] 1 test.\n'
         for data, expected in (
+                (success + empty, False), (empty + success, False), (empty + empty, False),
+                (b'x' * 4096 + b'\n' + empty, False),
                 (empty, True), (ran + b'\n' + passed + b'\n  YOU HAVE 1 DISABLED TEST\n\n', True),
                 (b'\x1b[0;32m' + empty.replace(b'\n', b'\r\n') + b'\x1b[m' + warning, True),
                 (skipped, False), (passed, False), (empty + b'later build succeeded\n', False)):
@@ -210,6 +217,8 @@ class VerifyTests(unittest.TestCase):
         self.assertTrue(row['no_tests'])
         self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), empty)
         self.assertNotIn('no_tests', json.loads(self.invoke('553', '-n0', *command).stdout))
+        mixed = (sys.executable, '-c', f'import os; os.write(1, {success + empty!r})')
+        self.assertNotIn('no_tests', json.loads(self.invoke('553', *mixed).stdout))
 
     def test_failure_retains_full_merged_bytes_and_only_runs_once(self):
         script = ("import os; open('ran','x').close(); os.write(1, b'a\\n'*50000); "

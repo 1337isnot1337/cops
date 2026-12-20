@@ -34,7 +34,7 @@ EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-
                '|(\r?\n){2}  YOU HAVE [1-9][0-9]* DISABLED TESTS?)?[\r\n]*$')
 # A filtered run can start with deselections when only XFAIL or XPASS follows.
 PYTEST_COUNTS = (r'([1-9][0-9]* ((passed|skipped|xfailed|xpassed)'
-                 r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*'
+                 r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?|subtests passed))*'
                  r'|deselected, [1-9][0-9]* (xfailed(, [1-9][0-9]* xpassed)?|xpassed)'
                  r'(, [1-9][0-9]* warnings?)?))')
 PYTEST_TIME = r'( in [0-9]+[.][0-9]+s( \(([0-9]+ days?, )?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]\))?)'
@@ -179,11 +179,13 @@ def ctest_count(program, tail, size):
             return total
 
 
-def empty_gtest(tail):
-    if b'0 tests from 0 test suites ran.' not in tail or b'\0' in tail:
+def empty_gtest(tail, size):
+    if size != len(tail) or b'0 tests from 0 test suites ran.' not in tail or b'\0' in tail:
         return False
     import re
-    return re.search(EMPTY_GTEST.encode(), re.sub(COLOR_ESCAPE.encode(), b'', tail)) is not None
+    tail = re.sub(COLOR_ESCAPE.encode(), b'', tail)
+    # A build can run several binaries and only the last filter can be empty.
+    return tail.count(b'[  PASSED  ]') == 1 and re.search(EMPTY_GTEST.encode(), tail) is not None
 
 
 def _test_command(command):
@@ -296,7 +298,7 @@ def verify(args):
         elif count:
             result['ctest_summary'] = f'{count} passed'
             text[0] = f'ok ({count} passed)'
-        elif count == 0 or empty_gtest(tail):
+        elif count == 0 or empty_gtest(tail, size):
             result['no_tests'] = True
             text[0] = 'ok (0 tests)'
     if diagnostic:
