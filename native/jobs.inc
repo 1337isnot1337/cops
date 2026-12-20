@@ -123,7 +123,8 @@ static bool job_summary(struct job_snapshot *sample, json_t *doc) {
 }
 
 static bool job_observe(const struct output *input, struct job_snapshot *sample) {
-    if (!job_source(&sample->file, input)) return false;
+    /* Job ages require the source mtime, which an inflated buffer cannot supply. */
+    if (!job_source(&sample->file, input) || gzip_path(sample->file.bytes)) return false;
     struct timespec modified;
     DOCUMENT_INPUT(source, sample->file.bytes);
     json_t *doc = read_document(source, &modified);
