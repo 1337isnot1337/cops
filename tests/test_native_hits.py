@@ -34,6 +34,9 @@ class NativeHitsTests(unittest.TestCase):
         self.compare('54', '-n0', 'red,blue', 'a', 'b', 'a')
         self.compare('54', 'red,blue', './a', 'a', '././a', 'b')
         self.compare('54', 'red,blue', 'a', str(self.root / 'a'), fallback=True)
+        self.compare('554', '-b', 'red,red,green,absent', 'a', 'b')
+        self.compare('554', '-tLn3', 'red,green,blue', 'a', 'b')
+        self.compare('54', '-ln0', 'red', 'a', '--json')
         self.compare('hits', '--tail', 'blue,red,green', 'b', 'a')
         self.compare('54', '-tln2', 'red,green', 'a', 'b')
         self.compare('54', '-btLn3', 'red,green,blue', 'a', 'b')
@@ -97,7 +100,7 @@ class NativeHitsTests(unittest.TestCase):
     def test_dense_blocks_skip_duplicate_terms_and_retain_tail_in_order(self):
         (self.root / 'dense').write_bytes(
             b'red red\n' * 8192 + b'blue red\r\n' * 8191 + b'red\n' * 8190 + b'green red')
-        for flags in ('-n0', '-n4', '-tln3', '-tn4'):
+        for flags in ('-n0', '-n4', '-tln3', '-tn4', '-tLn64', '-ln20'):
             self.compare('54', flags, 'red,blue,red red,green', 'a', 'dense', 'b')
         if b'53' in subprocess.check_output([BINARY, '--native-ids']).split():  # zlib
             (self.root / 'dense.GZ').write_bytes(gzip.compress((self.root / 'dense').read_bytes()))
@@ -108,7 +111,7 @@ class NativeHitsTests(unittest.TestCase):
         (self.root / 'raw').write_bytes(b'red\xff\nred\x00blue')
         (self.root / 'long').write_bytes(b'x' * 80000 + b'red\n')
         (self.root / 'fold').write_text('Straße\n', encoding='utf-8')
-        for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'STRASSE', 'fold'), ('red', 'a', '--json'),
+        for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'STRASSE', 'fold'),
                      ('red', 'a', 'raw'), ('red', 'a', 'long'), ('red', 'a', 'missing'),
                      ('red,,blue', 'a'), ('red', 'a', '-t', 'b'), ('-C0', 'red', 'a')]:
             self.compare('54', *args, fallback=True)

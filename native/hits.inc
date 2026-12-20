@@ -12,7 +12,7 @@ static int hit_order(const void *ap, const void *bp) {
     return (a->number > b->number) - (a->number < b->number);
 }
 
-enum { HIT_SAMPLES = 4, MAX_TERMS = 16, HIT_SPAN = 1024 };
+enum { HIT_SAMPLES = 4, HIT_LOCATIONS = 64, MAX_TERMS = 16, HIT_SPAN = 1024 };
 
 struct hit_span {
     size_t start, end;
@@ -138,7 +138,7 @@ static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
            Only locate and copy the samples that survive this block. */
         for (size_t j = 0; j < count; ++j) {
             struct hit_term *t = &terms[j];
-            const char *found[HIT_SAMPLES], *p = block;
+            const char *found[HIT_LOCATIONS], *p = block;
             size_t kept = 0, limit = (size_t)o->limit;
             while ((p = o->ignore_case ? strcasestr(p, t->name) : strstr(p, t->name))) {
                 ++t->count;
@@ -150,16 +150,24 @@ static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
                 if (!p) break;
                 ++p;
             }
+            /* The retained hits are in input order even if the ring
+             * wrapped. Count each newline at most once per term. */
+            const char *cursor = block;
+            long line = number + 1;
             for (size_t k = kept > limit ? kept - limit : 0; k < kept; ++k) {
                 const char *hit = found[k % limit];
-                const char *lf = memrchr(block, '\n', (size_t)(hit - block));
-                const char *start = lf ? lf + 1 : block;
-                const char *end = strchr(hit, '\n');
-                if (!end) end = block + size;
-                if (end > start && end[-1] == '\r') --end;
-                long line = number + block_newlines(block, (size_t)(start - block)) + 1;
+                line += block_newlines(cursor, (size_t)(hit - cursor));
+                cursor = hit;
+                const char *start = hit, *end = hit;
+                if (!o->locations) {
+                    const char *lf = memrchr(block, '\n', (size_t)(hit - block));
+                    start = lf ? lf + 1 : block;
+                    end = strchr(hit, '\n');
+                    if (!end) end = block + size;
+                    if (end > start && end[-1] == '\r') --end;
+                }
                 if (!recent_add(&t->page, o->paths[file], line, true, start,
-                                o->locations ? 0 : (size_t)(end - start), file, 0)) return false;
+                                (size_t)(end - start), file, 0)) return false;
             }
         }
         if (o->limit) number += block_newlines(block, size);
@@ -183,9 +191,11 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         const char *p = arg + 1 + strspn(arg + 1, "itlLb");
         if (*p != 'n' && *p != 'W' && (*p || p == arg + 1)) return DEFER;
     }
-    if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count || o.limit > HIT_SAMPLES ||
+    if (!search_options(argc, argv, &o, true, &bare) || !o.paths_count ||
+        o.limit > (o.locations ? HIT_LOCATIONS : HIT_SAMPLES) ||
         (o.ignore_case ? !ascii(o.pattern) : !valid_utf8(o.pattern)) ||
         strpbrk(o.pattern, "\r\n") || strlen(o.pattern) > TEXT_LIMIT) return DEFER;
+    if (json) bare = false;  /* JSON always has one count per distinct key. */
     char words[TEXT_LIMIT + 1], *next = strcpy(words, o.pattern);
     struct hit_term terms[MAX_TERMS] = {0}, *order[MAX_TERMS];
     size_t count = 0, labels = 0;
@@ -224,17 +234,19 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         fclose(stream);
         if (!ok) goto done;
     }
-    struct recent_row *rows[MAX_TERMS * HIT_SAMPLES];
+    struct recent_row *rows[MAX_TERMS * HIT_LOCATIONS];
     size_t n = 0;
     status = 1;
     out->capacity = 8192;
+    out->json = json;
+    if (json) append(out, "{\"counts\":{");
     for (size_t i = 0; i < labels; ++i) {
         struct hit_term *t = order[i];
-        if (i) append(out, " ");
+        if (i) append(out, json ? "," : " ");
         if (!bare) {
-            if (strpbrk(t->name, " =\"") || !py_printable(t->name)) write_json_string(out, t->name);
+            if (json || strpbrk(t->name, " =\"") || !py_printable(t->name)) write_json_string(out, t->name);
             else append(out, "%s", t->name);
-            append(out, "=");
+            append(out, json ? ":" : "=");
         }
         append(out, "%ld", t->count);
         if (t->count) status = 0;
@@ -243,7 +255,8 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         for (size_t j = 0; j < terms[i].page.count; ++j) rows[n++] = &terms[i].page.rows[j];
     qsort(rows, n, sizeof(*rows), hit_order);
     struct text_window locations = {0};
-    if (o.locations && n) append(out, "\n");
+    if (json) append(out, o.locations ? "},\"locations\":[" : "},\"matches\":[");
+    else if (o.locations && n) append(out, "\n");
     for (size_t i = 0; i < n; ++i) {
         struct recent_row *r = rows[i];
         bool first = !i || r->offset != rows[i - 1]->offset;
@@ -253,13 +266,16 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
                 status = DEFER;
                 goto done;
             }
+        } else if (json) {
+            text_emit_match(out, r->data, r->number, r->data + strlen(r->data) + 1, !i, 0);
         } else {
             if (first && o.paths_count > 1) append(out, "\n%s", r->data);
             append(out, "\n%ld:%s", r->number, r->data + strlen(r->data) + 1);
         }
     }
     if (o.ranges) text_flush(&locations, out);
-    append(out, "\n");
+    if (json && o.locations && n) append(out, "]}");
+    append(out, json ? "]}\n" : "\n");
 done:
     for (size_t i = 0; i < count; ++i) recent_free(&terms[i].page);
     return status;
