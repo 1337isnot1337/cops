@@ -69,28 +69,44 @@ def git_stream(cmd, *, writable=False):
     """Enforce the Git deadline while exchanging records through pipes."""
     import threading
     timeout = command_timeout(cmd, 30)
-    with stderr_file() as errors, subprocess.Popen(
-        cmd, stdin=subprocess.PIPE if writable else subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
-    ) as proc:
+    with stderr_file() as errors:
+        proc = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE if writable else subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}, start_new_session=os.name == 'posix',
+        )
         expired = False
 
-        def stop():
+        def stop(timed_out):
             nonlocal expired
-            if proc.poll() is None:
-                expired = True
+            # A helper can hold stdout open after Git exits. Leave the leader
+            # unreaped until its private process group has been signalled.
+            if proc.returncode is not None:
+                return
+            expired = timed_out
+            if os.name == 'posix':
+                import signal
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
                 proc.kill()
 
-        timer = threading.Timer(timeout, stop)
+        timer = threading.Timer(timeout, stop, args=(True,))
         timer.start()
         try:
-            yield proc, errors
+            # Close both pipes before waiting so a Git launcher can reap its
+            # child even when a missing object aborts the request.
+            with proc:
+                yield proc, errors
         finally:
             timer.cancel()
-            if proc.poll() is None:
-                proc.kill()
+            timer.join()
             if expired:
                 raise subprocess.TimeoutExpired(cmd, timeout)
+            if proc.returncode is None:  # interrupted during cleanup
+                stop(False)
+                proc.wait()
 
 
 def run(argv, *, check=True, timeout=30, cwd=None, input_bytes=None, binary=False):
