@@ -302,6 +302,20 @@ We indexed the `src` and `tests` trees in the three checkouts from the prefix re
 
 For every match in the last column, the file, line range and body agreed with Python's AST, including decorators. Three more Click names had multiple declarations. COPS reported every range and sent no source to standard output for those queries. This checks retrieval for shared method names. It does not measure how well an agent edits the code.
 
+## Reading a unittest method
+
+`52 -xr test_efficiency.EfficiencyTests.test_short_root_help_preserves_discovery` reads the method named in a filtered `23 -k` failure. We tried [130 dotted names](results/unittest-context.jsonl) in the [v0.16.3 checkout](https://github.com/1337isnot1337/cops/tree/236fc13c87cf09b1db5f6944e85545e2948604a0). The old command exited successfully on all 130 calls but returned no complete methods. The new command found all 130 and used **51.8% fewer o200k_base tokens** across those calls.
+
+| Lookup | Complete methods | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| Dotted name, v0.16.3 | 0/130 | 79,982 | 79,561 |
+| Dotted name, current | 130/130 | 38,528 | 37,692 |
+| Explicit `tests/file.py::Class::method` | 130/130 | 39,004 | 38,172 |
+
+The two working forms returned identical text. Using the dotted name saved 476 o200k_base tokens in the commands. Compared with v0.16.3, 123 of the 130 dotted lookups cost fewer tokens. These counts include the shell command and the reply, with no retries or model calls.
+
+To repeat, start in a clean checkout at the revision above. In each file directly under `tests` matching `test_*.py`, take the first `test_*` method in a top-level class that directly inherits from `unittest.TestCase`. Use source order and include async methods. Pass `module.Class.method` to `52 -xr` with each version, then try the explicit path with the new version. Compare the body against the indexed lines from the first decorator or method declaration through Python’s AST end line. The [per-file results](results/unittest-context.jsonl) list o200k_base first and cl100k_base second.
+
 ## Reading a pytest node
 
 In [python-dotenv](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/tests/test_cli.py#L60-L65), `52 -xr tests/test_cli.py::test_get_existing_value` used to return the path. It now returns the six lines of the indexed test. It reads decorators too. Parameter IDs identify cases of the same function, so each case gets the same source.
