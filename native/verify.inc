@@ -230,18 +230,50 @@ static const char *verify_count(int argc, char **argv, int *index, char flag, co
     return arg[3] && arg[3] != '=' ? arg + 3 : numeric_option(argc, argv, index, 0, joined);
 }
 
-/* CTest can return success for a filter that matched nothing. */
-static bool verify_empty_ctest(const char *program, const struct verify_check *s) {
+/* Return -1 for an ambiguous run, 0 for a filter matching nothing. */
+static long verify_ctest_count(const char *program, struct verify_check *s) {
     const char *slash = strrchr(program, '/');
     const char *name = slash ? slash + 1 : program;
-    if (strcmp(name, "ctest") && strcmp(name, "ctest.exe")) return false;
-    size_t n = s->kept;
+    if (strcmp(name, "ctest") && strcmp(name, "ctest.exe")) return -1;
+    if (s->clipped || memchr(s->tail, 0, s->kept)) return -1;
+    s->tail[s->kept] = 0;
+    verify_uncolor(s->tail);
+    size_t n = strlen(s->tail);
     while (n && (s->tail[n - 1] == '\n' || s->tail[n - 1] == '\r')) --n;
     const char *lf = memrchr(s->tail, '\n', n);
     const char *line = lf ? lf + 1 : s->tail;
-    n -= (size_t)(line - s->tail);
-    return (n == sizeof("No tests were found!!!") - 1 && !memcmp(line, "No tests were found!!!", n)) ||
-           (n == sizeof("Total Tests: 0") - 1 && !memcmp(line, "Total Tests: 0", n));
+    size_t prefix = (size_t)(line - s->tail);
+    if (memmem(s->tail, prefix, "No tests were found!!!", sizeof("No tests were found!!!") - 1) ||
+        memmem(s->tail, prefix, "Total Tests: 0", sizeof("Total Tests: 0") - 1)) return -1;
+    n -= prefix;
+    bool empty = (n == sizeof("No tests were found!!!") - 1 && !memcmp(line, "No tests were found!!!", n)) ||
+                 (n == sizeof("Total Tests: 0") - 1 && !memcmp(line, "Total Tests: 0", n));
+    const char *marker = strstr(s->tail, "% tests passed");
+    if (marker && (empty || strstr(marker + 1, "% tests passed"))) return -1;
+    regex_t re;
+    regmatch_t m[5];
+    long total = 0;
+    if (!empty) {
+        if (regcomp(&re, CTEST_SUMMARY, REG_EXTENDED)) return -1;
+        int rc = regexec(&re, s->tail, COUNT(m), m, 0);
+        regfree(&re);
+        if (rc) return -1;
+        total = strtol(s->tail + m[4].rm_so, NULL, 10);
+    }
+    /* CTest can report 100% even with skipped tests. Require all the passing rows. */
+    if (regcomp(&re, CTEST_RESULT, REG_EXTENDED | REG_NEWLINE)) return -1;
+    long seen = 0;
+    const char *p = s->tail;
+    while (!regexec(&re, p, COUNT(m), m, 0)) {
+        if (m[3].rm_so < 0 || strtol(p + m[1].rm_so, NULL, 10) != ++seen ||
+            strtol(p + m[2].rm_so, NULL, 10) != total) {
+            seen = -1;
+            break;
+        }
+        p += m[0].rm_eo;
+    }
+    regfree(&re);
+    return seen == total ? total : -1;
 }
 
 static bool verify_empty_gtest(const struct verify_check *s) {
@@ -371,9 +403,11 @@ static int verify_run(int id, int argc, char **argv, bool json, struct output *o
     } else if (ok) {
         char **test = !status && tail < 0 && !edges ? verify_test_command(argv + assignments) : NULL;
         const char *counts = test ? verify_pytest_summary(test, &s) : NULL;
+        long ctest = test ? verify_ctest_count(*test, &s) : -1;
         if (status) append(out, "exit %d\n", status);
         else if (counts) append(out, "ok (%s)\n", counts);
-        else if (test && (verify_empty_ctest(*test, &s) || verify_empty_gtest(&s)))
+        else if (ctest > 0) append(out, "ok (%ld passed)\n", ctest);
+        else if (test && (ctest == 0 || verify_empty_gtest(&s)))
             append(out, "ok (0 tests)\n");
         else append(out, "ok\n");
         if (tail < 0) tail = status ? 8 : 0;

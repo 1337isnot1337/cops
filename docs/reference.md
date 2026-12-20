@@ -527,9 +527,13 @@ Use `53 PYTHONPATH=src python -m pytest -q` to set a variable for the check. Lea
 
 Success normally prints `ok`. On failure you get the exit status, the last eight lines within a 4,096-byte tail and a private `.log.gz` file containing the exact merged bytes if the command printed anything. The check’s exit status is preserved. POSIX signal deaths return 128 plus the signal number.
 
-CTest and GoogleTest can exit successfully when a filter matches nothing. The default summary says `ok (0 tests)` and `553` includes `"no_tests": true` when the final 4,096 bytes show an empty run.
+To stop at the first failed step, use `53 cmake --build build && 53 ctest --test-dir build --output-on-failure --no-tests=error && git diff --check`.
 
-- For `53 ctest` and `53 env LANG=C ctest`, the runner checks for `No tests were found!!!` or `Total Tests: 0` at the end. To make an empty selection fail, run `53 ctest --no-tests=error -R PATTERN`.
+A short CTest run can return `ok (3 passed)`. This counts CTest entries, including fixture setup and cleanup. One entry can run a whole GoogleTest suite. `553` puts the count in `ctest_summary`. The report must fit in 4,096 bytes and every entry must have a passing result that agrees with the final count. Skips, disabled tests and unrecognized reports keep the usual `ok`. Use `-n0` to hide the count.
+
+CTest and GoogleTest can exit successfully when a filter matches nothing. When cops detects an empty run, the default summary says `ok (0 tests)` and `553` includes `"no_tests": true`.
+
+- For `53 ctest` and `53 env LANG=C ctest`, a single report of at most 4,096 bytes must end with `No tests were found!!!` or `Total Tests: 0`. To make an empty selection fail, run `53 ctest --no-tests=error -R PATTERN`.
 - For a GoogleTest binary, the final summary must say that zero tests ran and zero passed. A skipped test also gives zero passes. On failure, `53` can show a location such as `fixture.cc:5: Failure` above the tail.
 
 If the first recognized error fell outside that tail, `53` shows it above the tail. It looks for a file and line number such as `demo.c:1:30: error:` or `app.ts(12,5): error TS2304:` in the first 4,096 bytes of each line. It also recognizes [pytest exception locations and common Go compiler errors](../benchmarks/command-previews.md#failures-outside-the-tail). For Rust, an `error` heading must be immediately followed by a `--> FILE.rs:LINE:COLUMN` location. The extra line drops terminal colors and clips at 240 characters. For other failures, search the archive with `19 -C0 -n1 LOG.gz TEXT`.

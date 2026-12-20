@@ -20,14 +20,24 @@ SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$'
                 r'|^CMake Error at .+:[0-9]+ \([A-Za-z0-9_]+\):$')
 COLOR_ESCAPE = r'\x1b\[[0-9;]*[mK]'
+# Match all numbered results. Only a passing row fills the third group.
+CTEST_RESULT = ('^ *([0-9]+)/([0-9]+) Test +#[0-9]+: '
+                '([^\r\n]+ +Passed +[0-9]+[.][0-9]+ sec\r?$)?')
+CTEST_SUMMARY = (' +Passed +[0-9]+[.][0-9]+ sec\r?\n\r?\n'
+                 '(The following tests passed:\r?\n([ \t][^\r\n]+\r?\n)+\r?\n)?'
+                 '100% tests passed(, 0 tests failed)? out of ([1-9][0-9]{0,3})\r?\n\r?\n'
+                 r'Total Test time \(real\) = +[0-9]+[.][0-9]+ sec' '\r?\n$')
 # Skipped tests can also give "0 tests" on the PASSED line. Require both counts.
 EMPTY_GTEST = ('(^|\n)' r'\[==========\] 0 tests from 0 test suites ran\.( \([0-9]+ ms total\))?'
                '\r?\n' r'\[  PASSED  \] 0 tests\.'
                '(\r?\nWARNING: filter "[^\r\n]*" did not match any test; no tests were run'
                '|(\r?\n){2}  YOU HAVE [1-9][0-9]* DISABLED TESTS?)?[\r\n]*$')
 # The compact reporter can put one example or up to two warning groups before its log path.
-PYTEST_SUMMARY = ('(^|\n)' r'([1-9][0-9]* (passed|skipped|xfailed|xpassed)'
-                  r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*)'
+# A filtered run can start with deselections when only XFAIL or XPASS follows.
+PYTEST_SUMMARY = ('(^|\n)' r'([1-9][0-9]* ((passed|skipped|xfailed|xpassed)'
+                  r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?))*'
+                  r'|deselected, [1-9][0-9]* (xfailed(, [1-9][0-9]* xpassed)?|xpassed)'
+                  r'(, [1-9][0-9]* warnings?)?))'
                   r'( in [0-9]+[.][0-9]+s( \(([0-9]+ days?, )?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]\))?)?'
                   '((\r?\neg [^\r\n]+|(\r?\nwarn [^\r\n]+){1,2})?'
                   '\r?\nlog [^\r\n]*cops-pytest-[a-zA-Z0-9_]+)?\r?\n$')
@@ -145,10 +155,29 @@ def hidden_diagnostic(found, preview):
     return clip_line(line, 240)
 
 
-def empty_tests(program, tail):
-    if (os.path.normcase(os.path.basename(program)) in ('ctest', 'ctest.exe')
-            and tail.rstrip(b'\r\n').rpartition(b'\n')[2] in (b'No tests were found!!!', b'Total Tests: 0')):
-        return True
+def ctest_count(program, tail, size):
+    if os.path.normcase(os.path.basename(program)) not in ('ctest', 'ctest.exe'):
+        return None
+    if size != len(tail) or b'\0' in tail:
+        return None
+    import re
+    tail = re.sub(COLOR_ESCAPE.encode(), b'', tail)
+    empty = (b'No tests were found!!!', b'Total Tests: 0')
+    prefix, _, last = tail.rstrip(b'\r\n').rpartition(b'\n')
+    if any(marker in prefix for marker in empty):
+        return None
+    rows = re.findall(CTEST_RESULT.encode(), tail, re.MULTILINE)
+    if last in empty:
+        return None if rows or b'% tests passed' in tail else 0
+    match = re.search(CTEST_SUMMARY.encode(), tail)
+    if match and match.end() == len(tail) and tail.count(b'% tests passed') == 1:
+        total = int(match[4])
+        if len(rows) == total and all(passed and int(n) == i and int(t) == total
+                                      for i, (n, t, passed) in enumerate(rows, 1)):
+            return total
+
+
+def empty_gtest(tail):
     if b'0 tests from 0 test suites ran.' not in tail or b'\0' in tail:
         return False
     import re
@@ -255,10 +284,14 @@ def verify(args):
     if not code and args.tail is None and not args.edges:
         command = _test_command(command)
         summary = pytest_summary(command, tail, size)
+        count = ctest_count(command[0], tail, size)
         if summary:
             result['pytest_summary'] = summary
             text[0] = f'ok ({summary})'
-        elif empty_tests(command[0], tail):
+        elif count:
+            result['ctest_summary'] = f'{count} passed'
+            text[0] = f'ok ({count} passed)'
+        elif count == 0 or empty_gtest(tail):
             result['no_tests'] = True
             text[0] = 'ok (0 tests)'
     if diagnostic:

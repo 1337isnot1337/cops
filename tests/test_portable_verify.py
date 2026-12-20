@@ -21,8 +21,9 @@ class VerifyTests(unittest.TestCase):
 
     def invoke(self, *args, status=0, native=False):
         cli = [ROOT / 'build/cops'] if native else [sys.executable, '-BS', ROOT / 'cops.py']
-        child = subprocess.run([*cli, *args], cwd=self.root,
-                               env=dict(os.environ, XDG_STATE_HOME=str(self.root)),
+        env = dict(os.environ, XDG_STATE_HOME=str(self.root))
+        env.pop('CTEST_NO_TESTS_ACTION', None)
+        child = subprocess.run([*cli, *args], cwd=self.root, env=env,
                                input=b'no input for the child\n', capture_output=True, timeout=20)
         self.assertEqual(child.returncode, status, child.stderr)
         return child
@@ -64,6 +65,11 @@ class VerifyTests(unittest.TestCase):
                 return self.invoke('53', *args, native=native, status=status).stdout.splitlines()
             self.assertEqual(check('PYTHONPATH=.', *run, report, '0'), [b'ok (175 passed, 41 warnings)'])
             self.assertEqual(check(*run, '...\n4 passed, 1 skipped in 1.23s', '0'), [b'ok (4 passed, 1 skipped)'])
+            self.assertEqual(check(*run, '15 deselected, 1 xfailed', '0'), [b'ok (15 deselected, 1 xfailed)'])
+            for counts in ('4 deselected, 1 xpassed, 1 warning', '3 deselected, 1 xfailed, 1 xpassed, 1 warning'):
+                self.assertEqual(check(*run, counts + ' in 0.01s', '0'), [f'ok ({counts})'.encode()])
+            for fragment in ('15 deselected', '15 deselected, 1 warning', '15 deselected, 1 xfailed, 2 passed'):
+                self.assertEqual(check(*run, fragment, '0'), [b'ok'])
             long_run = '26921 passed, 6 warnings in 65.42s (0:01:05)'
             self.assertEqual(check(*run, long_run, '0'), [b'ok (26921 passed, 6 warnings)'])
             self.assertEqual(check(*run, long_run + ' extra', '0'), [b'ok'])
@@ -93,9 +99,10 @@ class VerifyTests(unittest.TestCase):
                     self.assertEqual(self.invoke('53', *wrapped, native=native).stdout, b'ok (0 tests)\n')
                     self.assertTrue(json.loads(self.invoke('553', *wrapped, native=native).stdout)['no_tests'])
                     known = self.invoke('53', 'env', 'LANG=C', 'ctest', '-R', '^known$', native=native)
-                    self.assertEqual(known.stdout, b'ok\n')
+                    self.assertEqual(known.stdout, b'ok (1 passed)\n')
                 self.assertEqual(self.invoke('53', *missing, '-N', native=native).stdout, b'ok (0 tests)\n')
-                self.assertEqual(self.invoke('53', 'ctest', '-R', '^known$', native=native).stdout, b'ok\n')
+                known = self.invoke('53', 'ctest', '-R', '^known$', native=native)
+                self.assertEqual(known.stdout, b'ok (1 passed)\n')
                 self.assertEqual(self.invoke('53', '-n0', *missing, native=native).stdout, b'ok\n')
                 other = self.invoke('53', sys.executable, '-c', 'print("No tests were found!!!")', native=native)
                 self.assertEqual(other.stdout, b'ok\n')
@@ -103,6 +110,63 @@ class VerifyTests(unittest.TestCase):
         self.assertTrue(row['no_tests'])
         self.assertEqual(row['exit_code'], 0)
         self.assertIn(b'No tests were found!!!', gzip.decompress(Path(row['log']).read_bytes()))
+
+    @unittest.skipUnless(shutil.which('ctest'), 'requires CTest')
+    def test_ctest_counts_fixture_entries_but_not_skips_or_disabled_tests(self):
+        python = Path(sys.executable).as_posix()
+        (self.root / 'CTestTestfile.cmake').write_text(
+            f'add_test(setup "{python}" "-c" "pass")\n'
+            'set_tests_properties(setup PROPERTIES FIXTURES_SETUP db)\n'
+            f'add_test(use "{python}" "-c" "pass")\n'
+            'set_tests_properties(use PROPERTIES FIXTURES_REQUIRED db)\n'
+            f'add_test(skip "{python}" "-c" "raise SystemExit(77)")\n'
+            'set_tests_properties(skip PROPERTIES SKIP_RETURN_CODE 77)\n'
+            f'add_test(disabled "{python}" "-c" "pass")\n'
+            'set_tests_properties(disabled PROPERTIES DISABLED TRUE)\n')
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            for args in [(), ('-V',)]:
+                for include, expected in [('use', b'ok (2 passed)\n'), ('skip|use', b'ok\n'),
+                                          ('disabled|use', b'ok\n')]:
+                    with self.subTest(native=native, args=args, include=include):
+                        child = self.invoke('53', 'ctest', *args, '-R', include, native=native)
+                        self.assertEqual(child.stdout, expected)
+        row = json.loads(self.invoke('553', 'ctest', '-R', 'use').stdout)
+        self.assertEqual(row['ctest_summary'], '2 passed')
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX executable fixture')
+    def test_ctest_requires_matching_results_and_a_complete_footer(self):
+        program = self.root / 'ctest'
+        program.write_text('#!/bin/sh\nprintf %s "$1"\nexit "$2"\n')
+        program.chmod(0o700)
+        row = '1/1 Test #5: case ......................   Passed    0.01 sec\n\n'
+        footer = '100% tests passed, 0 tests failed out of 1\n\nTotal Test time (real) =   0.02 sec\n'
+        report = row + footer
+        for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
+            def check(data, *options, status=0):
+                return self.invoke('53', *options, program, data, str(status), native=native, status=status).stdout
+            self.assertEqual(check(report.replace('\n', '\r\n')), b'ok (1 passed)\n')
+            colored = row[:-1] + '\x1b[32m\n' + footer.replace('\n\n', '\n\x1b[0m\n')
+            self.assertEqual(check(colored), b'ok (1 passed)\n')
+            self.assertEqual(check(colored.replace('Passed', '***Skipped')), b'ok\n')
+            failed = (report.replace('Passed', '***Failed').replace('100%', '0%')
+                      .replace('0 tests failed', '1 tests failed'))
+            verbose = row + 'The following tests passed:\n\tcase\n\n' + footer
+            self.assertEqual(check(verbose), b'ok (1 passed)\n')
+            for data in (footer, report[:-1], report + 'more\n', report + report, report + '\n' + footer,
+                         report + 'No tests were found!!!\n', report + 'Total Tests: 0\n',
+                         'No tests were found!!!\n' + report, 'Total Tests: 0\n' + report,
+                         'Total Tests: 0\nNo tests were found!!!\n',
+                         row + 'Total Tests: 0\n', verbose.replace('\tcase', '\t100% tests passed'),
+                         report.replace('Passed', '***Skipped') + report, failed + report,
+                         row.replace('Passed', '***Not Run') + report, footer + report,
+                         'x' * 4100 + '\n' + report, row + '***Skipped\n\n' + footer,
+                         report.replace('1/1', '1/2'), report.replace('out of 1', 'out of 2'),
+                         report.replace('Passed', '***Skipped')):
+                self.assertEqual(check(data), b'ok\n', data)
+            self.assertEqual(check(report, '-n0'), b'ok\n')
+            self.assertEqual(check(report, '-n1'), b'ok\n...\n' + footer.splitlines()[-1].encode() + b'\n')
+            self.assertEqual(check(report, status=8).splitlines()[0], b'exit 8')
+            self.assertEqual(self.invoke('53', 'printf', '%s', report, native=native).stdout, b'ok\n')
 
     def test_quiet_googletest_requires_a_complete_zero_run_summary(self):
         ran = b'[==========] 0 tests from 0 test suites ran.'
