@@ -75,6 +75,8 @@ class NativeSymbols(unittest.TestCase):
         self.assertEqual(self.compare('28', '--tree', '-m', 'inner', 'first.py')[1], b'Client.fetch.inner\n')
         self.assertEqual(self.compare('28', '-tn3', '-m', 'CALL,fetch,inner', 'first.py')[1],
                          b'Client.fetch\n  inner\nClient.caller\n+ -s 3\n')
+        self.assertEqual(self.compare('528', '-mCALL,fetch', '--match=extra', '-xcaller', '--expand=extra', 'first.py'),
+                         self.command(('528', '-mCALL,fetch,extra', '-xcaller,extra', 'first.py'), reference=True))
 
     @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C and C++')
     def test_header_cache_does_not_reuse_c_ranges_for_identical_bytes(self):
