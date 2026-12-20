@@ -7,8 +7,6 @@ from os.path import commonprefix
 from posixpath import dirname
 
 from cops import emit, git_stream, output_flags, page_number, positive_int, run
-from cops_github import tsv_cell
-from cops_symbol import decorator_start
 
 
 def add_task_brief(sub):
@@ -79,7 +77,7 @@ def definition_spans(path, body, lines, terms, inferred, parse):
     import ast
     import re
     from cops import CopsError
-    from cops_symbol import definition_nodes, module_assignments
+    from cops_symbol import decorator_start, definition_nodes, module_assignments
     try:
         tree = parse(body)
         nodes = list(definition_nodes(tree))
@@ -211,6 +209,7 @@ def python_outline(body, limit, parse=parse_python):
     """Read declarations and short test fixtures without importing project code."""
     import ast
     from cops_source import python_symbols
+    from cops_symbol import decorator_start
 
     rows = []
     lines = body.replace('\r\n', '\n').replace('\r', '\n').split('\n')
@@ -453,7 +452,7 @@ def scope_imports(files, data, dependencies, inferred, parse):
     """Trade unused dependencies for definitions actually referenced from inferred excerpts."""
     import ast
     from cops import CopsError
-    from cops_symbol import definition_nodes
+    from cops_symbol import decorator_start, definition_nodes
     imports = {}
     keep = {path: names.copy() for path, names in inferred.items()}
     try:
@@ -644,6 +643,7 @@ def indexed_test_spans(data, body, lines, names):
             records = cops_index.read(slot, len(lines))
     if records is None:
         import ast
+        from cops_symbol import decorator_start
         records = [(key, decorator_start(node, lines, body), node.end_lineno, '')
                    for key, node in python_definitions(body)
                    if (slot or key in names) and not isinstance(node, ast.ClassDef)]
@@ -1184,6 +1184,7 @@ def brief_paths(args, paths, limited=False):
 
 
 def check_lines(rows):
+    from cops_github import tsv_cell
     for (bucket, state), group in groupby(rows, lambda r: (r['bucket'], r['state'])):
         yield '[' + tsv_cell(bucket) + '\t' + tsv_cell(state) + ']'
         for name, repeated in groupby(group, lambda r: r['name']):
@@ -1192,6 +1193,7 @@ def check_lines(rows):
 
 
 def step_lines(steps):
+    from cops_github import tsv_cell
     for (status, conclusion), members in groupby(steps, lambda s: (s['status'], s['conclusion'])):
         group = list(members)
         state = tsv_cell(status) + '\t' + tsv_cell(conclusion)
