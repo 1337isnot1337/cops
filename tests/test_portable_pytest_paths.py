@@ -101,14 +101,17 @@ class PortablePytestTests(unittest.TestCase):
         root = Path(temp)
         env = dict(os.environ, PYTHONPATH=str(SRC), PYTEST_PLUGINS='', COPS_PYTEST='1',
                    PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTEST_ADDOPTS='', TMPDIR=temp, TEMP=temp, TMP=temp)
-        paths = ['first dir/test_names.py', 'other/test_names.py']
+        # Relative to the working directory, the loaded file would have
+        # exactly the same path as the other file's root-relative node ID.
+        paths = ['tests/tests/first dir/test_names.py', 'tests/first dir/test_names.py']
         for path in paths:
-            (root / path).parent.mkdir()
+            (root / path).parent.mkdir(parents=True)
             (root / path).write_text('def test_ok(): pass\n')
         for cli in (['-m', 'pytest', '-p', 'cops_pytest_agent'], [str(SRC.parent / 'cops.py'), '526']):
             with self.subTest(cli=cli):
-                p = subprocess.run([sys.executable, *cli, '-q', '--import-mode=prepend', *paths],
-                                   cwd=root, env=env, text=True, capture_output=True, timeout=30)
+                p = subprocess.run([sys.executable, *cli, '-q', '--import-mode=prepend',
+                                    '--rootdir', root, *(root / path for path in paths)],
+                                   cwd=root / 'tests', env=env, text=True, capture_output=True, timeout=30)
                 self.assertEqual(p.returncode, 2, (p.stdout, p.stderr))
                 if cli[-1] == '526':
                     result = json.loads(p.stdout)
@@ -117,7 +120,7 @@ class PortablePytestTests(unittest.TestCase):
                     message = failure['message']
                 else:
                     message = p.stdout.splitlines()[0]
-                    self.assertEqual(message.count(paths[1]), 1)
+                    self.assertTrue(message.startswith(paths[1] + ' import file mismatch'), message)
                 self.assertIn('import file mismatch', message)
                 self.assertIn(os.path.normpath(paths[0]), message)
 

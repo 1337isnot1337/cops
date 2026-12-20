@@ -402,7 +402,7 @@ def pytest_sessionfinish(session):
     if trace.interruption or _custom_reporter(session.config):
         return
     status = int(session.exitstatus)
-    reports = Reports(group_diagnostics=True)
+    reports = Reports(group_diagnostics=True, root=session.config.rootpath)
     for kind in ('failed', 'error'):
         for entry in terminal.stats.get(kind, []):
             if getattr(entry, 'failed', False):
