@@ -44,9 +44,17 @@ def events(path):
 
 
 def valid_usage(usage):
-    return (isinstance(usage, dict)
-            and all(type(usage.get(k)) is int and 0 <= usage[k] < 2**63 for k in TOKENS)
-            and usage['cached_input_tokens'] <= usage['input_tokens'])
+    if not isinstance(usage, dict):
+        return False
+    for key in TOKENS + ('cache_write_input_tokens', 'total_tokens'):
+        if key not in TOKENS and key not in usage:
+            continue
+        n = usage.get(key)
+        if type(n) is not int or not 0 <= n < 2**63:
+            return False
+    total = usage['input_tokens'] + usage['output_tokens']
+    return (usage['cached_input_tokens'] + usage.get('cache_write_input_tokens', 0) <= usage['input_tokens']
+            and usage.get('total_tokens', total) == total)
 
 
 def completed(event):

@@ -738,6 +738,17 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(row['first_model_mismatch']['delta'],
                          dict(input_tokens=-2, cache_read_input_tokens=5, cache_creation_input_tokens=-3))
 
+    def test_empty_increment_never_borrows_cumulative_cost(self):
+        (self.path / 'before').write_bytes(events(claude_result('first', 20, .08)))
+        result = claude_result('second', 21, .04)
+        for recent in (None, {}, [], False):
+            with self.subTest(recent=recent):
+                data = events(dict(result, model_usage_since_last_result=recent))
+                row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
+                self.assertEqual((row['total_tokens'], row['incomplete']), (67, 0))
+                self.assertIsNone(row['reported_cost_usd'])
+                self.invoke('56', '-p', '--usd', 'before', '::', '-', data=data, error=True)
+
     def test_claude_cost_requires_matching_model_counts(self):
         result = claude_result('a', 21, .04)
         del result['num_turns']

@@ -123,6 +123,22 @@ class PairedUsageTests(unittest.TestCase):
                 self.assertIsNone(data['totals']['cops']['total_tokens'])
                 self.assertIsNone(data['comparison'])
 
+    def test_optional_totals_and_cache_writes_must_reconcile(self):
+        self.run_arm('t', 'shell', [turn(100)], ok=1)
+        valid = turn(40, 30, 2)
+        valid['usage'].update(cache_write_input_tokens=10, total_tokens=42)
+        self.run_arm('t', 'cops', [valid], ok=1)
+        self.assertIsNotNone(report(self.root)['comparison'])
+        for change in (dict(total_tokens=500), dict(total_tokens=42.0),
+                       dict(cache_write_input_tokens=11), dict(cache_write_input_tokens=-1)):
+            with self.subTest(change=change):
+                bad = dict(valid, usage=dict(valid['usage'], **change))
+                self.run_arm('t', 'cops', [valid, bad], ok=1)
+                result = report(self.root)
+                self.assertEqual(result['totals']['cops']['total_tokens'], 42)
+                self.assertEqual(result['totals']['cops']['usage_missing'], 1)
+                self.assertIsNone(result['comparison'])
+
     def test_damaged_or_incomplete_stream_preserves_only_verified_turns(self):
         self.run_arm('t', 'shell', [turn(40)], ok=1)
         for bad in (b'{"secret":', b'\xff', [], dict(type='turn.started'), dict(type='turn.failed'),

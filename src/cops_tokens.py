@@ -210,7 +210,7 @@ def claude_counters(models):
 def claude_cost(row, values):
     # On resume, modelUsage and total_cost_usd can include previous invocations.
     recent = row.get('model_usage_since_last_result')
-    models = recent or row.get('modelUsage')
+    models = recent if 'model_usage_since_last_result' in row else row.get('modelUsage')
     incoming, cached, outgoing, writes = values
     counts = claude_counters(models)
     if not counts:
