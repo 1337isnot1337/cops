@@ -299,6 +299,8 @@ def failure_lines(failures):
             indent = '  ' if index else ''
             where = '' if index else ' ' + location
             names = grouped_names(failure)
+            if failure.get('phase') in ('setup', 'teardown'):
+                prefix += failure['phase'] + ' '
             if (not index and failure.get('phase') == 'collect'
                     and (location == names or location.startswith(names + ':'))):
                 where = location[len(names):]

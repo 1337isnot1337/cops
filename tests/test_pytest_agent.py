@@ -102,6 +102,30 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertIn('recover-7-' + 'a' * 20000, log.read_text())
         self.assertIn('test_error[7]', log.read_text())
 
+    def test_fixture_errors_survive_a_full_page_of_failures(self):
+        self.test.write_text(
+            'import pytest\n'
+            '@pytest.mark.parametrize("n", range(6))\n'
+            'def test_bad(n): assert n < 0, f"bad {n}"\n'
+            '@pytest.fixture\n'
+            'def missing(): raise RuntimeError("missing data")\n'
+            '@pytest.fixture\n'
+            'def cleanup():\n'
+            '    yield\n'
+            '    raise RuntimeError("cleanup failed")\n'
+            'def test_open(missing): pass\n'
+            'def test_close(cleanup): pass\n'
+        )
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn('test_bad[0]', p.stdout)
+        self.assertIn('setup test_example.py::test_open', p.stdout)
+        self.assertIn('RuntimeError: missing data', p.stdout)
+        self.assertIn('teardown test_example.py::test_close', p.stdout)
+        self.assertIn('RuntimeError: cleanup failed', p.stdout)
+        self.assertIn('+3 more failed reports', p.stdout)
+        self.assertIn('test_bad[5]', Path(p.stdout.splitlines()[-1].removeprefix('log ')).read_text())
+
     def test_explicit_status_message_keeps_the_child_exception(self):
         trace = (b'Traceback (most recent call last):\n' +
                  b'  File "launch.py", line 1, in run\n    invoke()\n' * 8 +

@@ -1,5 +1,6 @@
 """Opt-in compact terminal output for ordinary, piped pytest runs."""
 from collections import Counter
+from itertools import zip_longest
 import os
 from pathlib import Path
 import re
@@ -418,8 +419,9 @@ def pytest_sessionfinish(session):
         return
     status = int(session.exitstatus)
     reports = Reports(group_diagnostics=True, root=session.config.rootpath)
-    for kind in ('failed', 'error'):
-        for entry in terminal.stats.get(kind, []):
+    # A long list of assertion failures can fill all five groups before the first fixture error.
+    for pair in zip_longest(terminal.stats.get('failed', ()), terminal.stats.get('error', ())):
+        for entry in pair:
             if getattr(entry, 'failed', False):
                 reports._record(entry)
     if status not in (0, 1, 2) or (status and not reports.failed_reports):
