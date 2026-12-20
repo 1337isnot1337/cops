@@ -50,6 +50,15 @@ With compact pytest and helper instructions, Claude Code used **15.6% fewer toke
 With compact pytest alone, total tokens fell **16.2%** and the estimated cost fell **4.1%**. One pair cost more.
 
 <details>
+<summary>80.7% fewer total tokens in 10 Claude Code patch pairs</summary>
+
+Claude Code used fewer tokens with cops in all 10 pairs. **7 of 10** cops submissions passed every check, compared with **4 of 10** shell submissions. Excluding cache reads, token use rose 4.4%. Claude Code’s cost estimate rose 9.6%.
+
+We ran the same five tasks as the Codex patch trial. [Results by project, failed checks and replay files](benchmarks/claude-patches/README.md)
+
+</details>
+
+<details>
 <summary>Eight Claude Code sessions on python-dotenv</summary>
 
 With compact pytest and helper instructions, Claude used **22.0% fewer tokens** than stock, or **3.2% fewer excluding cache reads**. Its cost estimate fell **6.8%**. None of the four sessions with shortcuts available used one.
