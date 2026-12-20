@@ -436,6 +436,27 @@ class BriefTests(unittest.TestCase):
                  self.cmd('git', 'rev-parse', ':' + path).strip(), 'tests/test_link.py')
         self.assertEqual(self.cmd(*args, 'tests/test_link.py::test_b', status=1), '')
 
+    def test_related_unittest_name_reads_only_one_indexed_method(self):
+        path = 'tests/test_foo.py'
+        src = ('class ParseTests:\n    def test_skip(self): pass\n'
+               '    @classmethod\n    def setUpClass(cls): pass\n'
+               '    def test_parse(self): assert parse()\n')
+        (self.root / path).write_text(src)
+        self.cmd('git', 'add', path)
+        (self.root / path).write_text('private local edit')
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        name = 'test_foo.ParseTests.test_parse'
+        selected = self.cmd(*args, name)
+        self.assertIn('ParseTests.test_parse L5-5', selected)
+        self.assertNotIn('test_skip', selected)
+        self.assertEqual(self.cmd(*args, '-', stdin=f'FAIL: test_parse ({name})\n'), selected)
+        setup = self.cmd(*args, 'ERROR: setUpClass (tests.test_foo.ParseTests)')
+        self.assertIn('@classmethod\n    def setUpClass', setup)
+        (self.root / 'test_foo.py').write_text(src)
+        self.cmd('git', 'add', 'test_foo.py')
+        self.assertEqual(self.cmd(*args, name, status=1), '')
+        self.assertEqual(self.cmd(*args, 'tests.' + name), selected)
+
     def test_quoted_message_prefers_the_indexed_line_to_a_matching_filename(self):
         args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
         task = 'Fix `read_regex: Pattern.py [a-z] not found`'

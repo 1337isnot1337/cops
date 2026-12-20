@@ -593,11 +593,8 @@ def guide_excerpt(path, body, limit, related, task):
 
 def pytest_context(task, chars):
     """A pytest node identifies one test, even when other files use the same names."""
-    import ast
     from pathlib import PurePosixPath
     import re
-    from cops_review import review_blobs
-    from cops_symbol import decorator_start
 
     task = task.strip()
     report = task.startswith(('FAILED ', 'ERROR '))
@@ -620,15 +617,52 @@ def pytest_context(task, chars):
         return None
     path = PurePosixPath(match[1].replace('\\', '/'))
     name = match[2][2:].replace('::', '.')
-    missing = [], [], False
     if '..' in path.parts:
-        return missing
-    path = str(path)
+        return [], [], False
+    return indexed_test([str(path)], name, chars)
+
+
+def unittest_context(task, chars):
+    """Accept unittest headings and the dotted test IDs printed by 23 -k."""
+    import re
+    task = task.strip()
+    header = re.fullmatch(r'(?:FAIL|ERROR): (\w+) \(([\w.]+)\)', task)
+    if header:
+        label, task = header.groups()
+        if label in ('setUpClass', 'tearDownClass'):
+            task += '.' + label
+        elif not task.endswith('.' + label):
+            return None
+    parts = task.split('.')
+    if len(parts) < 3 or not all(part.isidentifier() for part in parts):
+        return None
+    module, cls, method = parts[-3:]
+    if not (method.startswith('test') or method in ('runTest', 'setUpClass', 'tearDownClass')):
+        return None
+    if not header and not module.startswith('test') and not module.endswith('_test'):
+        return None
+    # Discovery with -s tests can omit the directory from the test ID.
+    path = '/'.join(parts[:-2]) + '.py'
+    paths = [path] if path.startswith('tests/') else [path, 'tests/' + path]
+    return indexed_test(paths, cls + '.' + method, chars)
+
+
+def indexed_test(paths, name, chars):
+    import ast
+    from cops_review import review_blobs
+    from cops_symbol import decorator_start
+
+    missing = [], [], False
     oid = None
-    for entry in index_entries([path]):
+    candidates = {path.encode(): path for path in paths}
+    for entry in index_entries(paths):
         meta, _, raw = entry.partition(b'\t')
-        if raw == path.encode() and meta.startswith(b'100') and meta.endswith(b' 0'):
-            oid = meta.split()[1].decode('ascii')
+        if raw not in candidates:
+            continue
+        if oid or not meta.startswith(b'100') or not meta.endswith(b' 0'):
+            return missing
+        path = candidates[raw]
+        oid = meta.split()[1].decode('ascii')
     if not oid or not (data := dict(review_blobs('.', [oid], 400000, require_all=True)).get(oid)):
         return missing
     try:
@@ -676,8 +710,10 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
     if related:
         from cops_relevance import AmbiguousSource, implementation, related_sources, task_phrase, task_symbol
     loose = related and left and not pinned
-    if loose and '.py::' in text and (case := pytest_context(text, left)) is not None:
-        return case
+    if loose:
+        case = pytest_context(text, left) if '.py::' in text else unittest_context(text, left)
+        if case is not None:
+            return case
     phrase = task_phrase(text) if loose else None
     # A filename inside a diagnostic is part of the message, not a path hint.
     hints = text.replace(f'`{phrase}`', ' ') if phrase else text
