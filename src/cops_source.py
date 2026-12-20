@@ -314,9 +314,10 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
         # Tree-sitter names come from source tokens joined by dots. After
         # confirming this grammar works, a missing name rules out the file.
         # Check the size and encoding first. Python still needs diagnostics.
-        if (match and batch and lang in batch.checked and '.' not in match
-                and text.isascii() and match not in text.lower()):
-            return (), ()
+        if batch and batch.literals and lang in batch.checked and text.isascii():
+            folded = text.lower()
+            if not any(term in folded for term in batch.literals):
+                return (), ()
     lines = text.split('\n')
     # Prototype rows must never enter the shared definition index.
     prototypes = prototypes and lang in ('c', 'header', 'cpp')
@@ -341,7 +342,7 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
     if previous is not None:
         cached = cops_index.symbols(previous, lines, wanted, match)
         if cached is not None:
-            if match and batch:
+            if batch and batch.literals:
                 batch.checked.add(lang)
             return lines, cached
     oversized = False
@@ -367,7 +368,7 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
         from cops_trees import tree_symbols
         nodes = tree_symbols(lang, data, prototypes=prototypes)
     symbols = sorted(nodes, key=lambda x: x['start'])
-    if match and batch:
+    if batch and batch.literals:
         batch.checked.add(lang)
     if slot and not any('incomplete' in s for s in symbols):
         def spans(items):
@@ -950,7 +951,7 @@ def read_sources(args, plain_budget, candidates, git=None):
     if git:
         from cops_symbol import is_git_path
     import cops_index
-    batch = cops_index.Batch()
+    batch = cops_index.Batch(filters)
     prototypes = getattr(args, 'prototypes', False)
     for path in paths:
         try:

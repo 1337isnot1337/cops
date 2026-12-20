@@ -55,8 +55,10 @@ def cache_directory():
 
 class Batch:
     """Read each slot once per query and replace only modified slots."""
-    def __init__(self):
+    def __init__(self, filters=()):
         self.directory = cache_directory()
+        # Dots in qualified names can come from the parser rather than the file.
+        self.literals = () if any('.' in term for term in filters) else filters
         self.slots = {}
         self.dirty = set()
         self.parsers = {}
