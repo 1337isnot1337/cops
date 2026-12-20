@@ -752,6 +752,10 @@ For a status check, use [`100 -q NUMBER`](../benchmarks/command-previews.md#chec
 
 Use `100 -qn0 NUMBER` for only the first line. The totals still include failures and pending checks. Drop `n0` when you need names. In either view, `-n N` or `--limit N` caps each section separately. Zero hides the detail rows. The JSON totals and `--save` contents are unchanged.
 
+Check several PRs in the same repository with `100 -qn0 42 51 63`. Add `OWNER/REPO` before the numbers outside the checkout. Both brief forms accept up to 20 PRs in one request. The detail limit applies to each PR. Each summary includes its full head SHA. If GitHub omits a PR, returns a different head for its checks or reports more than 100 checks on a PR, the batch exits with an error before printing any summaries.
+
+With several numbers, `600 -q` and `--save` return a `pulls` array in input order. A batch save contains the requested status fields and check details. To get file changes and reviews, use `100` on a single PR.
+
 Failed checks come first, followed by unknown and pending checks. `+N` counts additional names beyond `--limit`. `600 -q` returns those rows in `checks`, the overflow count in `checks_more` and totals for all returned checks. The brief query omits files and review history, including from a save.
 
 Display lists use `--limit` (default 20). `files_incomplete` flags when GitHub returned fewer files than the reported total. Full saved data means the complete fetched response, not an assertion of unlimited upstream pagination. Patch hunks and review/merge writes are not requested.

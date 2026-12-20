@@ -497,6 +497,25 @@ sys.exit(1)
         data = json.loads(out)
         self.assertEqual((data['repository'], data['checks_total'], data['checks']), ('owner/repo', 0, []))
 
+    def test_brief_pr_batch_checks_every_head_before_reporting(self):
+        page = dict(totalCount=1, nodes=[dict(name='test', status='QUEUED', conclusion=None)])
+        commit = dict(oid='abc', statusCheckRollup=dict(contexts=page))
+        pr = dict(number=4, url='https://example.invalid/o/r/pull/4', state='OPEN', headRefOid='abc',
+                  reviewDecision=None, isDraft=False, mergeStateStatus='UNKNOWN',
+                  commits=dict(nodes=[dict(commit=commit)]))
+        repo = dict(p0=pr, p1=dict(pr, number=5))
+        with patch('cops_github.run') as read:
+            read.return_value.stdout = json.dumps(dict(data=dict(repository=repo)))
+            code, out, err = self.main('600', '-q', 4, 5)
+            self.assertEqual(code, 0, err)
+            pulls = json.loads(out)['pulls']
+            self.assertEqual([p['number'] for p in pulls], [4, 5])
+            self.assertEqual(pulls[0]['checks'][0]['conclusion'], '')
+            read.assert_called_once()
+            repo['p1']['headRefOid'] = 'changed'
+            read.return_value.stdout = json.dumps(dict(data=dict(repository=repo)))
+            self.assertEqual(self.main('100', '-qn0', 'o/r', 4, 5)[:2], (2, ''))
+
 
 if __name__ == '__main__':
     unittest.main()
