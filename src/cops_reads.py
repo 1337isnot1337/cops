@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 from cops import (CopsError, emit, emit_search, gzip_input, open_input, output_flags, page_number, positive_float,
-                  positive_int, run, skip_line_blocks, slice_lines)
+                  positive_int, run, skip_line_blocks, slice_lines, stderr_file)
 
 
 def add_peek(commands):
@@ -421,13 +421,12 @@ def fold_lines(args):
 
 
 def blob_lines(args):
-    import tempfile
     if ':' not in args.blob or args.blob.startswith('-'):
         raise CopsError('expected REV:PATH')
     if args.raw and (args.number or getattr(args, 'json', False) or getattr(args, 'save', None) is not None):
         raise CopsError('raw Git lines cannot be numbered, saved or rendered as JSON')
     line_bounds(args)
-    with tempfile.TemporaryFile() as errors, subprocess.Popen(
+    with stderr_file() as errors, subprocess.Popen(
         ['git', 'cat-file', 'blob', args.blob], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
     ) as proc:
@@ -828,7 +827,6 @@ def directory_total(records):
 def text_match(args, *, json_records=False):
     from cops_inspect import path_preview, search_scope_args
     from contextlib import nullcontext
-    import tempfile
     paths_only = getattr(args, 'files_with_matches', False)
     ranges = getattr(args, 'ranges', False)
     window = getattr(args, 'window', None)
@@ -929,7 +927,7 @@ def text_match(args, *, json_records=False):
             output = json_output(args.save, compressed=hasattr(args, 'save_gz'))
     # rg emits one record per matching line. Counted pages continue scanning
     # past the limit, retaining only the selected rows and their context.
-    with output as (writer, saved_to), tempfile.TemporaryFile() as errors:
+    with output as (writer, saved_to), stderr_file() as errors:
         if writer is not None:
             writer.write('{\n  "matches": [')
             quote = json.encoder.encode_basestring

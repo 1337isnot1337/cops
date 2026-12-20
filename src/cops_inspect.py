@@ -32,8 +32,7 @@ def path_preview(args, paths, counted):
 
 
 def file_search(args):
-    import tempfile
-    from cops import emit_search
+    from cops import emit_search, stderr_file
     counted = args.count or args.skip is not None or not args.limit
     if args.skip is not None and args.skip < 0:
         raise CopsError('skip must be nonnegative')
@@ -61,7 +60,7 @@ def file_search(args):
     matcher += ['-e', args.pattern or '']
     if args.ignore_case:
         matcher.append('-i')
-    with tempfile.TemporaryFile() as errors:
+    with stderr_file() as errors:
         with subprocess.Popen(listing, stdout=subprocess.PIPE, stderr=errors) as walker:
             stop_early = True
             try:
