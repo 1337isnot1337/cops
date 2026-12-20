@@ -1291,7 +1291,9 @@ cops ssh HOST -- COMMAND ARG...''')
         q.add_argument('number', type=positive_int)
         q.add_argument('-q', '--brief', action='store_true',
                        help='head, merge and review state, check totals and unresolved checks')
-        q.add_argument('--limit', type=positive_int, default=20); q.add_argument('--timeout', type=positive_float, default=30)
+        q.add_argument('-n', '--limit', type=page_number, default=20,
+                       help='rows per section, 0 for totals only (default: 20)')
+        q.add_argument('--timeout', type=positive_float, default=30)
         output_flags(q); q.set_defaults(handler=pr_inspect)
     if command in (None, 'check'):
         q = commands.add_parser('check', help='COPS self-tests and QA log',

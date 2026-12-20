@@ -444,7 +444,7 @@ def pr_inspect(args):
         lines = [f"#{raw['number']} {raw['state']}{draft} merge={raw.get('mergeStateStatus') or 'UNKNOWN'} "
                  f"review={raw.get('reviewDecision') or '-'} {summary} {raw['headRefOid']}"]
         lines.extend(c['state'] + '\t' + tsv_cell(c['name']) for c in result['checks'])
-        if more:
+        if more and args.limit:
             lines.append(f'+{more}')
         emit(args, result, lines, raw=raw)
         return 0
@@ -453,7 +453,7 @@ def pr_inspect(args):
     result = {k: raw.get(k) for k in PR_FIELDS if k not in ['files', 'reviews', 'statusCheckRollup']}
     files = raw.get('files') or []
     result.update({'repository': repository, 'checks': checks[:args.limit], 'checks_total': len(checks), 'check_totals': totals,
-                   'reviews': reviews[-args.limit:], 'reviews_total': len(reviews), 'files': files[:args.limit],
+                   'reviews': reviews[-args.limit:] if args.limit else [], 'reviews_total': len(reviews), 'files': files[:args.limit],
                    'files_fetched': len(files), 'files_incomplete': len(files) < (raw.get('changedFiles') or 0)})
     lines = [f"PR #{raw['number']} {raw['title']} — {raw['url']}",
              f"Head: {raw.get('headRefOid')} ({raw.get('headRefName')} -> {raw.get('baseRefName')})",

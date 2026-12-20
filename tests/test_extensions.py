@@ -485,6 +485,11 @@ sys.exit(1)
         self.assertEqual(out.splitlines(), [
             '#1 OPEN DRAFT merge=BLOCKED review=REVIEW_REQUIRED passed=1 failed=1 pending=1 abc',
             'failed\tfailed', '+1'])
+        with patch.object(cops_inspect, 'run', return_value=SimpleNamespace(stdout=json.dumps(raw))):
+            self.assertEqual(self.main('100', '-qn0', 1)[:2], (0, out.splitlines()[0] + '\n'))
+            totals = json.loads(self.main('600', '-n0', 1)[1])
+            self.assertEqual([totals[k] for k in ('checks', 'reviews', 'files')], [[], [], []])
+            self.assertEqual((totals['reviews_total'], totals['checks_total'], totals['changedFiles']), (1, 3, 3))
         raw['statusCheckRollup'] = []
         with patch.object(cops_inspect, 'run', return_value=SimpleNamespace(stdout=json.dumps(raw))):
             code, out, err = self.main('600', '-q', 1)

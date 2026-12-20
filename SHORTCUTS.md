@@ -237,7 +237,7 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 | `92 NUMBER` | Base and head branch names. |
 | `91 NUMBER` | Full head commit ID. |
 | `95 NUMBER` | All returned check names, grouped under their bucket and state. Preserves the exit status on a valid `gh pr checks` result. |
-| `100 -q [OWNER/REPO] NUMBER` | Full PR head SHA, merge and review state, check totals and names of failed, unknown or pending checks. Omit `-q` for the full inspection. |
+| `100 -q [OWNER/REPO] NUMBER` | Full PR head SHA, merge and review state, check totals and names of failed, unknown or pending checks. Use `-qn0` for the summary line alone. Omit `-q` for the full inspection. |
 | `96 BRANCH [-n N]` | PR number, state and title for that head branch across all states. Defaults to 30 results. |
 | `80 ID` | Run status and conclusion. The conclusion is empty while pending. |
 | `81 ID` | Each job name once, followed by step number, name, status and conclusion. Jobs waiting for steps are included. |
