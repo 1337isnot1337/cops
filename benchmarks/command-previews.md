@@ -342,6 +342,18 @@ The two working forms returned identical text. Using the dotted name saved 476 o
 
 To repeat, start in a clean checkout at the revision above. In each file directly under `tests` matching `test_*.py`, take the first `test_*` method in a top-level class that directly inherits from `unittest.TestCase`. Use source order and include async methods. Pass `module.Class.method` to `52 -xr` with each version, then try the explicit path with the new version. Compare the body against the indexed lines from the first decorator or method declaration through Python’s AST end line. The [per-file results](results/unittest-context.jsonl) list o200k_base first and cl100k_base second.
 
+### Reading two tests together
+
+**3.4% fewer tokens** across 191 pairs of dotted test IDs. Passing both IDs to `52 -xr` shares the Git status and prints each path once. Every pair cost less in one call. The median time to read two methods was 283 ms separately and 142 ms together on the test laptop.
+
+| Pairs | Two calls, o200k_base | One call, o200k_base |
+| --- | ---: | ---: |
+| 126 in the same file | 75,157 | 72,034 |
+| 65 across files | 38,666 | 37,886 |
+| Total | 113,823 | 109,920 |
+
+At [e19d4f3](https://github.com/1337isnot1337/cops/tree/e19d4f30f1545757322bebbfa56c54068238b304), use the selection rule above. Pair the first two eligible methods in each file that has at least two. Then take the first method in each of the 130 files in Git order and pair consecutive files without overlap. Run `52 -xr ID1` and `52 -xr ID2`, then `52 -xr ID1 ID2`. We alternated which form ran first, reused the individual measurements when an ID recurred and summed the two individual times per pair. We used Python with `-IBS` to launch the CLI and counted the short shell commands and full replies separately. All returned methods matched the index through the AST end line, including decorators. The index stayed byte-for-byte unchanged. With cl100k_base, the totals were 111,436 and 107,540.
+
 ## Reading a pytest node
 
 In [python-dotenv](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/tests/test_cli.py#L60-L65), `52 -xr tests/test_cli.py::test_get_existing_value` used to return the path. It now returns the six lines of the indexed test. It reads decorators too. Parameter IDs identify cases of the same function, so each case gets the same source.
