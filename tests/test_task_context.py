@@ -1008,7 +1008,9 @@ class BriefTests(GitFixture):
         self.env['GIT_TRACE'] = str(trace)
         args = (sys.executable, ROOT / 'cops.py', '52', '-x', '--excerpt', name, 'LIMIT=')
         self.assertIn('LIMIT = 8', self.cmd(*args))
-        listing = next(line for line in trace.read_text().splitlines() if 'ls-files --stage' in line)
+        log = trace.read_text()
+        self.assertEqual(log.count('cat-file --batch-command'), 1)
+        listing = next(line for line in log.splitlines() if 'ls-files --stage' in line)
         self.assertIn(name, listing)
         self.assertIn('café = 2', self.cmd(*args, 'project.foo'))
 
@@ -1056,8 +1058,8 @@ class BriefTests(GitFixture):
         from unittest.mock import patch
         from cops_review import cat_files
 
-        def truncated(root, option, keys):
-            data = cat_files(root, option, keys)
+        def truncated(root, option, keys, **kwargs):
+            data = cat_files(root, option, keys, **kwargs)
             return data[:-3] if option == '--batch' else data
 
         save = self.root / 'previous'

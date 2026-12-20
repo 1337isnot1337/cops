@@ -6,7 +6,7 @@ import json
 from os.path import commonprefix
 from posixpath import dirname
 
-from cops import emit, output_flags, page_number, positive_int, run, stderr_file
+from cops import emit, git_stream, output_flags, page_number, positive_int, run
 from cops_github import tsv_cell
 from cops_symbol import decorator_start
 
@@ -283,51 +283,27 @@ def prompt_summary(request, paths, files, clean):
 
 def index_entries(paths=(), *, snapshot=None):
     """Yield NUL-terminated records in bounded blocks, including across UTF-8 splits."""
-    import os
-    import subprocess
-    import threading
     from cops import CopsError
 
     cmd = ['git', 'ls-files', '--stage', '-z']
     if paths and sum(len(p.encode()) + 3 for p in paths) < 16000:
         cmd.insert(1, '--literal-pathspecs')
         cmd.extend(['--', *paths])
-    with stderr_file() as errors, subprocess.Popen(
-        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors,
-        env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
-    ) as proc:
-        # Keep the CLI's existing Git timeout while draining stdout incrementally.
-        expired = False
-
-        def stop():
-            nonlocal expired
-            if proc.poll() is None:
-                expired = True
-                proc.kill()
-
-        timer = threading.Timer(30, stop)
-        timer.start()
-        try:
-            pending = b''
-            remaining = 1024 * 1024
-            while block := proc.stdout.read(131072):
-                records = (pending + block).split(b'\0')
-                pending = records.pop()
-                if snapshot is not None:
-                    remaining -= len(block)
-                    if remaining >= 0:
-                        snapshot.extend(records)
-                    else:
-                        snapshot.clear()
-                        snapshot = None
-                yield from records
-            status = proc.wait()
-            if expired:
-                raise subprocess.TimeoutExpired(cmd, 30)
-        finally:
-            timer.cancel()
-            if proc.poll() is None:
-                proc.kill()
+    with git_stream(cmd) as (proc, errors):
+        pending = b''
+        remaining = 1024 * 1024
+        while block := proc.stdout.read(131072):
+            records = (pending + block).split(b'\0')
+            pending = records.pop()
+            if snapshot is not None:
+                remaining -= len(block)
+                if remaining >= 0:
+                    snapshot.extend(records)
+                else:
+                    snapshot.clear()
+                    snapshot = None
+            yield from records
+        status = proc.wait()
         if status or pending:
             errors.seek(0)
             reason = errors.read(1200).decode(errors='replace').strip()
