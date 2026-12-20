@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests.portable_cli import run_cli
+
 CLI = Path(__file__).resolve().parents[1] / 'cops.py'
 
 
@@ -23,9 +25,12 @@ class SearchSaveTests(unittest.TestCase):
         self.saved.write_bytes(b'previous')
         self.log.write_bytes(b'WARN one\nother\nWARN two\n')
 
-    def cli(self, *args, status=0):
-        p = subprocess.run([sys.executable, '-S', CLI, *args], cwd=self.root,
-                           capture_output=True, timeout=20)
+    def cli(self, *args, status=0, isolated=False):
+        if isolated:
+            p = subprocess.run([sys.executable, '-S', CLI, *args], cwd=self.root,
+                               capture_output=True, timeout=20)
+        else:
+            p = run_cli(self.root, *args)
         self.assertEqual(p.returncode, status, (args, p.stdout[:300], p.stderr))
         return p
 
@@ -119,7 +124,7 @@ class SearchSaveTests(unittest.TestCase):
         self.log.write_bytes(b'WARN won\x92t run\r\n')
         expected = 'WARN won\udc92t run\r'
         for options in [[], ['-cn1', '--save', self.saved]]:
-            data = json.loads(self.cli('510', *options, 'WARN', self.log.name).stdout)
+            data = json.loads(self.cli('510', *options, 'WARN', self.log.name, isolated=True).stdout)
             self.assertEqual(data['matches'][0]['text'], expected)
             if options:
                 self.assertEqual(json.loads(self.saved.read_bytes())['matches'][0]['text'], expected)

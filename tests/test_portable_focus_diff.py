@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 
+from tests.portable_cli import run_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,10 +25,13 @@ class FocusDiffTests(unittest.TestCase):
         (self.root / self.new).write_bytes(
             b'class A:\n    @staticmethod\n    def read(n):\n        return n + 1\ndef read(): return 5\n')
 
-    def invoke(self, *args, status=0, cwd=None, native=False):
-        cli = [ROOT / 'build/cops'] if native else [sys.executable, '-S', ROOT / 'cops.py']
-        result = subprocess.run([*cli, *args], cwd=cwd or self.root, capture_output=True, timeout=30,
-                                env=dict(os.environ, COPS_SOURCE_CACHE='0'))
+    def invoke(self, *args, status=0, cwd=None, native=False, isolated=False):
+        env = dict(os.environ, COPS_SOURCE_CACHE='0')
+        if native or isolated:
+            cli = [ROOT / 'build/cops'] if native else [sys.executable, '-S', ROOT / 'cops.py']
+            result = subprocess.run([*cli, *args], cwd=cwd or self.root, env=env, capture_output=True, timeout=30)
+        else:
+            result = run_cli(cwd or self.root, *args, env=env)
         self.assertEqual(result.returncode, status, result.stderr)
         if status:
             self.assertEqual(result.stdout, b'')
@@ -36,7 +40,7 @@ class FocusDiffTests(unittest.TestCase):
         return result.stdout.decode().replace('\r\n', '\n')
 
     def test_absolute_ranges_decorators_and_unchanged_lines(self):
-        out = self.invoke('29', '-d', 'A.read', self.old, self.new)
+        out = self.invoke('29', '-d', 'A.read', self.old, self.new, isolated=True)
         self.assertEqual(out, '- "old copy.py" 3-4 A.read\n+ "new.py" 2-4 A.read\n'
                          '@@ -2,0 +2 @@\n+    @staticmethod\n'
                          '@@ -4 +4 @@\n-        return n\n+        return n + 1\n')

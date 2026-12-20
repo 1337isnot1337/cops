@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 
+from tests.portable_cli import run_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,9 +24,15 @@ class FocusGrepTests(unittest.TestCase):
             b"    def read(n):\n        return n + n\n"
             b"def other(): pass\ndef caller(): return A.read(1)\n")
 
-    def invoke(self, *args, status=0):
-        result = subprocess.run([sys.executable, '-S', ROOT / 'cops.py', *args], cwd=self.root,
-                                capture_output=True, text=True, timeout=30, env=dict(os.environ, COPS_SOURCE_CACHE='0'))
+    def invoke(self, *args, status=0, isolated=False):
+        env = dict(os.environ, COPS_SOURCE_CACHE='0')
+        if isolated:
+            result = subprocess.run([sys.executable, '-S', ROOT / 'cops.py', *args], cwd=self.root,
+                                    capture_output=True, text=True, timeout=30, env=env)
+        else:
+            result = run_cli(self.root, *args, env=env)
+            result.stdout = result.stdout.decode().replace('\r\n', '\n')
+            result.stderr = result.stderr.decode().replace('\r\n', '\n')
         self.assertEqual(result.returncode, status, result.stderr)
         self.assertNotIn('Traceback', result.stderr)
         if status != 2:
@@ -33,7 +40,7 @@ class FocusGrepTests(unittest.TestCase):
         return result
 
     def test_names_absolute_lines_and_no_hits(self):
-        result = self.invoke('29', '-e', r'(?i)@static|\bRETURN\b', 'A.read,other', 'app.py')
+        result = self.invoke('29', '-e', r'(?i)@static|\bRETURN\b', 'A.read,other', 'app.py', isolated=True)
         self.assertEqual(result.stdout, '3-5 A.read\n3:    @staticmethod\n5:        return n + n\n6 other\n')
         self.assertEqual(self.invoke('29', '--grep', 'absent', 'read', 'app.py').stdout, '3-5 A.read\n')
         result = self.invoke('29', '-e', 'n', 'read,unknown', 'app.py', status=1)
