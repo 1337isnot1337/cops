@@ -176,7 +176,7 @@ class VerifyTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ctest'), 'requires CTest')
     def test_quiet_ctest_distinguishes_no_match_from_a_pass(self):
         (self.root / 'CTestTestfile.cmake').write_text(
-            f'add_test(known "{Path(sys.executable).as_posix()}" "-c" "pass")\n')
+            f'add_test(known "{Path(sys.executable).as_posix()}" "-V")\n')
         missing = (shutil.which('ctest'), '-R', '^unknown$')
         for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
             with self.subTest(native=native):
@@ -203,13 +203,13 @@ class VerifyTests(unittest.TestCase):
     def test_ctest_counts_fixture_entries_but_not_skips_or_disabled_tests(self):
         python = Path(sys.executable).as_posix()
         (self.root / 'CTestTestfile.cmake').write_text(
-            f'add_test(setup "{python}" "-c" "pass")\n'
+            f'add_test(setup "{python}" "-V")\n'
             'set_tests_properties(setup PROPERTIES FIXTURES_SETUP db)\n'
-            f'add_test(use "{python}" "-c" "pass")\n'
+            f'add_test(use "{python}" "-V")\n'
             'set_tests_properties(use PROPERTIES FIXTURES_REQUIRED db)\n'
-            f'add_test(skip "{python}" "-c" "raise SystemExit(77)")\n'
+            f'add_test(skip "{python}" "-IS" "-c" "raise SystemExit(77)")\n'
             'set_tests_properties(skip PROPERTIES SKIP_RETURN_CODE 77)\n'
-            f'add_test(disabled "{python}" "-c" "pass")\n'
+            f'add_test(disabled "{python}" "-V")\n'
             'set_tests_properties(disabled PROPERTIES DISABLED TRUE)\n')
         for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
             for args in [(), ('-V',)]:
