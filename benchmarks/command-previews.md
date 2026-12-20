@@ -83,6 +83,26 @@ We replayed the four issues in this repository (10, 13, 16 and 211), including u
 
 With an 80-character limit per body, `-q` saved about 30% in both encodings. At the default 1,000 characters, the same header changes saved about 7%.
 
+## Listing test names
+
+**33% fewer tokens** when choosing tests by name. `28 -t` prints each method under its class and leaves out line ranges. To jump directly to the source by line, use `28 -l`.
+
+```text
+$ 28 -tn4 tests/test_issue_run_diff.py
+ShortcutTests
+  setUp
+  invoke
+  test_issue_requests_tail_only_and_saves_untruncated_bodies
++ -s 4
+```
+
+We compared the first page of each of the 130 files listed by `git ls-files 'tests/test_*.py'` at `dd6628f8`. Both commands returned the same 1,760 declarations in the same order. Two files had more than 60 declarations. The counts include the commands, replies and next-page hints. The tree used fewer tokens on every file with both encodings.
+
+| 130 calls | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| `28 -l FILE` | 26,810 | 26,495 |
+| `28 -t FILE` | 17,893 | 17,455 |
+
 ## Reading a handler and its tests
 
 On [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594), five tests begin with `test_get_`. An exact search for `test_get` misses all five. This command reads the handler and its tests, including decorators.

@@ -18,7 +18,7 @@ static const char *source_language(const char *s) {
 /* The language parsers own all syntax decisions. A miss discards the
  * entire provisional response, including any earlier files in a group. */
 struct symbol_query {
-    bool focus, outline, locations, signatures, count, no_overloads, bindings, hidden, scan, partial, git;
+    bool focus, outline, tree, locations, signatures, count, no_overloads, bindings, hidden, scan, partial, git;
     unsigned found;
     char suffix[16][2]; /* empty, "*" for a prefix, or "=" for a module assignment */
     char selectors[1024];
@@ -65,6 +65,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
             if (s[1] == '-') {
                 if (!strcmp(s, "--locations")) flags = "l";
                 else if (!strcmp(s, "--count")) flags = "c";
+                else if (q->outline && !strcmp(s, "--tree")) flags = "t";
                 else if (q->focus && !strcmp(s, "--signatures")) flags = "s";
                 else if (q->focus && !strcmp(s, "--no-overloads")) flags = "i";
                 else if (q->focus && !strcmp(s, "--all-refs")) flags = "a";
@@ -81,6 +82,7 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
             for (const char *p = flags; *p; ++p) {
                 if (*p == 'G') q->git = true;
                 else if (*p == 'l') q->locations = true;
+                else if (q->outline && *p == 't') q->tree = true;
                 else if (*p == 'c') q->count = true;
                 else if (q->focus && *p == 's') q->signatures = true;
                 else if (q->focus && *p == 'i') q->no_overloads = true;
@@ -165,9 +167,10 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
         }
     }
     if ((q->focus || q->outline) && !q->paths_count) q->scan = true;
-    if (q->count + q->locations + q->signatures > 1) return false;
+    if (q->count + q->locations + q->signatures + q->tree > 1) return false;
     if (q->outline) {
-        if (q->expand_count && q->count) return false;
+        if (q->expand_count && (q->count || q->tree)) return false;
+        if (q->tree) q->locations = true;
         q->signatures = !q->locations && !q->count;
         return true;
     }
@@ -641,6 +644,9 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     bool single = !q->scan && q->paths_count == 1;
     const char *label = (q->focus || q->outline) && !strncmp(path, "./", 2) ? path + 2 : path;
     const struct declaration *shown = NULL;
+    /* The reference pass below reuses this stack after the outline. */
+    struct declaration *active[COUNT(spans)];
+    size_t indent = 0;
     for (size_t i = 0; i < total && !out->overflow; ++i) {
         struct declaration *d = &spans[i];
         if (!d->selected || (skip_overloads && python_overload(lines, d))) continue;
@@ -673,9 +679,24 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
         }
         if (!single && path != page->prev_def) {
             if (page->prev_def) page->many_defs = true;
-            append(out, q->focus || q->outline ? "%s\n" : "%s:", label);
+            append(out, q->tree ? "%s:\n" : q->focus || q->outline ? "%s\n" : "%s:", label);
         }
         page->prev_def = path;
+        if (q->tree) {
+            const char *name = d->name;
+            while (indent) {
+                const struct declaration *parent = active[indent - 1];
+                size_t len = strlen(parent->name);
+                if (nested_body(parent, d) && !strncmp(parent->name, name, len) && name[len] == '.') {
+                    name += len + 1;
+                    break;
+                }
+                --indent;
+            }
+            append(out, "%*s%s\n", (int)indent * 2, "", name);
+            active[indent++] = d;
+            continue;
+        }
         append(out, "%ld", d->first);
         if (d->last != d->first) append(out, "-%ld", d->last);
         if (q->signatures && !body) {
@@ -701,7 +722,6 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     const char *group = NULL;
     /* Enter each declaration at most once. Only materialize the scopes of
      * visible references, counting later hits outside all selected bodies. */
-    struct declaration *active[COUNT(spans)];
     size_t depth = 0, index = 0;
     long excluded = 0;
     for (long n = 1; ok && q->refs && n <= count; ++n) {
