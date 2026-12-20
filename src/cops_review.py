@@ -128,6 +128,8 @@ def blob_sizes(root, ids, limit, *, require_all=False):
             if oid not in expected:
                 raise CopsError('unexpected Git object in index')
             expected.remove(oid)
+        if not fields[2].isdigit() or len(fields[2]) > 20:
+            raise CopsError('invalid Git object size')
         size = int(fields[2])
         if size <= limit:
             sizes[oid] = size
@@ -141,13 +143,22 @@ def read_blobs(root, sizes, batch_bytes):
     def contents(keys):
         raw = cat_files(root, '--batch', keys)
         offset = 0
+        # Validate every boundary before handing any data from this batch to a caller.
+        spans = []
         for key, size in keys.items():
             header = f'{key} blob {size}\n'.encode()
             if not raw.startswith(header, offset):
                 raise CopsError('unexpected Git object in review')
             offset += len(header)
-            yield key, raw[offset:offset + size]
-            offset += size + 1
+            end = offset + size
+            if raw[end:end + 1] != b'\n':
+                raise CopsError('incomplete Git object')
+            spans.append((key, offset, end))
+            offset = end + 1
+        if offset != len(raw):
+            raise CopsError('unexpected data after Git objects')
+        for key, start, end in spans:
+            yield key, raw[start:end]
     chunk, used = {}, 0
     for oid, size in sizes.items():
         if used + size > batch_bytes:

@@ -1052,6 +1052,22 @@ class BriefTests(GitFixture):
         output = self.cmd(sys.executable, ROOT / 'cops.py', '52', '--prompt', 'foo', status=2)
         self.assertEqual(output, '')
 
+    def test_incomplete_git_reply_preserves_existing_save_and_produces_no_prompt(self):
+        from unittest.mock import patch
+        from cops_review import cat_files
+
+        def truncated(root, option, keys):
+            data = cat_files(root, option, keys)
+            return data[:-3] if option == '--batch' else data
+
+        save = self.root / 'previous'
+        save.write_text('unchanged')
+        with patch('cops_review.cat_files', truncated):
+            for flags in [('--save', str(save)), ('--prompt',)]:
+                self.assertEqual(self.cmd(sys.executable, ROOT / 'cops.py', '52', *flags,
+                                          '-c100', 'project.foo', status=2), '')
+                self.assertEqual(save.read_text(), 'unchanged')
+
     def test_missing_object_preserves_existing_save_and_produces_no_prompt(self):
         oid = self.cmd('git', 'rev-parse', ':src/project/foo.py').strip()
         self.cmd('git', 'update-index', '--add', '--cacheinfo', '100644,' + '1' * len(oid) + ',badfile.py')
