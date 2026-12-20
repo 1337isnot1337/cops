@@ -367,8 +367,12 @@ class BriefTests(unittest.TestCase):
                 'behavior and the public API.')
         (self.root / 'src/normalize_record.py').write_text('# moved to another module\n')
         self.cmd('git', 'add', 'src/normalize_record.py')
+        trace = self.root / '.git/index.trace'
+        self.env['GIT_TRACE'] = str(trace)
         for request in ('normalize_record', task, task.replace('record`', 'record()`')):
+            trace.write_bytes(b'')
             text = self.cmd(*args, request)
+            self.assertEqual(trace.read_text().count('ls-files --stage'), 1)
             self.assertIn('@@ src/misc.py', text)
             self.assertIn('return row.strip()', text)
             self.assertNotIn('UNSTAGED_OVERRIDE', text)
