@@ -68,6 +68,22 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(result['rows'][0]['job_totals']['failed'], 11)
         self.assertEqual(json.loads(receipt.read_text()), commit)
 
+    def test_commit_checks_batch_keeps_empty_commits_in_order_and_rejects_partial_results(self):
+        first, last = 'a' * 40, 'b' * 40
+        commits = [dict(oid=sha, checkSuites=dict(totalCount=0, nodes=[])) for sha in (first, last)]
+        repo = dict(c1=commits[1], c0=commits[0])
+        with patch.object(cops_github, 'run') as gh:
+            gh.return_value.stdout = json.dumps(dict(data=dict(repository=repo)))
+            args = ('84', '-j', first.upper(), last, '-R', 'o/r')
+            code, [result], _ = self.invoke(*args)
+            self.assertEqual(code, 0)
+            self.assertEqual([row['sha'] for row in result['commits']], [first, last])
+            self.assertEqual(self.invoke(*args, '-n51')[0], 2)
+            gh.assert_called_once()
+            repo['c1'] = None
+            gh.return_value.stdout = json.dumps(dict(data=dict(repository=repo)))
+            self.assertEqual(self.invoke(*args)[:2], (2, []))
+
     def test_watch_pins_run_and_emits_only_visible_changes(self):
         def run_snapshot(step, done=False):
             state = 'completed' if done else 'in_progress'
