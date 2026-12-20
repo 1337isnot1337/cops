@@ -95,12 +95,14 @@ static bool scope_path(const struct search_options *o, const char *path) {
         if (!strcmp(path, o->paths[i])) return true;
     return false;
 }
+#endif
 
-/* With context, only the current contiguous range needs to be buffered.
+/* The literal reader (54) shares the formatters without linking Jansson.
+ * With context, only the current contiguous range needs to be buffered.
  * Its header includes the last line and all selected matching line numbers. */
 struct text_window {
     char path[TEXT_LIMIT + 1];
-    json_int_t first, last, range, omit_through;
+    int64_t first, last, range, omit_through;
     struct output lines, matches;
     bool emitted, numbered;
     struct recent_page *recent;
@@ -108,9 +110,9 @@ struct text_window {
 
 static void text_flush(struct text_window *w, struct output *out) {
     if (w->range) {
-        if (out->json) append(out, "[%" JSON_INTEGER_FORMAT ",%" JSON_INTEGER_FORMAT "]", w->range, w->last);
-        else if (w->range == w->last) append(out, "%" JSON_INTEGER_FORMAT, w->range);
-        else append(out, "%" JSON_INTEGER_FORMAT "-%" JSON_INTEGER_FORMAT, w->range, w->last);
+        if (out->json) append(out, "[%" PRId64 ",%" PRId64 "]", w->range, w->last);
+        else if (w->range == w->last) append(out, "%" PRId64, w->range);
+        else append(out, "%" PRId64 "-%" PRId64, w->range, w->last);
         w->range = 0;
         return;
     }
@@ -120,18 +122,18 @@ static void text_flush(struct text_window *w, struct output *out) {
     if (out->json) {
         append(out, "%s{\"path\":", w->emitted ? "," : "");
         write_json_string(out, w->path);
-        append(out, ",\"first\":%" JSON_INTEGER_FORMAT ",\"last\":%" JSON_INTEGER_FORMAT,
+        append(out, ",\"first\":%" PRId64 ",\"last\":%" PRId64,
                w->first, w->last);
         if (w->matches.size) append(out, ",\"matches\":[%s]", numbers);
         append(out, ",\"lines\":[%s]", lines);
-        if (w->omit_through) append(out, ",\"omitted\":[%" JSON_INTEGER_FORMAT ",%" JSON_INTEGER_FORMAT "]",
+        if (w->omit_through) append(out, ",\"omitted\":[%" PRId64 ",%" PRId64 "]",
                                     w->last + 1, w->omit_through);
         append(out, "}");
     } else {
-        append(out, "@@%" JSON_INTEGER_FORMAT "-%" JSON_INTEGER_FORMAT, w->first, w->last);
+        append(out, "@@%" PRId64 "-%" PRId64, w->first, w->last);
         if (w->matches.size) append(out, ":%s", numbers);
         append(out, "\n%s", lines);
-        if (w->omit_through) append(out, "... %" JSON_INTEGER_FORMAT "-%" JSON_INTEGER_FORMAT "\n",
+        if (w->omit_through) append(out, "... %" PRId64 "-%" PRId64 "\n",
                                     w->last + 1, w->omit_through);
     }
     w->first = w->omit_through = 0;
@@ -139,12 +141,13 @@ static void text_flush(struct text_window *w, struct output *out) {
     w->lines.size = w->matches.size = 0;
 }
 
-static void text_add_line(struct text_window *w, struct output *out, json_int_t number,
+#ifdef COPS_JANSSON
+static void text_add_line(struct text_window *w, struct output *out, int64_t number,
                           const char *line, bool match) {
     if (!w->first) w->first = number;
     w->last = number;
     if (match)
-        append(&w->matches, "%s%" JSON_INTEGER_FORMAT, w->matches.size ? "," : "", number);
+        append(&w->matches, "%s%" PRId64, w->matches.size ? "," : "", number);
     if (out->json) {
         if (w->lines.size) append(&w->lines, ",");
         write_json_string(&w->lines, line);
@@ -153,25 +156,27 @@ static void text_add_line(struct text_window *w, struct output *out, json_int_t 
     }
     if (w->matches.overflow || w->lines.overflow) out->overflow = true;
 }
+#endif
 
-static void text_emit_match(struct output *out, const char *path, json_int_t number,
+static void text_emit_match(struct output *out, const char *path, int64_t number,
                             const char *line, bool first, size_t column) {
     if (out->json) {
         append(out, "%s{\"path\":", first ? "" : ",");
         write_json_string(out, path);
-        if (column) append(out, ",\"line\":%" JSON_INTEGER_FORMAT ",\"column\":%zu,\"text\":", number, column);
-        else append(out, ",\"line\":%" JSON_INTEGER_FORMAT ",\"text\":", number);
+        if (column) append(out, ",\"line\":%" PRId64 ",\"column\":%zu,\"text\":", number, column);
+        else append(out, ",\"line\":%" PRId64 ",\"text\":", number);
         write_json_string(out, line);
         append(out, "}");
     } else if (column) {
-        append(out, "%" JSON_INTEGER_FORMAT ":%zu:%s\n", number, column, line);
+        append(out, "%" PRId64 ":%zu:%s\n", number, column, line);
     } else {
-        append(out, "%" JSON_INTEGER_FORMAT ":%s\n", number, line);
+        append(out, "%" PRId64 ":%s\n", number, line);
     }
 }
 
+#ifdef COPS_JANSSON
 /* Columns count bytes. Walk complete UTF-8 characters in either direction. */
-static bool match_window(struct output *out, const char *path, json_int_t number, const char *line,
+static bool match_window(struct output *out, const char *path, int64_t number, const char *line,
                          size_t length, size_t offset, size_t dropped, long radius, bool first) {
     if (offset > length) return false;
     size_t column = dropped + offset + 1;
@@ -199,6 +204,7 @@ static bool match_window(struct output *out, const char *path, json_int_t number
     text_emit_match(out, path, number, text, first, column);
     return !out->overflow;
 }
+#endif
 
 static bool text_path(struct text_window *w, struct output *out, const char *path, bool single) {
     if (!strcmp(w->path, path)) return true;
@@ -212,6 +218,7 @@ static bool text_path(struct text_window *w, struct output *out, const char *pat
     return true;
 }
 
+#ifdef COPS_JANSSON
 static void text_begin(const struct search_options *o, struct output *out) {
     out->capacity = 8192;
     out->json = o->json;
@@ -219,9 +226,10 @@ static void text_begin(const struct search_options *o, struct output *out) {
     if (o->json) append(out, o->locations ? "{\"locations\":[" :
                              o->context ? "{\"blocks\":[" : "{\"matches\":[");
 }
+#endif
 
 static bool text_location(struct text_window *w, struct output *out, const char *path,
-                          json_int_t number, const struct search_options *o) {
+                          int64_t number, const struct search_options *o) {
     if (w->recent) return recent_add(w->recent, path, number, true, NULL, 0, 0, 0);
     bool changed = !w->emitted || strcmp(w->path, path);
     if (w->range) {
@@ -248,10 +256,11 @@ static bool text_location(struct text_window *w, struct output *out, const char 
         w->emitted = true;
     } else append(out, ",");
     if (o->ranges) w->range = w->last = number;
-    else append(out, "%" JSON_INTEGER_FORMAT, number);
+    else append(out, "%" PRId64, number);
     return !out->overflow;
 }
 
+#ifdef COPS_JANSSON
 static int text_finish(const struct search_options *o, struct output *out, long total) {
     if (o->scope_total) {
         *o->scope_total = total;
