@@ -97,7 +97,7 @@ class NativeHitsTests(unittest.TestCase):
     def test_dense_blocks_skip_duplicate_terms_and_retain_tail_in_order(self):
         (self.root / 'dense').write_bytes(
             b'red red\n' * 8192 + b'blue red\r\n' * 8191 + b'red\n' * 8190 + b'green red')
-        for flags in ('-n0', '-n4', '-tln3', '-tn4'):
+        for flags in ('-n0', '-n4', '-tln3', '-tn4', '-tLn64', '-ln20'):
             self.compare('54', flags, 'red,blue,red red,green', 'a', 'dense', 'b')
         if b'53' in subprocess.check_output([BINARY, '--native-ids']).split():  # zlib
             (self.root / 'dense.GZ').write_bytes(gzip.compress((self.root / 'dense').read_bytes()))
