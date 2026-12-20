@@ -10,7 +10,9 @@ def totals:
         exact_ids: ($rows | map(.output[$view][3]) | add),
         locations: ($rows | map(.output[$view][4]) | add)
       })
-  | . + {command_and_output: (
+  | . + {counts: (["passed","failed","skipped","xfailed","warnings"] |
+                  map(. as $key | $rows | map(.counts[$key] // 0) | add)),
+         command_and_output: (
       ["stock", "reporter"] | map(. as $view |
         [0,1] | map(. as $i | $rows | map(.command_tokens[$i] + .output[$view][$i+1]) | add))
     )};
@@ -26,12 +28,20 @@ require((map([.project, .selection]) | sort) ==
     .output.stock[3] == (.counts.failed // 0) and
     .output.stock[4] == .output.reporter[4]
   ); "invalid counts, failure IDs or source locations")
-| require(([.[] | select(.selection == "full") | .counts.passed] | add) == 27681 and
-          ([.[] | select(.selection == "clean") | .counts.passed] | add) == 216 and
-          ([.[] | select(.selection == "changed") | .counts.failed] | add) == 9;
-          "test counts changed")
+| require(all(.[]; (.sha256 | keys) == ["reporter","stock"] and
+                  all(.sha256[]; test("^[0-9a-f]{64}$")));
+          "missing capture digest")
+| require(all(group_by(.project)[];
+              ([.[] | select(.selection != "full") | .command] | unique | length) == 1);
+          "single-file commands differ")
+| require(([.[] | select(.project == "packaging" and .selection == "full")][0].output.stock[0]) == 33071;
+          "Packaging byte count changed")
 | group_by(.selection)
 | map({key: .[0].selection, value: totals}) | from_entries
+| require(.full.counts == [27681,0,21,1,6] and .clean.counts == [216,0,0,0,0] and
+          .changed.counts == [207,9,0,0,0]; "test counts changed")
+| require([.full | .stock.bytes, .last1.bytes, .reporter.bytes] == [34094,98,99];
+          "passing output sizes changed")
 | require(.full.command_and_output == [[3626,3605],[84,80]] and
           .clean.command_and_output == [[103,100],[57,54]] and
           .changed.command_and_output == [[2500,2477],[557,551]];
