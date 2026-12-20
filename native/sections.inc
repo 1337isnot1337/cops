@@ -78,7 +78,8 @@ static bool md_fold(const char *s, utf8proc_uint8_t **dest) {
     return section_map((const utf8proc_uint8_t *)s, 0, dest, UTF8PROC_NULLTERM | UTF8PROC_CASEFOLD) >= 0;
 }
 
-static int md_render(struct md_document *doc, int argc, char **argv, bool json, struct output *out) {
+static int md_render(struct md_document *doc, int argc, char **argv, bool json,
+                     bool locations, struct output *out) {
     const MD_PARSER parser = {.enter_block = md_begin, .leave_block = md_end,
         .enter_span = md_span, .leave_span = md_span, .text = md_position};
     if (section_parse(doc->data, (MD_SIZE)doc->size, &parser, doc)) return DEFER;
@@ -133,10 +134,11 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json, 
         json_path(out, argv[0]);
         append(out, ",\"sections\":[");
     }
+    bool bodies = argc > 1 && !locations;
     unsigned shown = 0, through = 0;
     for (size_t i = 0; i < doc->count; ++i) {
         struct md_section *h = &rows[i];
-        if (argc > 1 && (!h->selected || h->first <= through)) continue;
+        if (argc > 1 && (!h->selected || (bodies && h->first <= through))) continue;
         size_t j = i + 1;
         while (j < doc->count && rows[j].level > h->level) ++j;
         through = j < doc->count ? rows[j].first - 1 : number;
@@ -144,10 +146,10 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json, 
             append(out, "%s{\"heading\":", shown ? "," : "");
             write_json_string(out, h->title);
             append(out, ",\"level\":%u,\"first\":%u,\"last\":%u", h->level, h->first, through);
-        } else if (argc == 1) {
+        } else if (!bodies) {
             append(out, "%u-%u %.*s %s\n", h->first, through, (int)h->level, "######", h->title);
         }
-        if (argc > 1) {
+        if (bodies) {
             char *end = j < doc->count ? rows[j].start : doc->data + doc->size;
             if (end > h->start && end[-1] == '\n') --end;
             char saved = *end;
@@ -167,6 +169,11 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json, 
 
 static int markdown_sections(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
+    bool locations = argc && (!strcmp(argv[0], "-l") || !strcmp(argv[0], "--locations"));
+    if (locations) {
+        ++argv;
+        --argc;
+    }
     if (!argc || !simple_path(argv[0])) return DEFER;
     for (int i = 1; i < argc; ++i)
         if (argv[i][0] == '-' || !valid_utf8(argv[i])) return DEFER;
@@ -182,7 +189,7 @@ static int markdown_sections(int id, int argc, char **argv, bool json, struct ou
         } else data[doc.size++] = *s++;
     }
     data[doc.size] = 0;
-    int rc = valid_utf8(data) ? md_render(&doc, argc, argv, json, out) : DEFER;
+    int rc = valid_utf8(data) ? md_render(&doc, argc, argv, json, locations, out) : DEFER;
     for (size_t i = 0; i < doc.count; ++i) {
         free(doc.sections[i].title);
         free(doc.sections[i].folded);

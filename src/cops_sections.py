@@ -41,11 +41,7 @@ def section(args):
     headings = sections(text, len(lines))
     result = dict(file=str(path))
     rendered, missing = [], []
-    if not args.titles:
-        result['sections'] = headings
-        for row in headings:
-            rendered.append(f"{row['first']}-{row['last']} {'#' * row['level']} {row['heading']}")
-    else:
+    if args.titles:
         selected = set()
         for title in dict.fromkeys(args.titles):
             key = ' '.join(title.split()).casefold()
@@ -56,16 +52,22 @@ def section(args):
             if not matches:
                 missing.append(title)
             selected.update(r['first'] for r in exact or matches)
+        headings = [row for row in headings if row['first'] in selected]
+    if not args.titles or args.locations:
+        result['sections'] = headings
+        for row in headings:
+            rendered.append(f"{row['first']}-{row['last']} {'#' * row['level']} {row['heading']}")
+    else:
         rows = result['sections'] = []
         for row in headings:
             first, last = row['first'], row['last']
-            if first not in selected or (rows and first <= rows[-1]['last']):
+            if rows and first <= rows[-1]['last']:
                 continue
             body = '\n'.join(lines[first - 1:last])
             rows.append(dict(row, source=body))
             rendered.append(f'@@{first}-{last}\n{body}')
-        if missing:
-            result['missing'] = missing
-            rendered.append('missing: ' + ', '.join(missing))
+    if missing:
+        result['missing'] = missing
+        rendered.append('missing: ' + ', '.join(missing))
     emit(args, result, rendered, end='\n' if rendered else '')
     return 0 if result['sections'] and not missing else 1

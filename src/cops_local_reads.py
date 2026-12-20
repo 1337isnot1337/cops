@@ -301,6 +301,7 @@ def add_file_shortcuts(commands):
     from cops_sections import section
     p = read_parser(sub, 'section', 'Markdown outline and named sections with nested headings', section)
     p.add_argument('file', metavar='FILE')
+    p.add_argument('-l', '--locations', action='store_true', help='list matching headings and ranges only')
     p.add_argument('titles', nargs='*', metavar='HEADING', help='exact heading or substring, case-insensitive')
     sub = commands.add_parser(
         'fs', help='file counts, sizes, modes, hashes and recent entries'

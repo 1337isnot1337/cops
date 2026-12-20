@@ -83,6 +83,17 @@ We replayed the four issues in this repository (10, 13, 16 and 211), including u
 
 With an 80-character limit per body, `-q` saved about 30% in both encodings. At the default 1,000 characters, the same header changes saved about 7%.
 
+## Finding Markdown headings
+
+`113 -l FILE git` lists matching headings and their line ranges. In `SHORTCUTS.md`, it finds the heading “Git”. Piping the outline through `rg -i git` also finds “GitHub”. The exact heading wins in `113`.
+
+We searched for `git`, `python`, `test` and `token` in the outlines of all 77 tracked Markdown files at `v0.16.12`. Of the 48 queries with matches, only the example above produced different output. These totals count commands and replies for the other 47 queries across 32 files. Both methods returned the same 70 lines.
+
+| Command | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| `113 FILE \| rg -i TERM` | 1,391 | 1,378 |
+| `113 -l FILE TERM` | 1,297 | 1,284 |
+
 ## Finding related names
 
 `28 -lm read,write FILE` finds names containing either term, ignoring case. We compared this with two separate lookups, `28 -lm read FILE` and `28 -lm write FILE`. The combined view lists each declaration once in source order.
