@@ -106,7 +106,8 @@ def graphql_location(args):
 
 
 def graphql_repository(args, query, *variables):
-    reply = json.loads(run(['gh', 'api', 'graphql', '-f', 'query=' + query, *graphql_location(args), *variables]).stdout)
+    command = ['gh', 'api', 'graphql', '-f', 'query=' + query, *graphql_location(args), *variables]
+    reply = json.loads(run(command, timeout=getattr(args, 'timeout', 30)).stdout)
     if not isinstance(reply, dict):
         raise CopsError('expected a GitHub GraphQL response')
     if reply.get('errors'):

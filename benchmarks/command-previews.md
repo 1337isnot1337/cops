@@ -528,6 +528,10 @@ We used the responses for PRs 175 through 186 in `1337isnot1337/cops`. The first
 
 For a single status line, `100 -qn0 OWNER/REPO N` took **64.7% fewer tokens** than `100 -q OWNER/REPO N` on four open PRs with 31 pending checks. The total fell from 626 to 221. We replayed PRs 185, 186, 189 and 190 with the same counting method. The first line was identical each time. On eleven merged PRs with no pending or failed checks (175–184 and 188), the extra flag cost one token per call.
 
+### Checking several pull requests
+
+**6.2% fewer tokens** across six PR status reads, from 259 to 243 o200k tokens. We ran `100 -qn0 194 195 196 197` on four merged PRs and `100 -qn0 198 199` on two open PRs in this checkout. The two calls printed the same status lines as six separate calls, including the full head SHAs. The savings came from typing the command and flags twice instead of six times. In this run the calls took 1.7 seconds in total, down from 5.2 seconds. Network times and check results can change.
+
 ## Finding a Git shortcut
 
 `8 git diff` used to return five suggestions, starting with a symbol search. Now it returns `51 [path] # repo review`. Use `51 -p` to include the patch. For a path list, `8 git diff --name-only` finds `32`. Both quoted and unquoted Git phrases work.

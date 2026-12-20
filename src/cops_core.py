@@ -1297,9 +1297,9 @@ cops ssh HOST -- COMMAND ARG...''')
         add_pr_reads(sub)
         q = sub.add_parser('inspect')
         q.add_argument('repo', nargs='?', metavar='OWNER/REPO', help='default to the repository selected by gh')
-        q.add_argument('number', type=positive_int)
+        q.add_argument('number', type=positive_int, nargs='+')
         q.add_argument('-q', '--brief', action='store_true',
-                       help='head, merge and review state, check totals and unresolved checks')
+                       help='head, merge and review state, check totals and unresolved checks for up to 20 PRs')
         q.add_argument('-n', '--limit', type=page_number, default=20,
                        help='rows per section, 0 for totals only (default: 20)')
         q.add_argument('--timeout', type=positive_float, default=30)

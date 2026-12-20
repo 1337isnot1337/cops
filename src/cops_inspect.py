@@ -412,8 +412,62 @@ def check_state(item):
     return 'unknown'
 
 
+PR_BATCH = """query($owner:String!, $repo:String!) {
+  repository(owner:$owner, name:$repo) { %s }
+}
+fragment Brief on PullRequest {
+  number url state isDraft headRefOid mergeStateStatus reviewDecision
+  commits(last:1) { nodes { commit {
+    oid statusCheckRollup { contexts(first:100) {
+      totalCount nodes {
+        ... on CheckRun { name status conclusion detailsUrl }
+        ... on StatusContext { context state targetUrl }
+      }
+    } }
+  } } }
+}"""
+
+
+def pr_batch(args):
+    from cops_github import graphql_repository
+    if not args.brief or len(args.number) > 20:
+        raise CopsError('use --brief for up to 20 pull requests')
+    fields = ' '.join(f'p{i}:pullRequest(number:{n}) {{ ...Brief }}' for i, n in enumerate(args.number))
+    repo = graphql_repository(args, PR_BATCH % fields)
+    pulls = []
+    for i, n in enumerate(args.number):
+        pr = repo.get(f'p{i}')
+        if not pr or pr['number'] != n:
+            raise CopsError(f'pull request #{n} not found or inaccessible')
+        nodes = pr['commits']['nodes']
+        if not nodes or nodes[0]['commit']['oid'] != pr['headRefOid']:
+            raise CopsError(f'could not verify the head of #{n}')
+        rollup = nodes[0]['commit']['statusCheckRollup']
+        contexts = rollup['contexts'] if rollup is not None else None
+        if contexts is not None and len(contexts['nodes']) != contexts['totalCount']:
+            raise CopsError(f'incomplete checks for #{n}, inspect it separately')
+        # gh pr view uses empty strings for pending conclusions and unset decisions.
+        checks = contexts['nodes'] if contexts is not None else []
+        for check in checks:
+            if 'conclusion' in check and check['conclusion'] is None:
+                check['conclusion'] = ''
+        status = {key: pr[key] for key in PR_STATUS}
+        status.update(reviewDecision=pr['reviewDecision'] or '', statusCheckRollup=checks)
+        pulls.append(status)
+    return pulls
+
+
 def pr_inspect(args):
-    command = ['gh', 'pr', 'view', str(args.number)]
+    # With two or more numbers argparse fills the optional repository first.
+    if args.repo and args.repo.isdecimal() and int(args.repo) > 0:
+        args.number.insert(0, int(args.repo))
+        args.repo = None
+    if len(args.number) > 1:
+        pulls = pr_batch(args)
+        results, rows = zip(*(pr_summary(args, pr) for pr in pulls))
+        emit(args, {'pulls': results}, [line for group in rows for line in group], raw={'pulls': pulls})
+        return 0
+    command = ['gh', 'pr', 'view', str(args.number[0])]
     if args.repo is not None:
         owner, sep, repo = args.repo.partition('/')
         if not sep or not owner or not repo or '/' in repo:
@@ -421,6 +475,12 @@ def pr_inspect(args):
         command.extend(['--repo', args.repo])
     fields = [*PR_STATUS, 'statusCheckRollup'] if args.brief else PR_FIELDS
     raw = json.loads(run([*command, '--json', ','.join(fields)], timeout=args.timeout).stdout)
+    result, lines = pr_summary(args, raw)
+    emit(args, result, lines, raw=raw)
+    return 0
+
+
+def pr_summary(args, raw):
     repository = args.repo
     if repository is None:
         repository = '/'.join(raw['url'].rstrip('/').split('/')[-4:-2])
@@ -445,8 +505,7 @@ def pr_inspect(args):
         lines.extend(c['state'] + '\t' + tsv_cell(c['name']) for c in result['checks'])
         if more and args.limit:
             lines.append(f'+{more}')
-        emit(args, result, lines, raw=raw)
-        return 0
+        return result, lines
     reviews = [{'author': (r.get('author') or {}).get('login'), 'state': r.get('state'),
                 'submitted_at': r.get('submittedAt')} for r in raw.get('reviews') or []]
     result = {k: raw.get(k) for k in PR_FIELDS if k not in ['files', 'reviews', 'statusCheckRollup']}
@@ -463,5 +522,4 @@ def pr_inspect(args):
     lines += [f"  +{f.get('additions')} -{f.get('deletions')} {f.get('path')}" for f in result['files']]
     if result['files_incomplete']:
         lines.append('GitHub returned an incomplete file list; totals remain available.')
-    emit(args, result, lines, raw=raw)
-    return 0
+    return result, lines
