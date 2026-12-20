@@ -8,6 +8,8 @@ import tempfile
 import unittest
 
 from tests.git_fixture import GitFixture
+from tests.portable_cli import run_cli
+from tools import checked_task
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'checked_task.py'
@@ -21,8 +23,12 @@ class CheckedTaskTests(GitFixture):
     commit = 'start'
 
     def cmd(self, *args, status=0, stdin='Implement café'.encode(), cwd=None):
-        result = subprocess.run(args, input=stdin, cwd=cwd or self.root, env=self.env,
-                                capture_output=True, timeout=30)
+        # Keep startup encoding and agent file descriptors under a real interpreter.
+        if args[:2] == (sys.executable, SCRIPT) and '--agent' not in args and 'PYTHONIOENCODING' not in self.env:
+            result = run_cli(cwd or self.root, *args[2:], data=stdin, env=self.env, program=checked_task)
+        else:
+            result = subprocess.run(args, input=stdin, cwd=cwd or self.root, env=self.env,
+                                    capture_output=True, timeout=30)
         self.assertEqual(result.returncode, status, (result.stdout[-1000:], result.stderr))
         return result.stdout.decode()
 
