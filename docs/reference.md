@@ -745,7 +745,11 @@ Missing units return 1. Query failures return 2 with partial results. Journal wa
 
 GNU du is required on the machine being inspected. Scans never delete files.
 
-`pr inspect OWNER/REPO NUMBER` bundles the exact head, merge/review state, normalized check results, recent review states, and file/addition/deletion summary. It makes a single `gh pr view` read. A failing check is reported as data rather than a failed inspection command.
+`100 [OWNER/REPO] NUMBER` (`pr inspect`) bundles the exact head, merge/review state, normalized check results, recent review states, and file/addition/deletion summary. It makes a single `gh pr view` read. A failing check is reported as data rather than a failed inspection command.
+
+For a status check, use [`100 -q NUMBER`](../benchmarks/command-previews.md#checking-a-pull-request). With no repository argument, `gh` selects the repository. The first line includes the full head SHA, draft flag when set, merge state, review decision and check totals. `review=-` means GitHub reported no decision. `checks=0` means no checks were returned. A successful read does not establish permission to merge.
+
+Failed checks come first, followed by unknown and pending checks. `+N` counts additional names beyond `--limit`. `600 -q` returns those rows in `checks`, the overflow count in `checks_more` and totals for all returned checks. The brief query omits files and review history, including from a save.
 
 Display lists use `--limit` (default 20). `files_incomplete` flags when GitHub returned fewer files than the reported total. Full saved data means the complete fetched response, not an assertion of unlimited upstream pagination. Patch hunks and review/merge writes are not requested.
 

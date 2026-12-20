@@ -465,6 +465,20 @@ For each commit, we checked out its files with the index and detached HEAD set t
 
 The [per-commit counts](results/short-untracked.jsonl) add the shell text and stdout separately. Each pair lists o200k_base first, then cl100k_base. The short form cost fewer tokens in every replay with both encodings.
 
+## Checking a pull request
+
+**42.8% fewer tokens** on two open PRs with checks in progress. `100 -q` keeps the exact head, merge and review state, check totals and names of failed, unknown and pending checks. The longer form also shows file changes, review history and successful check names.
+
+| Snapshot | `100 OWNER/REPO N` | `100 -q OWNER/REPO N` |
+| --- | ---: | ---: |
+| Two open PRs | 538 | 308 |
+| Ten merged PRs | 2,967 | 511 |
+| All twelve | 3,505 | 819 |
+
+These are o200k_base totals for commands and replies. With cl100k_base the combined totals were 3,500 and 816. Most PRs in this sample had already merged, so the overall 76.6% saving overstates what we saw while checks were running.
+
+We used the responses for PRs 175 through 186 in `1337isnot1337/cops`. The first ten each had nine successful checks. At capture, [185](https://github.com/1337isnot1337/cops/pull/185) had two successes and seven pending checks, and [186](https://github.com/1337isnot1337/cops/pull/186) had one success and eight pending. To compare live results without a race, save a full response once, replay the fields each form requests, and count the commands without `--save` and their stdout separately. All twelve agreed on head SHA, state, draft status, merge state, review decision and check totals. A later capture can have different results.
+
 ## Finding a Git shortcut
 
 `8 git diff` used to return five suggestions, starting with a symbol search. Now it returns `51 [path] # repo review`. Use `51 -p` to include the patch. For a path list, `8 git diff --name-only` finds `32`. Both quoted and unquoted Git phrases work.

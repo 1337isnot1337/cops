@@ -1287,7 +1287,10 @@ cops ssh HOST -- COMMAND ARG...''')
         sub = pr.add_subparsers(required=True)
         add_pr_reads(sub)
         q = sub.add_parser('inspect')
-        q.add_argument('repo', metavar='OWNER/REPO'); q.add_argument('number', type=positive_int)
+        q.add_argument('repo', nargs='?', metavar='OWNER/REPO', help='default to the repository selected by gh')
+        q.add_argument('number', type=positive_int)
+        q.add_argument('-q', '--brief', action='store_true',
+                       help='head, merge and review state, check totals and unresolved checks')
         q.add_argument('--limit', type=positive_int, default=20); q.add_argument('--timeout', type=positive_float, default=30)
         output_flags(q); q.set_defaults(handler=pr_inspect)
     if command in (None, 'check'):

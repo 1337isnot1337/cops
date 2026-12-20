@@ -397,6 +397,7 @@ def disk_inspect(args):
 PR_FIELDS = ['number', 'title', 'url', 'state', 'isDraft', 'headRefOid', 'headRefName', 'baseRefName', 'mergeable',
              'mergeStateStatus', 'reviewDecision', 'author', 'updatedAt', 'additions', 'deletions', 'changedFiles',
              'statusCheckRollup', 'reviews', 'files']
+PR_STATUS = ['number', 'url', 'state', 'isDraft', 'headRefOid', 'mergeStateStatus', 'reviewDecision']
 
 
 def check_state(item):
@@ -413,11 +414,17 @@ def check_state(item):
 
 
 def pr_inspect(args):
-    owner, sep, repo = args.repo.partition('/')
-    if not sep or not owner or not repo or '/' in repo:
-        raise CopsError('repository must be OWNER/REPO')
-    raw = json.loads(run(['gh', 'pr', 'view', str(args.number), '--repo', args.repo, '--json', ','.join(PR_FIELDS)],
-                         timeout=args.timeout).stdout)
+    command = ['gh', 'pr', 'view', str(args.number)]
+    if args.repo is not None:
+        owner, sep, repo = args.repo.partition('/')
+        if not sep or not owner or not repo or '/' in repo:
+            raise CopsError('repository must be OWNER/REPO')
+        command.extend(['--repo', args.repo])
+    fields = [*PR_STATUS, 'statusCheckRollup'] if args.brief else PR_FIELDS
+    raw = json.loads(run([*command, '--json', ','.join(fields)], timeout=args.timeout).stdout)
+    repository = args.repo
+    if repository is None:
+        repository = '/'.join(raw['url'].rstrip('/').split('/')[-4:-2])
     checks = []
     totals = dict.fromkeys(['passed', 'neutral', 'failed', 'pending', 'unknown'], 0)
     for item in raw.get('statusCheckRollup') or []:
@@ -425,11 +432,27 @@ def pr_inspect(args):
         checks.append({'name': item.get('name') or item.get('context'), 'state': state,
                        'status': item.get('status') or item.get('state'), 'conclusion': item.get('conclusion'),
                        'url': item.get('detailsUrl') or item.get('targetUrl')})
+    if args.brief:
+        from cops_github import tsv_cell
+        issues = [c for state in ('failed', 'unknown', 'pending') for c in checks if c['state'] == state]
+        more = max(0, len(issues) - args.limit)
+        result = {k: raw.get(k) for k in PR_STATUS}
+        result.update(repository=repository, checks=issues[:args.limit], checks_more=more,
+                      checks_total=len(checks), check_totals=totals)
+        summary = ' '.join(f'{k}={v}' for k, v in totals.items() if v) or 'checks=0'
+        draft = ' DRAFT' if raw.get('isDraft') else ''
+        lines = [f"#{raw['number']} {raw['state']}{draft} merge={raw.get('mergeStateStatus') or 'UNKNOWN'} "
+                 f"review={raw.get('reviewDecision') or '-'} {summary} {raw['headRefOid']}"]
+        lines.extend(c['state'] + '\t' + tsv_cell(c['name']) for c in result['checks'])
+        if more:
+            lines.append(f'+{more}')
+        emit(args, result, lines, raw=raw)
+        return 0
     reviews = [{'author': (r.get('author') or {}).get('login'), 'state': r.get('state'),
                 'submitted_at': r.get('submittedAt')} for r in raw.get('reviews') or []]
     result = {k: raw.get(k) for k in PR_FIELDS if k not in ['files', 'reviews', 'statusCheckRollup']}
     files = raw.get('files') or []
-    result.update({'repository': args.repo, 'checks': checks[:args.limit], 'checks_total': len(checks), 'check_totals': totals,
+    result.update({'repository': repository, 'checks': checks[:args.limit], 'checks_total': len(checks), 'check_totals': totals,
                    'reviews': reviews[-args.limit:], 'reviews_total': len(reviews), 'files': files[:args.limit],
                    'files_fetched': len(files), 'files_incomplete': len(files) < (raw.get('changedFiles') or 0)})
     lines = [f"PR #{raw['number']} {raw['title']} — {raw['url']}",
