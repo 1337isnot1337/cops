@@ -91,7 +91,7 @@ The benchmark requires Linux CPU affinity, `git`, Bash, ripgrep and `tiktoken`. 
 
 ## Filename and count searches
 
-`g -l error src` can share one directory across matching filenames. `g -c error src` does the same for matching line counts. Put the output flag before the pattern. The formatter forwards the original arguments to ripgrep. Use `g --unpack` before a program that expects ripgrep rows.
+`g -l error src` can share one directory across matching filenames. `g -c error src` does the same for matching line counts. You can put the output flag on either side of the pattern. The formatter forwards the original arguments to ripgrep. Use `g --unpack` before a program that expects ripgrep rows.
 
 We compared [the previous formatter](https://github.com/1337isnot1337/cops/tree/06a21c56de27da128f26d4634e0a0e10dc541e09) with the same commands after grouping. The old totals also match plain `rg` here. Each row counts the command and full stdout for 49 calls.
 
@@ -109,6 +109,18 @@ To replay, run `g --files --sort path DIRS` once per tree. Then run `g --sort pa
 
 - Use the COPS and python-dotenv inputs above. For Click, use the COPS terms on `src tests`.
 - For curl (`lib src tests`) and fmt (`include src test`), use `return`, `TODO`, `struct`, `void`, `namespace`, `static`, `const`, `#include`, `error`, `int`, `abort` and `size_t`.
+
+### Putting the flag after the pattern
+
+`g error -l src`, `g -e error -l src` and `g -l error src` now group the same files. We repeated the 48 COPS searches above with the result flag in three positions. All 144 calls kept ripgrep’s exit status and stderr. Decoding the output recovered the original stdout byte for byte.
+
+| Arguments between `g --sort path` and `src tests native` | [Before](https://github.com/1337isnot1337/cops/tree/2756d8bb2bd5ec2d426e24270518ec256cf5a493) | Current |
+| --- | ---: | ---: |
+| `FLAG -F TERM` | 33,046 | 33,046 |
+| `-F TERM FLAG` | 37,940 | 33,046 |
+| `-F -e TERM FLAG` | 38,036 | 33,142 |
+
+These totals count commands and full replies with o200k_base. For each of the last two rows, 44 calls cost less and four tied. With cl100k_base, the second row dropped from 37,716 to 32,844 and the third from 37,812 to 32,940.
 
 ## Filename lists
 
