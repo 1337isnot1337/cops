@@ -816,12 +816,12 @@ Pass fields to choose the reply, for example `68 issue 42 title labels.name` or 
 `62 PATH 31 34 -n` prints four numbered lines of a GitHub file. The requested range limits displayed output, while GitHub still supplies the file contents.
 
 ```sh
-79 OWNER/REPO 123 --last 2
+79 123 --last 2
 85 OWNER/REPO 12345678
 86 OWNER/REPO --workflow ci.yml --branch main --timeout 600
 ```
 
-`issue inspect` reads the issue body and the newest comments in one GitHub query. The default is three comments, oldest first within the selected tail. `--last 0` returns the issue and total comment count. `--chars` controls each body's preview length. `--save FILE` includes the full bodies of the issue and the selected comments.
+`79 123 -n2` reads issue 123 and its two newest comments in one query. It uses the repository selected by `gh`. For another repository, use `79 OWNER/REPO 123 -n2`. The default is three comments, oldest first within the selected tail. `--last 0` returns the issue and total comment count. `--chars` controls each body's preview length. `--save FILE` includes the full bodies of the issue and the selected comments.
 
 ### Run status and failure details
 

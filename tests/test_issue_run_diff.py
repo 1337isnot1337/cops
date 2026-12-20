@@ -29,14 +29,17 @@ class ShortcutTests(unittest.TestCase):
         comment = dict(author=None, body='newest comment', createdAt='now', url='fixture/comment')
         issue = dict(title='fixture', body='full body', state='OPEN', number=7, url='fixture/issue',
                      comments={'totalCount': 1100, 'nodes': [comment]})
-        data = {'data': {'repository': {'issue': issue}}}
+        data = {'data': {'repository': {'nameWithOwner': 'owner/repo', 'issue': issue}}}
         receipt = self.path / 'issue.json'
         with patch.object(cops_github, 'run', return_value=SimpleNamespace(stdout=json.dumps(data))) as gh:
-            code, rows, _ = self.invoke('issue', 'inspect', 'owner/repo', 7, '--last', 1, '--chars', 4, '--save', receipt)
+            code, rows, _ = self.invoke('issue', 'inspect', 7, '--last', 1, '--chars', 4, '--save', receipt)
         self.assertEqual(code, 0)
         self.assertEqual(gh.call_count, 1)
         self.assertIn('comments(last:$last)', ' '.join(gh.call_args.args[0]))
         self.assertIn('last=1', gh.call_args.args[0])
+        self.assertIn('owner={owner}', gh.call_args.args[0])
+        self.assertEqual(rows[0]['repository'], 'owner/repo')
+        self.assertEqual(json.loads(receipt.read_text())['repository'], 'owner/repo')
         self.assertEqual(rows[0]['comments_total'], 1100)
         self.assertEqual(rows[0]['comments'][0]['body'], 'newe')
         self.assertTrue(rows[0]['body_truncated'])

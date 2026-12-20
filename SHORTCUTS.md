@@ -230,7 +230,7 @@ Reads use the repository selected by `gh` in the current checkout. Add `-R OWNER
 | `74 NUMBER` | Assignee logins, one per line. |
 | `76 NUMBER [-n N]` | Last N comments in chronological order, with creation time, author and full body. Defaults to three, with a maximum of 100. |
 | `76 NUMBER -cu -n2 -m160` | Total, permalinks and two recent comment previews of up to 160 characters. `--save FILE` keeps the complete fetched comments. |
-| `79 OWNER/REPO NUMBER [-n N] [-m N]` | Issue details and recent comments with a configurable body preview. |
+| `79 [OWNER/REPO] NUMBER [-n N] [-m N]` | Issue details and recent comments. Use `79 123 -n2 -m160` in the checkout for two comments and up to 160 characters per body. |
 | `90 NUMBER` | Full pull request body. |
 | `93 NUMBER` | Changed PR paths across every page. Requests only names by default. Use `--use-rest` if GraphQL is unavailable. |
 | `94 NUMBER` | Reviewer, state and submission time per review returned by `gh pr view`. |

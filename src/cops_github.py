@@ -11,6 +11,7 @@ from cops import CopsError, emit, output_flags, positive_float, positive_int, ru
 
 ISSUE_QUERY = """query($owner:String!, $repo:String!, $number:Int!, $last:Int!) {
   repository(owner:$owner, name:$repo) {
+    nameWithOwner
     issue(number:$number) {
       number title url state stateReason createdAt updatedAt body author { login }
       labels(first:100) { totalCount nodes { name } }
@@ -60,7 +61,7 @@ def add_github_parsers(commands):
     field.add_argument('--url', action='store_true')
     field.add_argument('--count', action='store_true')
     p = sub.add_parser('inspect', help='read an issue and its comment tail')
-    p.add_argument('repo', metavar='OWNER/REPO')
+    p.add_argument('repo', metavar='OWNER/REPO', nargs='?', help='defaults to the gh repository for this checkout')
     p.add_argument('number', type=positive_int)
     p.add_argument('-n', '--last', type=int, default=3, help='newest comments to fetch, 0–100 (default: 3)')
     p.add_argument('-m', '--chars', type=positive_int, default=1000, help='preview characters per body')
@@ -126,6 +127,8 @@ def read_issue(args, query, *variables):
         raise CopsError('issue not found or inaccessible')
     if not isinstance(issue, dict) or not isinstance(issue.get('comments'), dict):
         raise CopsError('expected a GitHub issue response with comments')
+    if args.repo is None and 'nameWithOwner' in repo:
+        args.repo = repo['nameWithOwner']
     return issue
 
 

@@ -60,7 +60,6 @@ static int comment_rows(json_t *nodes, json_t *total, const struct comment_optio
 static int inspect_issue(json_t *issue, json_t *nodes, json_t *total,
                          const struct comment_options *o, struct output *out) {
     if (!json_is_array(nodes) || !json_is_integer(total)) return DEFER;
-    if (out->json && json_object_set_new(issue, "repository", json_string(o->repo))) return DEFER;
     if (!clip_comment(issue, o->chars)) return DEFER;
     if (!out->json) {
         json_t *number = json_object_get(issue, "number");
@@ -99,7 +98,13 @@ static int render_comments(int id, json_t *doc, const void *options, struct outp
     json_t *comments = json_object_get(issue, "comments");
     json_t *nodes = json_object_get(comments, "nodes"), *total = json_object_get(comments, "totalCount");
     if (id == 76) return comment_rows(nodes, total, o, out);
-    if (id == 79) return inspect_issue(issue, nodes, total, o, out);
+    if (id == 79) {
+        if (out->json) {
+            const char *repo = o->repo ? o->repo : gh_string(select_value(doc, "data.repository"), "nameWithOwner");
+            if (json_object_set_new(issue, "repository", repo ? json_string(repo) : json_null())) return DEFER;
+        }
+        return inspect_issue(issue, nodes, total, o, out);
+    }
     const char *key = o->count ? "count" : o->url ? "url" : "body";
     json_t *value = total;
     if (!o->count) {
@@ -136,11 +141,11 @@ static int issue_comments(int id, int argc, char **argv, bool json, struct outpu
         } else if (id == 76 && arg[0] == '-' && arg[1] && !arg[1 + strspn(arg + 1, "cu")]) {
             o.count |= strchr(arg, 'c') != NULL;
             o.url |= strchr(arg, 'u') != NULL;
-        } else if (inspect && !o.repo && *arg != '-') {
+        } else if (inspect && !o.repo && !number && *arg != '-' && strchr(arg, '/')) {
             o.repo = arg;
         } else if (number || !positive(arg, &number)) return DEFER;
     }
-    if (!number || (inspect && !o.repo) || (!tail && o.count && o.url)) return DEFER;
+    if (!number || (!tail && o.count && o.url)) return DEFER;
     const char *mode = "-F";
     char owner[512] = "owner={owner}", repo[512] = "repo={repo}", num[40], limit[24];
     if (o.repo) {
