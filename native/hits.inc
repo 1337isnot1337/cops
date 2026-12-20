@@ -51,7 +51,7 @@ static bool hit_windows(FILE *stream, const struct search_options *o, size_t fil
             for (size_t j = 0; j < count && found < count; ++j) {
                 struct hit_span *s = &spans[j];
                 if (s->end) continue;
-                const char *hit = strstr(p, terms[j].name);
+                const char *hit = o->ignore_case ? strcasestr(p, terms[j].name) : strstr(p, terms[j].name);
                 if (!hit) continue;
                 if (!pending) {  /* Counts only, or every sample page is full. */
                     s->end = 1;
@@ -128,14 +128,15 @@ static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
         }
         char next = size < used ? block[size] : 0;
         block[size] = 0;
-        if (!ascii_bytes(block, size) && !valid_utf8(block)) return false;
+        /* Python handles Unicode folds, including expansions such as ß to ss. */
+        if (!ascii_bytes(block, size) && (o->ignore_case || !valid_utf8(block))) return false;
         /* Scan complete lines in bulk. A hit skips the rest of that row.
            Only locate and copy the samples that survive this block. */
         for (size_t j = 0; j < count; ++j) {
             struct hit_term *t = &terms[j];
             const char *found[HIT_SAMPLES], *p = block;
             size_t kept = 0, limit = (size_t)o->limit;
-            while ((p = strstr(p, t->name))) {
+            while ((p = o->ignore_case ? strcasestr(p, t->name) : strstr(p, t->name))) {
                 ++t->count;
                 if (limit && (o->tail || t->count <= o->limit)) {
                     found[kept % limit] = p;
@@ -173,12 +174,14 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
         if (*arg != '-' || !strcmp(arg, "--tail") || !strcmp(arg, "--locations") ||
-            !strcmp(arg, "--bare") || !strncmp(arg, "--limit", 7) || !strncmp(arg, "--window", 8)) continue;
-        const char *p = arg + 1 + strspn(arg + 1, "tlb");
+            !strcmp(arg, "--bare") || !strcmp(arg, "--ignore-case") ||
+            !strncmp(arg, "--limit", 7) || !strncmp(arg, "--window", 8)) continue;
+        const char *p = arg + 1 + strspn(arg + 1, "itlb");
         if (*p != 'n' && *p != 'W' && (*p || p == arg + 1)) return DEFER;
     }
     if (json || !search_options(argc, argv, &o, true, &bare) || !o.paths_count || o.limit > HIT_SAMPLES ||
-        !valid_utf8(o.pattern) || strpbrk(o.pattern, "\r\n") || strlen(o.pattern) > TEXT_LIMIT) return DEFER;
+        (o.ignore_case ? !ascii(o.pattern) : !valid_utf8(o.pattern)) ||
+        strpbrk(o.pattern, "\r\n") || strlen(o.pattern) > TEXT_LIMIT) return DEFER;
     char words[TEXT_LIMIT + 1], *next = strcpy(words, o.pattern);
     struct hit_term terms[MAX_TERMS] = {0}, *order[MAX_TERMS];
     size_t count = 0, labels = 0;
