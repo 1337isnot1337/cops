@@ -106,18 +106,39 @@ def render_changes(changes):
                     for sign, key in (('-', 'old'), ('+', 'new')) if changes[key])
 
 
-def cat_files(root, option, keys):
+def cat_files(root, option, keys, *, proc=None):
+    if proc is not None:
+        if option == '--batch-check':
+            # Only small batches of full object IDs use this pipe.
+            proc.stdin.write(b''.join(f'info {key}\n'.encode() for key in keys))
+            proc.stdin.flush()
+            headers = [proc.stdout.readline(128) for _ in keys]
+            if not headers[-1]:
+                raise EOFError
+            if not all(line.endswith(b'\n') for line in headers):
+                raise CopsError('incomplete Git object listing')
+            return b''.join(headers)
+        request = b''.join(f'contents {key}\n'.encode() for key in keys)
+        proc.stdin.write(request)
+        proc.stdin.close()
+        # Use the same buffered reader for both phases, including any read-ahead.
+        length = sum(len(f'{key} blob {size}\n') + size + 1 for key, size in keys.items())
+        raw = proc.stdout.read(length + 1)
+        if len(raw) > length:
+            raise CopsError('unexpected data after Git objects')
+        return raw
+
     return run(['git', '-C', root, 'cat-file', option],
                input_bytes=''.join(k + '\n' for k in keys).encode(), binary=True).stdout
 
 
-def blob_sizes(root, ids, limit, *, require_all=False):
+def blob_sizes(root, ids, limit, *, require_all=False, proc=None):
     """Check the entire selection before reading any source."""
     if not ids:
         return {}
     sizes = {}
     expected = set(ids) if require_all else None
-    for line in cat_files(root, '--batch-check', ids).splitlines():
+    for line in cat_files(root, '--batch-check', ids, proc=proc).splitlines():
         fields = line.split()
         if len(fields) != 3 or fields[1] != b'blob':
             if require_all:
@@ -138,27 +159,30 @@ def blob_sizes(root, ids, limit, *, require_all=False):
     return sizes
 
 
+def checked_contents(keys, raw):
+    offset = 0
+    # Validate every boundary before handing any data from this batch to a caller.
+    spans = []
+    for key, size in keys.items():
+        header = f'{key} blob {size}\n'.encode()
+        if not raw.startswith(header, offset):
+            raise CopsError('unexpected Git object in review')
+        offset += len(header)
+        end = offset + size
+        if raw[end:end + 1] != b'\n':
+            raise CopsError('incomplete Git object')
+        spans.append((key, offset, end))
+        offset = end + 1
+    if offset != len(raw):
+        raise CopsError('unexpected data after Git objects')
+    for key, start, end in spans:
+        yield key, raw[start:end]
+
+
 def read_blobs(root, sizes, batch_bytes):
     """Read the objects checked by blob_sizes in size-bounded batches."""
     def contents(keys):
-        raw = cat_files(root, '--batch', keys)
-        offset = 0
-        # Validate every boundary before handing any data from this batch to a caller.
-        spans = []
-        for key, size in keys.items():
-            header = f'{key} blob {size}\n'.encode()
-            if not raw.startswith(header, offset):
-                raise CopsError('unexpected Git object in review')
-            offset += len(header)
-            end = offset + size
-            if raw[end:end + 1] != b'\n':
-                raise CopsError('incomplete Git object')
-            spans.append((key, offset, end))
-            offset = end + 1
-        if offset != len(raw):
-            raise CopsError('unexpected data after Git objects')
-        for key, start, end in spans:
-            yield key, raw[start:end]
+        return checked_contents(keys, cat_files(root, '--batch', keys))
     chunk, used = {}, 0
     for oid, size in sizes.items():
         if used + size > batch_bytes:
@@ -170,7 +194,31 @@ def read_blobs(root, sizes, batch_bytes):
         yield from contents(chunk)
 
 
+def indexed_batch(root, ids, limit):
+    """Reuse Git for small index selections whose requests fit in a pipe."""
+    from cops import git_stream
+    cmd = ['git', '-C', root, 'cat-file', '--batch-command']
+    with git_stream(cmd, writable=True) as (proc, errors):
+        try:
+            sizes = blob_sizes(root, ids, limit, require_all=True, proc=proc)
+            split = sum(sizes.values()) > 2 * limit
+            raw = cat_files(root, '--batch', {} if split else sizes, proc=proc)
+        except (BrokenPipeError, EOFError):
+            if proc.wait() == 129:  # Git versions without --batch-command
+                return None
+            raise CopsError('incomplete Git object listing') from None
+        if proc.wait():
+            errors.seek(0)
+            raise CopsError(errors.read(1200).decode(errors='replace').strip() or 'git cat-file failed')
+    return read_blobs(root, sizes, 2 * limit) if split else checked_contents(sizes, raw)
+
+
 def review_blobs(root, ids, limit, *, require_all=False):
+    if require_all and 0 < len(ids) <= 16:
+        result = indexed_batch(root, ids, limit)
+        if result is not None:
+            yield from result
+            return
     sizes = blob_sizes(root, ids, limit, require_all=require_all)
     yield from read_blobs(root, sizes, 2 * limit)
 

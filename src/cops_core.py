@@ -56,14 +56,48 @@ def stderr_file():
         return tempfile.TemporaryFile()
 
 
-def run(argv, *, check=True, timeout=30, cwd=None, input_bytes=None, binary=False):
-    env = {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'} if argv[0] == 'git' else None
-    if argv[0] in ['ps', 'du', 'systemctl', 'journalctl']:
-        env = {**os.environ, 'LC_ALL': 'C'}
+def command_timeout(argv, timeout):
     if OP_DEADLINE is not None:
         timeout = min(timeout, OP_DEADLINE - time.monotonic())
         if timeout <= 0:
             raise subprocess.TimeoutExpired(argv, 0)
+    return timeout
+
+
+@contextmanager
+def git_stream(cmd, *, writable=False):
+    """Enforce the Git deadline while exchanging records through pipes."""
+    import threading
+    timeout = command_timeout(cmd, 30)
+    with stderr_file() as errors, subprocess.Popen(
+        cmd, stdin=subprocess.PIPE if writable else subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+    ) as proc:
+        expired = False
+
+        def stop():
+            nonlocal expired
+            if proc.poll() is None:
+                expired = True
+                proc.kill()
+
+        timer = threading.Timer(timeout, stop)
+        timer.start()
+        try:
+            yield proc, errors
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+            if expired:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+
+
+def run(argv, *, check=True, timeout=30, cwd=None, input_bytes=None, binary=False):
+    env = {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'} if argv[0] == 'git' else None
+    if argv[0] in ['ps', 'du', 'systemctl', 'journalctl']:
+        env = {**os.environ, 'LC_ALL': 'C'}
+    timeout = command_timeout(argv, timeout)
     global CAPTURED_VIEW
     if CAPTURED_VIEW is None:
         result = subprocess.run(argv, capture_output=True, timeout=timeout, env=env, cwd=cwd, input=input_bytes)
