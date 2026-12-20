@@ -56,11 +56,11 @@ Use `8 -q 10 28 29 51 113 115 116 125` for the arguments to eight common command
 | Get changed line ranges without patch text | `51 -L` or `551 -L` for JSON |
 | Check tracked and new files in one call | `51 -u` includes sizes, added lines and whitespace checks for nonignored new files. |
 | Find source, tests and docs named in a task | `52 package.module` or `52 - < task.txt` searches the Git index. |
-| Preview the compact prompt size without showing the code | `52 --summary -r - < task.txt` |
+| Preview the compact prompt size without showing the code | `52 -sr - < task.txt` |
 | Run a quiet check, keeping a gzip log on failure | `53 python3 -m unittest`. Place `-k` before the program to keep a success log too. |
 | Preview a command and read the first skipped line | `53 -p COMMAND` then `114 -b LOG.gz:4` using the saved path |
 | Find a failure in a compressed log | `19 LOG.gz ERROR` for a literal or `25 LOG.gz` for the last Python traceback |
-| Get related indexed code in the current conversation | `52 -xr package.module` or `52 -x --excerpt src/io.py Writer.close` |
+| Get related indexed code in the current conversation | `52 -xr package.module` or `52 -xe src/io.py Writer.close` |
 | Find which functions changed, including renamed or deleted ones | `51 -S` or `551 -S` for JSON |
 | Review only the paths you worked on | `51 -p -l2 -g PATH -g OTHER` |
 | Review a checkout with the latest three commits | `51 -l3` |
@@ -152,10 +152,10 @@ Run these from the checkout. Paths in results containing control characters are 
 | `51 [DIR]` | Branch and abbreviated commit, changed paths, staged and unstaged counts, untracked paths and whitespace checks. `-l N` adds recent commits, `-p` adds hunks, `-U0` shows zero context, `-L` gives old and new line ranges only. `-g PATH` limits the entire review, including history. `-f` prints full IDs and uses `@` for the reviewed commit in history. `--range BASE...HEAD` reviews a branch diff. Exit 1 flags conflicts or failed checks. |
 | `51 -s` | Short status after staged and unstaged whitespace checks. Failures keep the regular review. |
 | `52 WORD ...` | Rank source and documentation paths from the Git index below the current directory. Use `-` to read a task on stdin. `-n N` limits candidates (default 16, maximum 100). `-c N` includes complete UTF-8 files that fit in a shared character budget (maximum 100,000). `552` returns JSON. |
-| `52 -x WORD ...` | Return compact Git index excerpts with a working tree status line. Omits the task and workflow instructions. Add `-r` for related code. With `--include` or `--excerpt` you may omit the words. Plain text only, defaults to `-n10 -c18000` without preview truncation. Exit 1 means no paths matched. |
+| `52 -x WORD ...` | Return compact Git index excerpts with a working tree status line. Omits the task and workflow instructions. Add `-r` for related code. Use `-xi PATH` for a whole file or `-xe PATH TERM` for a selection. Both accept an empty task. Plain text only, defaults to `-n10 -c18000` without preview truncation. Exit 1 means no paths matched. |
 | `52 --prompt -` | Print a complete local task prompt with indexed source, bypassing preview truncation. Defaults to `-n10 -c18000`. Review before sharing. Use plain text only. |
 | `52 --prompt --compact -` | Check Git status, outline Python tests and large modules, and shorten long documents. Repeat `--include PATH` to keep specific indexed files whole. See [checked tasks](docs/checked-tasks.md) for caller-run tests and Git checks. |
-| `52 --prompt --excerpt src/io.py Writer.close -` | Attach a complete indexed Python definition with its line range. Repeat for more names. Use `-n1` to restrict the prompt to that one file. |
+| `52 -pe src/io.py Writer.close -` | Attach a complete indexed Python definition with its line range. Repeat for more names. Use `-n1` to restrict the prompt to that one file. |
 | `52 --prompt --excerpt src/io.c 3-9,48-55 -` | Attach exact line ranges from any indexed UTF-8 text file. Ranges are inclusive and overlapping lines appear once. |
 | `52 --prompt --related -` | Follow local Python imports and consider tests, metadata and guides. Without named modules, search small indexed trees for matching code. Review before sharing. |
 

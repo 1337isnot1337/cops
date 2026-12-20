@@ -295,6 +295,8 @@ See the [counter replay](../benchmarks/command-previews.md#counting-tokens-in-sa
 
 ## Source navigation and review shortcuts
 
+Use `52 -xe src/io.py Writer.close` for a definition or `52 -xi src/io.py` for the whole indexed file. The first flag selects the output, and the second takes the path. You can also combine `-s` (`--summary`) or `-p` (`--prompt`) with `-e` (`--excerpt`), `-i` (`--include`) or `-r` (`--related`). For example, `52 -sr - < task.txt` shows the related paths and prompt size without printing the source.
+
 For a task that names modules, try `52 project.module` once, or feed the task on stdin with `52 -`. The command ranks regular source files, tests and documentation in the Git index. It skips symlinks, unmerged entries and untracked files. `552 -c5000 -` includes complete indexed files within a shared character limit. Check for working changes before relying on the indexed version. [The workflow report](../benchmarks/workloads.md) covers preloading this material and its token cost.
 
 For a Python release task without a file list, preview `52 --prompt --related -`. Starting from matching Python modules, the command considers static top-level imports within the source tree. It follows shared or named dependencies one step further, for two steps at most. It also looks for project metadata, pytest setup and documentation. A large module can contribute a named definition or an outline. The same path and character limits apply. Review the whole prompt for sensitive data, especially configuration and test setup. Dynamic imports, local changes and project conventions can require more context.
