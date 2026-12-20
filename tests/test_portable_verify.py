@@ -1,7 +1,5 @@
 """Receipts for checks run without a shell."""
-from contextlib import chdir, redirect_stdout
 import gzip
-import io
 import json
 import os
 from pathlib import Path
@@ -10,9 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
-import cops
+from tests.portable_cli import run_cli
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,12 +21,18 @@ class VerifyTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
-    def invoke(self, *args, status=0, native=False):
-        cli = [ROOT / 'build/cops'] if native else [sys.executable, '-BS', ROOT / 'cops.py']
+    def invoke(self, *args, status=0, native=False, isolated=False):
         env = dict(os.environ, XDG_STATE_HOME=str(self.root))
         env.pop('CTEST_NO_TESTS_ACTION', None)
-        child = subprocess.run([*cli, *args], cwd=self.root, env=env,
-                               input=b'no input for the child\n', capture_output=True, timeout=20)
+        data = b'no input for the child\n'
+        # The check itself always runs as a subprocess. Start a separate
+        # Python CLI when checking the process boundary or its exit status.
+        if native or isolated:
+            cli = [ROOT / 'build/cops'] if native else [sys.executable, '-BS', ROOT / 'cops.py']
+            child = subprocess.run([*cli, *args], cwd=self.root, env=env, input=data,
+                                   capture_output=True, timeout=20)
+        else:
+            child = run_cli(self.root, *args, data=data, env=env)
         self.assertEqual(child.returncode, status, child.stderr)
         return child
 
@@ -37,7 +40,8 @@ class VerifyTests(unittest.TestCase):
         script = ('import sys; assert not sys.stdin.read(); '
                   'assert sys.argv[1:]==["--json", "-k", "a b", ";", "--s"]; print("noise" * 40000)')
         for native in (True, False) if (ROOT / 'build/cops').is_file() else (False,):
-            result = self.invoke('53', sys.executable, '-c', script, '--json', '-k', 'a b', ';', '--s', native=native)
+            result = self.invoke('53', sys.executable, '-c', script, '--json', '-k', 'a b', ';', '--s',
+                                 native=native, isolated=True)
             self.assertEqual(result.stdout, b'ok\n')
             self.assertEqual(result.stderr, b'')
             self.assertFalse(list(self.root.rglob('verify-*')))
@@ -309,7 +313,7 @@ class VerifyTests(unittest.TestCase):
     def test_failure_retains_full_merged_bytes_and_only_runs_once(self):
         script = ("import os; open('ran','x').close(); os.write(1, b'a\\n'*50000); "
                   "os.write(2, b'bad\\xff\\r\\nmissing\\x00'); raise SystemExit(7)")
-        child = self.invoke('553', '-n2', '--', sys.executable, '-c', script, status=7)
+        child = self.invoke('553', '-n2', '--', sys.executable, '-c', script, status=7, isolated=True)
         receipt = json.loads(child.stdout)
         self.assertEqual(receipt['exit_code'], 7)
         self.assertEqual(receipt['tail'], ['bad\ufffd', 'missing\x00'])
@@ -334,14 +338,10 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(gzip.decompress(Path(path).read_bytes()), prefix + data)
 
     def failure_receipt(self, data, status, *flags):
-        # Run each failing child, but share the CLI interpreter across diagnostics.
-        out = io.StringIO()
         (self.root / 'check').write_bytes(data)
         script = f"import sys\nwith open('check', 'rb') as f: sys.stdout.buffer.write(f.read())\nsys.exit({status})"
-        with chdir(self.root), patch.dict(os.environ, XDG_STATE_HOME=str(self.root)), redirect_stdout(out):
-            code = cops.main(['553', *flags, sys.executable, '-IS', '-c', script])
-        self.assertEqual(code, status)
-        row = json.loads(out.getvalue())
+        result = self.invoke('553', *flags, sys.executable, '-IS', '-c', script, status=status)
+        row = json.loads(result.stdout)
         self.assertEqual(gzip.decompress(Path(row['log']).read_bytes()), data)
         return row
 
@@ -521,11 +521,12 @@ class VerifyTests(unittest.TestCase):
 
     def test_silent_failure_and_argument_errors(self):
         self.assertEqual(self.invoke('53', sys.executable, '-c', 'raise SystemExit(9)',
-                                     status=9).stdout, b'exit 9\n')
+                                     status=9, isolated=True).stdout, b'exit 9\n')
         self.assertIn(b'provide a command', self.invoke('53', '--', status=2).stderr)
         self.assertNotIn(b'Traceback', self.invoke('53', 'missing-cops-check-fixture', status=2).stderr)
         self.assertNotIn(b'Traceback', self.invoke('53', '-n-2', 'missing', status=2).stderr)
 
     @unittest.skipIf(os.name == 'nt', 'POSIX return codes')
     def test_signal_has_shell_status(self):
-        self.invoke('53', sys.executable, '-c', 'import os,signal;os.kill(os.getpid(),signal.SIGTERM)', status=143)
+        self.invoke('53', sys.executable, '-c', 'import os,signal;os.kill(os.getpid(),signal.SIGTERM)',
+                    status=143, isolated=True)
