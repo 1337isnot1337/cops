@@ -222,6 +222,28 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertFalse(list(self.logs.glob('cops-pytest-*')))
 
     @unittest.skipUnless(HAS_BUILTIN_SUBTESTS, 'requires built-in pytest subtests')
+    def test_skipped_and_xfailed_subtest_progress(self):
+        self.test.write_text(
+            'import pytest\ndef test_parts(subtests):\n'
+            '    with subtests.test(n=1): pytest.skip("missing")\n'
+            '    with subtests.test(n=2): pytest.xfail("later")\n'
+        )
+        p = self.invoke('-q')
+        self.assertEqual((p.returncode, p.stdout), (0, '1 passed, 1 skipped, 1 xfailed\n'), p.stderr)
+        self.test.write_text(
+            'import pytest\ndef test_skip(): pytest.skip("missing")\n'
+            'def test_later(): pytest.xfail("later")\n'
+        )
+        (self.root / 'conftest.py').write_text(
+            'def pytest_sessionstart(session):\n'
+            '    session.config.pluginmanager.getplugin("terminalreporter").write_line("-y")\n'
+        )
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('-y', p.stdout.splitlines())
+        self.assertIn('100%', p.stdout)
+
+    @unittest.skipUnless(HAS_BUILTIN_SUBTESTS, 'requires built-in pytest subtests')
     def test_repeated_subtest_diagnoses_leave_room_for_other_failures(self):
         self.test.write_text(
             'import unittest\nclass Example(unittest.TestCase):\n'

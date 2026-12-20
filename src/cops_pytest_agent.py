@@ -300,10 +300,13 @@ def _ordinary_pass(log, session, terminal, summary):
         return False
     paths = ({report_path(path, terminal.startpath) for path in {item.path for item in session.items}}
              if normal else set())
-    progress = re.compile(r'[.sxXPu]*(?:\s*\[\s*\d+%\])?')
+    progress = re.compile(r'[.sxXPuy-]*(?:\s*\[\s*\d+%\])?')
     verbose_item = re.compile(r'^(?:(.+?)::.*\s+(?:PASSED|SKIPPED|XFAIL|XPASS)(?:\s+\[\s*\d+%\])?|(?:PASSED|SKIPPED|XFAIL|XPASS)\s+(.+?)::.*)$')
     duration_row = re.compile(r'^(?:\d+\.\d+s\s+(?:call|setup|teardown)\s+.*|\(\d+ durations < [\d.]+s hidden\..*\))$')
-    subtests = len(terminal.stats.get('subtests passed', ()))
+    # Pytest groups skipped and xfailed subtests with ordinary tests in stats.
+    subtests = {'u': len(terminal.stats.get('subtests passed', ()))}
+    for mark, key in (('-', 'skipped'), ('y', 'xfailed')):
+        subtests[mark] = sum(type(r).__module__ == '_pytest.subtests' for r in terminal.stats.get(key, ()))
     in_durations = False
     log.seek(0)
     for line in log:
@@ -340,14 +343,17 @@ def _ordinary_pass(log, session, terminal, summary):
                     m = verbose_item.fullmatch(text)
                     if m and (m[1] or m[2]) in paths:
                         continue
-                named = re.fullmatch(r'(.+) ([.sxXPu]+(?: +\[ *\d+%\])?)', text)
+                named = re.fullmatch(r'(.+) ([.sxXPuy-]+(?: +\[ *\d+%\])?)', text)
                 if named and named[1] in paths:
                     text = named[2]
             if text.startswith(summary + ' in '):
                 continue
-            subtests -= text.count('u')
-            if subtests < 0 or not progress.fullmatch(text):
+            if not progress.fullmatch(text):
                 return False
+            for mark in subtests:
+                subtests[mark] -= text.count(mark)
+                if subtests[mark] < 0:
+                    return False
     return True
 
 
