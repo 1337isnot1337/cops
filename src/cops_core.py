@@ -474,20 +474,23 @@ def self_check(args):
         stderr = stderr.decode('utf-8', 'replace') if isinstance(stderr, bytes) else stderr
         timed_out, code = True, 124
     log = 'stdout:\n' + stdout + '\nstderr:\n' + stderr
-    counts = re.findall(r'(?m)^Ran (\d+) tests? in ', log)
-    count = int(counts[-1]) if counts else None
+    summaries = re.findall(r'(?m)^Ran (\d+) tests? in [^\r\n]*(?:\r?\n\r?\n([^\r\n]*))?', stderr)
+    count, summary = (int(summaries[-1][0]), summaries[-1][1]) if summaries else (None, '')
     passed = code == 0 and count is not None and count > 0
     if code == 0 and not passed:
         code = 2
-    names = re.finditer(r'(?m)^(?:FAIL|ERROR): ([^\r\n]+)', log)
-    failures = [m[1][:160] for m in islice(names, 5)]
+    # Tests can print FAIL: and ERROR: on either stream. unittest frames each
+    # report on stderr and may put the test's short description after its ID.
+    pattern = r'={70}\r?\n(?:FAIL|ERROR): ([^\r\n]+)\r?\n(?:[^\r\n]*\r?\n)?-{70}\r?\n'
+    reports = [] if passed else list(islice(re.finditer(pattern, stderr), 5))
+    failures = [report[1][:160] for report in reports]
     result = {'suite': 'cops', 'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
               'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures}
     scope = ''
     if args.patterns:
         result['patterns'] = args.patterns
         scope = 'filtered, '
-        skipped = re.search(r'^(?:OK|FAILED) \([^\n)]*\bskipped=(\d+)\b', stderr, re.M)
+        skipped = re.match(r'(?:OK|FAILED) \([^)]*\bskipped=(\d+)\b', summary)
         if skipped:
             result['skipped'] = int(skipped[1])
             scope += f'{skipped[1]} skipped, '
@@ -498,14 +501,12 @@ def self_check(args):
     if args.patterns and failures and not passed and not timed_out:
         from cops_pytest import child_traceback, failure_preview
         lines[1:] = [re.sub(r'^(\w+) \(([\w.]+\.\1)\)$', r'\2', name) for name in failures]
-        # Never borrow the second failure's traceback if the first one has none.
-        header = re.search(r'(?m)^={70}\r?\n(?:FAIL|ERROR): ([^\r\n]+)\r?\n-{70}\r?\n', stderr)
-        if header and header[1][:160] == failures[0]:
-            block = stderr[header.end():header.end() + 65536].partition('\n' + '=' * 70)[0]
-            detail = child_traceback(block)
-            if detail and detail.isprintable():
-                result['first_failure'] = failure_preview(detail, True)
-                lines.insert(2, '  ' + result['first_failure'])
+        offset = reports[0].end()
+        block = stderr[offset:offset + 65536].partition('\n' + '=' * 70)[0]
+        detail = child_traceback(block)
+        if detail and detail.isprintable():
+            result['first_failure'] = failure_preview(detail, True)
+            lines.insert(2, '  ' + result['first_failure'])
     clean = passed and not stdout and re.fullmatch(
         r'-+\nRan \d+ tests? in [\d.]+s\n\nOK\n?', stderr.replace('\r\n', '\n'))
     if not (args.patterns and clean) or getattr(args, 'json', False) or getattr(args, 'save', None):
