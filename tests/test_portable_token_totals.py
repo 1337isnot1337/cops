@@ -436,6 +436,22 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertIsNone(json.loads(self.invoke('556', '-d', '-', data=events(second))[0])['reported_cost_usd'])
         self.assertIn('n/a USD', self.invoke('56', '-d', 'first.gz', '-', data=events(second))[1])
 
+    def test_claude_write_durations_come_from_each_final_result(self):
+        def result(key, short, long):
+            row = claude_result(key, 4, .1)
+            row['usage']['cache_creation'] = dict(ephemeral_5m_input_tokens=short, ephemeral_1h_input_tokens=long)
+            return row
+
+        (self.path / 'first.gz').write_bytes(gzip.compress(events(result('first', 3, 6))))
+        data = events(result('second', 0, 9), claude_result('old', 4, .1), result('low', 1, 7),
+                      result('high', 2, 8), result('bool', True, 8), result('negative', -1, 10))
+        row = json.loads(self.invoke('556', '-d', 'first.gz', '-', data=data)[0])
+        self.assertEqual(row['cache_creation_input_tokens'], 63)
+        self.assertEqual(row['cache_creation'], dict(ephemeral_5m_input_tokens=3, ephemeral_1h_input_tokens=15,
+                                                    unclassified_input_tokens=45))
+        self.assertEqual(row['reported_cost_usd'], .7)
+        self.assertNotIn('cache_creation', json.loads(self.invoke('556', '-', data=data)[0]))
+
     def test_claude_cumulative_usage_cannot_pass_a_token_comparison(self):
         first, resumed = claude_result('a', 21, .04), claude_result('b', 22, .05)
         resumed['model_usage_since_last_result'] = resumed['modelUsage']

@@ -642,6 +642,13 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 source, values = 'codex-session', usage(info['total_token_usage'])
             elif kind == 'result':
                 source, values = 'claude-cli', usage(row['usage'], claude=True)
+                creation = row['usage'].get('cache_creation')
+                if detail and isinstance(creation, dict):
+                    short = creation.get('ephemeral_5m_input_tokens')
+                    long = creation.get('ephemeral_1h_input_tokens')
+                    if all(type(n) is int and n >= 0 for n in (short, long)) and short + long == values[3]:
+                        counts['writes_5m'] += short
+                        counts['writes_1h'] += long
                 key = row.get('uuid', row['session_id'])
                 if not isinstance(key, str) or not key.strip() or key in results:
                     raise ValueError
@@ -790,6 +797,10 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
                 result.update(model_mismatches=len(gaps) - gaps.count(None),
                               first_model_mismatch=next(filter(None, gaps)))
             if breakdown:
+                if writes:
+                    short, long = counts['writes_5m'], counts['writes_1h']
+                    result['cache_creation'] = dict(ephemeral_5m_input_tokens=short, ephemeral_1h_input_tokens=long,
+                                                    unclassified_input_tokens=writes - short - long)
                 by_tool = sum(denials, Counter()) if None not in denials else None
                 result.update(permission_denials=sum(by_tool.values()) if by_tool is not None else None,
                               denied_tool_counts=dict(by_tool) if by_tool is not None else None)
