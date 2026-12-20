@@ -75,7 +75,7 @@ class EfficiencyTests(unittest.TestCase):
             '    def test_first(self): pass\n'
             '    def test_second(self): pass\n'
             '    def test_skip(self): self.skipTest("unavailable")\n'
-            '    def test_other(self): self.fail()\n')
+            '    def test_other(self): self.fail("mismatch")\n')
         with patch.object(cops, '__file__', str(self.root / 'cops.py')):
             code, out, err = self.main('523', '-k', 'first', '-k', 'second')
             self.assertEqual(code, 0, err or out)
@@ -91,6 +91,12 @@ class EfficiencyTests(unittest.TestCase):
             self.assertEqual(code, 0, err or out)
             self.assertIn('1 skipped', out)
             self.assertIn('Full test log:', out)
+            code, out, err = self.main('23', '-k', 'test_other')
+            self.assertEqual(code, 1, err or out)
+            self.assertIn('test_example.py:6 in test_other AssertionError: mismatch', out)
+            self.assertIn('test_example.Example.test_other', out)
+            self.assertNotIn('Traceback', out)
+            self.assertIn('Traceback', Path(out.split('Full test log: ')[1].strip()).read_text())
             code, out, err = self.main('23', '-k', 'missing')
             self.assertNotEqual(code, 0)
             self.assertIn('0 COPS tests', out)
