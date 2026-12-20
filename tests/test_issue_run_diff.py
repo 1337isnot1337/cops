@@ -63,7 +63,7 @@ class ShortcutTests(unittest.TestCase):
             code, [result], _ = self.invoke('run', 'list', '-j', sha, '-n3', '-R', 'o/r', '--save', receipt)
             self.assertEqual(code, 0)
             self.assertEqual(self.invoke('run', 'list', '-j', sha, '-b', 'main')[0], 2)
-            self.assertEqual(self.invoke('run', 'list', '-j', 'abc')[0], 2)
+            self.assertEqual(self.invoke('run', 'list', '-j', 'base..head')[0], 2)
             self.assertEqual(gh.call_count, 1)
             self.assertIn('limit=3', gh.call_args.args[0])
             out = io.StringIO()
@@ -91,6 +91,10 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual([row['sha'] for row in result['commits']], [first, last])
             self.assertEqual(self.invoke(*args, '-n51')[0], 2)
             gh.assert_called_once()
+            gh.side_effect = [SimpleNamespace(stdout=last + ' commit\n', stderr=''), gh.return_value]
+            self.assertEqual(self.invoke('84', '-j', first, 'v1', '-R', 'o/r')[:2], (0, [result]))
+            self.assertEqual(gh.call_args_list[-2].kwargs['input_bytes'], b'v1^{commit}\n')
+            gh.side_effect = None
             repo['c1'] = None
             gh.return_value.stdout = json.dumps(dict(data=dict(repository=repo)))
             self.assertEqual(self.invoke(*args)[:2], (2, []))

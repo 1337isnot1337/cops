@@ -49,6 +49,17 @@ for h in (git log --no-walk --format=%H v0.16.{1,2,3,4,5}); echo (string sub -l8
 84 -qj (git log --no-walk --format=%H v0.16.{1,2,3,4,5})
 ```
 
+### Choosing commits by name
+
+We replayed the same ten commits one at a time with `84 -j`. We used eight-digit IDs for the five main commits and tag names for the five releases. The replies matched the full-ID lookups byte for byte.
+
+| Ten commands and replies | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| Full commit IDs | 640 | 634 |
+| Short IDs and tag names | 464 | 459 |
+
+For a consecutive run of commits, the `git log` examples above still cost less. The first batch took 97 o200k tokens with `git log` and 108 with five short IDs. The second took 196 with `git log` and 200 with five tag names written out. Brace expansion in Fish brought it to 185 with `84 -qj v0.16.{5,4,3,2,1}`.
+
 ### Inspecting a run from its checkout
 
 `85 50622435123 -q` cost 19 tokens including the reply. The same lookup with `85 1337isnot1337/cops 50622435123 -q` cost 28. Both returned the same line.

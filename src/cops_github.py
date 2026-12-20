@@ -80,8 +80,8 @@ def add_github_parsers(commands):
         p.add_argument(short, '--' + field)
     p.add_argument('-q', '--brief', action='store_true',
                    help='show shared fields once for --checks')
-    p.add_argument('-j', '--checks', nargs='+', action='extend', metavar='SHA',
-                   help='job totals for full commit SHAs, up to 100 suites in total')
+    p.add_argument('-j', '--checks', nargs='+', action='extend', metavar='REV',
+                   help='job totals for full commit IDs or local revisions, up to 100 suites in total')
     for watch in (False, True):
         p = sub.add_parser('watch' if watch else 'inspect',
                            help='follow one run to completion' if watch else 'summarize one run')
@@ -271,14 +271,35 @@ def pr_merge_sha(args):
     return int(oid is None)
 
 
+def check_commits(refs):
+    # A full ID can belong to a remote commit the checkout has never fetched.
+    shas = [ref.lower() for ref in refs]
+    local = [i for i, sha in enumerate(shas) if not re.fullmatch('[0-9a-f]{40}', sha)]
+    if not local:
+        return shas
+    if any(not refs[i] or re.search(r'[\r\n:]|\.\.', refs[i]) for i in local):
+        raise CopsError('--checks expects one commit per revision')
+    # Batch mode returns one line per input, even for missing objects. Peel
+    # annotated tags and require a commit before putting any ID in GraphQL.
+    names = ''.join(refs[i] + '^{commit}\n' for i in local)
+    result = run(['git', '-c', 'core.warnAmbiguousRefs=true', 'cat-file',
+                  '--batch-check=%(objectname) %(objecttype)'], input_bytes=names.encode('utf-8', 'surrogateescape'))
+    rows = result.stdout.splitlines()
+    if result.stderr or len(rows) != len(local):
+        raise CopsError('could not resolve local revisions unambiguously, use full commit IDs')
+    for i, row in zip(local, rows):
+        if not re.fullmatch('[0-9a-f]{40} commit', row):
+            raise CopsError(f'{refs[i]}: expected a local commit or full commit ID')
+        shas[i] = row.split()[0]
+    return shas
+
+
 def run_checks(args):
     if any(value is not None for value in (args.branch, args.workflow, args.commit)):
         raise CopsError('--checks cannot be combined with latest-run filters')
-    if not all(re.fullmatch('[0-9a-fA-F]{40}', sha) for sha in args.checks):
-        raise CopsError('--checks requires full commit SHAs')
-    shas = [sha.lower() for sha in args.checks]
-    if args.limit * len(shas) > 100:
+    if args.limit * len(args.checks) > 100:
         raise CopsError('at most 100 suites per query, lower -n or request fewer commits')
+    shas = check_commits(args.checks)
     # Only validated hex strings enter the query. Name each response so that
     # missing objects cannot shift a later commit into the wrong position.
     batch = len(shas) > 1
