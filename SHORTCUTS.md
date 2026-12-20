@@ -1,6 +1,6 @@
 # Short reads in cops
 
-Run a known number directly. For a topic lookup, `8 fs mode` lists `123 file # fs mode` first. Use `123 /dev/null` for the answer. `8 -o disk free` looks up the command with flags. `8 -f 10 tail` explains one flag. `8 -f whole words` finds a flag by its description. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#agent-setup).
+Run a known number directly. For a topic lookup, `8 fs mode` lists `123 file # fs mode` first. Use `123 /dev/null` for the answer. `8 -o disk free` looks up the command with flags. `8 -f 10 tail` explains one flag. `8 -f 29 -e -C` explains two short flags. `8 -f whole words` finds a flag by its description. Add 500 for JSON. For example, `502 job.json` watches a job to completion as JSON. [Install the links](README.md#agent-setup).
 
 In Codex Code Mode, `9` returns a recipe for full shell results with named metadata. `9 p` uses positional metadata on common receipts. Both preserve exit codes and live session IDs. [Named recipe](benchmarks/code_mode_wrappers/frames.md) · [Positional costs and break-even](benchmarks/code_mode_wrappers/positional.md).
 

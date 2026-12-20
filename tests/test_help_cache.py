@@ -32,6 +32,11 @@ class QueryTests(unittest.TestCase):
         tail = '10 -t, --tail # take the last matching lines or paths, preserving order\n'
         self.assertEqual(lookup('8', '-f', '10', 'tail'), tail)
         self.assertEqual(lookup('8', '-fn1', '10', 'tail'), tail)
+        self.assertEqual(lookup('8', '-f', '10', '-t'), tail)
+        self.assertEqual(lookup('8', '-f', '29', '-C'), lookup('8', '-f', '29', 'context'))
+        both = json.loads(lookup('508', '--flags', '529', '-c', '-C'))
+        self.assertEqual(both['signatures'], [lookup('8', '-f', '529', name).strip()
+                                              for name in ('count', 'context')])
         self.assertEqual(lookup('8', '-on1', 'grep', 'ranges'), lookup('8', '10'))
         self.assertEqual(lookup('8', '--flags', 'last matching lines'), tail)
         self.assertEqual(lookup('8', '-qn1', '528', '10'), '528 [PATH ...] # outline\n+1\n')
