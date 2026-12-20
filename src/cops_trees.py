@@ -175,7 +175,13 @@ def mask_extern_annotations(root, data):
                 if depth < 0:
                     break
                 if not depth and start is None:
-                    start = decl.start() + token.end()
+                    # Neither __attribute__((...)) nor (*f(...)) ends the
+                    # parameter list. A reserved name can still follow.
+                    pos = decl.start() + token.end()
+                    close = root.descendant_for_byte_range(pos - 1, pos)
+                    if close and close.parent and close.parent.type not in (
+                            'attribute_specifier', 'parenthesized_declarator'):
+                        start = pos
             elif not depth and not word.startswith(b'__'):
                 start = None
         end = decl.end() - 1
