@@ -460,6 +460,12 @@ def self_check(args):
     if not (directory / 'tests').is_dir():
         raise CopsError(f'test suite not found: {directory / "tests"}')
     cmd = [sys.executable, '-m', 'unittest', 'discover', '-s', str(directory / 'tests'), '-q']
+    module = None
+    if args.module is not None:
+        module = 'test_' + args.module.removeprefix('test_')
+        if module == 'test_' or not module.isidentifier():
+            raise CopsError('expected a test module name, e.g. efficiency')
+        cmd.extend(['-p', module + '.py'])
     for pattern in args.patterns:
         if not pattern.strip():
             raise CopsError('-k needs a test name or pattern')
@@ -486,9 +492,13 @@ def self_check(args):
     failures = [report[1][:160] for report in reports]
     result = {'suite': 'cops', 'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
               'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures}
+    filtered = bool(module or args.patterns)
     scope = ''
+    if module:
+        result['module'] = module
     if args.patterns:
         result['patterns'] = args.patterns
+    if filtered:
         scope = 'filtered, '
         skipped = re.match(r'(?:OK|FAILED) \([^)]*\bskipped=(\d+)\b', summary)
         if skipped:
@@ -498,7 +508,7 @@ def self_check(args):
     unit = 'test' if count == 1 else 'tests'
     lines = [f"{status}: {count if count is not None else 'unknown'} COPS {unit} ({scope}{result['elapsed_seconds']}s)",
              *failures]
-    if args.patterns and failures and not passed and not timed_out:
+    if filtered and failures and not passed and not timed_out:
         from cops_pytest import child_traceback, failure_preview
         lines[1:] = [re.sub(r'^(\w+) \(([\w.]+\.\1)\)$', r'\2', name) for name in failures]
         offset = reports[0].end()
@@ -509,7 +519,7 @@ def self_check(args):
             lines.insert(2, '  ' + result['first_failure'])
     clean = passed and not stdout and re.fullmatch(
         r'-+\nRan \d+ tests? in [\d.]+s\n\nOK\n?', stderr.replace('\r\n', '\n'))
-    if not (args.patterns and clean) or getattr(args, 'json', False) or getattr(args, 'save', None):
+    if not (filtered and clean) or getattr(args, 'json', False) or getattr(args, 'save', None):
         result['log'] = output_artifact(log, prefix='qa-')
         lines.append(f"Full test log: {result['log']}")
     emit(args, result, lines)
@@ -1283,6 +1293,8 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'check'):
         q = commands.add_parser('check', help='COPS self-tests and QA log',
                                 description='Check the COPS installation with its own tests.')
+        q.add_argument('module', nargs='?', metavar='MODULE',
+                       help='discover one test module, e.g. efficiency or test_efficiency')
         q.add_argument('-k', dest='patterns', action='append', default=[], metavar='NAME',
                        help='match test names by substring or * pattern (repeat for alternatives)')
         q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
