@@ -113,6 +113,8 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
         if (!h->title || !md_fold(h->title, &h->folded)) return DEFER;
     }
     for (char *p = line; *p; ++p) if (*p == '\n' && p[1]) ++number;
+    const char *missing[COUNT(doc->sections)];
+    size_t misses = 0;
     for (int k = 1; k < argc; ++k) {
         utf8proc_uint8_t *key = NULL;
         if (!md_fold(argv[k], &key)) return DEFER;
@@ -125,7 +127,13 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
                 rows[i].selected = found = true;
         }
         free(key);
-        if (!found) return DEFER;
+        if (!found) {
+            size_t i = 0;
+            while (i < misses && strcmp(missing[i], argv[k])) ++i;
+            if (i < misses) continue;
+            if (misses == COUNT(missing)) return DEFER;
+            missing[misses++] = argv[k];
+        }
     }
     out->capacity = 8192;
     out->json = json;
@@ -163,8 +171,18 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
         if (json) append(out, "}");
         ++shown;
     }
-    if (json) append(out, "]}\n");
-    return shown ? 0 : 1;
+    if (json) append(out, "]");
+    if (misses) {
+        append(out, json ? ",\"missing\":[" : "missing: ");
+        for (size_t i = 0; i < misses; ++i) {
+            if (i) append(out, json ? "," : ", ");
+            if (json) write_json_string(out, missing[i]);
+            else append(out, "%s", missing[i]);
+        }
+        append(out, json ? "]" : "\n");
+    }
+    if (json) append(out, "}\n");
+    return shown && !misses ? 0 : 1;
 }
 
 static int markdown_sections(int id, int argc, char **argv, bool json, struct output *out) {

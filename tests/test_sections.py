@@ -59,6 +59,12 @@ class SectionTests(unittest.TestCase):
     def test_native_scoped_markdown_with_fences_and_unicode(self):
         if '113' not in subprocess.check_output([BINARY, '--native-ids'], text=True).split():
             self.skipTest('requires md4c and utf8proc')
+
+        def compare(*args, status=0):
+            expected = self.invoke(*args, status=status)
+            p = subprocess.run([BINARY, *args], env={**os.environ, 'PATH': ''}, capture_output=True)
+            self.assertEqual((p.returncode, p.stdout, p.stderr), (status, expected.encode(), b''), args)
+
         body = ('# Project\n## Straße ##\nBuild\n### Local\n~~~md\n## Example\n~~~\n'
                 '> # Quote\n\n<!--\n# Comment\n-->\n## Build more\n\n## Build\nOne\n## Build\nTwo\n')
         for data in [body, '\ufeff' + body.rstrip('\n').replace('\n', '\r\n')]:
@@ -66,10 +72,9 @@ class SectionTests(unittest.TestCase):
             for query in [['file'], ['file', 'build'], ['file', 'STRASSE'], ['file', 'uil', 'Build'],
                           ['file', 'local', 'straße', 'Local'], ['--locations', 'file', 'local', 'straße', 'Local']]:
                 for code in ['113', '613']:
-                    args = [code, *query]
-                    expected = self.invoke(*args)
-                    p = subprocess.run([BINARY, *args], env={**os.environ, 'PATH': ''}, capture_output=True)
-                    self.assertEqual((p.returncode, p.stdout, p.stderr), (0, expected.encode(), b''), args)
+                    compare(code, *query)
+        compare('113', 'file', 'absent', 'Build', 'absent', 'Other', status=1)
+        compare('613', '-l', 'file', 'missing', status=1)
 
     @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
     def test_fallback_for_setext_and_nontrivial_headings(self):
