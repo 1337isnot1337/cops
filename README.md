@@ -26,7 +26,7 @@ We ran the same issue twice on each of [five projects](benchmarks/workloads.md#c
 | Tokens excluding cache hits | 394,937 | 353,932 |
 | Completed `exec` calls | 78 | 16 |
 
-Excluding cache hits, Codex used **10.4% fewer tokens** overall and saved tokens in **8 of 10 pairs**. Cache hits accounted for 97.7% of the total reduction. The cops runs took **17.3% longer**.
+Excluding cache hits, Codex used fewer tokens in **8 of 10 pairs**. Savings on that measure were **18.7% at the median** and **10.4% overall**. Cache hits accounted for 97.7% of the total reduction. The cops runs took **17.3% longer**.
 
 <details>
 <summary>How cache prices affect the cost</summary>

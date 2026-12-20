@@ -233,6 +233,8 @@ Ties count toward the denominator. `556 -p` returns `pairs.count` and `lower`, `
 
 With at least two pairs, `556 -dp` recalculates savings after dropping each pair in turn. For each metric, `pairs.leave_one_out` gives the lowest and highest `saved_percent` as `min` and `max`. `omitted_pair` counts from 1 in file order, and ties use the first matching pair. A metric is `null` if any remaining baseline is zero or the percentage is too large to represent. In the [12 saved-rule pairs](../benchmarks/maintenance/profile.md#results), leaving out the first fmt pair turned a 3.89% saving into a 0.19% increase. Savings excluding cache hits stayed between 1.58% and 5.32%.
 
+For two or more pairs, `556 -dp` also reports `pairs.median_saved_percent`. Each pair has equal weight. The top-level `saved_percent` compares the combined amounts. In the [ten patch trials](../benchmarks/workloads.md#complete-workflow-comparison), excluding cache hits gave 18.7% at the median and 10.4% overall. A zero baseline in any pair makes the median for that metric `null`.
+
 #### Comparing a Claude export with a saved session
 
 A Claude run can appear in both files. With a matching session ID, COPS checks for shared assistant event UUIDs. Even for result-only JSON, it can match a saved `cost-state` record by cumulative API time and each model’s input, cache read, cache write and output counts. These counters help identify the run. The token totals still come from `usage`. If the logs omit these identifiers or counters, check for overlap yourself.

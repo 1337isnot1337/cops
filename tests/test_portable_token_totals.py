@@ -180,7 +180,10 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(obj['pairs']['uncached_plus_output'], dict(lower=1, equal=1, higher=1))
         self.assertEqual(obj['pairs']['weighted_tokens'], dict(lower=1, equal=1, higher=1))
         self.assertNotIn('leave_one_out', obj['pairs'])
+        self.assertNotIn('median_saved_percent', obj['pairs'])
         detail = json.loads(self.invoke('556', '-dp', '-w0,5', *args, data=data)[0])
+        self.assertEqual(detail['pairs']['median_saved_percent'], dict(
+            total_tokens=-10, uncached_plus_output=0, weighted_tokens=0))
         ranges = detail['pairs']['leave_one_out']
         self.assertEqual(ranges['total_tokens']['min'], dict(omitted_pair=1, saved_percent=-2000 / 150))
         self.assertEqual(ranges['total_tokens']['max'], dict(omitted_pair=2, saved_percent=49000 / 1050))
@@ -204,6 +207,7 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(self.invoke('56', '-p', '--usd', *args, data=data)[-1], '1/2 lower USD (1 tie)')
         detail = json.loads(self.invoke('556', '-dp', '--usd', *args, data=data)[0])
         costs = detail['pairs']['leave_one_out']['reported_cost_usd']
+        self.assertEqual(detail['pairs']['median_saved_percent']['reported_cost_usd'], 25)
         self.assertEqual(costs['min'], dict(omitted_pair=2, saved_percent=0))
         self.assertEqual(costs['max'], dict(omitted_pair=1, saved_percent=50))
         for name in ('a', 'b'):
@@ -218,7 +222,9 @@ class TokenTotalsTests(unittest.TestCase):
         data = turn(45, 5, 5)
         one = json.loads(self.invoke('556', '-dp', 'a', '::', '-', data=data)[0])
         self.assertNotIn('leave_one_out', one['pairs'])
+        self.assertNotIn('median_saved_percent', one['pairs'])
         many = json.loads(self.invoke('556', '-dp', 'a', 'b', '::', 'x', '-', data=data)[0])
+        self.assertIsNone(many['pairs']['median_saved_percent']['uncached_plus_output'])
         ranges = many['pairs']['leave_one_out']
         self.assertIsNone(ranges['uncached_plus_output'])
         self.assertEqual(ranges['total_tokens']['max'], dict(omitted_pair=1, saved_percent=50))

@@ -48,7 +48,9 @@ Across these ten pairs the median saving was 75.7%. COPS used fewer tokens in al
 | Uncached input and output | 394,937 | 353,932 | −10.4% |
 | Elapsed seconds including caller checks | 2,258.2 | 2,648.9 | +17.3% |
 
-Cached input accounts for 1,719,936 of the 1,760,941 tokens saved. Excluding cache hits, eight pairs improved. The two COPS retries cost 165,274 tokens and are included. Prompt preparation added 1.2 seconds for shell and 1.8 seconds for COPS. These times exclude the independent grader. Across the original 18 pairs, output rose 23.2% and elapsed time rose 5.9%.
+Cached input accounts for 1,719,936 of the 1,760,941 tokens saved. Excluding cache hits, eight pairs improved. The median saving was 18.7% per pair and the combined saving was 10.4%. To reproduce the median from the [per-run CSV](results/long-workflows.csv), match the `auto` and `count` rows by study and task. For each pair, divide the difference in `other` by the shell value. Sort the ten percentages and average the fifth and sixth. Use `total` instead of `other` to include cache hits.
+
+Both COPS retries are included. They cost 165,274 tokens. Prompt preparation added 1.2 seconds for shell and 1.8 seconds for COPS. These times exclude the independent grader. Across the original 18 pairs, output rose 23.2% and elapsed time rose 5.9%.
 
 To compare other token weights, give each uncached input token a weight of 1. Let `c` be the weight of a cache hit and `o` the weight of an output token. The ten-pair saving is `1 − (240129 + 496480c + 113803o) / (309474 + 2216416c + 85463o)`. With `c = 0.1` and `o = 1` the saving is 34.55%. Raising `o` to 4 cuts it to 14.66%. These examples use hypothetical weights. The 40% test counts each token once.
 

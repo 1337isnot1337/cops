@@ -760,6 +760,21 @@ def leave_one_out(samples, size, key):
         return None
 
 
+def median_saving(samples, size, key):
+    from fractions import Fraction
+    from statistics import median
+    savings = []
+    for i in range(size):
+        base = samples[i][key]
+        if not base:
+            return None
+        savings.append(Fraction(100 * (base - samples[i + size][key]), base))
+    try:
+        return float(median(savings))
+    except OverflowError:
+        return None
+
+
 def paired_counts(samples, metrics, args):
     size = len(samples) // 2
     counts, text = dict(count=size), []
@@ -780,6 +795,7 @@ def paired_counts(samples, metrics, args):
         ties = f" ({equal} {'tie' if equal == 1 else 'ties'})" if equal else ''
         text.append(f'{lower}/{size} lower {label}{ties}')
     if args.detail and size > 1:
+        counts['median_saved_percent'] = {key: median_saving(samples, size, key) for key, _ in metrics}
         counts['leave_one_out'] = {key: leave_one_out(samples, size, key) for key, _ in metrics}
     return counts, ', '.join(text)
 
