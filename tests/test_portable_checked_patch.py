@@ -127,6 +127,19 @@ class ProposalTests(unittest.TestCase):
         apply_proposal(proposal('*** Update File: src\n@@\n one\n \n-one\n+last'))
         self.assertEqual(self.src.read_bytes(), b'one\n\nlast\n')
 
+    def test_missing_prefix_names_first_bad_line_without_quoting_content(self):
+        update = '*** Update File: src\n@@\n-one\n+first'
+        for extra, message in (
+                ('@@\n-three\n+last\n\n+more', 'src hunk 2 blank line 3: prefix'),
+                ('@@\n-three\nprivate content\n\n+more', 'src hunk 2 line 2: prefix'),
+                ('*** Add File: new\n+first\n\n+more', 'new line 2: prefix')):
+            with self.subTest(extra=extra):
+                with self.assertRaisesRegex(ValueError, message) as caught:
+                    apply_proposal(proposal(update + '\n' + extra))
+                self.assertNotIn('private content', str(caught.exception))
+                self.assertEqual(self.src.read_bytes(), self.original)
+                self.assertFalse(Path('new').exists())
+
     @unittest.skipIf(os.name == 'nt', 'POSIX mode bits')
     def test_special_permissions_rejected(self):
         self.src.chmod(0o2750)

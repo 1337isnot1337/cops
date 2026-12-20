@@ -123,8 +123,10 @@ def _update(name, before, body):
     for n, (first, last) in enumerate(zip(starts, starts[1:]), 1):
         label = f'{name} hunk {n}'
         lines = body[first + 1:last]
-        if any(not line.startswith((' ', '+', '-')) for line in lines):
-            raise ValueError(f'{label}: prefix every line with space, + or -')
+        for i, line in enumerate(lines, 1):
+            if not line.startswith((' ', '+', '-')):
+                kind = 'blank line' if not line else 'line'
+                raise ValueError(f'{label} {kind} {i}: prefix with a space for context, + to add or - to remove')
         old = [line[1:] for line in lines if line[0] != '+']
         new = [line[1:] for line in lines if line[0] != '-']
         if not old or old == new:
@@ -209,8 +211,11 @@ def _apply(reply, previous, added):
         a, b = b'a/' + encoded, b'b/' + encoded
         patch.append(b'diff --git ' + a + b' ' + b + b'\n')
         if adding:
-            if path.exists() or not body or any(not line.startswith('+') for line in body):
-                raise ValueError(f'{name}: add requires a new path and only + lines')
+            if path.exists() or not body:
+                raise ValueError(f'{name}: add requires a new path and at least one + line')
+            for i, line in enumerate(body, 1):
+                if not line.startswith('+'):
+                    raise ValueError(f'{name} line {i}: prefix added lines with +, including blanks')
             patch.append(b'new file mode 100644\n')
             a, before = b'/dev/null', b''
             after = ''.join(line[1:] + '\n' for line in body).encode()
