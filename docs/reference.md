@@ -766,7 +766,7 @@ Use these commands when the requested answer fits a scalar or a few rows. GitHub
 | `77 'search text' -n 5` | Issue number and title across all states. |
 | `97 -n 5` | Open PR numbers and titles. Accepts a search query. |
 | `99 123` | Full merge commit SHA. |
-| `84 -j SHA` | Actions runs on a full commit SHA, with refs, attempts, job totals and failed job names. |
+| `84 -j SHA [SHA ...]` | Actions runs for full commit SHAs, with refs, attempts, job totals and failed job names. |
 | `84 -w ci.yml -n 5` | Run ID, status and conclusion. Optional `-b BRANCH` and `-c SHA` filter the runs. |
 | `83 123456` | Job name, status and conclusion for each job. |
 | `47 main` | Full SHA of that exact branch on `origin`. Use `--remote NAME` for another remote. |
@@ -820,7 +820,9 @@ Pass fields to choose the reply, for example `68 issue 42 title labels.name` or 
 
 Use `84 -j SHA` to check several Actions runs on one commit. Each row shows the run ID and attempt, state, counts, event, ref and workflow. A missing ref prints as `-`. For a release, look for both `refs/heads/main` and the expected tag. A push event alone can mean either. [Eight release commits](../benchmarks/command-previews.md#checking-a-release-commit)
 
-One GraphQL request reads the latest 20 check suites by default. Set `-n` from 1 to 100. The limit includes suites from other apps, which are omitted from the rows. `+N suites` counts older suites outside the page. Job totals use the latest attempts and group skipped jobs with neutral ones. Up to ten failed job names follow each row. `+N` counts the remaining failures. `584 -j SHA` includes run URLs and `--save` keeps the queried commit page. Use `-R OWNER/REPO` outside the checkout.
+Pass several full SHAs to check them in one request. In Fish, `84 -j (git log --first-parent -5 --format=%H)` checks the last five commits on the current branch. In Bash, use `84 -j $(git log --first-parent -5 --format=%H)`. Results follow the input order. Each group starts with eight hex digits, or the full SHA if two commits share those digits. A run ID without a suffix means attempt 1. Refs keep `heads/` or `tags/` and drop the leading `refs/`. With several commits, both `584` and `--save` wrap the results in a `commits` array.
+
+The default is 20 check suites per commit. Set `-n` from 1 to 100. The limit times the number of commits must be at most 100, so use `-n10` for ten commits. The limit includes suites from other apps, which are omitted from the rows. `+N suites` counts older suites outside the page. Job totals use the latest attempts and group skipped jobs with neutral ones. Up to ten failed job names follow each row. `+N` counts the remaining failures. `584 -j SHA` includes run URLs and `--save` keeps the queried commit page. Use `-R OWNER/REPO` outside the checkout.
 
 `run inspect` shows the run ID, attempt, commit, status, job totals, and active or unsuccessful steps. It puts unsuccessful and active jobs first. `--limit` bounds the displayed jobs. Omit the ID to select the latest run, optionally filtered by `--workflow`, `--branch`, or `--commit`.
 

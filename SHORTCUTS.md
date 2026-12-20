@@ -50,7 +50,7 @@ Start with `8 10 28 29 51 113 115 116 125` to see all eight signatures. Replace 
 | Compare a commit, index and working file in one read | `114 -G HEAD:FILE:42 :FILE:43 FILE:43` |
 | Count matching filenames and show the first page | `21 -cn20 PATTERN DIR` |
 | Count paths in a PR or a local tree | `12 42 -n0` or `13 HEAD -n0` |
-| Check branch and tag runs on one commit | `84 -j SHA` |
+| Check branch and tag runs by commit | `84 -j SHA [SHA ...]` |
 | Inspect failed and active jobs with their step names | `85 owner/repo 42 -q` |
 | Follow changes on a branch | `86 owner/repo -b main -q` |
 | Get changed line ranges without patch text | `51 -L` or `551 -L` for JSON |

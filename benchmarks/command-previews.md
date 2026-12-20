@@ -22,6 +22,27 @@ These measurements count the command and its visible reply. They exclude model r
 
 Both command sequences ran in the checkout against the same recorded GitHub check suites, with full commit hashes and numeric run IDs. The counts include each command and its text output. Run IDs, attempts, conclusions and successful job counts matched. The second view also identifies the event and ref when available, so you can tell a tag push from a branch push.
 
+### Checking several commits
+
+**19.0% fewer tokens** for two batches of five commits, down from 517 to 419 o200k tokens including commands and replies. The Fish loop and the batch both label each commit with eight hex digits. The batch drops `refs/` and the `.1` suffix on first attempts. It keeps the attempt number for reruns.
+
+| Input | GitHub requests | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| Fish loop over Git output | 10 | 517 | 512 |
+| Two batches from Git output | 2 | 419 | 419 |
+| Ten separate commands with full hashes | 10 | 640 | 634 |
+| Two batches with full hashes | 2 | 610 | 609 |
+
+The first group contains five main runs. The second contains 11 runs across five releases. All passed. We compared the saved check suites and JSON summaries for every commit. For the full-hash rows we substituted the 40-digit hashes directly into the commands. The separate commands in those rows have no extra headings.
+
+```fish
+for h in (git log --first-parent -5 --format=%H 53dfa166); echo (string sub -l8 $h); 84 -j $h; end
+84 -j (git log --first-parent -5 --format=%H 53dfa166)
+
+for h in (git log --no-walk --format=%H v0.16.{1,2,3,4,5}); echo (string sub -l8 $h); 84 -j $h; end
+84 -j (git log --no-walk --format=%H v0.16.{1,2,3,4,5})
+```
+
 ## Reading a handler and its tests
 
 On [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594), five tests begin with `test_get_`. An exact search for `test_get` misses all five. This command reads the handler and its tests, including decorators.

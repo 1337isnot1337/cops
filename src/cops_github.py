@@ -19,24 +19,21 @@ ISSUE_QUERY = """query($owner:String!, $repo:String!, $number:Int!, $last:Int!) 
     }
   }
 }"""
-CHECKS_QUERY = """query($owner:String!, $repo:String!, $sha:GitObjectID!, $limit:Int!) {
-  repository(owner:$owner, name:$repo) {
-    object(oid:$sha) {
-      ... on Commit {
-        oid
-        checkSuites(last:$limit) {
-          totalCount nodes {
-            branch { prefix name } status conclusion
-            workflowRun { databaseId event runAttempt url workflow { name } }
-            all:checkRuns(filterBy:{checkType:LATEST}) { totalCount }
-            completed:checkRuns(filterBy:{checkType:LATEST, statuses:[COMPLETED]}) { totalCount }
-            passed:checkRuns(filterBy:{checkType:LATEST, conclusions:[SUCCESS]}) { totalCount }
-            neutral:checkRuns(filterBy:{checkType:LATEST, conclusions:[SKIPPED, NEUTRAL]}) { totalCount }
-            failed:checkRuns(first:10, filterBy:{checkType:LATEST, conclusions:[FAILURE, TIMED_OUT, STALE, STARTUP_FAILURE, ACTION_REQUIRED, CANCELLED]}) {
-              totalCount nodes { name conclusion }
-            }
-          }
-        }
+CHECKS_QUERY = """query($owner:String!, $repo:String!, $limit:Int!) {
+  repository(owner:$owner, name:$repo) { %s }
+}
+fragment Checks on Commit {
+  oid
+  checkSuites(last:$limit) {
+    totalCount nodes {
+      branch { prefix name } status conclusion
+      workflowRun { databaseId event runAttempt url workflow { name } }
+      all:checkRuns(filterBy:{checkType:LATEST}) { totalCount }
+      completed:checkRuns(filterBy:{checkType:LATEST, statuses:[COMPLETED]}) { totalCount }
+      passed:checkRuns(filterBy:{checkType:LATEST, conclusions:[SUCCESS]}) { totalCount }
+      neutral:checkRuns(filterBy:{checkType:LATEST, conclusions:[SKIPPED, NEUTRAL]}) { totalCount }
+      failed:checkRuns(first:10, filterBy:{checkType:LATEST, conclusions:[FAILURE, TIMED_OUT, STALE, STARTUP_FAILURE, ACTION_REQUIRED, CANCELLED]}) {
+        totalCount nodes { name conclusion }
       }
     }
   }
@@ -79,7 +76,8 @@ def add_github_parsers(commands):
     p.add_argument('-n', '--limit', type=positive_int, default=20)
     for short, field in [('-w', 'workflow'), ('-b', 'branch'), ('-c', 'commit')]:
         p.add_argument(short, '--' + field)
-    p.add_argument('-j', '--checks', metavar='SHA', help='job totals by run for one full commit SHA')
+    p.add_argument('-j', '--checks', nargs='+', action='extend', metavar='SHA',
+                   help='job totals for full commit SHAs, up to 100 suites in total')
     for watch in (False, True):
         p = sub.add_parser('watch' if watch else 'inspect',
                            help='follow one run to completion' if watch else 'summarize one run')
@@ -265,13 +263,36 @@ def pr_merge_sha(args):
 def run_checks(args):
     if any(value is not None for value in (args.branch, args.workflow, args.commit)):
         raise CopsError('--checks cannot be combined with latest-run filters')
-    if not re.fullmatch('[0-9a-fA-F]{40}', args.checks) or args.limit > 100:
-        raise CopsError('--checks requires a full commit SHA and a limit of 1–100 suites')
-    sha = args.checks.lower()
-    repo = graphql_repository(args, CHECKS_QUERY, '-f', 'sha=' + sha, '-F', f'limit={args.limit}')
-    commit = repo.get('object') or {}
+    if not all(re.fullmatch('[0-9a-fA-F]{40}', sha) for sha in args.checks):
+        raise CopsError('--checks requires full commit SHAs')
+    shas = [sha.lower() for sha in args.checks]
+    if args.limit * len(shas) > 100:
+        raise CopsError('at most 100 suites per query, lower -n or request fewer commits')
+    # Only validated hex strings enter the query. Name each response so that
+    # missing objects cannot shift a later commit into the wrong position.
+    batch = len(shas) > 1
+    keys = [f'c{i}' for i in range(len(shas))] if batch else ['object']
+    fields = ' '.join(f'{key}:object(oid:"{sha}") {{ ...Checks }}' for key, sha in zip(keys, shas))
+    repo = graphql_repository(args, CHECKS_QUERY % fields, '-F', f'limit={args.limit}')
+    commits = [repo.get(key) or {} for key in keys]
+    results, lines = [], []
+    for sha, commit in zip(shas, commits):
+        result, rows = commit_checks(sha, commit, batch)
+        results.append(result)
+        if batch:
+            prefix = sha[:8] if all(s == sha or s[:8] != sha[:8] for s in shas) else sha
+            lines.append(prefix if rows else prefix + ' no runs')
+        lines.extend(rows)
+    if not batch:
+        emit(args, results[0], lines, raw=commits[0])
+    else:
+        emit(args, {'commits': results}, lines, raw={'commits': commits})
+    return 0
+
+
+def commit_checks(sha, commit, batch):
     if commit.get('oid') != sha or not commit.get('checkSuites'):
-        raise CopsError('commit not found or inaccessible')
+        raise CopsError(f'{sha}: commit not found or inaccessible')
     suites = commit['checkSuites']
     more = suites['totalCount'] - len(suites['nodes'])
     rows, lines = [], []
@@ -294,15 +315,18 @@ def run_checks(args):
         rows.append(row)
         state = row['conclusion'] or row['status']
         summary = ' '.join(f'{k}={v}' for k, v in counts.items() if v) or 'jobs=0'
-        lines.append('\t'.join(map(tsv_cell, (f"{row['databaseId']}.{row['runAttempt']}", state, summary,
-                                             row['event'], ref or '-', row['workflowName']))))
+        run_id = str(row['databaseId'])
+        if not batch or row['runAttempt'] != 1:
+            run_id += f".{row['runAttempt']}"
+        if batch and ref:
+            ref = ref.removeprefix('refs/')
+        lines.append('\t'.join(map(tsv_cell, (run_id, state, summary, row['event'], ref or '-', row['workflowName']))))
         lines.extend('  ' + job['conclusion'] + '\t' + tsv_cell(job['name']) for job in failures)
         if counts['failed'] > len(failures):
             lines.append(f"  +{counts['failed'] - len(failures)}")
     if more:
         lines.append(f'+{more} suites')
-    emit(args, {'sha': sha, 'rows': rows, 'suites_more': more}, lines, raw=commit)
-    return 0
+    return {'sha': sha, 'rows': rows, 'suites_more': more}, lines
 
 
 def run_list(args):
