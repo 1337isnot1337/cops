@@ -53,13 +53,15 @@ class LongListingTests(unittest.TestCase):
 
     def test_real_ls_preserves_hidden_symlink_metadata_status_and_stderr(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            # ls -a includes "..", so both directories need stable metadata.
+            root = Path(tmp) / 'listing'
+            root.mkdir()
             (root / '.hidden').touch()
             for name in ['same-mode', 'another', 'with spaces', 'special\nname']:
                 (root / name).touch()
             (root / 'link').symlink_to('.hidden')
             os.mkfifo(root / 'pipe')
-            for cmd in (['ls', '-la', tmp], ['ls', '-la', str(root/'link')], ['ls', '-la', str(root/'absent')]):
+            for cmd in (['ls', '-la', str(root)], ['ls', '-la', str(root/'link')], ['ls', '-la', str(root/'absent')]):
                 plain = subprocess.run(cmd, capture_output=True)
                 child = self.run_filter('--ls', b'', *cmd)
                 self.assertEqual((child.returncode, child.stderr), (plain.returncode, plain.stderr))
