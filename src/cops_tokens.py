@@ -74,6 +74,13 @@ def usage(data, claude=False):
     return incoming, cached, outgoing, writes
 
 
+def google_tool_key(name):
+    # Keep the per-file counters flat. Never copy a custom tool name into the report.
+    known = ('read_file', 'read_many_files', 'run_shell_command', 'run_command', 'glob',
+             'grep_search', 'list_directory', 'write_file', 'replace')
+    return 'tool:' + (name if name in known else 'other')
+
+
 def agy_usage(data):
     # A step can read more cached tokens than its entire reported input.
     plain, cached, output, thoughts, total = (
@@ -119,7 +126,9 @@ def agy_log(init, rows, seen):
         if record['state'] != 'DONE':
             raise ValueError
         steps[index] = None
-        counts['calls'] += kind == 'tool'
+        if kind == 'tool':
+            counts['calls'] += 1
+            counts[google_tool_key(record.get('tool_name'))] += 1
         if 'usage' in record:
             values = agy_usage(record['usage'])
             totals = tuple(a + b for a, b in zip(totals, values))
@@ -135,7 +144,17 @@ def gemini_log(row, rows, seen):
         raise ValueError
     seen.add(key)
     stats = row['stats']
-    counts = Counter(calls=token_count(stats['tools']['totalCalls']))
+    tools = stats['tools']
+    counts = Counter(calls=token_count(tools['totalCalls']))
+    remaining = counts['calls']
+    for name, item in tools.get('byName', {}).items():
+        n = token_count(item['count'])
+        counts[google_tool_key(name)] += n
+        remaining -= n
+    if remaining < 0:
+        raise ValueError
+    if remaining:
+        counts['tool:other'] += remaining
     incoming = cached = outgoing = 0
     for model in stats['models'].values():
         t = model['tokens']
@@ -729,6 +748,9 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
             result['tool_counts'] = dict(Counter(name for name, _ in claude_tools.values()))
             for _, code in claude_tools.values():
                 count_command(counts, code)
+        if breakdown and mode in ('gemini-cli', 'antigravity-cli'):
+            result['tool_counts'] = {k.removeprefix('tool:'): n for k, n in counts.items()
+                                     if k.startswith('tool:') and n}
         if breakdown:
             recorded = counts['commands_with_text']
             ids = {key: n for key, n in counts.items() if key.isdecimal()}

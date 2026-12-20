@@ -253,6 +253,8 @@ When `thread.started` includes a thread ID, COPS also checks each Codex exec run
 - **Claude Code session logs** can repeat the same assistant usage across content blocks. Each message ID counts once. Conflicting counts are an error. Input includes cache reads and writes. Only reads are subtracted on the second line.
 - **Claude Code CLI** uses the final `result.usage` for each invocation. Early assistant events can still have partial output counts. Repeated result IDs are an error. Failed or interrupted runs cannot be compared.
 
+To see whether an agent replaced file reads with shell calls, run `556 -d before.jsonl :: after.jsonl` and compare `before.tool_counts` with `after.tool_counts`. Gemini CLI supplies counts by name. Antigravity counts each completed tool step once. COPS keeps common labels such as `read_file` and `run_shell_command` and groups unknown or unreported names under `other`. The counts omit tool arguments.
+
 For Codex sessions and app-server logs, `56 -d` also counts changes to cumulative usage. Repeated snapshots count once. In `556 -d`, look for `usage_updates`. A single update can include several tool calls or none.
 
 To see how much context was already cached at the start, check `first_update.cached_input_tokens` in `556 -d`. The `first_update` object sums the first recorded usage snapshot in each Codex session or app-server file. Those counts are part of the totals. Subtract `first_update.uncached_plus_output` from `uncached_plus_output` for later updates. In [eight python-dotenv pairs](../benchmarks/maintenance/profile.md#repeat-the-first-dotenv-request), this separated the initial cache difference from the cost of later calls. A partial session log can start after the first model call.

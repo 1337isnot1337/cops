@@ -99,6 +99,36 @@ class TokenTotalsTests(unittest.TestCase):
         self.assertEqual(before['weighted_tokens'], 190.1)
         self.assertEqual(out['pairs']['weighted_tokens']['lower'], 1)
 
+    def test_gemini_tool_counts_separate_reads_and_shell_calls_across_files(self):
+        stats = gemini_result('first')
+        stats['stats']['tools'] = dict(totalCalls=8, byName={
+            'read_file': {'count': 4}, 'run_shell_command': {'count': 2},
+            'TRANSCRIPT_CANARY_72a4': {'count': 2}})
+        (self.path / 'a').write_bytes(events(stats))
+        (self.path / 'b').write_bytes(events(gemini_result('totals-only')))
+        data = events(gemini_result('after'))
+        row = json.loads(self.invoke('556', '-d', 'a', 'b', '::', '-', data=data)[0])
+        self.assertEqual(row['before']['tool_calls'], 10)
+        self.assertEqual(row['before']['tool_counts'], {'read_file': 4, 'run_shell_command': 2, 'other': 4})
+        self.assertEqual(row['after']['tool_counts'], {'other': 2})
+        self.assertNotIn('tool_counts', json.loads(self.invoke('556', 'a')[0]))
+        for bad in (True, -1, 9):
+            stats['stats']['tools']['byName']['read_file']['count'] = bad
+            self.invoke('556', '-d', '-', data=events(stats), error=True)
+
+    def test_antigravity_only_completed_tools_contribute_to_the_breakdown(self):
+        rows = agy_events('first')
+        for update in rows[2:4]:
+            update['step_update']['tool_name'] = 'read_file'
+        rows.insert(3, rows[2])
+        rows.insert(-1, dict(event='step_update', step_update=dict(
+            step_index=3, step_type='tool', conversation_id='first', state='DONE', tool_name='run_command')))
+        (self.path / 'a').write_bytes(events(*rows))
+        row = json.loads(self.invoke('556', '-d', 'a', '-', data=events(*agy_events('second')))[0])
+        self.assertEqual(row['tool_counts'], {'read_file': 1, 'run_command': 1, 'other': 1})
+        self.assertEqual(row['tool_calls'], 3)
+        self.assertEqual(row['total_tokens'], 420)
+
     def test_gemini_rejects_overlaps_inconsistent_counters_and_incomplete_comparisons(self):
         good = gemini_result('a')
         (self.path / 'a').write_bytes(events(good))
