@@ -216,7 +216,7 @@ The header counts five lines. The colon marks the match. [All 72 searches in the
 
 </details>
 
-Each replay counts the command and the text the agent gets back.
+Each replay counts the command and the text the agent gets back. On three passing pytest runs, compact output cut the total from **3,626 tokens to 84**. Packaging accounted for 97% of the plain output by byte count. On three runs with bugs, compact pytest kept all six distinct failure locations in **557 tokens**, down from 2,500.
 
 The [command comparisons](benchmarks/command-previews.md) cover function changes, log previews and test output. Across 24 modules, [counting several terms and showing one example of each](benchmarks/command-previews.md#several-literals) used 18% fewer tokens than a shell loop with ripgrep. For one name with one hit, ripgrep cost less.
 
@@ -224,6 +224,8 @@ The [command comparisons](benchmarks/command-previews.md) cover function changes
 
 | Token change | Recorded work | Sample |
 | ---: | :--- | ---: |
+| **−97.7%** | [Run passing tests with compact pytest](benchmarks/pytest_output/README.md) | 3 runs, 27,681 passed |
+| **−77.7%** | [Show failing tests with compact pytest](benchmarks/pytest_output/README.md#what-survives-a-failure) | 3 runs, 9 failures |
 | **−27.4%** | [Search code with surrounding lines](benchmarks/CONTEXT_OUTPUT_REPLAY.md) | 515 searches |
 | **−22.4%** | [List files in a repository](benchmarks/rg_file_lists/README.md) | 93 lists |
 | **−10.2%** | [Read large sections of python-dotenv](benchmarks/source-refs.md) | 18 reads |
