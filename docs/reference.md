@@ -757,7 +757,7 @@ Missing units return 1. Query failures return 2 with partial results. Journal wa
 
 `disk inspect PATH` combines filesystem free space with the largest immediate entries, using allocated bytes from GNU `du -a -x --max-depth=1`. It stays on one filesystem and lists up to 20 entries. Directory totals require scanning descendants, so `--timeout` bounds the scan. Available partial entries are marked incomplete.
 
-GNU du is required on the machine being inspected. Scans never delete files.
+Directory scans require GNU `du` on the machine being inspected. On macOS, cops looks for `gdu` on PATH when `du` is missing or resolves to the system `/usr/bin/du`. Homebrew provides `gdu` through `brew install coreutils`. Use `7 -f PATH` (`disk inspect --filesystem PATH`) for volume usage without GNU du. Scans never delete files.
 
 `100 [OWNER/REPO] NUMBER` (`pr inspect`) bundles the exact head, merge/review state, normalized check results, recent review states, and file/addition/deletion summary. It makes a single `gh pr view` read. A failing check is reported as data rather than a failed inspection command.
 

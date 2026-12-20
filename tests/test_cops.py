@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -91,7 +92,10 @@ class CopsTests(unittest.TestCase):
 
     def test_process_current_and_missing(self):
         self.assertTrue(cops.process_status(os.getpid())['alive'])
-        self.assertFalse(cops.process_status(2147483647)['alive'])
+        # Use a valid PID that has exited. BSD ps rejects oversized PIDs.
+        with subprocess.Popen([sys.executable, '-c', 'pass']) as child:
+            self.assertEqual(child.wait(), 0)
+        self.assertFalse(cops.process_status(child.pid)['alive'])
 
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True, text=True)

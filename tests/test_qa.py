@@ -1,5 +1,6 @@
 """Regression cases found during end-to-end QA."""
 import contextlib
+import errno
 import io
 import json
 import os
@@ -50,8 +51,13 @@ class QATests(unittest.TestCase):
     def test_repo_preserves_non_utf8_filename_and_emits_valid_json(self):
         self.init_repo(self.root)
         raw_name = os.fsencode(self.root) + b'/nonutf8-\xff.txt'
-        with open(raw_name, 'wb') as f:
-            f.write(b'fixture')
+        try:
+            with open(raw_name, 'wb') as f:
+                f.write(b'fixture')
+        except OSError as exc:
+            if exc.errno != errno.EILSEQ:
+                raise
+            self.skipTest('filesystem rejects filenames with invalid UTF-8')
         save = self.root / 'saved.json'
         code, out, _ = self.invoke('repo', 'inspect', self.root, '--json', '--save', save)
         self.assertEqual(code, 0)

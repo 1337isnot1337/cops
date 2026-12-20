@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -12,6 +13,7 @@ READER = ROOT / "build/cops-read"
 HANDLE = re.compile(rb"@[1-9][0-9]*(?::[1-9][0-9]*-[1-9][0-9]*)?\n")
 
 
+@unittest.skipUnless(sys.platform.startswith('linux'), 'build/cops-read requires Linux')
 class SourceReads(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
