@@ -59,6 +59,19 @@ for h in (git log --no-walk --format=%H v0.16.{1,2,3,4,5}); echo (string sub -l8
 
 We saved the GitHub responses for runs `50621721283` (attempt 2), `50622084374` and `50622435123`. We replayed each completed run with both `85 RUN_ID -q` and `86 RUN_ID -q`. Across these six calls, omitting the repository cut the total from 168 to 114 tokens (**32.1%**) in both o200k_base and cl100k_base. The native and portable readers agreed on every reply and made one call to `gh` per lookup. A longer reply makes the same nine-token saving a smaller percentage.
 
+### Reading a short issue preview
+
+We replayed the four issues in this repository (10, 13, 16 and 211), including up to three recent comments apiece. Two had no comments. We counted each command and its reply, with and without `-q`. It drops the links in the headers and shortens the comment count. The preview text, authors and timestamps stay the same.
+
+| Four calls | o200k_base | cl100k_base |
+| --- | ---: | ---: |
+| `79 NUMBER -m80` | 650 | 657 |
+| `79 NUMBER -m80 -q` | 453 | 456 |
+| `79 NUMBER` | 2,802 | 2,808 |
+| `79 NUMBER -q` | 2,605 | 2,607 |
+
+With an 80-character limit per body, `-q` saved about 30% in both encodings. At the default 1,000 characters, the same header changes saved about 7%.
+
 ## Reading a handler and its tests
 
 On [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594), five tests begin with `test_get_`. An exact search for `test_get` misses all five. This command reads the handler and its tests, including decorators.
