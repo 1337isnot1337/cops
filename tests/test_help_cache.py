@@ -34,6 +34,9 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(lookup('8', '-fn1', '10', 'tail'), tail)
         self.assertEqual(lookup('8', '-on1', 'grep', 'ranges'), lookup('8', '10'))
         self.assertEqual(lookup('8', '--flags', 'last matching lines'), tail)
+        self.assertEqual(lookup('8', '-qn1', '528', '10'), '528 [PATH ...] # outline\n+1\n')
+        self.assertEqual(json.loads(lookup('508', '--brief', '55', '555'))['signatures'],
+                         [f'{n} ID [ARG...] [:: ID ...] # batch' for n in (55, 555)])
         self.assertEqual(lookup('8', '-f', '510', 'matching', 'ranges'),
                          '510 -L, --ranges # group consecutive matching lines as FILE:2-8,12 for windows (114)\n')
         self.assertIn('116 -w, --where KEY=VALUE', lookup('8', '-f', '116', 'WHerE'))

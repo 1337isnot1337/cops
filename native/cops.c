@@ -318,7 +318,7 @@ static bool tool_option(const struct output *terms, const char *arg) {
 static int query(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
     struct output terms = {0};
-    bool options = false, flags = false, terms_done = false;
+    bool options = false, flags = false, brief = false, terms_done = false;
     long limit = 8;
     for (int i = 0; i < argc; ++i) {
         const char *arg = argv[i];
@@ -330,8 +330,10 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
         if (terms.size) terms_done = true;
         if (!strcmp(arg, "--options")) options = true;
         else if (!strcmp(arg, "--flags")) flags = true;
-        else if (arg[1] == 'f' || arg[1] == 'o') {
-            if (arg[1] == 'f') flags = true;
+        else if (!strcmp(arg, "--brief")) brief = true;
+        else if (arg[1] == 'f' || arg[1] == 'o' || arg[1] == 'q') {
+            if (arg[1] == 'q') brief = true;
+            else if (arg[1] == 'f') flags = true;
             else options = true;
             if (!arg[2]) continue;
             if (arg[2] != 'n') return DEFER;
@@ -344,7 +346,7 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
             if (!value || !positive(value, &limit)) return DEFER;
         }
     }
-    if (terms.overflow || (options && flags)) return DEFER;
+    if (terms.overflow || options + flags + brief > 1) return DEFER;
     for (char *s = terms.bytes; *s; ++s)
         *s = (char)tolower((unsigned char)*s);
     struct output phrase = {0};
@@ -383,7 +385,7 @@ static int query(int id, int argc, char **argv, bool json, struct output *out) {
             if (!e && count > 1) return DEFER;
             if (e) {
                 /* The batch JSON alias excludes both text framing modes. */
-                unsigned usage = offset && e->id == 55 ? e->brief : e->full;
+                unsigned usage = brief || (offset && e->id == 55) ? e->brief : e->full;
                 hits[n++] = (struct hit){e->name + usage, e->id + (offset ? json_offset : 0), 0};
             }
         }

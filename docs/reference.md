@@ -355,7 +355,7 @@ For wide logs, `114 -p1 -W160 FILE:1-500` shows just the first and last rows and
 
 In a Git checkout, `51 -l3` prints the branch, short commit ID, working tree changes, whitespace checks and recent commits. `51 -p` includes patch hunks. For a name in an unfamiliar project, `29 NAME` finds the definitions and nearby uses across source files.
 
-`8 -o git review` finds the review command and its flags. `8 10 28 29 51 113 115 116 125` returns all eight argument lists in one call.
+`8 -o git review` finds the review command and its flags. `8 -q 10 28 29 51 113 115 116 125` shows eight argument lists in one call. Drop `-q` to include optional flags, or ask for one full signature with `8 29`. [Command and reply counts](../benchmarks/command-previews.md#looking-up-several-commands)
 
 `8 -f whole words` finds the flag for whole-word searches. Start with a command ID to narrow the search, as in `8 -f 29 refs` or `8 -f 510 ranges`. An exact long name without the dashes takes priority within that command. `508 -f` returns these entries as JSON.
 

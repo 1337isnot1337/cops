@@ -285,7 +285,7 @@ def query_commands(args):
             rank = 0 if terms == list(command) else 1 if all(t in label for t in terms) else 2
             matches.append((rank, number, command, leaf))
         matches.sort(key=lambda row: row[:2])
-    signatures = [signature(shown, command, leaf, by_id or args.options)
+    signatures = [signature(shown, command, leaf, args.options or (by_id and not args.brief))
                   for _, shown, command, leaf in matches[:args.limit]]
     return emit_signatures(args, signatures, len(matches) - len(signatures))
 
@@ -343,6 +343,7 @@ def add_code_parsers(commands):
     q.add_argument('terms', nargs='*', metavar='TERM')
     detail = q.add_mutually_exclusive_group()
     detail.add_argument('-o', '--options', action='store_true', help='include option flags in keyword results')
+    detail.add_argument('-q', '--brief', action='store_true', help='omit optional flags from numbered results')
     detail.add_argument('-f', '--flags', action='store_true',
                         help='find flags by name or meaning, optionally start with one command ID')
     q.add_argument('-n', '--limit', type=positive_int, default=8)
