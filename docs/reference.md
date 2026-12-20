@@ -493,7 +493,7 @@ For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` fo
 
 Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](../benchmarks/source-ranges.md).
 
-Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.16.10/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.16.11/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -597,9 +597,9 @@ The [C preview](../benchmarks/command-previews.md#previewing-both-ends-in-c) han
 
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.16.10/cops_pytest_agent-0.16.10-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.16.11/cops_pytest_agent-0.16.11-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
-The v0.16.10 wheel supports Claude Code capture on macOS and includes [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
+The v0.16.11 wheel supports Claude Code capture on macOS and includes [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
 
 If that environment disables plugin autoload, add `cops_pytest_optin` to its comma-separated `PYTEST_PLUGINS`. This keeps the `COPS_PYTEST` switch working. Loading `cops_pytest_agent` directly bypasses the switch.
 

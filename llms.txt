@@ -4,7 +4,7 @@ Use cops when it replaces a call or cuts noisy output. If one short shell comman
 
 Use `29 -r0 NAME DIR` for current definitions, `52 -xr SYMBOL` for a distinctive name in the Git index. For a fresh multi-file task with a known test command, [prepare a checked patch](https://github.com/1337isnot1337/cops/blob/main/docs/checked-tasks.md). Preview with `--summary` before launching a worker. Compare local logs with `56 -d before.jsonl :: after.jsonl`. [Measurements](https://github.com/1337isnot1337/cops/blob/main/benchmarks/workloads.md) include retries, cache hits and reasoning.
 
-On Claude Code with pytest, try the [compact reporter](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#compact-feedback-for-ordinary-pytest-commands). The [v0.16.10 wheel](https://github.com/1337isnot1337/cops/releases/download/v0.16.10/cops_pytest_agent-0.16.10-py3-none-any.whl) needs no prompt rule. [Compare CLI results](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#compare-token-usage) with the reporter off and on.
+On Claude Code with pytest, try the [compact reporter](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#compact-feedback-for-ordinary-pytest-commands). The [v0.16.11 wheel](https://github.com/1337isnot1337/cops/releases/download/v0.16.11/cops_pytest_agent-0.16.11-py3-none-any.whl) needs no prompt rule. [Compare CLI results](https://github.com/1337isnot1337/cops/blob/main/docs/reference.md#compare-token-usage) with the reporter off and on.
 
 For Windows, macOS or Linux without a compiler, use the [portable Python setup](https://github.com/1337isnot1337/cops/blob/main/docs/portable.md). Run IDs through `python /path/to/cops.py`.
 
