@@ -183,6 +183,8 @@ The retry asks for just the fix when the supplied evidence is enough. [Attaching
 
 When the rejection includes a complete, parseable proposal with several files, the caller may offer `*** Reuse Edit: PATH`. This single line stands for the previous edit to that exact path. Include it once for each section you want to keep. Supply corrected sections in full. Omitted files receive no edit.
 
+Extra prose before or after a patch still stops the first attempt. If the first reply contains a single complete patch and no other patch or fence markers, the retry can refer to individual files from that block. The caller drops the surrounding prose from the retry prompt and checks every selected edit before writing.
+
 ```text
 *** Begin Patch
 *** Reuse Edit: src/example.py

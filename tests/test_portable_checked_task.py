@@ -451,6 +451,21 @@ else:
         self.assertIn('Attempt 2  check exit 0  review exit 0', out)
         self.assertEqual((self.root / 'example.txt').read_bytes(), b'changed\n')
 
+    def test_extra_prose_requires_an_explicit_retry_before_applying_edits(self):
+        agent = r"""
+if 'Proposal rejected' in task:
+    assert not Path('answer.txt').exists() and not Path('omit.txt').exists()
+    assert '*** Reuse Edit: PATH' in task and 'surrounding prose' not in task
+    print('*** Begin Patch\n*** Reuse Edit: answer.txt\n*** End Patch')
+else:
+    print('A summary\nsurrounding prose\n*** Begin Patch\n*** New File: answer.txt\n'
+          '42\n*** End File\n*** Add File: omit.txt\n+unused\n*** End Patch\nsurrounding prose')
+"""
+        out = self.workflow(agent, CHECK, '--proposal', '--attempts', '2')
+        self.assertEqual(out.count('check exit'), 1)
+        self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+        self.assertFalse((self.root / 'omit.txt').exists())
+
     def test_retry_reuses_only_explicit_edits_from_the_rejected_patch(self):
         agent = r"""
 if 'Proposal rejected' in task:

@@ -23,7 +23,27 @@ def retry_proposal(reply, previous):
     try:
         summary, sections = _sections(reply, previous)
     except ValueError:
-        return reply, False
+        # Extra prose still rejects the proposal. Only an explicit retry can
+        # select edits from a single complete block with no other directives.
+        if previous or len(reply) > 65536:
+            return reply, False
+        try:
+            lines = reply.decode().replace('\r\n', '\n').split('\n')
+            start = lines.index('*** Begin Patch')
+            stop = lines.index('*** End Patch', start + 1)
+            for line in lines[:start] + lines[stop + 1:]:
+                if any(ord(c) < 32 and c != '\t' for c in line):
+                    return reply, False
+                text = line.lstrip()
+                if text.startswith(('***', '```', '~~~', '@@', 'diff --git', '+')):
+                    return reply, False
+                if text.startswith('-') and not text.startswith('- '):
+                    return reply, False
+            block = '\n'.join(lines[start:stop + 1]).encode()
+            _, sections = _sections(block)
+        except ValueError:
+            return reply, False
+        return (block, True) if len(sections) > 1 else (reply, False)
     if previous and b'\n*** Reuse Edit: ' in reply:
         lines = [summary, '*** Begin Patch'] if summary else ['*** Begin Patch']
         for name, (adding, body) in sections.items():

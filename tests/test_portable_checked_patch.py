@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.checked_patch import ProposalWriteError, apply_proposal
+from tools.checked_patch import ProposalWriteError, apply_proposal, retry_proposal
 
 
 def proposal(body):
@@ -60,6 +60,21 @@ class ProposalTests(unittest.TestCase):
                 apply_proposal(proposal(body), previous=old)
             self.assertFalse(Path('other').exists())
             self.assertEqual(self.src.read_bytes(), self.original)
+
+    def test_extra_prose_does_not_enable_ambiguous_or_unbounded_reuse(self):
+        patch = proposal('*** Add File: a\n+one\n*** Add File: b\n+two')
+        for reply in (b'notes\n- more\n' + patch, patch + b'notes\n'):
+            with self.assertRaises(ValueError):
+                apply_proposal(reply)
+            self.assertEqual(retry_proposal(reply, b''), (patch.rstrip(), True))
+        for reply in (patch + patch, patch + b'*** Add File: c\n+gone', b'```diff\n' + patch,
+                      patch + b'+missed', b'notes\n-removed\n' + patch,
+                      patch + b'x' * 65536, patch + b'\0', patch[:-18] + b'notes',
+                      proposal('*** Add File: a\n+one') + b'notes'):
+            with self.subTest(size=len(reply)):
+                self.assertEqual(retry_proposal(reply, b''), (reply, False))
+        self.assertFalse(Path('a').exists())
+        self.assertFalse(Path('b').exists())
 
     def test_literal_file_preserves_indentation_plus_blank_lines_and_directives(self):
         text = '+value\n\n\tindent\n@@\n---\n🎹\n'
