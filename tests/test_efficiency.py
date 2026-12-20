@@ -70,19 +70,25 @@ class EfficiencyTests(unittest.TestCase):
         tests = self.root / 'tests'
         tests.mkdir()
         (tests / 'test_example.py').write_text(
-            'import unittest\n'
+            'import sys, unittest\n'
             'class Example(unittest.TestCase):\n'
             '    def test_first(self): pass\n'
-            '    def test_second(self): pass\n'
-            '    def test_skip(self): self.skipTest("unavailable")\n'
-            '    def test_other(self): self.fail("mismatch")\n')
+            '    def test_second(self): print("FAIL: earlier run")\n'
+            '    def test_skip(self):\n'
+            '        print("OK (skipped=12)", file=sys.stderr)\n'
+            '        self.skipTest("unavailable")\n'
+            '    def test_other(self):\n'
+            '        """Check a mismatch."""\n'
+            '        print("ERROR: sample output", end="", file=sys.stderr)\n'
+            '        self.fail("mismatch")\n')
         with patch.object(cops, '__file__', str(self.root / 'cops.py')):
             code, out, err = self.main('523', '-k', 'first', '-k', 'second')
             self.assertEqual(code, 0, err or out)
             data = json.loads(out)
             self.assertEqual(data['tests_run'], 2)
             self.assertEqual(data['patterns'], ['first', 'second'])
-            self.assertTrue(Path(data['log']).is_file())
+            self.assertEqual(data['failures'], [])
+            self.assertIn('FAIL: earlier run', Path(data['log']).read_text())
             code, out, err = self.main('23', '-k', '*first')
             self.assertEqual(code, 0, err or out)
             self.assertEqual(len(out.splitlines()), 1)
@@ -93,7 +99,8 @@ class EfficiencyTests(unittest.TestCase):
             self.assertIn('Full test log:', out)
             code, out, err = self.main('23', '-k', 'test_other')
             self.assertEqual(code, 1, err or out)
-            self.assertIn('test_example.py:6 in test_other AssertionError: mismatch', out)
+            self.assertNotIn('sample output', out)
+            self.assertIn('test_example.py:11 in test_other AssertionError: mismatch', out)
             self.assertIn('test_example.Example.test_other', out)
             self.assertNotIn('Traceback', out)
             self.assertIn('Traceback', Path(out.split('Full test log: ')[1].strip()).read_text())
@@ -107,7 +114,8 @@ class EfficiencyTests(unittest.TestCase):
             self.assertIn('-k', err)
 
     def test_check_failure_stays_short(self):
-        log = 'FAIL: example_test\n' + 'trace ' * 4000 + '\nRan 2 tests in 0.1s\nFAILED (failures=1)\n'
+        log = ('=' * 70 + '\nFAIL: example_test\n' + '-' * 70 + '\n' +
+               'trace ' * 4000 + '\nRan 2 tests in 0.1s\nFAILED (failures=1)\n')
         with patch.object(cops, 'run', return_value=SimpleNamespace(returncode=1, stdout='', stderr=log)):
             code, out, err = self.main('check')
         self.assertEqual(code, 1); self.assertLess(len(out), 2000); self.assertNotIn('Traceback', err)
