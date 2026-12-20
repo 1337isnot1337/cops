@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HAS_BUILTIN_SUBTESTS = find_spec('_pytest') is not None and find_spec('_pytest.subtests') is not None
 
 
+@unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
 class AutomaticPytestTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -301,6 +302,53 @@ class AutomaticPytestTests(unittest.TestCase):
         pk = self.invoke('-k', 'test_a')
         self.assertEqual(pk.returncode, 0, pk.stderr)
         self.assertEqual(pk.stdout, '1 passed, 1 deselected\n')
+
+    def test_optin_switch_and_explicit_report_without_autoload(self):
+        self.env['PYTEST_PLUGINS'] = 'cops_pytest_optin'
+        self.env.pop('COPS_PYTEST', None)
+        for mode, args, expected in ((None, (), 'test session starts'),
+                                     ('0', (), 'test session starts'),
+                                     ('1', (), '1 passed\n'),
+                                     ('1', ('-o', 'addopts=-v'), 'PASSED')):
+            with self.subTest(mode=mode, args=args):
+                if mode is not None:
+                    self.env['COPS_PYTEST'] = mode
+                run = self.invoke(*args)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn(expected, run.stdout)
+
+    def test_only_effective_addopts_override_requests_a_report(self):
+        (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -v\n')
+        for args, env, expected in (
+                (('-o', 'addopts=--durations=1'), '', 'slowest'),
+                (('-oaddopts=-v',), '', 'PASSED'),
+                (('--override-ini', 'addopts=-v'), '-o addopts=', 'PASSED'),
+                ((), '--override-ini=addopts=--durations=1', 'slowest'),
+                (('--override-ini=addopts=',), '-o addopts=-v', '1 passed\n'),
+                (('-k', 'test_ok or -v', '-o', 'markers=example: addopts=-v'), '', '1 passed\n')):
+            with self.subTest(args=args, env=env):
+                self.env['PYTEST_ADDOPTS'] = env
+                p = self.invoke(*args)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertIn(expected, p.stdout)
+
+    def test_only_effective_verbosity_overrides_request_details(self):
+        from pytest import Config
+        if not hasattr(Config, 'get_verbosity'):
+            self.skipTest('requires per-feature verbosity')
+        self.test.write_text('def test_fail(): assert list(range(100)) == list(range(101))\n')
+        for args, detail in (
+                (('-o', 'verbosity_assertions=2'), 'Full diff'),
+                (('--override-ini=verbosity_test_cases=2',), 'test_fail FAILED')):
+            with self.subTest(args=args):
+                p = self.invoke('-q', *args)
+                self.assertEqual(p.returncode, 1, p.stderr)
+                self.assertIn(detail, p.stdout)
+        self.test.write_text('def test_ok(): pass\n')
+        (self.root / 'pytest.ini').write_text('[pytest]\nverbosity_assertions = 2\n')
+        self.assertEqual(self.invoke('-q').stdout, '1 passed\n')
+        self.env['PYTEST_ADDOPTS'] = '-o verbosity_assertions=2'
+        self.assertEqual(self.invoke('-q', '-o', 'verbosity_assertions=0').stdout, '1 passed\n')
 
     def test_explicit_options_in_every_pytest_argument_form_keep_full_report(self):
         (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -ra\n')

@@ -34,7 +34,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_source.py -k test_prefix -k assignment
       - name: Check plain pytest in a Claude Code capture and redirected reports
         if: runner.os != 'Windows'
-        run: python -m unittest discover -s tests -p test_pytest_agent.py -k claude_code_capture_file
+        run: python -m unittest discover -s tests -p test_pytest_agent.py -k claude_code_capture_file -k optin_switch -k only_effective
       - run: python -m unittest discover -s tests -p test_task_context.py
       - run: python -m unittest discover -s tests -p test_late_lines.py
       - run: python -m unittest discover -s tests -p test_paired_attempts.py

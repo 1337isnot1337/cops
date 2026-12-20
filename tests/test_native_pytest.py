@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ BINARY = ROOT / 'build/cops'
 
 
 @unittest.skipUnless(BINARY.is_file(), 'build the native CLI with make')
+@unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
 class CompactPytest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

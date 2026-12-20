@@ -560,7 +560,7 @@ In the environment your agent already uses for pytest, install the optional [rel
 
 Install from source for Claude Code capture on macOS and for [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). The v0.15.0 wheel predates both fixes. Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
 
-With normal pytest plugin discovery, only interpreters with the plugin installed activate the filter. The model receives no new instructions or tool definitions. If a specific environment disables plugin autoload, explicitly add `cops_pytest_agent` to its comma-separated `PYTEST_PLUGINS` instead.
+If that environment disables plugin autoload, add `cops_pytest_optin` to its comma-separated `PYTEST_PLUGINS`. This keeps the `COPS_PYTEST` switch working. Loading `cops_pytest_agent` directly bypasses the switch.
 
 Set `COPS_PYTEST=warnings` to include one bounded warning example on a successful run. The full warning report remains available through the printed log path. An explicit `--disable-warnings` suppresses the example. [Measured cost on a release task](../benchmarks/pytest_warnings.md)
 
@@ -568,7 +568,7 @@ Set `COPS_PYTEST=detail` to add the run time to the count line and up to two gro
 
 ### Reports and full logs
 
-The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m pytest`. A passing run returns the pytest counts when the output goes to an agent: a pipe, the output file of a Claude Code command, or the terminal Antigravity gives a command (`TERM=dumb`). Reporting defaults from the project configuration, such as `-v`, `-ra`, `--durations` or `--color=yes`, are compacted too. The same options given on the command line, in `PYTEST_ADDOPTS` or in an `@FILE` argument file keep pytest's report. A project `-r` setting that requests skip, xfail or xpass reasons keeps the full report when such a test occurs.
+The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m pytest`. A passing run returns the pytest counts when the output goes to an agent: a pipe, the output file of a Claude Code command on Linux or macOS, or the terminal Antigravity gives a command (`TERM=dumb`). Reporting defaults from the project configuration, such as `-v`, `-ra`, `--durations` or `--color=yes`, are compacted too. The same options given on the command line, in `PYTEST_ADDOPTS` or in an `@FILE` argument file keep pytest's report. A project `-r` setting that requests skip, xfail or xpass reasons keeps the full report when such a test occurs.
 
 On failure it shows up to five distinct diagnostics and the private log path for the complete report. A count such as `8x` counts failed reports, including repeats of the same test. The [source checkout lists up to eight test names per group](../benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together), omitting repeated file paths or showing just the remaining parameter IDs. Extra names get 160 characters per group. An ellipsis means you can find more in the log. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
 

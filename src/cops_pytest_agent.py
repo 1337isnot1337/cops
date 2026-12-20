@@ -44,6 +44,10 @@ def _argfile_words(words, base):
 def _explicit_options(config):
     # pytest puts PYTEST_ADDOPTS before the command line arguments.
     words = (*shlex.split(os.environ.get('PYTEST_ADDOPTS', '')), *config.invocation_params.args)
+    # Only an explicit -o addopts=... makes these options user requests.
+    # pytest resolves repeated overrides and splits the winning value.
+    if any(item.startswith('addopts=') for item in config.option.override_ini or ()):
+        words = (*config.getini('addopts'), *words)
     flags = {'verbose': False, 'color': False, 'durations': False, 'reportchars': False}
     it = _argfile_words(words, Path(config.invocation_params.dir))
     for word in it:
@@ -196,6 +200,11 @@ def _ordinary_pipe(config, terminal):
         return False
     if config.option.verbose > 0 and explicit['verbose']:
         return False
+    for feature in ('assertions', 'test_cases'):
+        key = 'verbosity_' + feature
+        if (any(item.startswith(key + '=') for item in config.option.override_ini or ())
+                and hasattr(config, 'get_verbosity') and config.get_verbosity(feature) > 0):
+            return False
     if config.option.verbose < -1:
         return False
     writer = getattr(terminal, '_tw', None)

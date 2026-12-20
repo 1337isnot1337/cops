@@ -1,4 +1,5 @@
 """Nested child stderr from the exact (return code, captured channel) assertion."""
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 
+@unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
 class ChildStatusPair(unittest.TestCase):
     def test_tuple_diagnosis_does_not_compare_or_format_user_values(self):
         import pytest

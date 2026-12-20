@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ class ChildTraceTests(unittest.TestCase):
                      '  + Exception Group Traceback (most recent call last):\n  | ValueError: example'):
             self.assertIsNone(child_traceback(text))
 
+    @unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
     def test_rewritten_assertions_only_attach_to_the_matching_failure(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
