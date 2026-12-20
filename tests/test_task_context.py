@@ -411,6 +411,9 @@ class BriefTests(unittest.TestCase):
         self.assertIn('def test_fail(key)', expected)
         for line in (node + '[bad input] tests/test_foo.py:4 assert 0 == 1',
                      node + r' src\check.py:3 ValueError: invalid input',
+                     'setup ' + node + ' tests/conftest.py:14 RuntimeError: not ready',
+                     '2x teardown ' + node + '[one] [two] tests/conftest.py:19 ValueError: late',
+                     '  setup ' + node + '[two] RuntimeError: not ready',
                      '  ' + node + '[one] assert False',
                      '  2x ' + node + '[one] [two] AssertionError: assert False'):
             self.assertEqual(self.cmd(*args, '-', stdin=line + '\n'), expected)
