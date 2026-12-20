@@ -82,10 +82,16 @@ class EfficiencyTests(unittest.TestCase):
             '        print("ERROR: sample output", end="", file=sys.stderr)\n'
             '        self.fail("mismatch")\n')
         with patch.object(cops, '__file__', str(self.root / 'cops.py')):
-            code, out, err = self.main('523', '-k', 'first', '-k', 'second')
+            code, _, err = self.main('23', '*')
+            self.assertNotEqual(code, 0)
+            self.assertIn('module', err)
+            (tests / 'test_unrelated.py').write_text('raise AssertionError("unrelated import")')
+            code, out, err = self.main('523', 'example', '-k', 'first', '-k', 'second')
+            (tests / 'test_unrelated.py').unlink()
             self.assertEqual(code, 0, err or out)
             data = json.loads(out)
             self.assertEqual(data['tests_run'], 2)
+            self.assertEqual(data['module'], 'test_example')
             self.assertEqual(data['patterns'], ['first', 'second'])
             self.assertEqual(data['failures'], [])
             self.assertIn('FAIL: earlier run', Path(data['log']).read_text())
