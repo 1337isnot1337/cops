@@ -329,6 +329,27 @@ class NavigationTests(unittest.TestCase):
         self.invoke('29', 'read', '.', '--save', 'sp ace.py', status=2)
         self.assertIn('renamed', Path('sp ace.py').read_text())
 
+    def test_repeated_source_errors_leave_room_for_other_failures(self):
+        paths = [f'part-{n}.c' for n in range(6)]
+        for path in paths:
+            Path(path).write_text('int read(void) { return 1; }\n')
+        Path('bad.py').write_text('def read(\n')
+        args = ['529', '-r0', 'read', *paths, 'bad.py', 'app.py', '--save', 'all.json']
+        out, err = io.StringIO(), io.StringIO()
+        with patch('cops_index.location', return_value=None), \
+                patch('cops_trees.tree_parser', side_effect=ValueError('c parser unavailable')), \
+                redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(cops.main(args), 2)
+        data = json.loads(out.getvalue())
+        self.assertTrue(data['partial'])
+        self.assertEqual(data['definitions'][0]['name'], 'Client.read')
+        self.assertEqual(data['errors'][:-1], [f'{path}: c parser unavailable' for path in paths])
+        self.assertIn('bad.py', data['errors'][-1])
+        self.assertEqual(json.loads(Path('all.json').read_text())['errors'], data['errors'])
+        self.assertEqual(err.getvalue().count('c parser unavailable'), 1)
+        self.assertIn('part-0.c, part-1.c (+4 files)', err.getvalue())
+        self.assertIn('bad.py', err.getvalue())
+
     def test_parse_errors_do_not_hide_valid_files_or_raise_tracebacks(self):
         Path('bad.py').write_text('def broken(\n')
         Path('data.py').write_bytes(b'# coding: latin-1\nclass Caf\xe9: pass\n')

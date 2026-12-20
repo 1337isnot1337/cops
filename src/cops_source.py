@@ -814,6 +814,28 @@ def source_read(args, *, plain_budget=0, candidates=None):
     return read_sources(args, plain_budget, candidates)
 
 
+def source_errors(errors):
+    # A missing grammar can otherwise use every line of the diagnostic.
+    groups = {}
+    for path, message in errors:
+        groups.setdefault(message, []).append(path)
+    lines = []
+    shown = 0
+    for message, paths in groups.items():
+        if len(lines) == 4:
+            break
+        label = ', '.join(paths[:2])
+        if len(paths) > 2:
+            extra = len(paths) - 2
+            label += f' (+{extra} file{"s" if extra != 1 else ""})'
+        lines.append(f'{label}: {message}')
+        shown += len(paths)
+    omitted = len(errors) - shown
+    if omitted:
+        lines.append(f'+{omitted} error{"s" if omitted != 1 else ""}')
+    return '\n'.join(lines)
+
+
 def read_sources(args, plain_budget, candidates, git=None):
     focus = args.command == 'focus'
     diff = getattr(args, 'diff', False)
@@ -888,7 +910,7 @@ def read_sources(args, plain_budget, candidates, git=None):
         except (SyntaxError, ValueError, OSError, RecursionError) as error:
             if diff:
                 raise ValueError(f'{display(path)}: {error}') from None
-            errors.append(f'{display(path)}: {error}')
+            errors.append((display(path), str(error)))
             continue
         skip_overloads = getattr(args, 'no_overloads', False) and language(path) == 'python'
         if diff:
@@ -1002,7 +1024,7 @@ def read_sources(args, plain_budget, candidates, git=None):
             result['missing'] = missing
             text.append('missing: ' + ','.join(missing))
     if errors:
-        result.update(partial=True, errors=errors)
+        result.update(partial=True, errors=[f'{path}: {message}' for path, message in errors])
     raw = {field: rows}
     if focus:
         raw['references'] = refs
@@ -1011,5 +1033,5 @@ def read_sources(args, plain_budget, candidates, git=None):
         from cops import emit
         emit(args, result, text, raw=raw, end='\n' if text else '')
     if errors:
-        raise ValueError('\n'.join(errors[:4]) + (f'\n+{len(errors)-4} errors' if len(errors) > 4 else ''))
+        raise ValueError(source_errors(errors))
     return 0 if (total_rows if counting else shown) and 'missing' not in result else 1
