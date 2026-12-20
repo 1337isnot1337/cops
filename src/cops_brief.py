@@ -14,23 +14,23 @@ from cops_symbol import decorator_start
 def add_task_brief(sub):
     p = sub.add_parser('brief', help='find implementation, docs and tests named in a task using the Git index')
     p.add_argument('words', nargs='*', metavar='WORD', help='names, paths, or - for a task on stdin')
-    p.add_argument('-n', '--limit', type=positive_int, help='maximum file names (16 for lists, otherwise 10)')
-    p.add_argument('-c', '--chars', type=positive_int, help='include whole indexed text files up to this total')
-    p.add_argument('--include', metavar='PATH', action='append', default=[],
-                   help='prioritize an exact indexed path, keeping its text whole (repeatable)')
-    p.add_argument('--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
-                   help='with --prompt, --summary or -x, select lines (1-4,9), definitions or Python NAME= (repeatable)')
+    p.add_argument('-n', '--limit', type=positive_int, help='path limit (16 for lists, otherwise 10)')
+    p.add_argument('-c', '--chars', type=positive_int, help='indexed text budget (18000 characters with -p, -s or -x)')
+    p.add_argument('-i', '--include', metavar='PATH', action='append', default=[],
+                   help='prioritize a whole indexed file (repeatable)')
+    p.add_argument('-e', '--excerpt', nargs=2, metavar=('PATH', 'TERM'), action='append', default=[],
+                   help='with -p, -s or -x, select lines (1-4,9), definitions or Python NAME= (repeatable)')
     p.add_argument('-r', '--related', action='store_true',
-                   help='with --prompt, --summary or -x, follow imports and search indexed code for names or task words')
+                   help='with -p, -s or -x, follow imports and match names or task words')
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument('--prompt', action='store_true',
-                      help='print a complete local task prompt with indexed source (default 18000 characters)')
-    mode.add_argument('--summary', action='store_true',
-                      help='preview --prompt --compact size, Git state and selected paths without source text')
+    mode.add_argument('-p', '--prompt', action='store_true',
+                      help='print the task prompt with indexed source')
+    mode.add_argument('-s', '--summary', action='store_true',
+                      help='show compact prompt size, Git status and paths only')
     mode.add_argument('-x', '--context', action='store_true',
-                      help='show compact indexed source without repeating the task (default 18000 characters)')
+                      help='show indexed source and Git status, omitting the task')
     p.add_argument('--compact', action='store_true',
-                   help='with --prompt, check Git status and outline Python tests and large modules')
+                   help='with -p, check Git status and outline Python tests and large modules')
     output_flags(p)
     p.set_defaults(handler=task_brief)
 

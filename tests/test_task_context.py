@@ -73,7 +73,7 @@ class BriefTests(GitFixture):
         self.assertIn('café = 2', current)
         self.assertEqual(current[current.index('@@ '):], full[full.index('@@ '):])
         self.assertEqual(current.count('src/project/foo.py'), 1)
-        selected = self.cmd(*args, '-x', '--excerpt', 'src/project/foo.py', '1')
+        selected = self.cmd(*args, '-xe', 'src/project/foo.py', '1')
         self.assertTrue(selected.endswith('L1-1\ncafé = 2\n'), selected)
         self.assertNotIn('docs/foo.md', selected)
         self.assertEqual(self.cmd(*args, '-x', 'missing', status=1), '')
@@ -97,7 +97,7 @@ class BriefTests(GitFixture):
         for name, data in [('a.md', b'last line\n'), ('b.md', b'intentional\n\n'), ('c.md', b'no LF')]:
             (self.root / name).write_bytes(data)
         self.cmd('git', 'add', 'a.md', 'b.md', 'c.md')
-        args = (sys.executable, ROOT / 'cops.py', '52', '--prompt', '--include', 'a.md',
+        args = (sys.executable, ROOT / 'cops.py', '52', '-pi', 'a.md',
                 '--include', 'b.md', '--include', 'c.md', '-n3', 'missing')
         for flags in ((), ('--compact',)):
             prompt = self.cmd(*args, *flags)
@@ -396,7 +396,7 @@ class BriefTests(GitFixture):
         pinned = self.cmd(*args, '--excerpt', path, 'test_save', node)
         self.assertIn('def test_save(self): pass', pinned)
         self.assertIn('assert ready()', pinned)
-        summary = self.cmd(sys.executable, ROOT / 'cops.py', '52', '-r', '--summary', node)
+        summary = self.cmd(sys.executable, ROOT / 'cops.py', '52', '-sr', node)
         self.assertIn('Python definitions ' + path, summary)
         self.assertNotIn('assert save', summary)
 
