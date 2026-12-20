@@ -61,7 +61,8 @@ class SectionTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('git'), 'requires Git')
     def test_staged_section_stays_distinct_from_working_copy(self):
         subprocess.run(['git', 'init', '-q'], check=True)
-        subprocess.run(['git', 'add', 'guide.md'], check=True)
+        Path('tree.md').write_bytes(b'# Guide\r\n## Local\r\nbody\r\n')
+        subprocess.run(['git', 'add', 'guide.md', 'tree.md'], check=True)
         Path('guide.md').write_text('# Local\nWork in progress\n')
         saved = Path('result.json')
         saved.write_text('previous')
@@ -71,6 +72,18 @@ class SectionTests(unittest.TestCase):
         self.assertEqual(data['file'], ':guide.md')
         self.assertEqual(data['sections'][0]['source'], '\n'.join(self.source.splitlines()[4:10]))
         self.assertEqual(self.invoke('113', '-Gt', 'guide.md'), 'Local\n')
+        if BINARY.is_file() and os.name == 'posix':
+            ids = subprocess.check_output([BINARY, '--native-ids']).split()
+            if b'113' in ids and b'114' in ids:
+                Path('git').symlink_to(shutil.which('git'))
+                env = dict(os.environ, PATH=str(Path.cwd()))
+                args = ['613', '-Gt', ':tree.md']
+                self.assertEqual(subprocess.check_output([BINARY, *args], env=env), self.invoke(*args).encode())
+                trace = Path.cwd() / 'trace'
+                env = dict(os.environ, GIT_TRACE=str(trace))
+                args = ['113', '-Gt', ':guide.md']  # Setext needs the Python parser.
+                self.assertEqual(subprocess.check_output([BINARY, *args], env=env), self.invoke(*args).encode())
+                self.assertEqual(trace.read_text().count('cat-file'), 1)
 
     @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
     def test_native_scoped_markdown_with_fences_and_unicode(self):

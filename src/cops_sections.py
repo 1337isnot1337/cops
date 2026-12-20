@@ -33,12 +33,12 @@ def sections(text, last):
 
 
 def section(args):
-    from cops_symbol import is_git_path
+    from cops_symbol import git_sources, is_git_path
     if args.git and is_git_path(args.file):
-        from cops_lookup import read_git_blobs
         path = args.file
         try:
-            data = read_git_blobs(1, lambda blobs: blobs.source(path))
+            captured = getattr(args, 'source_candidates', None)
+            data = git_sources([path], captured, lambda read: read(path))
             text = data.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
         except ValueError as error:
             raise CopsError(f'{path}: {error}') from None

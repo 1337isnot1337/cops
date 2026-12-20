@@ -1439,7 +1439,7 @@ def command_index(parser, argv):
     return True
 
 
-def main(argv=None):
+def main(argv=None, *, source_candidates=None):
     from cops_codes import expand_command
     try:
         argv = (expand_command(sys.argv[1:], Path(sys.argv[0]).name)
@@ -1480,6 +1480,8 @@ def main(argv=None):
     if command_index(p, argv):
         return 0
     args, extra = p.parse_known_args(argv)
+    if command == ['text', 'section'] and source_candidates is not None:
+        args.source_candidates = source_candidates
     if args.command == 'ssh':
         if '--' in argv:
             split = argv.index('--')
@@ -1588,7 +1590,12 @@ def cli():
             failed = outcome == 'error'
             CAPTURED_VIEW = subprocess.CompletedProcess(command, int(failed), b'' if failed else data, data if failed else b'')
         CAPTURED_VIEW.watch_resume = resume
-    sys.exit(main())
+    candidates = None
+    fd = os.environ.pop('_COPS_NATIVE_SOURCE_FD', None)
+    if native_argv0 and fd:
+        with os.fdopen(int(fd), 'rb') as stream:
+            candidates = stream.read()
+    sys.exit(main(source_candidates=candidates))
 
 
 if __name__ == '__main__':
