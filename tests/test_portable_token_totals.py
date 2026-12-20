@@ -926,9 +926,12 @@ class TokenTotalsTests(unittest.TestCase):
         data = events(snapshot(), dict(type='response_item', payload=dict(type='custom_tool_call', name='exec')),
                       action(['/usr/bin/bash', '-c', '8 rg'], 'item_started'),
                       action(['/usr/bin/bash', '-c', '8 rg']), action(['8', 'grep']),
-                      action(['cat', 'TRANSCRIPT_CANARY_72a4']), action(['sh', '-lc', 'cops 33']), action(None))
+                      action(['cat', 'TRANSCRIPT_CANARY_72a4']), action(['sh', '-lc', 'cops 33']), action(None),
+                      dict(type='event_msg', payload=dict(type='item_completed', item=dict(
+                          type='FileChange', changes=['a', 'b']))))
         row = json.loads(self.invoke('556', '-d', '-', data=data)[0])
         self.assertEqual((row['tool_calls'], row['commands_with_text']), (1, 4))
+        self.assertEqual((row['command_executions'], row['file_change_items']), (5, 1))
         self.assertEqual(row['numeric_commands'], {'8': 2, '33': 1})
 
     def test_claude_cache_writes_and_repeated_tool_blocks(self):
