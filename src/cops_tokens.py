@@ -905,6 +905,9 @@ def paired_counts(samples, metrics, args):
             row['weighted_tokens'] = weighted(row, args.weights)
     if args.usd:
         metrics = [*metrics, ('reported_cost_usd', 'USD')]
+    medians = {}
+    if args.detail and size > 1:
+        medians = {key: median_saving(samples, size, key) for key, _ in metrics}
     for key, label in metrics:
         lower = equal = 0
         for i in range(size):
@@ -916,8 +919,11 @@ def paired_counts(samples, metrics, args):
             continue
         ties = f" ({equal} {'tie' if equal == 1 else 'ties'})" if equal else ''
         text.append(f'{lower}/{size} lower {label}{ties}')
-    if args.detail and size > 1:
-        counts['median_saved_percent'] = {key: median_saving(samples, size, key) for key, _ in metrics}
+        if medians:
+            saving = medians[key]
+            text[-1] += ', median ' + (f'{-saving:+z.2f}%' if saving is not None else 'n/a')
+    if medians:
+        counts['median_saved_percent'] = medians
         counts['leave_one_out'] = {key: leave_one_out(samples, size, key) for key, _ in metrics}
     return counts, ', '.join(text)
 

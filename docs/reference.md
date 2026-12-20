@@ -237,7 +237,7 @@ Ties count toward the denominator. `556 -p` returns `pairs.count` and `lower`, `
 
 With at least two pairs, `556 -dp` recalculates savings after dropping each pair in turn. For each metric, `pairs.leave_one_out` gives the lowest and highest `saved_percent` as `min` and `max`. `omitted_pair` counts from 1 in file order, and ties use the first matching pair. A metric is `null` if any remaining baseline is zero or the percentage is too large to represent. In the [12 saved-rule pairs](../benchmarks/maintenance/profile.md#results), leaving out the first fmt pair turned a 3.89% saving into a 0.19% increase. Savings excluding cache hits stayed between 1.58% and 5.32%.
 
-For two or more pairs, `556 -dp` also reports `pairs.median_saved_percent`. Each pair has equal weight. The top-level `saved_percent` compares the combined amounts. In the [ten patch trials](../benchmarks/workloads.md#complete-workflow-comparison), excluding cache hits gave 18.7% at the median and 10.4% overall. A zero baseline in any pair makes the median for that metric `null`.
+With at least two pairs, `56 -dp` shows the median change beside each count. A negative change means the second setup used less. In JSON, `556 -dp` reports savings in `pairs.median_saved_percent`, so a positive number means the second setup used less. Each pair has equal weight. The top-level `saved_percent` compares the combined amounts. In the [ten patch trials](../benchmarks/workloads.md#complete-workflow-comparison), excluding cache hits gave 18.7% at the median and 10.4% overall. A zero baseline in any pair makes the median for that metric `n/a` in text and `null` in JSON.
 
 #### Comparing a Claude export with a saved session
 
