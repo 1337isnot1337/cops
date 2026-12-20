@@ -390,7 +390,15 @@ class Reports:
                     previous.pop('via', None)
                 return
             if len(self.groups) >= LIMIT:
-                return
+                # A fixture can fail after the preview fills with assertions, or vice versa.
+                # Keep the earliest groups in each phase and count displaced reports as omitted.
+                phases = [row['phase'] for row in self.failures]
+                crowded = max(phases, key=phases.count)
+                if phases.count(crowded) <= phases.count(failure['phase']) + 1:
+                    return
+                last = next(k for k in reversed(self.groups) if k[0] == crowded)
+                del self.groups[last]
+                self.failures = list(self.groups.values())
             failure['reports'] = 1
             failure['names'] = {identity: label}
             self.groups[key] = failure
