@@ -465,7 +465,7 @@ For large Python modules, COPS can parse one section at a time and release funct
 
 - `116 -b FILE id status` omits the column header. Counts and markers for omitted rows stay visible. JSON and saved results still include the column names.
 - `113 FILE` lists Markdown sections with inclusive line ranges. Add one or more headings to read them with nested content in source order. Use `113 -l FILE HEADING...` to [list matching headings and ranges](../benchmarks/command-previews.md#finding-markdown-headings). If you ask for a parent and its subsection, you get both ranges. Use `113 -t FILE` for [indented titles](../benchmarks/command-previews.md#listing-markdown-titles) without ranges. Each level below the first adds two spaces, even when a filter hides the parent. JSON and saved output keep the ranges and omit section text with both flags. Exact case-insensitive title matches win over substrings. Fenced examples and quoted headings stay out of the outline.
-- `113 -G HEAD:README.md 'Set up'` reads a committed section. Use `113 -Gt :README.md` for the titles in the Git index or `113 -Gl HEAD:README.md setup` for ranges. Git reads accept blobs up to 4 MiB. With MD4C, utf8proc and Jansson installed, the native reader handles ordinary headings beginning with `#`. Underlined headings use the [Python Markdown parser](#optional-parsers-and-rebuilds) on the same Git snapshot. Without `-G`, a colon in a filename stays literal.
+- `113 -G HEAD:README.md 'Set up'` reads a committed section. Use `113 -Gt :README.md` for the titles in the Git index or `113 -Gl HEAD:README.md 'Set up'` for ranges. Git reads accept blobs up to 4 MiB. With MD4C, utf8proc and Jansson installed, the native reader handles ordinary headings beginning with `#`. Underlined headings use the [Python Markdown parser](#optional-parsers-and-rebuilds) on the same Git snapshot. Without `-G`, a colon in a filename stays literal.
 - `115 FILE [FIELD]` inspects JSON keys, types and lengths without printing scalar values. Arrays include a description of one item. `116 FILE COLUMN...` projects tab-separated fields. Use dot paths, `-p FIELD` for nested arrays and repeated `-w KEY=VALUE` for exact scalar matches. `?` denotes a missing column. `616` preserves JSON types and omits missing fields. Both readers detect `.jsonl` and `.ndjson` or accept `--jsonl`. `-n N` changes the default of 12 and `-t` selects from the end, keeping the original order. `--save FILE` on `116` keeps the selected rows with complete cells.
 - `116 -ctn5 -wstate=failed FILE id message` gives the exact number of matching rows and the last five examples. `117 FILE` counts rows. `117 FILE state` ranks groups by frequency, breaking ties in first-seen order. `617` distinguishes missing fields, nulls, numbers, strings, arrays and objects. Use the same `-p` and `-w` as for `116`. `117 --save FILE` saves every group.
 
@@ -498,7 +498,7 @@ For immediate progress on a particular invocation, set `GIT_PROGRESS_DELAY=0` fo
 
 Read disjoint ranges from one file with `r src/main.py 10-25 70-90`. Give the ranges in ascending order. With history enabled, eligible text ranges from the same operand share a snapshot. Consecutive references share one history lookup. [Command costs and timings](../benchmarks/source-ranges.md).
 
-Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.16.12/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
+Build it with `make build/cops-read` or download the [Linux x86-64 executable for glibc 2.34 or later](https://github.com/1337isnot1337/cops/releases/download/v0.16.13/cops-read-linux-x86_64). Use `--` before a numeric filename that could be read as a bound, or qualify it with `./`.
 
 To give an agent the one-token command `r` and a private history for one session, run this from the cops checkout in Bash. Replace `your-agent` with the normal agent launch command.
 
@@ -602,9 +602,9 @@ The [C preview](../benchmarks/command-previews.md#previewing-both-ends-in-c) han
 
 ## Compact feedback for ordinary pytest commands
 
-In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.16.12/cops_pytest_agent-0.16.12-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
+In the environment your agent already uses for pytest, install the optional [release wheel](https://github.com/1337isnot1337/cops/releases/download/v0.16.13/cops_pytest_agent-0.16.13-py3-none-any.whl) or run `/path/to/venv/bin/python -m pip install .` from the cops checkout. Set `COPS_PYTEST=1` in the agent's **shell environment**.
 
-The v0.16.12 wheel supports Claude Code capture on macOS and includes [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
+The v0.16.13 wheel supports Claude Code capture on macOS and includes [correct grouping of long failures](https://github.com/1337isnot1337/cops/pull/14). Ordinary redirects and unknown capture paths keep the full pytest report. The compact reporter groups ordinary failures by their full normalized message and location before shortening the display. Long previews keep the final 80 characters so error codes at the end remain visible.
 
 If that environment disables plugin autoload, add `cops_pytest_optin` to its comma-separated `PYTEST_PLUGINS`. This keeps the `COPS_PYTEST` switch working. Loading `cops_pytest_agent` directly bypasses the switch.
 
