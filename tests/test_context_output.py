@@ -67,7 +67,7 @@ class ContextOutput(unittest.TestCase):
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
 
     def test_unnumbered_context_keeps_separators_and_distinguishes_empty_lines_from_gaps(self):
-        path = b'@@src/long folder/file-name.py'
+        path = b'@@src/long folder/file-2-name.py'
         rows = [b'-def f():\r\n', b':@@5 fake\n', b'-\n', b'--\n', b'-@@3 x.c\n', b'\n',
                 b'-\x00\xff\n', b':target\n', b'-no LF']
         raw = b''.join(path + r if r != b'\n' else b'--\n' for r in rows)
@@ -76,6 +76,14 @@ class ContextOutput(unittest.TestCase):
         self.assertEqual((out.returncode, out.stdout), (0, expected))
         restored = self.run_tool(['--unpack'], out.stdout)
         self.assertEqual((restored.returncode, restored.stdout), (0, raw))
+
+    def test_object_fields_and_numbers_stay_in_the_body(self):
+        path = b'logs/archive/task-2-old.jsonl'
+        rows = [b'-{"id":"run-1-first"}\n', b':{"id":"run-2-next"}\n', b'-{"id":3}\n']
+        raw = b''.join(path + r for r in rows)
+        out = self.run_tool(['--pack'], raw)
+        self.assertEqual(out.stdout, b'@@3 ' + path + b'\n' + rows[0][1:] + rows[1] + rows[2][1:])
+        self.assertEqual(self.run_tool(['--unpack'], out.stdout).stdout, raw)
 
     def test_unnumbered_context_requires_a_hit_and_respects_similar_paths(self):
         path = b'src/long-folder/lib.c'
@@ -197,14 +205,14 @@ class ContextOutput(unittest.TestCase):
     def test_sparse_groups_preserve_context_and_do_not_grow_short_results(self):
         short = b'a:1:x\na:4:y\n1:bare\n9:bare\n'
         self.assertEqual(self.run_tool(['--pack'], short).stdout, short)
-        path = b'project/lib/nested/transform.py'
+        path = b'project/lib/nested/2026-12-01-transform.py'
         hits = b''.join(path + b':%d:match\n' % (i * 5 + 1) for i in range(130))
         context = b''.join(path + sep + str(i).encode() + sep + b'body\n'
                            for i, sep in enumerate([b'-', b':', b'-'], 647))
         source = hits + context + b'--\n' + path + b':4294967295:final\n'
         packed = self.run_tool(['--pack'], source)
         self.assertEqual(packed.stdout.count(b'@@64\t'), 2)
-        self.assertIn(b'@@647-649:648\t', packed.stdout)
+        self.assertIn(b'@@647-649:648\t' + path, packed.stdout)
         self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, source)
 
     def test_invalid_sparse_frames_are_rejected(self):
