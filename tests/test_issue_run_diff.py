@@ -45,6 +45,29 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(self.invoke('issue', 'inspect', 'owner/repo', 7, '--last', -1)[0], 2)
             gh.assert_not_called()
 
+    def test_commit_checks_keep_runs_separate_and_count_jobs_beyond_preview(self):
+        sha = 'ab' * 20
+        suite = dict(workflowRun=dict(databaseId=42, runAttempt=2, event='push', workflow=dict(name='CI')),
+                     branch=dict(prefix='refs/tags/', name='v2'), status='COMPLETED', conclusion='FAILURE',
+                     all=dict(totalCount=250), completed=dict(totalCount=250), passed=dict(totalCount=237),
+                     neutral=dict(totalCount=2), failed=dict(totalCount=11, nodes=[dict(name='job', conclusion='FAILURE')] * 10))
+        other = dict(suite, workflowRun=dict(suite['workflowRun'], databaseId=31), branch=None)
+        page = dict(totalCount=4, nodes=[other, dict(workflowRun=None), suite])
+        commit = dict(oid=sha, checkSuites=page)
+        receipt = self.path / 'checks.json'
+        reply = SimpleNamespace(stdout=json.dumps(dict(data=dict(repository=dict(object=commit)))))
+        with patch.object(cops_github, 'run', return_value=reply) as gh:
+            code, [result], _ = self.invoke('run', 'list', '-j', sha, '-n3', '-R', 'o/r', '--save', receipt)
+            self.assertEqual(code, 0)
+            self.assertEqual(self.invoke('run', 'list', '-j', sha, '-b', 'main')[0], 2)
+            self.assertEqual(self.invoke('run', 'list', '-j', 'abc')[0], 2)
+            self.assertEqual(gh.call_count, 1)
+            self.assertIn('limit=3', gh.call_args.args[0])
+        self.assertEqual([row['ref'] for row in result['rows']], ['refs/tags/v2', None])
+        self.assertEqual(result['suites_more'], 1)
+        self.assertEqual(result['rows'][0]['job_totals']['failed'], 11)
+        self.assertEqual(json.loads(receipt.read_text()), commit)
+
     def test_watch_pins_run_and_emits_only_visible_changes(self):
         def run_snapshot(step, done=False):
             state = 'completed' if done else 'in_progress'

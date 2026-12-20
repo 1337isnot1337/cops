@@ -138,6 +138,7 @@ SEARCH_HINTS = {
     62: 'github remote file lines range source',
     68: 'github issue pr run view state title labels assignees checks jobs select multiple fields',
     76: 'github issue comments count url link preview',
+    84: 'github actions run list commit sha checks jobs totals attempts',
     85: 'github actions run jobs steps summary failures inspect brief',
     86: 'github actions run watch changes jobs steps failures brief',
     113: 'markdown md outline headings chapters section contents',

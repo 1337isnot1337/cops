@@ -2,6 +2,7 @@
 from collections import Counter
 from itertools import groupby
 import json
+import re
 import subprocess
 import time
 
@@ -15,6 +16,28 @@ ISSUE_QUERY = """query($owner:String!, $repo:String!, $number:Int!, $last:Int!) 
       labels(first:100) { totalCount nodes { name } }
       assignees(first:100) { totalCount nodes { login } }
       comments(last:$last) { totalCount nodes { url createdAt updatedAt body author { login } } }
+    }
+  }
+}"""
+CHECKS_QUERY = """query($owner:String!, $repo:String!, $sha:GitObjectID!, $limit:Int!) {
+  repository(owner:$owner, name:$repo) {
+    object(oid:$sha) {
+      ... on Commit {
+        oid
+        checkSuites(last:$limit) {
+          totalCount nodes {
+            branch { prefix name } status conclusion
+            workflowRun { databaseId event runAttempt url workflow { name } }
+            all:checkRuns(filterBy:{checkType:LATEST}) { totalCount }
+            completed:checkRuns(filterBy:{checkType:LATEST, statuses:[COMPLETED]}) { totalCount }
+            passed:checkRuns(filterBy:{checkType:LATEST, conclusions:[SUCCESS]}) { totalCount }
+            neutral:checkRuns(filterBy:{checkType:LATEST, conclusions:[SKIPPED, NEUTRAL]}) { totalCount }
+            failed:checkRuns(first:10, filterBy:{checkType:LATEST, conclusions:[FAILURE, TIMED_OUT, STALE, STARTUP_FAILURE, ACTION_REQUIRED, CANCELLED]}) {
+              totalCount nodes { name conclusion }
+            }
+          }
+        }
+      }
     }
   }
 }"""
@@ -52,10 +75,11 @@ def add_github_parsers(commands):
     add_github_reads(sub, 'run')
     p = compact_parser(sub, 'jobs', 'job name, status and conclusion per row', run_jobs)
     p.add_argument('run_id', type=positive_int)
-    p = compact_parser(sub, 'list', 'recent run IDs, statuses and conclusions', run_list)
+    p = compact_parser(sub, 'list', 'recent run IDs, statuses, conclusions and commit checks', run_list)
     p.add_argument('-n', '--limit', type=positive_int, default=20)
     for short, field in [('-w', 'workflow'), ('-b', 'branch'), ('-c', 'commit')]:
         p.add_argument(short, '--' + field)
+    p.add_argument('-j', '--checks', metavar='SHA', help='job totals by run for one full commit SHA')
     for watch in (False, True):
         p = sub.add_parser('watch' if watch else 'inspect',
                            help='follow one run to completion' if watch else 'summarize one run')
@@ -83,16 +107,20 @@ def graphql_location(args):
     return location
 
 
-def read_issue(args, query, *variables):
-    reply = json.loads(run(['gh', 'api', 'graphql', '-f', 'query=' + query, *graphql_location(args),
-                            '-F', f'number={args.number}', *variables]).stdout)
+def graphql_repository(args, query, *variables):
+    reply = json.loads(run(['gh', 'api', 'graphql', '-f', 'query=' + query, *graphql_location(args), *variables]).stdout)
     if not isinstance(reply, dict):
-        raise CopsError('expected a GitHub issue response')
+        raise CopsError('expected a GitHub GraphQL response')
     if reply.get('errors'):
         raise CopsError(str(reply['errors'])[:1200])
     data = reply.get('data')
     repo = data.get('repository') if isinstance(data, dict) else None
-    issue = repo.get('issue') if isinstance(repo, dict) else None
+    return repo if isinstance(repo, dict) else {}
+
+
+def read_issue(args, query, *variables):
+    repo = graphql_repository(args, query, '-F', f'number={args.number}', *variables)
+    issue = repo.get('issue')
     if not issue:
         raise CopsError('issue not found or inaccessible')
     if not isinstance(issue, dict) or not isinstance(issue.get('comments'), dict):
@@ -234,7 +262,52 @@ def pr_merge_sha(args):
     return int(oid is None)
 
 
+def run_checks(args):
+    if any(value is not None for value in (args.branch, args.workflow, args.commit)):
+        raise CopsError('--checks cannot be combined with latest-run filters')
+    if not re.fullmatch('[0-9a-fA-F]{40}', args.checks) or args.limit > 100:
+        raise CopsError('--checks requires a full commit SHA and a limit of 1–100 suites')
+    sha = args.checks.lower()
+    repo = graphql_repository(args, CHECKS_QUERY, '-f', 'sha=' + sha, '-F', f'limit={args.limit}')
+    commit = repo.get('object') or {}
+    if commit.get('oid') != sha or not commit.get('checkSuites'):
+        raise CopsError('commit not found or inaccessible')
+    suites = commit['checkSuites']
+    more = suites['totalCount'] - len(suites['nodes'])
+    rows, lines = [], []
+    for suite in reversed(suites['nodes']):
+        run = suite['workflowRun']
+        if not run:
+            continue
+        counts = {key: suite[key]['totalCount'] for key in ('passed', 'neutral', 'failed')}
+        total = suite['all']['totalCount']
+        counts['pending'] = total - suite['completed']['totalCount']
+        counts['unknown'] = total - sum(counts.values())
+        if min(counts.values()) < 0:
+            raise CopsError('inconsistent job counts, retry the query')
+        failures = suite['failed']['nodes']
+        branch = suite['branch']
+        ref = branch['prefix'] + branch['name'] if branch else None
+        row = dict(run, ref=ref, status=suite['status'],
+                   conclusion=suite['conclusion'], job_totals=counts, jobs_total=total, failures=failures)
+        row['workflowName'] = (row.pop('workflow') or {}).get('name')
+        rows.append(row)
+        state = row['conclusion'] or row['status']
+        summary = ' '.join(f'{k}={v}' for k, v in counts.items() if v) or 'jobs=0'
+        lines.append('\t'.join(map(tsv_cell, (f"{row['databaseId']}.{row['runAttempt']}", state, summary,
+                                             row['event'], ref or '-', row['workflowName']))))
+        lines.extend('  ' + job['conclusion'] + '\t' + tsv_cell(job['name']) for job in failures)
+        if counts['failed'] > len(failures):
+            lines.append(f"  +{counts['failed'] - len(failures)}")
+    if more:
+        lines.append(f'+{more} suites')
+    emit(args, {'sha': sha, 'rows': rows, 'suites_more': more}, lines, raw=commit)
+    return 0
+
+
 def run_list(args):
+    if args.checks is not None:
+        return run_checks(args)
     command = ['run', 'list', '--limit', str(args.limit)]
     for field in ('workflow', 'branch', 'commit'):
         if getattr(args, field):

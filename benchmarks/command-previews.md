@@ -11,6 +11,17 @@ These measurements count the command and its visible reply. They exclude model r
 | What’s at each end of the log? | `sed` with known line numbers → `119` | 429 → 404 | 431 → 406 |
 | Is the results file valid JSON? | `python3 -m json.tool` with stdout redirected → `53` | 13 → 13 | 13 → 13 |
 
+## Checking a release commit
+
+**27% fewer tokens** across eight release commits, from v0.14.1 through v0.16.4. The question was whether all jobs passed on each run. The commits had 21 Actions runs and 180 jobs. All passed. These numbers exclude failure output.
+
+| Commands | Calls | o200k_base | cl100k_base |
+| --- | ---: | ---: | ---: |
+| `84 -c SHA`, then `85 1337isnot1337/cops ID -q` for each run | 29 | 961 | 961 |
+| `84 -j SHA` | 8 | 702 | 694 |
+
+Both command sequences ran in the checkout against the same recorded GitHub check suites, with full commit hashes and numeric run IDs. The counts include each command and its text output. Run IDs, attempts, conclusions and successful job counts matched. The second view also identifies the event and ref when available, so you can tell a tag push from a branch push.
+
 ## Reading a handler and its tests
 
 On [python-dotenv 1.0.1](https://github.com/theskumar/python-dotenv/tree/d6c0b9638349a7dd605d60ee555ff60421c1a594), five tests begin with `test_get_`. An exact search for `test_get` misses all five. This command reads the handler and its tests, including decorators.
