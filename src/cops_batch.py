@@ -1,6 +1,7 @@
 """Batch local reads and optionally attach their results to a task."""
 import argparse
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from functools import cache
 import io
 import json
 import os
@@ -12,13 +13,13 @@ from cops_codes import expand_command
 READS = '10 11 18 19 20 24 25 27 28 29 52 54 110 111 112 113 114 115 116 117 118 119 122 123 124 125 126'.split()
 
 
-def read(words, *, prompt=False):
+def read(words, parser, *, prompt=False):
     if not words or words[0] not in READS:
         print('expected a local read ID', file=sys.stderr)
         return 2
     argv = expand_command(words, '')
     try:
-        args = cops.parser(argv[0]).parse_args(argv)
+        args = parser(argv[0]).parse_args(argv)
     except SystemExit as exc:
         if prompt and not exc.code:
             print('help is not a local read', file=sys.stderr)
@@ -34,11 +35,11 @@ def read(words, *, prompt=False):
     return cops.execute(args)
 
 
-def capture(words, *, prompt=False):
+def capture(words, parser, *, prompt=False):
     out, err = (io.TextIOWrapper(io.BytesIO(), encoding='utf-8', errors='backslashreplace',
                                  newline='\n', write_through=True) for _ in range(2))
     with redirect_stdout(out), redirect_stderr(err):
-        rc = read(words, prompt=prompt)
+        rc = read(words, parser, prompt=prompt)
     return rc, out.buffer.getvalue(), err.buffer.getvalue()
 
 
@@ -129,6 +130,8 @@ def batch(args):
 
 def dispatch(args, packet, machine):
     import shlex
+    # Reuse the grammar within one batch. parse_args still returns a fresh namespace per read.
+    parser = cache(cops.parser)
     rows = []
     size = len(packet) if args.prompt else 0
     status = start = 0
@@ -141,7 +144,7 @@ def dispatch(args, packet, machine):
                 label = shlex.join(words)
                 if len(label.splitlines()) > 1:
                     raise cops.CopsError('expected a single-line read label')
-            rc, out, err = capture(words, prompt=args.prompt)
+            rc, out, err = capture(words, parser, prompt=args.prompt)
             code = words[0] if words and words[0] in READS else None
             if args.prompt:
                 if rc or err:
@@ -159,7 +162,7 @@ def dispatch(args, packet, machine):
                 rows.append(dict(id=int(code) if code else None, status=rc,
                                  stdout=out.decode(), stderr=err.decode()))
         else:
-            rc = read(words)
+            rc = read(words, parser)
         sys.stdout.flush()
         if rc == 130:
             return rc
