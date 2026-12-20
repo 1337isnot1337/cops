@@ -11,7 +11,7 @@
   <a href="docs/portable.md"><img src="https://img.shields.io/badge/Python-3.11%2B-2878d7?style=flat-square" alt="Python 3.11 or newer"></a>
 </p>
 
-**cops** (Compact Operations) gives your agent [137 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token.
+**cops** (Compact Operations) gives your agent [137 shell commands](SHORTCUTS.md) for reading code, checking Git and running tests. Each command name costs one token. [Set up once per agent profile](#set-up).
 
 <a name="674-fewer-tokens-in-10-paired-codex-patch-trials"></a>
 ## 75.7% median token savings in 10 paired Codex patch trials
@@ -122,9 +122,27 @@ In three pairs, Codex [logged no exit status for a formatting command](benchmark
 
 </details>
 
-In [six longer tasks](benchmarks/workloads.md#live-comparisons) where the agent edited files directly, tool calls rose from 88 to 113 and cops used **31% more tokens**. In [a reader’s four-agent test](https://github.com/1337isnot1337/cops/issues/16) on an earlier build, every agent used more tokens with cops. All 16 submissions passed the same 51 hidden checks.
+For a simple read or edit, [keep the built-in tool](prompts/cops-rules.md). Looking up a shortcut can add a call without saving one.
 
-We repeated [one python-dotenv request in 16 fresh Codex sessions](benchmarks/maintenance/profile.md#repeat-the-first-dotenv-request). With the four-line rule and tools, Codex used **53.5% more tokens** and **31.3% more excluding cache hits**. It made 28 shell calls against 16 for stock. All 16 solutions passed our checks.
+<details>
+<summary>When did cops use more tokens? A four-agent test and two Codex comparisons</summary>
+
+[Ajju tested four agents](https://github.com/1337isnot1337/cops/issues/16) on a python-dotenv feature. Each agent added type conversions, a CLI command and tests. All 16 submissions passed 51 hidden checks. Each row compares two runs per setup on [an earlier build](https://github.com/1337isnot1337/cops/tree/9830471).
+
+| Agent | Total tokens without cops | With cops | Change |
+| --- | ---: | ---: | ---: |
+| Claude Code | 1,255,671 | 1,498,424 | +19.3% |
+| Codex | 463,304 | 545,869 | +17.8% |
+| Grok Build | 1,250,454 | 1,526,414 | +22.1% |
+| Antigravity | 447,611 | 650,314 | +45.3% |
+
+Grok looked up commands 27 times across its two cops runs. In the second, it also used 25 built-in file reads. The [reported rules file](benchmarks/workloads.md#how-much-do-the-instructions-add) was missing from that revision, so we couldn’t verify the exact instructions.
+
+We repeated [the type conversion task in 16 fresh Codex sessions](benchmarks/maintenance/profile.md#repeat-the-first-dotenv-request). With the four-line rule and tools, Codex made 28 shell calls against 16 for stock. It used **53.5% more tokens** and **31.3% more excluding cache hits**. All 16 solutions passed our tests. We didn’t have Ajju’s hidden checks.
+
+In [six longer tasks](benchmarks/workloads.md#live-comparisons) where Codex edited files directly, tool calls rose from 88 to 113 and cops used **31% more tokens**. Both setups passed all six tasks.
+
+</details>
 
 To [compare your own runs](docs/reference.md#compare-token-usage), give both setups the same task and tests. Include retries. Ask your agent to run `56 -d before.jsonl :: after.jsonl` on local logs. [Supported formats](docs/reference.md#usage-by-log-format) include Codex and Claude Code logs, Gemini CLI JSON and Antigravity CLI streams.
 
