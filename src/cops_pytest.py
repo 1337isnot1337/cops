@@ -342,7 +342,14 @@ class Reports:
         # message. Pytest's final E line names the underlying exception.
         lines = [ANSI.sub('', line).strip() for line in message.splitlines() if line.strip()]
         reasons = [line[1:].strip() for line in lines if re.match(r'^E\s+', line)]
-        reason = ' '.join(lines) if crash else (reasons[-1] if reasons else ' '.join(lines[-2:]))
+        if crash:
+            reason = ' '.join(lines)
+        elif (len(lines) == 6 and lines[0] == 'import file mismatch:'
+              and lines[1].startswith('imported module ') and os.path.isabs(lines[2])):
+            # The final two lines repeat the requested path and omit the loaded file.
+            reason = f'import file mismatch: already imported {report_path(lines[2])}'
+        else:
+            reason = reasons[-1] if reasons else ' '.join(lines[-2:])
         diagnostic = clean_failure_message(reason)
         node = ' '.join(ANSI.sub('', report.nodeid).splitlines()).strip()
         failure = {'node': failure_preview(node, True, NODE_CHARS), 'location': short(location),
