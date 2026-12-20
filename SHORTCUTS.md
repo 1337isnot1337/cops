@@ -146,7 +146,7 @@ Run these from the checkout. Paths in results containing control characters are 
 | `44` | Local branch names and full object IDs. |
 | `45` | Count of index entries below the current directory. Unmerged paths can have multiple stages. |
 | `38 [REV or RANGE]` | Number of reachable commits. For example, `38 main..topic` counts commits unique to topic relative to main. |
-| `30 REV:PATH [FIRST [LAST]]` | Whole Git blob, one line or an inclusive range. `-n` adds line numbers. `-r` streams the original bytes and delimiters, including long ranges and unterminated lines. [Measured costs](benchmarks/git_blob_raw.md). |
+| `30 REV:PATH [FIRST [LAST]]` | Whole Git blob, one line or an inclusive range. `-n` adds line numbers. `-r` streams the original bytes and delimiters, including long ranges and unterminated lines. Git reads time out after 30 seconds (exit 124). Discard any raw bytes already received on failure. [Measured costs](benchmarks/git_blob_raw.md). |
 | `46` | All registered worktree paths, including linked worktrees. |
 | `50 [DIR] [-g PATH]` | Diff statistics and whitespace checks. `-g` accepts a Git pathspec relative to the root. Repeat to select more paths. `153` applies the same check to staged changes. |
 | `51 [DIR]` | Branch and abbreviated commit, changed paths, staged and unstaged counts, untracked paths and whitespace checks. `-l N` adds recent commits, `-p` adds hunks, `-U0` shows zero context, `-L` gives old and new line ranges only. `-g PATH` limits the entire review, including history. `-f` prints full IDs and uses `@` for the reviewed commit in history. `--range BASE...HEAD` reviews a branch diff. Exit 1 flags conflicts or failed checks. |

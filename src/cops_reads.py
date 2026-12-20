@@ -414,10 +414,8 @@ def blob_lines(args):
     if args.raw and (args.number or getattr(args, 'json', False) or getattr(args, 'save', None) is not None):
         raise CopsError('raw Git lines cannot be numbered, saved or rendered as JSON')
     line_bounds(args)
-    with stderr_file() as errors, subprocess.Popen(
-        ['git', 'cat-file', 'blob', args.blob], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
-    ) as proc:
+    from cops import git_stream
+    with git_stream(['git', 'cat-file', 'blob', args.blob]) as (proc, errors):
         with proc.stdout:
             if args.raw:
                 count = 0

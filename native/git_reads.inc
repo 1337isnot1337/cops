@@ -30,12 +30,11 @@ static bool git_argument(const char *arg) {
 
 /* Forward exact committed bytes, including CR, NUL and an unterminated
  * final line. Block counting also handles very late ranges. */
-static int git_raw_slice(int fd, struct range range, bool *complete) {
+static int git_raw_slice(struct capture_reader *reader, struct range range, bool *complete) {
     char buf[65536];
     uint64_t skip = (uint64_t)(range.first - 1), keep = (uint64_t)(range.last - range.first) + 1;
     while (keep) {
-        ssize_t n = read(fd, buf, sizeof(buf));
-        if (n < 0 && errno == EINTR) continue;
+        ssize_t n = capture_read(reader, buf, sizeof(buf));
         if (n < 0) return errno;
         if (!n) break;
         uint64_t lines;
@@ -68,24 +67,27 @@ static int git_stream(const char *blob, struct range range, bool raw, bool numbe
         close(ends[0]);
         return DEFER;
     }
+    struct capture_reader reader = {.fd = ends[0], .deadline = clock_ms() + 30000};
     struct render_file rendered = {.fd = -1};
     bool complete = false, ok = false;
     int error = 0;
     if (raw) {
         signal(SIGPIPE, SIG_IGN);
-        error = git_raw_slice(ends[0], range, &complete);
-        close(ends[0]);
+        error = git_raw_slice(&reader, range, &complete);
     } else {
-        FILE *stream = fdopen(ends[0], "r");
+        FILE *stream = fopencookie(&reader, "r", (cookie_io_functions_t){.read = capture_read});
         if (stream) {
             ok = read_range(stream, range, numbered ? range.first : 0, out, &rendered, &complete, NULL);
             fclose(stream);
-        } else close(ends[0]);
+        }
     }
     int status;
-    pid_t ended;
-    do ended = waitpid(child, &status, 0); while (ended < 0 && errno == EINTR);
-    bool success = ended == child && ((WIFEXITED(status) && WEXITSTATUS(status) == 0) ||
+    bool reaped = capture_reap(&reader, child, &status);
+    if (reader.expired) {
+        finish_range(&rendered, out, false);
+        return capture_timeout(cmd, 30);
+    }
+    bool success = reaped && ((WIFEXITED(status) && WEXITSTATUS(status) == 0) ||
                    ((complete || error == EPIPE) && WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE));
     if (!raw) return finish_range(&rendered, out, ok && success) ? 0 : DEFER;
     /* Raw output may already be visible, so it must never be replayed. */
@@ -128,7 +130,10 @@ static int git_blob_lines(int id, int argc, char **argv, bool json, struct outpu
         append(out, ",\"first\":%ld,\"lines\":[", first);
     }
     int rc = git_stream(words[0], (struct range){first, last}, raw, numbered, out);
-    if (json) append(out, "]}\n");
+    if (rc == 124) {
+        release_output(out);
+        *out = (struct output){0};
+    } else if (json) append(out, "]}\n");
     return rc;
 }
 
