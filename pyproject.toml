@@ -15,3 +15,6 @@ cops_pytest_optin = "cops_pytest_optin"
 [tool.setuptools]
 package-dir = {"" = "src"}
 py-modules = ["cops_pytest_agent", "cops_pytest_optin", "cops_pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

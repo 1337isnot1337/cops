@@ -2,13 +2,10 @@
 import gzip
 import json
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 import unittest
 
-
-CLI = Path(__file__).resolve().parents[1] / 'cops.py'
+from tests.portable_cli import run_cli
 
 
 class StatsTests(unittest.TestCase):
@@ -23,8 +20,7 @@ class StatsTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def cli(self, *args, status=0):
-        result = subprocess.run([sys.executable, '-S', CLI, *args], cwd=self.root,
-                                capture_output=True, timeout=15)
+        result = run_cli(self.root, *args)
         self.assertEqual(result.returncode, status, result.stderr)
         if status:
             self.assertEqual(result.stdout, b'')

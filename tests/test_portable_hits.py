@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+from tests.portable_cli import run_cli
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -22,9 +24,12 @@ class HitsTests(unittest.TestCase):
         (self.root / 'b').write_bytes(b'green\nblue\nred\n')
 
     def invoke(self, *args, status=0, data=b'', batch=False, env=None):
-        script = ROOT / ('tools/read_batch.py' if batch else 'cops.py')
-        run = subprocess.run([sys.executable, '-S', script, *args], cwd=self.root, input=data,
-                             capture_output=True, timeout=20, env=env)
+        if batch or env is not None:
+            script = ROOT / ('tools/read_batch.py' if batch else 'cops.py')
+            run = subprocess.run([sys.executable, '-S', script, *args], cwd=self.root, input=data,
+                                 capture_output=True, timeout=20, env=env)
+        else:
+            run = run_cli(self.root, *args, data=data)
         self.assertEqual(run.returncode, status, (run.stdout, run.stderr))
         self.assertNotIn(b'Traceback', run.stderr)
         if status != 2:
