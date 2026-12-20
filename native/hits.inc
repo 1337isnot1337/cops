@@ -201,7 +201,7 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
     const char *keys[COUNT(o.paths)];
     for (size_t i = 0; i < o.paths_count; ++i) {
         const char *path = o.paths[i];
-        if (gzip_path(path) || !valid_utf8(path) || !py_printable(path)) goto done;
+        if (!valid_utf8(path) || !py_printable(path)) goto done;
         const char *key = path;
         while (!strncmp(key, "./", 2)) key += 2;
         /* Python handles mixed absolute/relative names and interior aliases. */
@@ -211,7 +211,7 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         size_t j = 0;
         while (j < i && strcmp(keys[j], key)) ++j;
         if (j != i) continue;
-        FILE *stream = open_regular(path);
+        FILE *stream = open_log_input(path);
         if (!stream) goto done;
         bool ok = o.window ? hit_windows(stream, &o, i, terms, count) : hit_file(stream, &o, i, terms, count);
         fclose(stream);
