@@ -74,7 +74,7 @@ The parser installer stages a complete hash-checked tree before replacing the cu
 
 Large grammar libraries use zstd. The reader expands only the grammars requested by a cold lookup, using an anonymous memory file or a temporary file. A Python-only change regenerates command metadata.
 
-When only the command table changes, for example when a Python command gains a flag, Make recompiles the table and relinks the executable. It can reuse the compiled handlers even if the number of flags changes. Unchanged inputs and a matching executable checksum let Make skip the compiler.
+When only the command table changes, for example when a Python command gains a flag, Make recompiles the table and relinks the executable. It can reuse the compiled handlers even if the number of flags changes. When a checkout only changes timestamps, Make can reuse the command handlers and executable after checking the inputs and outputs against their saved hashes.
 
 Make tracks `CC`, `CPPFLAGS`, `CFLAGS`, `LDFLAGS` and the selected library options for each target. A linker flag change leaves the compiled handlers alone. If the compiler or system headers change in place, use `make -B` to force compilation.
 
