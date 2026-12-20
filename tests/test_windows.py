@@ -245,6 +245,18 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(self.run_cli('114', '-G', 'HEAD:a:b:1', 'other:1', '--save', 'other', fast=False)[0], 2)
         self.assertEqual((self.base / 'other').read_text(), 'test\n2\n3\n4\n5\n')
 
+    def test_git_failure_after_output_keeps_existing_save(self):
+        self.revisions()
+        self.env.update(REAL_GIT=shutil.which('git'), PATH=str(self.base) + os.pathsep + self.env['PATH'])
+        git = self.base / 'git'
+        git.write_text('#!/bin/sh\n"$REAL_GIT" "$@"\nexit 2\n')
+        git.chmod(0o700)
+        saved = self.base / 'snapshot.json'
+        saved.write_text('previous')
+        code, out, err = self.run_cli('114', '-G', ':file name.py:3', '--save', saved.name, fast=False)
+        self.assertEqual((code, out, saved.read_text()), (2, b'', 'previous'))
+        self.assertIn(b'Git blob read failed', err)
+
     def test_git_windows_use_one_reader_and_limit_oversize_scopes(self):
         self.revisions()
         (self.base / 'huge.py').write_bytes(b'# tail\n' * 650000 + b'last\n')

@@ -272,9 +272,9 @@ static bool window_blob(FILE *stream, struct window_file *file, size_t *budget,
     return file->blob && fread(file->blob, 1, bytes + 1, stream) == bytes + 1 && !file->blob[bytes];
 }
 
-static bool window_blobs(struct window_file *files, size_t count, bool scope) {
+static int window_blobs(struct window_file *files, size_t count, bool scope) {
     int input = capture_file(), ends[2];
-    if (input < 0) return false;
+    if (input < 0) return DEFER;
     size_t remaining = 0;
     for (size_t i = 0; i < count; ++i) {
         const char *path = files[i].path;
@@ -282,12 +282,12 @@ static bool window_blobs(struct window_file *files, size_t count, bool scope) {
         ++remaining;
         if (!capture_block(input, path, strlen(path) + 1)) {
             close(input);
-            return false;
+            return DEFER;
         }
     }
     if (!remaining || lseek(input, 0, SEEK_SET) || !capture_pipe(ends)) {
         close(input);
-        return !remaining;
+        return remaining ? DEFER : 0;
     }
     const char *cmd[] = {"git", "cat-file", "--batch", "-Z", NULL};
     int null = open("/dev/null", O_WRONLY | O_CLOEXEC);
@@ -297,9 +297,10 @@ static bool window_blobs(struct window_file *files, size_t count, bool scope) {
     close(ends[1]);
     if (child < 0) {
         close(ends[0]);
-        return false;
+        return DEFER;
     }
-    FILE *stream = fdopen(ends[0], "r");
+    struct capture_reader reader = {.fd = ends[0], .deadline = clock_ms() + 30000};
+    FILE *stream = fopencookie(&reader, "r", (cookie_io_functions_t){.read = capture_read});
     bool ok = stream != NULL, cut = false;
     size_t budget = 8 * 1024 * 1024;
     for (size_t i = 0; ok && i < count; ++i)
@@ -308,12 +309,13 @@ static bool window_blobs(struct window_file *files, size_t count, bool scope) {
     if (stream) {
         ok = ok && (cut || getc(stream) == EOF) && !ferror(stream);
         fclose(stream);
-    } else close(ends[0]);
+    }
     int status;
-    pid_t ended;
-    do ended = waitpid(child, &status, 0); while (ended < 0 && errno == EINTR);
-    return ok && ended == child && ((WIFEXITED(status) && WEXITSTATUS(status) == 0) ||
-                                   (cut && WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE));
+    bool reaped = capture_reap(&reader, child, &status);
+    if (reader.expired) return capture_timeout(cmd, 30);
+    if (!ok || !reaped) return DEFER;
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return 0;
+    return cut && WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE ? 0 : DEFER;
 }
 
 /* A cold source query needs the parser. Keep each revision's original bytes
@@ -342,7 +344,11 @@ static int git_symbols(const char *root, int id, struct symbol_query *q, bool js
     if (q->paths_count > COUNT(files)) return SOURCE_READ;
     for (size_t i = 0; i < q->paths_count; ++i) files[i].path = q->paths[i];
     int rc = SOURCE_READ;
-    if (!window_blobs(files, q->paths_count, true)) goto done;
+    int result = window_blobs(files, q->paths_count, true);
+    if (result) {
+        if (result == 124) rc = result;
+        goto done;
+    }
     for (size_t i = 0; i < q->paths_count; ++i) {
         blobs[i] = files[i].blob;
         if (blobs[i] && memchr(blobs[i], 0, files[i].length)) goto done;
@@ -602,7 +608,11 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
                 (!files[i].tail && !preview_windows(&files[i], edge))) goto done;
     }
     if (git) {
-        if (!window_blobs(files, count, scope)) goto done;
+        int result = window_blobs(files, count, scope);
+        if (result) {
+            if (result == 124) status = result;
+            goto done;
+        }
         if (scope) {
             for (size_t i = 0; i < count; ++i)
                 if (files[i].blob && memchr(files[i].blob, 0, files[i].length)) goto done;

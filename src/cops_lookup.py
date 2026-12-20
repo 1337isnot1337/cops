@@ -210,10 +210,10 @@ class GitBlobs:
     """One Git process for a mixed set of revision and index reads."""
 
     def __init__(self, process, count):
+        self.process = process
         self.input = process.stdin
         self.output = process.stdout
         self.pending = count
-        self.early = False
 
     def request(self, cmd):
         self.input.write(cmd + b'\0')
@@ -234,9 +234,11 @@ class GitBlobs:
         header = self.request(b'info ' + os.fsencode(name))
         fields = header.split()
         if len(fields) != 3 or fields[1] != b'blob' or not fields[2].isdigit():
+            self.finish()
             raise ValueError('missing Git blob or not a file')
         self.left = int(fields[2])
         if limit is not None and self.left > limit:
+            self.finish()
             raise ValueError('exceeds 4 MiB source limit')
         # Pin the contents to the object just resolved, even if HEAD moves.
         if self.request(b'contents ' + fields[0]) != header:
@@ -267,15 +269,27 @@ class GitBlobs:
         # the pipe skips a potentially very large unrequested suffix.
         # Windows does not report SIGPIPE. Drain there so Git can exit cleanly.
         if self.left and not self.pending and os.name != 'nt':
-            self.early = True
-            self.output.close()
-            return
+            return self.finish(early=True)
         while self.left:
             chunk = self.output.read(min(self.left, 131072))
             if not chunk:
                 raise EOFError
             self.left -= len(chunk)
         if self.output.read(1) != b'\0':
+            raise EOFError
+        self.finish()
+
+    def finish(self, early=False):
+        """Check Git before the reader emits or saves the selected lines."""
+        if self.pending:
+            return
+        import signal
+        self.input.close()
+        if not early and self.output.read(1):
+            raise CopsError('unexpected data after Git objects')
+        self.output.close()
+        status = self.process.wait()
+        if status and not (early and -status == getattr(signal, 'SIGPIPE', None)):
             raise EOFError
 
 
@@ -303,22 +317,13 @@ def windows(args):
 
 
 def read_git_blobs(refs, read):
-    import signal
-    import tempfile
-    with tempfile.TemporaryFile() as errors:
-        with subprocess.Popen(
-            ['git', 'cat-file', '--batch-command', '-Z'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=errors, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
-        ) as proc:
-            blobs = GitBlobs(proc, refs)
-            try:
-                code = read(blobs)
-            except (EOFError, BrokenPipeError):
-                code = None
-        if code is None or proc.returncode and not (blobs.early and -proc.returncode == getattr(signal, 'SIGPIPE', None)):
+    from cops import git_stream
+    with git_stream(['git', 'cat-file', '--batch-command', '-Z'], writable=True) as (proc, errors):
+        try:
+            return read(GitBlobs(proc, refs))
+        except (EOFError, BrokenPipeError):
             errors.seek(0)
             raise CopsError(errors.read(1200).decode(errors='replace').strip() or 'Git blob read failed') from None
-        return code
 
 
 def preview_spans(spans, limit, gaps):
