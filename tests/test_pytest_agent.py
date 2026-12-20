@@ -281,6 +281,8 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertEqual(p.stdout.count('AssertionError: same reason'), 1)
         self.assertIn('different reason', p.stdout)
         self.assertIn('6x ', p.stdout)
+        self.assertIn('test_example.py:5 AssertionError: same reason', p.stdout)
+        self.assertIn('test_example.py:6 AssertionError: different reason', p.stdout)
         log = Path(p.stdout.splitlines()[-1].removeprefix('log '))
         for n in range(6):
             self.assertIn(f'SUBFAILED(n={n})', log.read_text())
@@ -292,6 +294,7 @@ class AutomaticPytestTests(unittest.TestCase):
         reported = result['failures']
         self.assertTrue(all('reports' not in f for f in reported))
         self.assertEqual(result['omitted'], 5)
+        self.assertEqual([f['location'] for f in reported], ['test_example.py:5', 'test_example.py:6'])
         self.assertEqual(sum('AssertionError: same reason' in f['message'] for f in reported), 1)
         self.assertTrue(any('different reason' in f['message'] for f in reported))
         # ID 26 counts the six failed subtest events and the failing second
