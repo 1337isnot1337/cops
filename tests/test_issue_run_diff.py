@@ -95,6 +95,17 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(self.invoke('84', '-j', first, 'v1', '-R', 'o/r')[:2], (0, [result]))
             self.assertEqual(gh.call_args_list[-2].kwargs['input_bytes'], b'v1^{commit}\n')
             gh.side_effect = None
+            pulls = dict(c0=dict(headRefOid=first, commits=dict(nodes=[dict(commit=commits[0])])),
+                         c1=dict(merged=True, mergeCommit=commits[1]))
+            refs = ('84', '-qj', 'pr:17', 'merge:18', '-R', 'o/r')
+            gh.return_value.stdout = json.dumps(dict(data=dict(repository=pulls)))
+            self.assertEqual(self.invoke(*refs)[:2], (0, [result]))
+            self.assertIn('c0:pullRequest(number:17)', ' '.join(gh.call_args.args[0]))
+            for head, merged in [(first, False), (last, True)]:
+                pulls['c0']['headRefOid'] = head
+                pulls['c1']['merged'] = merged
+                gh.return_value.stdout = json.dumps(dict(data=dict(repository=pulls)))
+                self.assertEqual(self.invoke(*refs)[:2], (2, []))
             repo['c1'] = None
             gh.return_value.stdout = json.dumps(dict(data=dict(repository=repo)))
             self.assertEqual(self.invoke(*args)[:2], (2, []))

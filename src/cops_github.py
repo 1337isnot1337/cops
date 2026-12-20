@@ -81,7 +81,7 @@ def add_github_parsers(commands):
     p.add_argument('-q', '--brief', action='store_true',
                    help='show shared fields once for --checks')
     p.add_argument('-j', '--checks', nargs='+', action='extend', metavar='REV',
-                   help='job totals for full commit IDs or local revisions, up to 100 suites in total')
+                   help='job totals for local revisions, full commit IDs, pr:N or merge:N (100 suites total)')
     for watch in (False, True):
         p = sub.add_parser('watch' if watch else 'inspect',
                            help='follow one run to completion' if watch else 'summarize one run')
@@ -271,12 +271,21 @@ def pr_merge_sha(args):
     return int(oid is None)
 
 
-def check_commits(refs):
-    # A full ID can belong to a remote commit the checkout has never fetched.
-    shas = [ref.lower() for ref in refs]
-    local = [i for i, sha in enumerate(shas) if not re.fullmatch('[0-9a-f]{40}', sha)]
+def check_refs(refs):
+    # Full IDs and PR numbers do not require a local checkout.
+    targets = [ref.lower() for ref in refs]
+    local = []
+    for i, target in enumerate(targets):
+        if re.fullmatch('[0-9a-f]{40}', target):
+            continue
+        if target.startswith(('pr:', 'merge:')):
+            number = target.partition(':')[2]
+            if not re.fullmatch('[1-9][0-9]{0,9}', number) or int(number) > 2147483647:
+                raise CopsError('--checks expects pr:N or merge:N with a positive PR number')
+            continue
+        local.append(i)
     if not local:
-        return shas
+        return targets
     if any(not refs[i] or re.search(r'[\r\n:]|\.\.', refs[i]) for i in local):
         raise CopsError('--checks expects one commit per revision')
     # Batch mode returns one line per input, even for missing objects. Peel
@@ -290,8 +299,35 @@ def check_commits(refs):
     for i, row in zip(local, rows):
         if not re.fullmatch('[0-9a-f]{40} commit', row):
             raise CopsError(f'{refs[i]}: expected a local commit or full commit ID')
-        shas[i] = row.split()[0]
-    return shas
+        targets[i] = row.split()[0]
+    return targets
+
+
+def check_field(ref):
+    # Only validated object IDs and decimal PR numbers reach the query.
+    kind, _, number = ref.partition(':')
+    if not number:
+        return f'object(oid:"{ref}") {{ ...Checks }}'
+    fields = ('merged mergeCommit { ...Checks }' if kind == 'merge' else
+              'headRefOid commits(last:1) { nodes { commit { ...Checks } } }')
+    return f'pullRequest(number:{number}) {{ {fields} }}'
+
+
+def check_target(ref, node):
+    if ':' not in ref:
+        return ref, node
+    if ref.startswith('merge:'):
+        if not node.get('merged'):
+            raise CopsError(f'{ref}: expected a merged pull request')
+        commit = node.get('mergeCommit') or {}
+        sha = commit.get('oid')
+    else:
+        rows = (node.get('commits') or {}).get('nodes') or []
+        commit = (rows[0] or {}).get('commit') if rows else None
+        sha = node.get('headRefOid')
+    if not commit or not re.fullmatch('[0-9a-f]{40}', sha or '') or commit.get('oid') != sha:
+        raise CopsError(f'{ref}: commit missing or changed, retry the query')
+    return sha, commit
 
 
 def run_checks(args):
@@ -299,14 +335,16 @@ def run_checks(args):
         raise CopsError('--checks cannot be combined with latest-run filters')
     if args.limit * len(args.checks) > 100:
         raise CopsError('at most 100 suites per query, lower -n or request fewer commits')
-    shas = check_commits(args.checks)
-    # Only validated hex strings enter the query. Name each response so that
-    # missing objects cannot shift a later commit into the wrong position.
-    batch = len(shas) > 1
-    keys = [f'c{i}' for i in range(len(shas))] if batch else ['object']
-    fields = ' '.join(f'{key}:object(oid:"{sha}") {{ ...Checks }}' for key, sha in zip(keys, shas))
+    refs = check_refs(args.checks)
+    batch = len(refs) > 1
+    keys = [f'c{i}' for i in range(len(refs))] if batch else ['object']
+    fields = ' '.join(f'{key}:{check_field(ref)}' for key, ref in zip(keys, refs))
     repo = graphql_repository(args, CHECKS_QUERY % fields, '-F', f'limit={args.limit}')
-    commits = [repo.get(key) or {} for key in keys]
+    shas, commits = [], []
+    for key, ref in zip(keys, refs):
+        sha, commit = check_target(ref, repo.get(key) or {})
+        shas.append(sha)
+        commits.append(commit)
     results, lines = [], []
     for sha, commit in zip(shas, commits):
         result, rows = commit_checks(sha, commit, batch)

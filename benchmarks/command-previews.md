@@ -60,6 +60,16 @@ We replayed the same ten commits one at a time with `84 -j`. We used eight-digit
 
 For a consecutive run of commits, the `git log` examples above still cost less. The first batch took 97 o200k tokens with `git log` and 108 with five short IDs. The second took 196 with `git log` and 200 with five tag names written out. Brace expansion in Fish brought it to 185 with `84 -qj v0.16.{5,4,3,2,1}`.
 
+### Checking pull requests by number
+
+These three calls used **187 tokens** for the commands and replies in both o200k_base and cl100k_base. Spelling out all eight full commit IDs took **356 tokens** in each encoding. The replies matched byte for byte. We excluded the work of looking up the IDs.
+
+```sh
+84 -qj pr:252 merge:253 merge:254
+84 -qj pr:253 pr:254 pr:255 merge:255
+84 -qj pr:251
+```
+
 ### Inspecting a run from its checkout
 
 `85 50622435123 -q` cost 19 tokens including the reply. The same lookup with `85 1337isnot1337/cops 50622435123 -q` cost 28. Both returned the same line.
