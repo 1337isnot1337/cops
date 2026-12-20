@@ -33,6 +33,18 @@ class PortableStartup(unittest.TestCase):
         self.assertEqual(self.read('lines', self.file, 65538), b'\n')
         self.assertEqual(self.read('11', self.file, 65540), b'')
 
+    def test_exact_windows_do_not_load_source_or_text_handlers(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        import cops
+
+        self.file.write_bytes(b'one\ntwo\nthree\n')
+        with patch.dict(sys.modules, cops_symbol=None, cops_source=None, cops_reads=None):
+            with redirect_stdout(StringIO()) as out:
+                self.assertEqual(cops.main(['114', '-b', f'{self.file}:2-3']), 0)
+        self.assertEqual(out.getvalue(), 'two\nthree\n')
+
     def test_home_expansion_after_path_normalization(self):
         self.file.write_bytes(b'home')
         literal = self.file.parent / '~'
