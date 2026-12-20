@@ -470,6 +470,22 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.cmd(*args, name, status=1), '')
         self.assertEqual(self.cmd(*args, 'tests.' + name), selected)
 
+    def test_related_test_ids_share_paths_and_require_every_definition(self):
+        (self.root / 'tests/test_foo.py').write_text(
+            'class Tests:\n    def test_a(self): pass\n    def test_b(self): pass\n    def test_c(self): pass\n')
+        (self.root / 'tests/test_other.py').write_text('@mark.slow\ndef test_it(): pass\n')
+        self.cmd('git', 'add', 'tests')
+        (self.root / 'tests/test_foo.py').write_text('private local edit')
+        a, c, other = 'test_foo.Tests.test_a', 'tests/test_foo.py::Tests::test_c', 'tests/test_other.py::test_it'
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        result = self.cmd(*args, c, other, a, c)
+        self.assertEqual(result.count('@@ tests/test_foo.py'), 1)
+        self.assertLess(result.index('Tests.test_a L2-2'), result.index('Tests.test_c L4-4'))
+        self.assertIn('@mark.slow\ndef test_it()', result)
+        self.assertNotIn('test_b', result)
+        for extra in ((a, c + '_missing'), (a, c, '-c60'), (a, other, '-n1')):
+            self.assertEqual(self.cmd(*args, *extra, status=1), '')
+
     def test_quoted_message_prefers_the_indexed_line_to_a_matching_filename(self):
         args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
         task = 'Fix `read_regex: Pattern.py [a-z] not found`'

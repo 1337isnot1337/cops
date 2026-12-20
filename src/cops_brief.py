@@ -599,7 +599,7 @@ def guide_excerpt(path, body, limit, related, task):
     return (text if len(text) <= limit else ''), 'first and last six lines'
 
 
-def pytest_context(task, chars):
+def pytest_id(task):
     """A pytest node identifies one test, even when other files use the same names."""
     from pathlib import PurePosixPath
     import re
@@ -625,12 +625,11 @@ def pytest_context(task, chars):
         return None
     path = PurePosixPath(match[1].replace('\\', '/'))
     name = match[2][2:].replace('::', '.')
-    if '..' in path.parts:
-        return [], [], False
-    return indexed_test([str(path)], name, chars)
+    paths = [] if '..' in path.parts else [str(path)]
+    return paths, name
 
 
-def unittest_context(task, chars):
+def unittest_id(task):
     """Accept unittest headings and the dotted test IDs printed by 23 -k."""
     import re
     task = task.strip()
@@ -656,38 +655,76 @@ def unittest_context(task, chars):
     # Discovery with -s tests can omit the directory from the test ID.
     path = '/'.join(parts[:-2]) + '.py'
     paths = [path] if path.startswith('tests/') else [path, 'tests/' + path]
-    return indexed_test(paths, cls + '.' + method, chars)
+    return paths, cls + '.' + method
 
 
-def indexed_test(paths, name, chars):
+def indexed_tests(task, limit, chars):
+    """Resolve every test ID against one index listing or return no source."""
     import ast
     from cops_review import review_blobs
     from cops_symbol import decorator_start
 
+    def identify(value):
+        return pytest_id(value) if '.py::' in value else unittest_id(value)
+
+    # Keep a single report intact, including spaces in parameter labels.
+    case = identify(task)
+    if case is not None:
+        cases = [case]
+    else:
+        words = task.split()
+        if len(words) < 2:
+            return None
+        cases = []
+        for word in words:
+            case = identify(word)
+            if case is None:
+                return None
+            cases.append(case)
+
     missing = [], [], False
-    oid = None
-    candidates = {path.encode(): path for path in paths}
-    for entry in index_entries(paths):
+    candidates = {path.encode(): path for paths, _ in cases for path in paths}
+    if not candidates:
+        return missing
+    ids = {}
+    for entry in index_entries(candidates.values()):
         meta, _, raw = entry.partition(b'\t')
         if raw not in candidates:
             continue
-        if oid or not meta.startswith(b'100') or not meta.endswith(b' 0'):
-            return missing
         path = candidates[raw]
-        oid = meta.split()[1].decode('ascii')
-    if not oid or not (data := dict(review_blobs('.', [oid], 400000, require_all=True)).get(oid)):
+        if path in ids or not meta.startswith(b'100') or not meta.endswith(b' 0'):
+            return missing
+        ids[path] = meta.split()[1].decode('ascii')
+    if len(ids) > limit:
         return missing
-    try:
-        body = data.decode()
-        lines = source_lines(body)
-        spans = [(decorator_start(node, lines, body), node.end_lineno, key)
-                 for key, node in python_definitions(body)
-                 if key == name and not isinstance(node, ast.ClassDef)]
-    except (SyntaxError, ValueError, RecursionError, OverflowError):
-        return missing
-    if len(spans) != 1 or len(section := render_spans(lines, spans)) > chars:
-        return missing
-    return [path], [dict(path=path, text=section, partial='Python definitions')], False
+    selected = {}
+    for paths, name in cases:
+        found = [path for path in paths if path in ids]
+        if len(found) != 1:
+            return missing
+        selected.setdefault(found[0], set()).add(name)
+
+    blobs = dict(review_blobs('.', set(ids.values()), 400000, require_all=True))
+    files = []
+    for path, names in selected.items():
+        if not (data := blobs.get(ids[path])):
+            return missing
+        try:
+            body = data.decode()
+            lines = source_lines(body)
+            spans = [(decorator_start(node, lines, body), node.end_lineno, key)
+                     for key, node in python_definitions(body)
+                     if key in names and not isinstance(node, ast.ClassDef)]
+        except (SyntaxError, ValueError, RecursionError, OverflowError):
+            return missing
+        if len(spans) != len(names) or {key for _, _, key in spans} != names:
+            return missing
+        section = render_spans(lines, spans)
+        chars -= len(section)
+        if chars < 0:
+            return missing
+        files.append(dict(path=path, text=section, partial='Python definitions'))
+    return list(selected), files, False
 
 
 def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), related=False, report_ambiguity=False):
@@ -723,7 +760,7 @@ def task_context(text, limit, chars, *, compact=False, include=(), excerpt=(), r
         from cops_relevance import AmbiguousSource, implementation, related_sources, task_phrase, task_symbol
     loose = related and left and not pinned
     if loose:
-        case = pytest_context(text, left) if '.py::' in text else unittest_context(text, left)
+        case = indexed_tests(text, limit, left)
         if case is not None:
             return case
     phrase = task_phrase(text) if loose else None
