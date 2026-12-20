@@ -1,6 +1,7 @@
 """Checks for line-preserving output, native states and compact read errors."""
 
 from contextlib import chdir, redirect_stdout, redirect_stderr
+import errno
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -42,7 +43,13 @@ class ReadShortcuts(unittest.TestCase):
             self.assertEqual(self.invoke('match', '[invalid', 'a')[0], 2)
             self.assertEqual(self.invoke('match', 'hit', 'missing-file')[0], 2)
             name = b'bad-\xff'
-            Path(os.fsdecode(name)).write_bytes(b'hit-\xfe\n')
+            try:
+                Path(os.fsdecode(name)).write_bytes(b'hit-\xfe\n')
+            except OSError as exc:
+                if exc.errno != errno.EILSEQ:
+                    raise
+                name = b'bad-contents'
+                Path(os.fsdecode(name)).write_bytes(b'hit-\xfe\n')
             hit = json.loads(self.invoke('match', 'hit', os.fsdecode(name), '--json')[1])['matches'][0]
             self.assertEqual((os.fsencode(hit['path']), os.fsencode(hit['text'])), (name, b'hit-\xfe'))
             self.assertEqual(self.invoke('match', 'hit', 'a', '--save', 'a')[0], 2)

@@ -3,8 +3,10 @@ from collections import deque
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
+import sys
 
 from cops import CopsError, bounded, emit, process_status, run
 
@@ -292,6 +294,16 @@ def service_inspect(args):
     return 1 if properties.get('LoadState') == 'not-found' else (2 if errors else 0)
 
 
+def du_command():
+    """Prefer a user-supplied du, falling back to GNU gdu on macOS."""
+    if sys.platform != 'darwin':
+        return 'du'
+    du = shutil.which('du')
+    if du and os.path.realpath(du) != '/usr/bin/du':
+        return du
+    return shutil.which('gdu')
+
+
 def scan_du(root, limit, timeout):
     """Drain both pipes within the operation budget. Retain only the largest
     children, in du order for ties, unless a full result was requested."""
@@ -303,7 +315,10 @@ def scan_du(root, limit, timeout):
 
     deadline = OP_DEADLINE or time.monotonic() + timeout
     entries, allocated, total = [], None, 0
-    cmd = ['du', '-a', '-x', '-B1', '--max-depth=1', '--null', '--', root]
+    du = du_command()
+    if not du:
+        raise CopsError('directory allocation requires GNU du. Install coreutils or use --filesystem for volume usage')
+    cmd = [du, '-a', '-x', '-B1', '--max-depth=1', '--null', '--', root]
     root_bytes = os.fsencode(root)
 
     def retain(records):
@@ -365,7 +380,6 @@ def scan_du(root, limit, timeout):
 
 
 def disk_inspect(args):
-    import shutil
     path = Path(args.path).expanduser().resolve(strict=True)
     usage = shutil.disk_usage(path)
     fs = {'total_bytes': usage.total, 'used_bytes': usage.used, 'free_bytes': usage.free}

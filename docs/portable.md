@@ -36,6 +36,10 @@ invoke_cops 11 -t5 README.md
 
 ## Run several reads together
 
+For several line ranges, pass them to one invocation, for example `python cops-cli/cops.py 114 -u first.py:2-6 second.py:7-9`. This pays the Python startup cost once.
+
+If the agent has read-only access to the installation, you can precompile the modules while the directory is writable with `python -m compileall -q cops-cli/src`. Use the same interpreter that runs the CLI. This lets Python reuse the bytecode on subsequent calls.
+
 Use one Python process for a series of local text reads. Separate argument lists with `::`.
 
 ```sh
@@ -46,7 +50,7 @@ Plain mode writes the same text in request order and adds no separators. To iden
 
 Use `python cops-cli/cops.py 55 -h` for supported IDs. `555` returns a JSON object with a `reads` array of IDs, statuses, stdout and stderr. The original `tools/read_batch.py` entry point also works.
 
-Batch mode accepts local text reads only. It excludes SSH, Git revisions, nested JSON commands, explicit saves and shared stdin. Normal previews can still write recovery files. For several ranges, a single `114` already accepts multiple paths.
+Batch mode accepts local text reads only. It excludes SSH, Git revisions, nested JSON commands, explicit saves and shared stdin. Normal previews can still write recovery files.
 
 ## Prepare a task before an agent starts
 
@@ -90,6 +94,7 @@ with gzip.open(FILE, "rb") as source:
 | Python outlines and definitions, exact ranges, JSON and JSONL, file metadata and hashes | Python standard library. Use explicit files to avoid directory searches. |
 | Git status, review and task context | Git on PATH. Mixed revision and working file reads with `-G` use Git's `cat-file --batch-command -Z`. Use forward slashes for Git paths. On Windows, `--include` and `--excerpt` also accept relative paths such as `.\src\app.py`. Qualify a one-letter branch as `refs/heads/X:path` to distinguish it from a drive. |
 | Recursive search and source discovery | ripgrep on PATH. For compact numbered results on macOS or Linux, build [the optional C formatter](reference.md#ripgrep-and-diagnostic-output) from the source checkout. |
+| Directory allocation (`7`) | GNU `du` on the inspected host. On macOS, `brew install coreutils` provides `gdu`. Use `7 -f PATH` for volume usage without scanning directories. |
 | `26` and `526` | pytest in the selected Python environment. Failed checks retain their log. |
 | Non-Python outlines and Markdown sections | Optional [parsers](reference.md#optional-parsers-and-rebuilds) |
 | SSH and GitHub queries | The corresponding external client and its usual configuration |

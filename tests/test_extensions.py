@@ -245,7 +245,7 @@ esac""",
             path = self.bin / name
             path.write_text('#!/bin/sh\n' + script + '\n')
             path.chmod(0o700)
-        for query, key, expected in [
+        cases = [
             ('service active fixture', 'active', 'active'),
             ('service enabled fixture', 'enabled', 'enabled'),
             ('service props fixture Id', 'lines', ['Id=fixture']),
@@ -255,9 +255,12 @@ esac""",
             ('service timers', 'timers', []),
             ('service log fixture', 'text', 'ready'),
             ('process usage 1', 'rss_kib', 22),
-            (f'process cwd {os.getpid()}', 'cwd', os.getcwd()),
-            (f'process exe {os.getpid()}', 'exe', os.readlink('/proc/self/exe')),
-        ]:
+        ]
+        if os.path.islink('/proc/self/cwd'):
+            cases.append((f'process cwd {os.getpid()}', 'cwd', os.getcwd()))
+        if os.path.islink('/proc/self/exe'):
+            cases.append((f'process exe {os.getpid()}', 'exe', os.readlink('/proc/self/exe')))
+        for query, key, expected in cases:
             with self.subTest(query=query):
                 words = query.split()
                 args = cops.parser(words[0]).parse_args([*words, '--json', '--host', 'fixture'])
@@ -362,6 +365,8 @@ esac""",
     def test_remote_process_and_disk_inspection(self):
         for args in [('process', 'inspect', os.getpid()), ('disk', 'inspect', self.root)]:
             with self.subTest(command=args[0]):
+                if args[0] == 'disk' and not cops_inspect.du_command():
+                    args = (*args, '--filesystem')
                 result = self.invoke(*args, '--host', 'fixture', '--limit', 2, '--json')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('remote', json.loads(result.stdout))
@@ -384,6 +389,17 @@ esac""",
         self.assertGreaterEqual(data['descendants_total'], 1)
         self.assertIn('details', data)
 
+    def test_macos_disk_tool_selection(self):
+        tools = {'du': '/usr/bin/du'}
+        with patch.object(sys, 'platform', 'darwin'), patch.object(shutil, 'which', side_effect=tools.get):
+            with self.assertRaisesRegex(cops.CopsError, 'GNU du.*--filesystem'):
+                cops_inspect.scan_du(str(self.root), 1, 10)
+            tools['gdu'] = '/opt/homebrew/bin/gdu'
+            self.assertEqual(cops_inspect.du_command(), tools['gdu'])
+            tools['du'] = '/custom/bin/du'
+            self.assertEqual(cops_inspect.du_command(), tools['du'])
+
+    @unittest.skipUnless(cops_inspect.du_command(), 'directory allocation requires GNU du')
     def test_disk_names_sizes_and_limit(self):
         directory = self.root / 'data'; directory.mkdir()
         (directory / 'a\nname').write_bytes(b'a' * 8192)

@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -12,6 +13,7 @@ NAMES = ('Paths', 'Blocks', 'Decode', 'List')
 
 
 @unittest.skipUnless(BINARY.is_file() and shutil.which('make'), 'build the native formatter first')
+@unittest.skipUnless(sys.platform.startswith('linux'), 'install-filters requires Linux')
 class FilterNames(unittest.TestCase):
     def install(self, directory):
         return subprocess.run(['make', '-s', 'install-filters', 'BINDIR=' + str(directory)],

@@ -51,7 +51,8 @@ class NativeRuntimeTests(unittest.TestCase):
         cls.base = Path(temp.name)
         cls.driver = cls.base / 'capture'
         subprocess.run([*shlex.split(os.environ.get('CC') or 'cc'), '-std=c17', '-I', str(ROOT / 'native'),
-                        '-I', str(ROOT / 'build'), '-x', 'c', '-', '-o', str(cls.driver)],
+                        '-I', str(ROOT / 'build'), '-x', 'c', '-', str(ROOT / 'build/commands.c'),
+                        '-o', str(cls.driver)],
                        input=DRIVER.encode(), check=True, capture_output=True)
         cls.python = cls.base / 'python'
         cls.native = cls.base / 'native'

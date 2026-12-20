@@ -13,8 +13,6 @@ from cops import CopsError, closed_ranges, emit, emit_search, output_flags, posi
 
 
 def add_lookups(commands):
-    from cops_symbol import add_symbol
-    add_symbol(commands)
     p = commands.add_parser('where', description='locate a file by its exact basename')
     p.add_argument('name', metavar='NAME')
     p.add_argument('root', nargs='?', metavar='DIR', help='default: Git worktree root or current directory')
@@ -338,8 +336,9 @@ def preview_spans(spans, limit, gaps):
 
 def read_windows(args, grouped, git=None):
     from contextlib import ExitStack
-    from cops import gzip_input, open_input
-    from cops_reads import clip_line, line_prefix, seek_tail, skip_line_blocks
+    from cops import gzip_input, open_input, skip_line_blocks
+    if args.width:
+        from cops_reads import clip_line, line_prefix
     if git:
         from cops_symbol import is_git_path
     if args.scope:
@@ -420,6 +419,7 @@ def read_windows(args, grouped, git=None):
                     break
             if tail:
                 if seek_tail_ok:
+                    from cops_reads import seek_tail
                     # Jump over a gap after the last range. An overlapping
                     # suffix already starts in recent, so resume where we left off.
                     start = stream.tell()

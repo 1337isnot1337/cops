@@ -133,6 +133,8 @@ class BulkReads(unittest.TestCase):
                 out = self.data('text', command, 'input', '-n', 1)['matches']
                 self.assertEqual([(m['line'], m['text']) for m in out], [(2, source.splitlines()[1])])
 
+    @unittest.skipUnless(os.path.islink('/proc/self/exe') and os.path.islink('/proc/self/cwd'),
+                         'process links require Linux procfs')
     def test_process_links_including_packaged_ssh_worker(self):
         with tempfile.TemporaryDirectory() as d, subprocess.Popen(['sleep', '30'], cwd=d) as child:
             try:
