@@ -23,7 +23,7 @@ struct hit_span {
  * line. Keep each complete first hit even if the line runs for gigabytes.
  * Byte offsets are character offsets here. Python handles Unicode. */
 static bool hit_windows(FILE *stream, const struct search_options *o, size_t file,
-                        struct hit_term *terms, size_t count) {
+                        struct hit_term *terms, size_t count, long number) {
     char block[65537], row[MAX_TERMS * (HIT_SPAN + 3) + 3];
     struct hit_span spans[MAX_TERMS] = {0}, *ordered[MAX_TERMS];
     size_t width[MAX_TERMS], radius = o->limit ? (size_t)o->window : 0;
@@ -32,10 +32,9 @@ static bool hit_windows(FILE *stream, const struct search_options *o, size_t fil
         width[j] = strlen(terms[j].name);
         if (radius > HIT_SPAN / 2 || 2 * radius + width[j] > HIT_SPAN) return false;
         if (2 * radius + width[j] > overlap) overlap = 2 * radius + width[j];
-        if (o->tail || terms[j].count < o->limit) ++pending;
+        if (radius && (o->tail || terms[j].count < o->limit)) ++pending;
     }
     size_t carry = 0, base = 0, found = 0;
-    long number = 0;
     while (!feof(stream)) {
         size_t n = fread(block + carry, 1, sizeof(block) - 1 - carry, stream);
         if (ferror(stream) || memchr(block + carry, 0, n) || !ascii_bytes(block + carry, n)) return false;
@@ -100,7 +99,7 @@ static bool hit_windows(FILE *stream, const struct search_options *o, size_t fil
                 struct hit_term *t = &terms[ordered[k] - spans];
                 ordered[k]->end = 0;
                 ++t->count;
-                if (!o->tail && t->count == o->limit) --pending;
+                if (pending && !o->tail && t->count == o->limit) --pending;
                 if (o->limit && (o->tail || t->count <= o->limit) &&
                     !recent_add(&t->page, o->paths[file], number, true, row, used, file, 0)) return false;
             }
@@ -123,7 +122,12 @@ static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
         size_t size = used;
         if (!feof(stream)) {
             const char *lf = memrchr(block, '\n', used);
-            if (!lf) return false;  /* Let Python handle arbitrarily long lines. */
+            if (!lf) {
+                /* A count or location needs no full row. Resume at the
+                 * start of this line with the bounded window scanner. */
+                return (!o->limit || o->locations) && !fseek(stream, -(long)used, SEEK_CUR) &&
+                       hit_windows(stream, o, file, terms, count, number);
+            }
             size = (size_t)(lf + 1 - block);
         }
         char next = size < used ? block[size] : 0;
@@ -216,7 +220,7 @@ static int hits_read(int id, int argc, char **argv, bool json, struct output *ou
         if (j != i) continue;
         FILE *stream = open_log_input(path);
         if (!stream) goto done;
-        bool ok = o.window ? hit_windows(stream, &o, i, terms, count) : hit_file(stream, &o, i, terms, count);
+        bool ok = o.window ? hit_windows(stream, &o, i, terms, count, 0) : hit_file(stream, &o, i, terms, count);
         fclose(stream);
         if (!ok) goto done;
     }
