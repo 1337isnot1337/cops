@@ -208,10 +208,114 @@ SOURCE_PATTERNS = {
     'headings': ('Markdown ATX headings starting in column one', r'^#{1,6} '),
     'defs': ('column-one Python class and function declarations', r'^(async def |def |class )'),
     'lean': (
-        'column-one Lean theorem, lemma, def, abbrev, structure and inductive declarations',
-        r'^(theorem|lemma|def|abbrev|structure|inductive) ',
+        'column-one Lean declarations outside comments',
+        r'^',
     ),
 }
+
+
+LEAN_MODIFIERS = frozenset('private protected noncomputable partial unsafe scoped local'.split())
+LEAN_KEYWORDS = frozenset('theorem lemma def abbrev structure inductive class instance axiom opaque example'.split())
+
+
+def lean_declaration(line):
+    i = 0
+    while line.startswith('@[', i):
+        i += 2
+        depth = 1
+        while i < len(line) and depth:
+            depth += (line[i] == '[') - (line[i] == ']')
+            i += 1
+        if depth:
+            return False
+        while i < len(line) and line[i] in ' \t':
+            i += 1
+    while True:
+        start = i
+        while i < len(line) and ('a' <= line[i] <= 'z'):
+            i += 1
+        word = line[start:i]
+        if word in LEAN_KEYWORDS:
+            return i < len(line) and line[i] in ' \t\r\n:{[('
+        if word not in LEAN_MODIFIERS or i == len(line) or line[i] not in ' \t':
+            return False
+        while i < len(line) and line[i] in ' \t':
+            i += 1
+
+
+def lean_scan(line, depth, string):
+    match = depth == 0 and not string and lean_declaration(line)
+    i = 0
+    while i < len(line):
+        pair = line[i:i + 2]
+        if depth:
+            if pair == '/-':
+                depth += 1
+                i += 2
+            elif pair == '-/':
+                depth -= 1
+                i += 2
+            else:
+                i += 1
+        elif string:
+            if line[i] == '\\':
+                i += 2
+            elif line[i] == '"':
+                string = False
+                i += 1
+            else:
+                i += 1
+        elif pair == '--':
+            break
+        elif pair == '/-':
+            depth += 1
+            i += 2
+        elif line[i] == '"':
+            string = True
+            i += 1
+        else:
+            i += 1
+    return match, depth, string
+
+
+def lean_match(args):
+    paths = args.paths or ['.']
+    for dest in (getattr(args, 'save', None), getattr(args, 'save_gz', None)):
+        if dest and overwrites_input(Path(dest).expanduser().resolve(), (Path(name).expanduser() for name in paths)):
+            raise CopsError('--save must not overwrite an input file')
+    proc = subprocess.run(['rg', '--no-config', '--json', '--line-number', '-e', '^', '--', *paths],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode not in (0, 1) or proc.stderr:
+        raise CopsError(proc.stderr.decode(errors='replace').strip() or f'rg exited {proc.returncode}')
+    rows, lines = [], []
+    single = len(paths) == 1 and Path(paths[0]).is_file()
+    path = None
+    depth, string = 0, False
+    for raw in proc.stdout.splitlines():
+        event = json.loads(raw)
+        if event['type'] == 'begin':
+            depth, string = 0, False
+        if event['type'] != 'match':
+            continue
+        data = event['data']
+        name = data['path'].get('text')
+        line = data['lines'].get('text')
+        if name is None or line is None:
+            continue
+        line = line.removesuffix('\n')
+        matched, depth, string = lean_scan(line, depth, string)
+        if not matched:
+            continue
+        rows.append({'path': name, 'line': data['line_number'], 'text': line})
+        if not single and name != path:
+            lines.append(display(name))
+        path = name
+        lines.append(f"{data['line_number']}:{line}")
+        if len(rows) == args.limit:
+            break
+    if rows or getattr(args, 'json', False) or getattr(args, 'save', None) or getattr(args, 'save_gz', None):
+        emit(args, {'matches': rows}, lines)
+    return 0 if rows else 1
 
 
 def add_file_shortcuts(commands):
@@ -219,7 +323,7 @@ def add_file_shortcuts(commands):
 
     sub = commands.add_parser('text', help='source headings and declarations').add_subparsers(required=True)
     for name, (description, pattern) in SOURCE_PATTERNS.items():
-        p = read_parser(sub, name, description, text_match)
+        p = read_parser(sub, name, description, lean_match if name == 'lean' else text_match)
         p.add_argument('paths', nargs='*', metavar='PATH')
         p.add_argument('-n', '--limit', type=positive_int, default=20, help='maximum hits (default 20)')
         p.set_defaults(ignore_case=False, pattern=pattern, skip=None, count=False, locations=False)

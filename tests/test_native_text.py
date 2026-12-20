@@ -96,6 +96,32 @@ class NativeTextTests(unittest.TestCase):
         self.addCleanup(snapshot.unlink)
         self.assertEqual(len(json.loads(snapshot.read_bytes())['matches']), 3)
 
+    def test_lean_declarations_and_lexical_state(self):
+        keywords = ('theorem', 'lemma', 'def', 'abbrev', 'structure', 'inductive',
+                    'class', 'instance', 'axiom', 'opaque', 'example')
+        declarations = [f'{word} item : True' for word in keywords]
+        declarations += [
+            '@[outer [inner]] @[simp] private protected noncomputable partial unsafe scoped local def x',
+            'instance : True', 'example : True', 'instance{a : Type}', 'example[True]', 'def(x : Nat)',
+            'theorem after_string : True',
+        ]
+        contents = ('/-\ntheorem fake : True\n/- nested\n-/ theorem fake -/\n'
+                    '/-- docstring\ntheorem fake : True\n-/\n'
+                    '-- theorem fake\n-- /-\n'
+                    'definition x\ntheorem_helper x\nexample1 x\nclass_name x\ndefeq x\n'
+                    'def string := "escaped \\\" /- still string"\n'
+                    + '\n'.join(declarations) + '\n')
+        with tempfile.TemporaryDirectory(dir=self.work) as directory:
+            source = Path(directory) / 'sample.lean'
+            source.write_text(contents)
+            for path in (source, Path(directory)):
+                with self.subTest(path=path):
+                    result = self.compare('612', '-n', '100', path, standalone=False)
+                    rows = json.loads(result.stdout)['matches']
+                    self.assertEqual([row['text'] for row in rows],
+                                     ['def string := "escaped \\\" /- still string"', *declarations])
+            self.compare('612', '-n', '100', source, in_process=True)
+
     def test_global_limit_across_multiple_matching_files(self):
         with tempfile.TemporaryDirectory(dir=self.work) as directory:
             for name in ['a', 'b']:
