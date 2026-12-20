@@ -29,7 +29,9 @@ class GitFixture(unittest.TestCase):
             path.write_bytes(data)
         git('add', '.')
         if cls.commit:
-            git('-c', 'user.name=Tester', '-c', 'user.email=tests@example.org', 'commit', '-qm', cls.commit)
+            # Detached maintenance can remove its lock while copytree is reading .git.
+            git('-c', 'maintenance.auto=false', '-c', 'user.name=Tester', '-c', 'user.email=tests@example.org',
+                'commit', '-qm', cls.commit)
 
     def setUp(self):
         self.env = self.git_env.copy()
