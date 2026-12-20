@@ -33,6 +33,7 @@ def add_source(commands):
                             help='count matching declarations before paging' if name == 'outline' else
                                  'count definitions and reference lines before paging (-r0 skips references)')
         if name == 'outline':
+            detail.add_argument('-t', '--tree', action='store_true', help='indent nested names and omit line ranges')
             p.add_argument('-x', '--expand', metavar='NAME[,NAME...]',
                            help='include the bodies of these names in the outline')
             p.add_argument('-m', '--match', default='', metavar='TEXT', help='case-insensitive part of a qualified name')
@@ -74,15 +75,15 @@ def plain_source(command, operands, json_mode):
     argv = list(operands)
     args = SimpleNamespace(command=command, json=json_mode, limit=FOCUS_LIMIT if focus else OUTLINE_LIMIT,
                            refs=REF_LIMIT, match='', skip=0, glob=[], hidden=False, locations=False,
-                           signatures=False, count=False, git=False)
+                           signatures=False, count=False, git=False, tree=False)
     if any(word.startswith('-') for word in argv):
         long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
-        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else ['match=', 'skip=', 'expand=']
+        long_flags += ['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else ['match=', 'skip=', 'expand=', 'tree']
         allowed = {f.rstrip('=') for f in long_flags}
         if any(word.startswith('--') and word[2:].partition('=')[0] not in allowed for word in argv):
             return None
         from getopt import GetoptError, getopt
-        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'm:s:x:'), long_flags)
+        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'tm:s:x:'), long_flags)
         try:
             options, argv = getopt(argv, *flags)
             if focus and argv:
@@ -113,6 +114,8 @@ def plain_source(command, operands, json_mode):
                 args.git = True
             elif flag in ('-l', '--locations'):
                 args.locations = True
+            elif not focus and flag in ('-t', '--tree'):
+                args.tree = True
             elif flag in ('-c', '--count'):
                 args.count = True
             elif focus and flag in ('-i', '--no-overloads'):
@@ -136,7 +139,7 @@ def plain_source(command, operands, json_mode):
                 setattr(args, {'-r': 'refs', '-s': 'skip', '-n': 'limit', '-p': 'per_name'}[flag], number)
             else:
                 return None
-    if args.locations + args.signatures + args.count > 1:
+    if args.locations + args.signatures + args.count + args.tree > 1:
         return None
     if focus:
         if not argv:
@@ -623,6 +626,28 @@ def emit_scopes(args, blocks, errors, single, sources, plain_budget, **page):
         raise ValueError(str(error)) from None
 
 
+def tree_lines(rows, single):
+    parents = []
+    previous = None
+    for row in rows:
+        if row['path'] != previous:
+            parents.clear()
+            previous = row['path']
+            if not single:
+                yield display(previous) + ':'
+        start, end, name = row['start'], row['end'], row['name']
+        short = name
+        while parents:
+            first, last, prefix = parents[-1]
+            if (first <= start and end <= last and (first, last) != (start, end)
+                    and name.startswith(prefix + '.')):
+                short = name[len(prefix) + 1:]
+                break
+            parents.pop()
+        yield '  ' * len(parents) + short + ('?' if row.get('incomplete') else '')
+        parents.append((start, end, name))
+
+
 def render(rows, refs, single):
     shown_above = body_tracker()
     previous = None
@@ -844,11 +869,14 @@ def read_sources(args, plain_budget, candidates, git=None):
     focus = args.command == 'focus'
     diff = getattr(args, 'diff', False)
     grep = getattr(args, 'grep', None)
-    locations = args.locations or grep is not None
+    tree = getattr(args, 'tree', False)
+    locations = args.locations or tree or grep is not None
     counting = args.count
     signatures = focus and args.signatures
     expand = getattr(args, 'expand', None)
     if expand is not None:
+        if tree:
+            raise ValueError('--tree cannot be combined with --expand')
         expand = set(expand.split(','))
         if counting or any(not part.replace('$', '_').isidentifier() for key in expand for part in key.split('.')):
             raise ValueError('--expand requires symbol names and cannot be used with --count')
@@ -1023,7 +1051,7 @@ def read_sources(args, plain_budget, candidates, git=None):
                 if focus else str(total_rows)]
     else:
         result = {field: shown}
-        text = list(render(shown, refs[:args.refs] if focus else [], single))
+        text = list(tree_lines(shown, single) if tree else render(shown, refs[:args.refs] if focus else [], single))
         if focus:
             result['references'] = refs[:args.refs]
             for key, count in [('definitions', total_rows), ('references', total_refs)]:
