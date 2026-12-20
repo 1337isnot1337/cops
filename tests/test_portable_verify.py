@@ -360,6 +360,8 @@ class VerifyTests(unittest.TestCase):
                      'demo.c:(.text+0x1): multiple definition of main',
                      'main.go:3:13: undefined: noStart', 'pkg/cli.go:14:8: cannot use nil as int',
                      'FAIL: test_bad_header (test_compare.ParseTests.test_bad_header)',
+                     'FAIL: test_read (test_csv.Parser.test_read) [header] (n=2)',
+                     'ERROR: test_read (test_csv.Parser.test_read) (<subtest>)',
                      'ERROR: setUpClass (test_compare.ParseTests)',
                      'src/test.py:7: AssertionError', 'my file.py:16: ValueError: missing argument',
                      r'C:\src\demo.c(42): fatal error C1083: missing include'):

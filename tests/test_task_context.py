@@ -473,6 +473,8 @@ class BriefTests(unittest.TestCase):
         self.assertIn('ParseTests.test_parse L5-5', selected)
         self.assertNotIn('test_skip', selected)
         self.assertEqual(self.cmd(*args, '-', stdin=f'FAIL: test_parse ({name})\n'), selected)
+        self.assertEqual(self.cmd(*args, f'test_parse ({name})'), selected)
+        self.assertEqual(self.cmd(*args, f'FAIL: test_parse ({name}) [row] (n=2)'), selected)
         setup = self.cmd(*args, 'ERROR: setUpClass (tests.test_foo.ParseTests)')
         self.assertIn('@classmethod\n    def setUpClass', setup)
         (self.root / 'test_foo.py').write_text(src)

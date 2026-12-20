@@ -7,6 +7,9 @@ import tempfile
 from cops import CopsError, emit, new_artifact, output_flags, page_number, positive_int
 
 
+# unittest appends an optional message and parameter list to the parent test ID.
+UNITTEST_SUBTEST = r'( \[.*\])?( \((<subtest>|[A-Za-z_][A-Za-z0-9_]*=.*)\))?'
+
 # Shared with the native runner. Rust and CMake diagnostics span two lines.
 SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'(fatal )?error( [A-Za-z]+[0-9]+|\[E[0-9]+\])?:' '[ \t]+[^ \t\r\n]'
@@ -18,7 +21,7 @@ SOURCE_ERROR = (r'(:[0-9]+(:[0-9]+)?|\([0-9]+(,[0-9]+)?\)):' '[ \t]+'
                 r'|\.go:[0-9]+:[0-9]+: (undefined: |cannot |invalid |syntax error: |declared and not used: )'
                 r'|\.py:[0-9]+: ([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z0-9_]*(Error|Exception)(:|$)'
                 r'|^(FAIL|ERROR): (test[A-Za-z0-9_]*|runTest|setUpClass|tearDownClass) '
-                r'\([A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\)$'
+                r'\([A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\)' + UNITTEST_SUBTEST + '$'
                 r'|^error(\[E[0-9]+\])?: [^ ]|^ *--> .+\.rs:[0-9]+:[0-9]+$'
                 r'|^CMake Error at .+:[0-9]+ \([A-Za-z0-9_]+\):$')
 COLOR_ESCAPE = r'\x1b\[[0-9;]*[mK]'
