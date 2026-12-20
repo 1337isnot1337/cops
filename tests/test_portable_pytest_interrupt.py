@@ -14,6 +14,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(find_spec('pytest'), 'pytest is optional')
 class PytestInterruptTests(unittest.TestCase):
+    def test_maxfail_from_project_config_keeps_the_stop_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTEST_ADDOPTS='',
+                       PYTHONPATH=str(ROOT / 'src'), PYTEST_PLUGINS='', COPS_PYTEST='1',
+                       TMPDIR=tmp, TMP=tmp, TEMP=tmp)
+            (Path(tmp) / 'pytest.ini').write_text('[pytest]\naddopts = --maxfail=1\n')
+            (Path(tmp) / 'test_stop.py').write_text(
+                'def test_fail(): assert False\ndef test_later(): assert False\n')
+            for cli in (['-m', 'pytest', '-p', 'cops_pytest_agent'], [str(ROOT / 'cops.py'), '526']):
+                with self.subTest(cli=cli):
+                    p = subprocess.run([sys.executable, *cli, '-q'], cwd=tmp, env=env,
+                                       capture_output=True, text=True, timeout=30)
+                    self.assertEqual(p.returncode, 1, p.stderr)
+                    self.assertIn('test_fail', p.stdout)
+                    self.assertNotIn('test_later', p.stdout)
+                    if cli[-1] == '526':
+                        self.assertIn('stopping after 1 fail', ' '.join(json.loads(p.stdout)['diagnostics']))
+                    else:
+                        self.assertIn('stopping after 1 fail', p.stdout)
+                        self.assertIn('\nlog ', p.stdout)
+
     def test_interruption_after_failure_and_collection_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', PYTEST_ADDOPTS='',

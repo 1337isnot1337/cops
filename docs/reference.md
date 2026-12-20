@@ -594,6 +594,8 @@ The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m p
 
 With `pytest -q`, the reporter keeps the counts for passed, skipped and expected-failure subtests that pytest prints. Use `-rsx` to see the reasons for skips and expected failures.
 
+If `-x` or `--maxfail` stops pytest early, the compact report includes pytest’s reason. This also applies when the project sets the limit in `addopts`.
+
 On failure it shows up to five distinct diagnostics and the private log path for the complete report. A count such as `8x` counts failed reports, including repeats of the same test. The [source checkout lists up to eight test names per group](../benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together), omitting repeated file paths or showing just the remaining parameter IDs. Extra names get 160 characters per group. An ellipsis means you can find more in the log. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
 
 If pytest fails during collection, the source checkout can [locate a broken import](../benchmarks/PYTEST_FEEDBACK.md#finding-a-broken-import) in the working directory. Syntax errors use the parser’s line. Import errors use the innermost project line in the traceback. `26` and the reporter group repeated errors there, while `526` keeps the individual records up to its usual limit.

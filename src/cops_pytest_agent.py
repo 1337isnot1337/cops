@@ -450,6 +450,8 @@ def pytest_sessionfinish(session):
     omitted = reports.omitted()
     if omitted:
         lines.append(f'+{omitted} more failed reports')
+    if trace.failure_stop:
+        lines.append(trace.failure_stop)
     lines.append(f'{summary} {duration}' if duration else summary)
     if warnings and not status and not session.config.option.disable_warnings:
         if mode == 'warnings':

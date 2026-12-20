@@ -167,6 +167,7 @@ def child_trace_plugin(pytest):
     class ChildTracePlugin:
         matched = None
         interruption = None
+        failure_stop = None
 
         def pytest_keyboard_interrupt(self, excinfo):
             # Pytest also raises Session.Interrupted for normal collection errors.
@@ -178,6 +179,10 @@ def child_trace_plugin(pytest):
             # Make the reason available before the terminal reporter decides to compact.
             if session.shouldstop and not self.interruption:
                 self.interruption = short(f'Interrupted: {session.shouldstop}')
+            # --maxfail sets shouldfail and still exits with the normal failure status.
+            if session.shouldfail:
+                self.failure_stop = (short(session.shouldfail) if isinstance(session.shouldfail, str)
+                                     else 'Stopped after failure')
             outcome = yield
             # pytest catches exits from finish hooks outside pytest_keyboard_interrupt.
             if outcome.excinfo and isinstance(outcome.excinfo[1], pytest.exit.Exception):
@@ -460,8 +465,9 @@ def worker(report_fd, log, json_mode, args):
         # exits before collection or its terminal plugin has been disabled.
         if status != 5 or summary == 'pytest exit 5':
             candidates = [short(line) for line in lines if line and line != summary]
-    if trace and trace.interruption and not any(trace.interruption in line for line in candidates[-5:]):
-        candidates.append(trace.interruption)
+    reason = trace and (trace.interruption or trace.failure_stop)
+    if reason and not any(reason in line for line in candidates[-5:]):
+        candidates.append(reason)
     diagnostics = (['…'] if len(candidates) > 5 else []) + candidates[-5:]
     output = failure_lines(details)
     if omitted:
