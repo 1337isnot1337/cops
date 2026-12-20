@@ -474,7 +474,6 @@ def self_check(args):
         stderr = stderr.decode('utf-8', 'replace') if isinstance(stderr, bytes) else stderr
         timed_out, code = True, 124
     log = 'stdout:\n' + stdout + '\nstderr:\n' + stderr
-    path = output_artifact(log, prefix='qa-')
     counts = re.findall(r'(?m)^Ran (\d+) tests? in ', log)
     count = int(counts[-1]) if counts else None
     passed = code == 0 and count is not None and count > 0
@@ -482,14 +481,19 @@ def self_check(args):
         code = 2
     failures = [s[:160] for s in re.findall(r'(?m)^(?:FAIL|ERROR): (.+)', log)[:5]]
     result = {'suite': 'cops', 'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
-              'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures, 'log': path}
+              'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures}
     if args.patterns:
         result['patterns'] = args.patterns
     status = 'PASS' if passed else ('TIMEOUT' if timed_out else 'FAIL')
     unit = 'test' if count == 1 else 'tests'
     scope = 'filtered, ' if args.patterns else ''
     lines = [f"{status}: {count if count is not None else 'unknown'} COPS {unit} ({scope}{result['elapsed_seconds']}s)",
-             *failures, f'Full test log: {path}']
+             *failures]
+    clean = passed and not stdout and re.fullmatch(
+        r'-+\nRan \d+ tests? in [\d.]+s\n\nOK\n?', stderr.replace('\r\n', '\n'))
+    if not (args.patterns and clean) or getattr(args, 'json', False) or getattr(args, 'save', None):
+        result['log'] = output_artifact(log, prefix='qa-')
+        lines.append(f"Full test log: {result['log']}")
     emit(args, result, lines)
     return code
 

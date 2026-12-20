@@ -86,9 +86,9 @@ make install BINDIR="$HOME/.local/bin"
 
 To test the project in your working directory, run its usual test command. For a compact reply, `8 run tests` lists `26` for pytest and [`53` for a command you supply](#run-a-quiet-local-check). For example, use `26 -q tests` or `53 make test`.
 
-To check the COPS installation itself, use `23`. It runs the COPS test suite from its own checkout. The result names the suite and gives the path to the full log. Failure names are bounded. Tracebacks remain in the log. `523` returns `"suite":"cops"`, counts, status, timing and the log path.
+To check the COPS installation itself, use `23`. It runs the COPS test suite from its own checkout. The full run prints a summary and the path to the log. Failure names are bounded. Tracebacks remain in the log. `523` returns `"suite":"cops"`, counts, status, timing and the log path.
 
-Use `23 -k test_pytest_agent` to run just the reporter tests. Repeat `-k` to include other names. For example, `523 -k test_pytest_agent -k test_portable_checked_patch` runs both groups and includes the filters in the JSON output. Each filter matches part of a test’s full name. Quote patterns that use `*` so the shell leaves them intact. If nothing matches, the check fails.
+Use `23 -k test_pytest_agent` to run just the reporter tests. Repeat `-k` to include other names. For example, `523 -k test_pytest_agent -k test_portable_checked_patch` runs both groups and includes the filters in the JSON output. Each filter matches part of a test’s full name. Quote patterns that use `*` so the shell leaves them intact. If nothing matches, the check fails. A clean filtered pass takes one line. Use `523` to keep the log even then.
 
 The suite finishes as soon as its tests exit. The default budget is 600 seconds. Pass `--timeout 120` for the shorter deadline. A timed-out run retains its partial log. The tests use local SSH and GitHub fixtures. This command does not recursively invoke itself.
 
