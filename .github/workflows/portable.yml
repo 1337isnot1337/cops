@@ -30,6 +30,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install pytest
       - run: python -m unittest discover -s tests -p "test_portable*.py"
+      - run: python -m unittest discover -s tests -p test_efficiency.py -k test_check_
       - run: python -m unittest discover -s tests -p test_help_cache.py -k test_short_searches
       - run: python -m unittest discover -s tests -p test_source.py -k test_prefix -k assignment
       - name: Check plain pytest in a Claude Code capture and redirected reports

@@ -459,10 +459,14 @@ def self_check(args):
     directory = Path(__file__).resolve().parent
     if not (directory / 'tests').is_dir():
         raise CopsError(f'test suite not found: {directory / "tests"}')
+    cmd = [sys.executable, '-m', 'unittest', 'discover', '-s', str(directory / 'tests'), '-q']
+    for pattern in args.patterns:
+        if not pattern.strip():
+            raise CopsError('-k needs a test name or pattern')
+        cmd.append('-k' + pattern)
     start, timed_out = time.monotonic(), False
     try:
-        check = run([sys.executable, '-m', 'unittest', 'discover', '-s', str(directory / 'tests'), '-q'],
-                    check=False, timeout=args.timeout, cwd=directory)
+        check = run(cmd, check=False, timeout=args.timeout, cwd=directory)
         stdout, stderr, code = check.stdout, check.stderr, check.returncode
     except subprocess.TimeoutExpired as exc:
         stdout, stderr = exc.output or '', exc.stderr or ''
@@ -470,7 +474,6 @@ def self_check(args):
         stderr = stderr.decode('utf-8', 'replace') if isinstance(stderr, bytes) else stderr
         timed_out, code = True, 124
     log = 'stdout:\n' + stdout + '\nstderr:\n' + stderr
-    path = output_artifact(log, prefix='qa-')
     counts = re.findall(r'(?m)^Ran (\d+) tests? in ', log)
     count = int(counts[-1]) if counts else None
     passed = code == 0 and count is not None and count > 0
@@ -478,11 +481,24 @@ def self_check(args):
         code = 2
     failures = [s[:160] for s in re.findall(r'(?m)^(?:FAIL|ERROR): (.+)', log)[:5]]
     result = {'suite': 'cops', 'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
-              'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures, 'log': path}
+              'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures}
+    scope = ''
+    if args.patterns:
+        result['patterns'] = args.patterns
+        scope = 'filtered, '
+        skipped = re.search(r'^(?:OK|FAILED) \([^\n)]*\bskipped=(\d+)\b', stderr, re.M)
+        if skipped:
+            result['skipped'] = int(skipped[1])
+            scope += f'{skipped[1]} skipped, '
     status = 'PASS' if passed else ('TIMEOUT' if timed_out else 'FAIL')
     unit = 'test' if count == 1 else 'tests'
-    lines = [f"{status}: {count if count is not None else 'unknown'} COPS {unit} ({result['elapsed_seconds']}s)",
-             *failures, f'Full test log: {path}']
+    lines = [f"{status}: {count if count is not None else 'unknown'} COPS {unit} ({scope}{result['elapsed_seconds']}s)",
+             *failures]
+    clean = passed and not stdout and re.fullmatch(
+        r'-+\nRan \d+ tests? in [\d.]+s\n\nOK\n?', stderr.replace('\r\n', '\n'))
+    if not (args.patterns and clean) or getattr(args, 'json', False) or getattr(args, 'save', None):
+        result['log'] = output_artifact(log, prefix='qa-')
+        lines.append(f"Full test log: {result['log']}")
     emit(args, result, lines)
     return code
 
@@ -1254,6 +1270,8 @@ cops ssh HOST -- COMMAND ARG...''')
     if command in (None, 'check'):
         q = commands.add_parser('check', help='COPS self-tests and QA log',
                                 description='Check the COPS installation with its own tests.')
+        q.add_argument('-k', dest='patterns', action='append', default=[], metavar='NAME',
+                       help='match test names by substring or * pattern (repeat for alternatives)')
         q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
         output_flags(q); q.set_defaults(handler=self_check)
     return p

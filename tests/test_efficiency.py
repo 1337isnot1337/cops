@@ -63,7 +63,42 @@ class EfficiencyTests(unittest.TestCase):
         data = json.loads(out)
         self.assertEqual(code, 0); self.assertTrue(data['passed']); self.assertEqual(data['tests_run'], 123)
         self.assertEqual(data['suite'], 'cops')
+        self.assertNotIn('patterns', data)
         self.assertIn('Ran 123', Path(data['log']).read_text())
+
+    def test_check_selects_names_and_rejects_no_matches(self):
+        tests = self.root / 'tests'
+        tests.mkdir()
+        (tests / 'test_example.py').write_text(
+            'import unittest\n'
+            'class Example(unittest.TestCase):\n'
+            '    def test_first(self): pass\n'
+            '    def test_second(self): pass\n'
+            '    def test_skip(self): self.skipTest("unavailable")\n'
+            '    def test_other(self): self.fail()\n')
+        with patch.object(cops, '__file__', str(self.root / 'cops.py')):
+            code, out, err = self.main('523', '-k', 'first', '-k', 'second')
+            self.assertEqual(code, 0, err or out)
+            data = json.loads(out)
+            self.assertEqual(data['tests_run'], 2)
+            self.assertEqual(data['patterns'], ['first', 'second'])
+            self.assertTrue(Path(data['log']).is_file())
+            code, out, err = self.main('23', '-k', '*first')
+            self.assertEqual(code, 0, err or out)
+            self.assertEqual(len(out.splitlines()), 1)
+            self.assertIn('1 COPS test (filtered', out)
+            code, out, err = self.main('23', '-k', 'test_skip')
+            self.assertEqual(code, 0, err or out)
+            self.assertIn('1 skipped', out)
+            self.assertIn('Full test log:', out)
+            code, out, err = self.main('23', '-k', 'missing')
+            self.assertNotEqual(code, 0)
+            self.assertIn('0 COPS tests', out)
+            self.assertIn('Full test log:', out)
+            self.assertIn('filtered', out)
+            code, _, err = self.main('check', '-k', ' ')
+            self.assertNotEqual(code, 0)
+            self.assertIn('-k', err)
 
     def test_check_failure_stays_short(self):
         log = 'FAIL: example_test\n' + 'trace ' * 4000 + '\nRan 2 tests in 0.1s\nFAILED (failures=1)\n'
