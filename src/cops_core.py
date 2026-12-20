@@ -482,11 +482,16 @@ def self_check(args):
     failures = [s[:160] for s in re.findall(r'(?m)^(?:FAIL|ERROR): (.+)', log)[:5]]
     result = {'suite': 'cops', 'passed': passed, 'tests_run': count, 'exit_code': code, 'timed_out': timed_out,
               'elapsed_seconds': round(time.monotonic() - start, 3), 'failures': failures}
+    scope = ''
     if args.patterns:
         result['patterns'] = args.patterns
+        scope = 'filtered, '
+        skipped = re.search(r'^(?:OK|FAILED) \([^\n)]*\bskipped=(\d+)\b', stderr, re.M)
+        if skipped:
+            result['skipped'] = int(skipped[1])
+            scope += f'{skipped[1]} skipped, '
     status = 'PASS' if passed else ('TIMEOUT' if timed_out else 'FAIL')
     unit = 'test' if count == 1 else 'tests'
-    scope = 'filtered, ' if args.patterns else ''
     lines = [f"{status}: {count if count is not None else 'unknown'} COPS {unit} ({scope}{result['elapsed_seconds']}s)",
              *failures]
     clean = passed and not stdout and re.fullmatch(
