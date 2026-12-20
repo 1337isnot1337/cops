@@ -956,7 +956,8 @@ class BriefTests(GitFixture):
         self.cmd(*command, 'src/project/foo.py', 'unused', status=2)
         for name in ('invalid.py', 'binary.py', 'encoding.py', 'foo.py', 'docs/foo.md'):
             self.assertEqual(self.cmd(*command, name, 'foo', '--prompt', status=2), '')
-        self.cmd(*command, 'src/project/foo.py', 'a.*', '--prompt', status=2)
+        for term in ('a.*', '2:1'):
+            self.assertEqual(self.cmd(*command, 'src/project/foo.py', term, '--prompt', status=2), '')
 
     def test_include_prioritizes_exact_indexed_text_without_shortening(self):
         text = 'def test_large():\n' + '    pass\n' * 120

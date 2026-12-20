@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from cops import CopsError, emit, emit_search, output_flags, positive_int, run
+from cops import CopsError, closed_ranges, emit, emit_search, output_flags, positive_int, run
 
 
 def add_lookups(commands):
@@ -200,19 +200,10 @@ def at(args):
 
 
 def location(value):
-    from cops_reads import line_range
     path, _, numbers = value.rpartition(':')
     if not path or not numbers:
         raise argparse.ArgumentTypeError('expected FILE:LINE or FILE:START-END[,LINE...]')
-    ranges = []
-    for part in numbers.split(','):
-        if part.startswith('-') and part.isascii() and part[1:].isdecimal() and int(part) < 0:
-            ranges.append((int(part), -1))
-        else:
-            ranges.append(line_range(part))
-    if any(last is None for _, last in ranges):
-        raise argparse.ArgumentTypeError('expected a line number or a closed range')
-    return path, ranges
+    return path, closed_ranges(numbers)
 
 
 class GitBlobs:

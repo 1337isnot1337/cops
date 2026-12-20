@@ -1056,6 +1056,30 @@ def discussion_read(args):
     return 0
 
 
+def line_range(value):
+    first, dash, last = value.partition('-')
+    if first.isascii() and first.isdecimal() and int(first) > 0:
+        if not dash:
+            return int(first), int(first)
+        if not last:
+            return int(first), None
+        if last.isascii() and last.isdecimal() and int(last) >= int(first):
+            return int(first), int(last)
+    raise argparse.ArgumentTypeError('expected N, N-M or N- with positive, ordered line numbers')
+
+
+def closed_ranges(numbers):
+    ranges = []
+    for part in numbers.split(','):
+        if part.startswith('-') and part.isascii() and part[1:].isdecimal() and int(part) < 0:
+            ranges.append((int(part), -1))
+        else:
+            ranges.append(line_range(part))
+    if any(last is None for _, last in ranges):
+        raise argparse.ArgumentTypeError('expected a line number or a closed range')
+    return ranges
+
+
 def page_number(value):
     number = int(value)
     if number < 0:
