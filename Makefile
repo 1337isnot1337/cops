@@ -3,6 +3,25 @@ CPPFLAGS ?=
 CFLAGS ?= -O2
 BINDIR ?= $(HOME)/.local/bin
 
+# Track options separately from source timestamps. Compare only requested
+# targets, including for make -q. A failed compile leaves its stamp newer
+# than the previous output, so a retry with the same options still builds.
+build/cops.o.flags: extra_flags = $(NATIVE_CFLAGS)
+build/cops.flags: extra_flags = $(NATIVE_CFLAGS) $(LDFLAGS) $(NATIVE_LIBS)
+build/mail_transport.so.flags: extra_flags = $(MAIL_CFLAGS) $(LDFLAGS) $(MAIL_LIBS)
+build/hash.so.flags: extra_flags = $(HASH_CFLAGS) $(LDFLAGS) $(HASH_LIBS)
+build/cops-after-edit.flags: extra_flags = $(shell pkg-config --cflags --libs jansson) $(LDFLAGS)
+build/cops-read.flags build/cops-context.flags: extra_flags = $(LDFLAGS)
+
+build_flags = $(CC) $(CPPFLAGS) $(CFLAGS) $(extra_flags)
+flag_stamp = printf '%s\n' '$(subst ','"'"',$(build_flags))' | cksum
+changed_flags = $(shell $(flag_stamp) | cmp -s - "$@" || echo FORCE)
+.PHONY: FORCE
+.SECONDEXPANSION:
+build/%.flags: $$(changed_flags)
+	@mkdir -p build
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(flag_stamp) > "$$tmp"; mv "$$tmp" "$@"
+
 ifneq ($(shell uname -s),Linux)
 ifneq ($(filter-out build/cops-context install-context,$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)),)
 $(error The full native build requires Linux. Run python3 cops.py with Python 3.11+ instead. See docs/portable.md)
@@ -72,11 +91,11 @@ build/worker-index.json: native/worker_index.py $(wildcard cops*.py src/cops_*.p
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/worker_index.py > "$$tmp"; mv "$$tmp" "$@"
 
-build/mail_transport.so: native/mail_transport.c Makefile
+build/mail_transport.so: native/mail_transport.c Makefile build/mail_transport.so.flags
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(MAIL_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(MAIL_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
-build/hash.so: native/hash.c native/lines.inc Makefile
+build/hash.so: native/hash.c native/lines.inc Makefile build/hash.so.flags
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(HASH_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(HASH_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
@@ -91,17 +110,17 @@ define compile_cached
 	mv "$$tmp" "$@"; sha256sum "$@" >> "$$tmp.sha256"; mv "$$tmp.sha256" "$@.sha256"
 endef
 
-build/cops.o: native/cops.c $(wildcard native/*.inc) native/commands.h Makefile build/commands.inc
+build/cops.o: native/cops.c $(wildcard native/*.inc) native/commands.h Makefile build/commands.inc build/cops.o.flags
 	$(call compile_cached,-f,-Ibuild -c $<)
 
-build/cops: build/cops.o build/commands.c native/commands.h Makefile | build/worker-index.json $(MAIL_PLUGIN) $(HASH_PLUGIN)
+build/cops: build/cops.o build/commands.c native/commands.h Makefile build/cops.flags | build/worker-index.json $(MAIL_PLUGIN) $(HASH_PLUGIN)
 	$(call compile_cached,-x,-Inative build/commands.c $< $(LDFLAGS) $(NATIVE_LIBS))
 
-build/cops-after-edit: native/edit_feedback.c Makefile
+build/cops-after-edit: native/edit_feedback.c Makefile build/cops-after-edit.flags
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $(shell pkg-config --cflags jansson) $< $(LDFLAGS) $(shell pkg-config --libs jansson) -o "$$tmp"; mv "$$tmp" "$@"
 
-build/cops-read: native/source_read.c native/lines.inc Makefile
+build/cops-read: native/source_read.c native/lines.inc Makefile build/cops-read.flags
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
@@ -137,7 +156,7 @@ install-edit-hook: build/cops-after-edit
 endif
 
 # The standalone formatter needs only C17 and POSIX, including on macOS.
-build/cops-context: native/context_output.c native/context_blocks.inc native/context_ls.inc Makefile
+build/cops-context: native/context_output.c native/context_blocks.inc native/context_ls.inc Makefile build/cops-context.flags
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) -o "$$tmp"; mv "$$tmp" "$@"
 
