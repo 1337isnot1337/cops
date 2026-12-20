@@ -1,12 +1,11 @@
 """Exercise real Git locally, with no commits or model."""
 import os
 from pathlib import Path
-import shutil
 import subprocess
-import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests.git_fixture import GitFixture
 from tools.checked_patch import ProposalWriteError, apply_proposal, retry_proposal
 
 
@@ -14,21 +13,16 @@ def proposal(body):
     return ('*** Begin Patch\n' + body + '\n*** End Patch\n').encode()
 
 
-@unittest.skipUnless(shutil.which('git'), 'needs Git')
-class ProposalTests(unittest.TestCase):
+class ProposalTests(GitFixture):
+    original = b'one\ntwo\ntwo\nthree\n'
+    files = {'src': original}
+
     def setUp(self):
-        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
-        self.enterContext(patch.dict(os.environ, env, clear=True))
-        root = self.enterContext(tempfile.TemporaryDirectory())
+        super().setUp()
+        self.enterContext(patch.dict(os.environ, self.env, clear=True))
         self.addCleanup(os.chdir, Path.cwd())
-        os.chdir(root)
-        self.git('init', '-q')
-        self.git('config', 'core.autocrlf', 'false')
+        os.chdir(self.root)
         self.src = Path('src')
-        self.original = b'one\ntwo\ntwo\nthree\n'
-        self.src.write_bytes(self.original)
-        self.git('add', 'src')
 
     def git(self, *args):
         return subprocess.run(['git', *args], check=True, capture_output=True).stdout

@@ -2,38 +2,27 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
+from tests.git_fixture import GitFixture
 from tests.portable_cli import run_cli
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(shutil.which('git'), 'needs Git')
-class BriefTests(unittest.TestCase):
+class BriefTests(GitFixture):
+    files = {
+        'src/project/foo.py': 'café = 2\n'.encode(), 'docs/foo.md': b'# foo\n',
+        'tests/test_foo.py': b'pass\n', 'tests/test_other.py': b'other\n',
+        'vendor/project/foo.py': b'vendor\n', 'foo.pem': b'key\n',
+        'project/foo.c': b'a\x00b',
+    }
+
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
-        self.cmd('git', 'init', '-q')
-        self.cmd('git', 'config', 'core.autocrlf', 'false')
-        for name, data in {
-            'src/project/foo.py': 'café = 2\n', 'docs/foo.md': '# foo\n',
-            'tests/test_foo.py': 'pass\n', 'tests/test_other.py': 'other\n',
-            'vendor/project/foo.py': 'vendor\n', 'foo.pem': 'key\n',
-            'project/foo.c': 'a\x00b',
-        }.items():
-            path = self.root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data.encode())
-        self.cmd('git', 'add', '.')
+        super().setUp()
         (self.root / 'src/project/foo.py').write_bytes(b'private local edit')
         (self.root / 'foo.py').write_bytes(b'private untracked')
 

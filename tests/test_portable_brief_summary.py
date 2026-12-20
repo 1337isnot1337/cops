@@ -1,11 +1,9 @@
 """Size a compact request without printing task or source text."""
-import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
-import tempfile
-import unittest
+
+from tests.git_fixture import GitFixture
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,18 +11,13 @@ BRIEF = (sys.executable, ROOT / 'cops.py', '52')
 CHECKED = (sys.executable, ROOT / 'tools/checked_task.py')
 
 
-@unittest.skipUnless(shutil.which('git'), 'needs Git')
-class BriefSummaryTests(unittest.TestCase):
+class BriefSummaryTests(GitFixture):
+    files = {'engine.py': 'def run():\n    return "π"\n'.encode(), 'café.md': b'guide\n'}
+    commit = 'base'
+
     def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', PYTHONIOENCODING='ascii')
-        self.cmd('git', 'init', '-q')
-        self.cmd('git', 'config', 'core.autocrlf', 'false')
-        (self.root / 'engine.py').write_bytes('def run():\n    return "π"\n'.encode())
-        (self.root / 'café.md').write_bytes(b'guide\n')
-        self.cmd('git', 'add', '.')
-        self.cmd('git', '-c', 'user.name=Tester', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base')
+        super().setUp()
+        self.env['PYTHONIOENCODING'] = 'ascii'
 
     def cmd(self, *argv, status=0):
         p = subprocess.run(argv, cwd=self.root, env=self.env, input='Update engine π'.encode(),
