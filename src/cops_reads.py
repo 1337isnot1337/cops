@@ -827,6 +827,9 @@ def directory_total(records):
 def text_match(args, *, json_records=False):
     from cops_inspect import path_preview, search_scope_args
     from contextlib import nullcontext
+    lean = getattr(args, 'read', None) == 'lean'
+    if lean:
+        from cops_local_reads import lean_scan
     paths_only = getattr(args, 'files_with_matches', False)
     ranges = getattr(args, 'ranges', False)
     window = getattr(args, 'window', None)
@@ -875,7 +878,7 @@ def text_match(args, *, json_records=False):
     if per_file:
         cmd.extend(['--max-count', str(min(per_file, sys.maxsize))])
     locations = args.locations or ranges or scoped
-    if tail or context or counted or locations or per_file or paths_only or window:
+    if lean or tail or context or counted or locations or per_file or paths_only or window:
         cmd.append('--sort=path')
     if getattr(args, 'word_regexp', False):
         cmd.append('--word-regexp')
@@ -989,6 +992,8 @@ def text_match(args, *, json_records=False):
                     if event['type'] == 'begin':
                         source += 1
                         file_hits = 0
+                        if lean:
+                            depth, string = 0, False
                         if scoped:
                             path = rg_text(event['data']['path'], path=True)
                             ignored = not language(path) and path not in args.paths
@@ -1007,13 +1012,19 @@ def text_match(args, *, json_records=False):
                     if match and per_file and context:
                         file_hits += 1
                         match = file_hits <= per_file
+                    if lean:
+                        line = rg_text(event['data']['lines']).removesuffix('\n')
+                        declaration, depth, string = lean_scan(line, depth, string)
+                        if not declaration:
+                            continue
                     count += match
                     selected = match and skip < count <= end
                     if not tail and full is None and not context and not selected:
                         continue
                     data = event['data']
                     path = rg_text(data['path'], path=True)
-                    line = '' if locations else rg_text(data['lines']).removesuffix('\n')
+                    if not lean:
+                        line = '' if locations else rg_text(data['lines']).removesuffix('\n')
                     number = data['line_number']
                     if getattr(args, 'save', None):
                         searched.add(path)

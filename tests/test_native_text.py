@@ -104,6 +104,8 @@ class NativeTextTests(unittest.TestCase):
             '@[outer [inner]] @[simp] private protected noncomputable partial unsafe scoped local def x',
             'instance : True', 'example : True', 'instance{a : Type}', 'example[True]', 'def(x : Nat)',
             'theorem after_string : True',
+            "def quote : Char := '\"'", 'lemma after_char : True',
+            '@[deprecated "use ] instead"] theorem after_attr : True',
         ]
         contents = ('/-\ntheorem fake : True\n/- nested\n-/ theorem fake -/\n'
                     '/-- docstring\ntheorem fake : True\n-/\n'
@@ -121,6 +123,9 @@ class NativeTextTests(unittest.TestCase):
                     self.assertEqual([row['text'] for row in rows],
                                      ['def string := "escaped \\\" /- still string"', *declarations])
             self.compare('612', '-n', '100', source, in_process=True)
+            (Path(directory) / 'a.lean').write_text('private lemma first : True\n/-\n')
+            page = self.compare('612', '-n2', directory)
+            self.assertEqual([row['text'].split()[0] for row in json.loads(page.stdout)['matches']], ['private', 'def'])
 
     def test_global_limit_across_multiple_matching_files(self):
         with tempfile.TemporaryDirectory(dir=self.work) as directory:
