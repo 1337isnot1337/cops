@@ -837,6 +837,8 @@ Use `84 -j HEAD` to check Actions runs on the current commit. Each row shows the
 
 `84 -qj HEAD HEAD~1 v0.16.5` checks three revisions in one request. Git resolves local names, short IDs and annotated tags in the current checkout, even with `-R`. Use one commit per argument. Full 40-digit IDs go directly to GitHub, so you can check a remote commit without fetching it. If a branch and a tag share a name, spell out `refs/heads/NAME` or `refs/tags/NAME`.
 
+Use `84 -qj pr:252 merge:253` to check a PR head and a merged commit in one request. Both numbers refer to the selected GitHub repository. You can mix them with local revisions and full IDs. `merge:N` requires a merged pull request. If a PR head changes during the lookup, retry the query. [Token counts for PR lookups](../benchmarks/command-previews.md#checking-pull-requests-by-number)
+
 To select a range, let Git list its commits. In Fish, `84 -j (git log --first-parent -5 --format=%H)` checks the last five commits on the current branch. In Bash, use `84 -j $(git log --first-parent -5 --format=%H)`. Results follow the input order. Each group starts with eight hex digits, or the full SHA if two commits share those digits. A run ID without a suffix means attempt 1. Refs keep `heads/` or `tags/` and drop the leading `refs/`. With several commits, both `584` and `--save` wrap the results in a `commits` array.
 
 For a shorter view, use `84 -qj REV [REV ...]`. The `all runs` line shows the fields shared by every visible run. For example, if a branch and a tag ran the same workflow with the same result, each run keeps its own ID and ref. Failed jobs stay under their run. JSON and saved pages are unchanged. [Token counts for three batches](../benchmarks/command-previews.md#checking-several-commits)
