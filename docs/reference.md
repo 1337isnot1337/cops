@@ -566,6 +566,8 @@ For [missing and duplicate symbols](../benchmarks/command-previews.md#missing-an
 
 `53 python -m pytest` and `53 pytest -q` keep the counts from a successful pytest summary, including the standard footer and colored output. In [a python-dotenv run](../benchmarks/command-previews.md#pytest-counts), the first reply would have been `ok (175 passed, 41 warnings)`. Pytest 9 lists subtests separately, as in `ok (1 passed, 2 subtests passed)`. `553` puts the counts in `pytest_summary`. If the summary is missing or unrecognized, you get the usual `ok`. Use `-n0` to hide counts.
 
+Use `53 pytest --collect-only -q -k NAME` to see how many tests match a filter. For example, `ok (6/8 tests collected (2 deselected))` means pytest selected six tests and ran none. `553` keeps the collection counts in `pytest_summary`.
+
 With the [compact pytest reporter](#compact-feedback-for-ordinary-pytest-commands) enabled, run `pytest -q` directly to see the log path on warnings or failures. `53 -n1 pytest -q` can show just that path. The gzip file from `53 -k` holds what pytest printed. Follow the reporter’s `log` line for the full report.
 
 On Linux with zlib, `53` [runs in C](../benchmarks/command-previews.md#check-startup-time) with or without `-k` and `-n`. Samples and JSON use the portable CLI. `553` reports the status, byte count, preview, truncation flag and log path. Its optional `first_error` field holds the extra diagnostic when present.

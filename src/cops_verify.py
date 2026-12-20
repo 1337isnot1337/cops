@@ -39,7 +39,9 @@ UNITTEST_SUMMARY = ('(^|\n)Ran (0 tests|1 test|[2-9] tests|[1-9][0-9]+ tests) in
 PYTEST_COUNTS = (r'([1-9][0-9]* ((passed|skipped|xfailed|xpassed)'
                  r'(, [1-9][0-9]* (passed|skipped|xfailed|xpassed|deselected|warnings?|subtests passed))*'
                  r'|deselected, [1-9][0-9]* (xfailed(, [1-9][0-9]* xpassed)?|xpassed)'
-                 r'(, [1-9][0-9]* warnings?)?))')
+                 r'(, [1-9][0-9]* warnings?)?)'
+                 r'|1 test collected|([2-9]|[1-9][0-9]+) tests collected'
+                 r'|[1-9][0-9]*/[1-9][0-9]* tests collected \([1-9][0-9]* deselected\))')
 PYTEST_TIME = r'( in [0-9]+[.][0-9]+s( \(([0-9]+ days?, )?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]\))?)'
 # The ordinary footer includes elapsed time. Compact output can omit it and end with a log path.
 PYTEST_FOOTER = '(^|\n)=+ ' + PYTEST_COUNTS + PYTEST_TIME + ' =+\r?\n$'
