@@ -201,7 +201,7 @@ For a single term with a short answer, a [single ripgrep call](../benchmarks/com
 
 In text output a negative change means fewer tokens. The first line includes cache hits and the second excludes them. `556` returns both groups as JSON. Its `saved_percent` uses positive numbers for savings. A zero denominator gives `n/a` in text and `null` in JSON.
 
-Version 0.16.0 adds `-d`, `-w` and `--usd`. `-d` separates plain input, cache reads, cache writes and generated output. It counts each Claude tool-use ID once. In Codex session logs it counts function and custom tool calls. A log with only token counters has no recorded calls.
+Version 0.16.0 adds `-d`, `-w` and `--usd`. `-d` separates plain input, cache reads, cache writes and generated output. It counts each Claude tool-use ID once. In Codex session logs it counts function and custom tool calls. It also reports completed commands and file-change items separately. A single call can run several commands. Each `FileChange` item counts once even when it touches multiple files. A log with only token counters has no recorded calls or actions.
 
 In `codex exec --json` logs, `tool_calls` counts completed tool calls and standalone commands and edits. In `556 -d`, `exec_tool_calls` counts just the completed `exec` calls. A single `exec` can run several commands. An action with a recorded ID can finish in a later turn of the same invocation. COPS treats actions that start during an `exec` as part of that call. Overlapping independent calls can make this estimate low. For the [method used in issue #16](https://github.com/1337isnot1337/cops/issues/16), add `command_executions` and `file_change_items` from `556 -d`. That sum includes actions inside `exec`. Keep it separate from `tool_calls`.
 

@@ -639,8 +639,12 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                 tag = row['payload']['type']
                 if detail and tag == 'item_completed':
                     item = row['payload'].get('item')
-                    if isinstance(item, dict) and item.get('type') == 'CommandExecution':
-                        count_command(counts, leading_id(item.get('command')))
+                    if isinstance(item, dict):
+                        if item.get('type') == 'CommandExecution':
+                            counts['command_execution'] += 1
+                            count_command(counts, leading_id(item.get('command')))
+                        elif item.get('type') == 'FileChange':
+                            counts['file_change'] += 1
                 if tag == 'task_started':
                     # The snapshot can precede the answer or follow task_complete.
                     interrupted |= pending or (answered and totals == task_start)
@@ -791,7 +795,7 @@ def group(files, detail, seen, *, breakdown=False, comparing=False, samples=None
             result.update(thought_tokens=counts['thoughts'], reported_total_tokens=incoming - cached + outgoing)
         if mode == 'gemini-cli':
             result.update(thought_tokens=counts['thoughts'], tool_input_tokens=counts['tool_input'])
-        if mode in ('codex-exec', 'codex-app'):
+        if mode in ('codex-exec', 'codex-app', 'codex-session'):
             result.update(command_executions=counts['command_execution'], file_change_items=counts['file_change'])
         if breakdown and mode == 'codex-exec':
             result['exec_tool_calls'] = counts['exec_tool_calls']
