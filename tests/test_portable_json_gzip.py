@@ -2,14 +2,11 @@
 import gzip
 import json
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-
-CLI = Path(__file__).resolve().parents[1] / 'cops.py'
+from tests.portable_cli import run_cli
 
 
 class GzipJsonTests(unittest.TestCase):
@@ -17,7 +14,7 @@ class GzipJsonTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def cli(self, *args, status=0):
-        p = subprocess.run([sys.executable, '-S', CLI, *args], cwd=self.root, capture_output=True, timeout=15)
+        p = run_cli(self.root, *args)
         self.assertEqual(p.returncode, status, p.stderr)
         if status:
             self.assertEqual(p.stdout, b'')

@@ -1,6 +1,4 @@
 """Task context comes from regular files in the index and obeys the caller's budget."""
-from contextlib import chdir, redirect_stderr, redirect_stdout
-import io
 import json
 import os
 from pathlib import Path
@@ -9,9 +7,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
-import cops
+from tests.portable_cli import run_cli
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,19 +41,10 @@ class BriefTests(unittest.TestCase):
         # Share the interpreter for repeated source lookups. Keep the JSON CLI
         # and Git fixture commands in separate processes.
         if args[:3] == (sys.executable, ROOT / 'cops.py', '52'):
-            with (chdir(self.root), patch.dict(os.environ, self.env, clear=True),
-                  io.TextIOWrapper(io.BytesIO(stdin.encode()), encoding='utf-8') as source,
-                  io.TextIOWrapper(io.BytesIO(), encoding='utf-8', newline='\n') as out,
-                  patch.object(sys, 'stdin', source), redirect_stdout(out), redirect_stderr(io.StringIO()) as err):
-                try:
-                    code = cops.main(list(map(str, args[2:])))
-                except SystemExit as exc:
-                    code = exc.code
-                self.assertEqual(code, status, (args, err.getvalue()))
-                out.flush()
-                return out.buffer.getvalue().decode()
-        proc = subprocess.run(args, input=stdin.encode(), capture_output=True, cwd=self.root,
-                              env=self.env, timeout=15)
+            proc = run_cli(self.root, *args[2:], data=stdin.encode(), env=self.env)
+        else:
+            proc = subprocess.run(args, input=stdin.encode(), capture_output=True, cwd=self.root,
+                                  env=self.env, timeout=15)
         self.assertEqual(proc.returncode, status, (args, proc.stderr))
         return proc.stdout.decode()
 
