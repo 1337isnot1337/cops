@@ -290,7 +290,7 @@ def print_json(result):
     print(text.encode('utf-8', 'backslashreplace').decode('utf-8'), flush=True)
 
 
-def plain_read(command, operands, candidates=None):
+def plain_read(command, operands, candidates=None, *, local_only=False):
     from types import SimpleNamespace
     json_mode = command in ('527', '528', '529')
     if json_mode:
@@ -314,7 +314,7 @@ def plain_read(command, operands, candidates=None):
             from cops_source import plain_source, source_read
             command = 'focus' if command in ('29', 'focus') else 'outline'
             args = plain_source(command, operands, json_mode)
-            if args is None:
+            if args is None or (local_only and args.git):
                 return None
             return source_read(args, plain_budget=PREVIEW_CHARS, candidates=candidates)
         values = []
@@ -328,7 +328,7 @@ def plain_read(command, operands, candidates=None):
                 return None  # Let argparse diagnose split path lists and unusual options.
             else:
                 values.append(word)
-        if len(values) < 2:
+        if len(values) < 2 or (local_only and git):
             return None
         args = SimpleNamespace(names=values[0], files=values[1:], json=json_mode, git=git)
         return symbol(args, plain=True, candidates=candidates)

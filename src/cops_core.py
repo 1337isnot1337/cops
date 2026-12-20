@@ -7,7 +7,6 @@ import sys
 if os.path.isabs(__file__):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'src'))
 
-# Ordinary source reads only need the language parser and a bounded text result.
 if __name__ == '__main__':
     if os.name == 'nt':
         # Preserve UTF-8 and physical CRLF bytes in redirected agent output.
@@ -15,14 +14,13 @@ if __name__ == '__main__':
         sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     name = os.path.basename(os.environ.get('_COPS_NATIVE_ARGV0', sys.argv[0]))
     words = [name, *sys.argv[1:]] if name[:1].isdigit() else sys.argv[1:]
-    # In isolated mode the early path cannot import cops for Git or large-output recovery.
-    # Let the normal CLI register itself first without adding the script directory to sys.path.
-    if (words and words[0] in ('27', '28', '29', '527', '528', '529', 'symbol', 'outline', 'focus')
-            and not getattr(sys.flags, 'safe_path', False)):
+    source_command = words and words[0] in ('27', '28', '29', '527', '528', '529', 'symbol', 'outline', 'focus')
+    if source_command:
         from cops_symbol import plain_read
-        code = plain_read(words[0], words[1:])
-        if code is not None:
-            sys.exit(code)
+        if not sys.flags.safe_path:
+            code = plain_read(words[0], words[1:])
+            if code is not None:
+                sys.exit(code)
 
 from contextlib import contextmanager
 from itertools import islice
@@ -409,12 +407,21 @@ def plain_lines(words):
 
 
 if __name__ == '__main__':
-    code = plain_lines(words)
+    # Under -I the script directory is absent from sys.path. Wait until this
+    # module can handle oversized output. Git reads need the imports below.
+    if source_command and sys.flags.safe_path:
+        try:
+            code = plain_read(words[0], words[1:], local_only=True)
+        except CopsError as exc:
+            print(f'cops: {exc}', file=sys.stderr)
+            code = 2
+    else:
+        code = plain_lines(words)
     if code is not None:
         sys.exit(code)
 
 
-# Plain line reads finish before loading the general CLI and its dependencies.
+# Plain reads finish before loading the general CLI and its dependencies.
 import argparse
 import json
 from pathlib import Path
