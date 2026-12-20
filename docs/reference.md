@@ -297,6 +297,8 @@ When two classes share a method, try [`52 -xr Writer.save_batch`](../benchmarks/
 
 To [read one pytest test](../benchmarks/command-previews.md#reading-a-pytest-node) from the Git index, use `52 -xr tests/test_cli.py::test_get_existing_value`. You can also paste a failure such as `52 -xr 'FAILED tests/test_api.py::TestAPI::test_save[json] - AssertionError'`. Include the full path relative to the current directory. A missing or ambiguous definition gives no excerpt.
 
+Pass one [compact failure line](../benchmarks/command-previews.md#reading-a-compact-failure-line) on stdin with `52 -xr -`. For example, `tests/test_api.py::test_save src/store.py:42 assert False` selects `test_save`. The path after the test ID tells you where it failed. If you already have the test ID, passing just that costs fewer tokens.
+
 For [an error message](../benchmarks/command-previews.md#finding-an-error-message), put the exact text in one pair of backticks. Use single quotes around the task in the shell.
 
 ```sh

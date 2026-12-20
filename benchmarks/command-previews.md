@@ -318,6 +318,20 @@ We tried 12 nodes per project. The old command returned the full requested defin
 
 Returning the actual tests cost more in the first two projects. The totals count the shell command, stdout and stderr separately with o200k_base. They exclude retries. To repeat, list tracked `tests/**/test_*.py` files including those directly under `tests`, in Git order. Walk top-level `test_*` functions and methods in `Test*` classes in source order, including async tests. Drop duplicate path and qualified name pairs. For each project take the zero-based positions `floor(i * count / 12)` for `i = 0 … 11`. Compare the complete body, starting with its first decorator, against the Git index. The previous version was [354d9c9](https://github.com/1337isnot1337/cops/commit/354d9c917770883590dd0b5715b1ffc68e7ded11).
 
+### Reading a compact failure line
+
+We fed [eight compact failure lines](pytest_output/diagnostics.json) from [three failing pytest runs](pytest_output/README.md#what-survives-a-failure) to `52 -xr` one at a time. They cover six test functions in Click, Packaging and wheel. Three lines refer to the same Packaging function.
+
+| Input to `52 -xr` | Complete tests returned | Command tokens | Reply tokens |
+| :--- | ---: | ---: | ---: |
+| Whole line, [before this change](https://github.com/1337isnot1337/cops/tree/12c9e27140a5ce0bb23a95e817d4bfb67b144d76) | 0/8 | 528 | 4,700 |
+| Whole line, current | 8/8 | 528 | 1,685 |
+| Test ID without parameters, current | 8/8 | 107 | 1,685 |
+
+For the same eight lines, the commands and replies used **57.7% fewer tokens**. Each reply matched the one for the test ID byte for byte. If you have the ID handy, it saves another 421 tokens across the eight calls.
+
+To repeat, use clean checkouts at the revisions in the table above. Pass each JSON string as one argument, keeping leading spaces. Count `shlex.join(['52', '-xr', line])` and stdout separately with o200k_base. Check the full function from its first decorator through its last line against the Git index. The counts exclude the earlier pytest call and any conversation history.
+
 ## Finding an error message
 
 For each of 172 messages we ran ``52 -xr 'Fix `MESSAGE`'`` from the repository root. For example, [python-dotenv raises `Starting path not found`](https://github.com/theskumar/python-dotenv/blob/d6c0b9638349a7dd605d60ee555ff60421c1a594/src/dotenv/main.py#L262) on line 262. The command returns lines 256–268.

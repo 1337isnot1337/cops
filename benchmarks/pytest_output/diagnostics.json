@@ -1,0 +1,16 @@
+{
+  "click": [
+    "tests/test_options.py::test_case_insensitive_choice tests/test_options.py:603 assert 2 == 0 + where 2 = <Result SystemExit(2)>.exit_code",
+    "tests/test_options.py::test_case_insensitive_choice_returned_exactly tests/test_options.py:636 assert 2 == 0 + where 2 = <Result SystemExit(2)>.exit_code",
+    "tests/test_options.py::test_usage_show_choices[bool choices] tests/test_options.py:1112 AssertionError: assert '[True|False]' in 'Usage: cli-with-choices [OPTIONS]\\n\\nOptions:\\n -g [true|false]\\n --help Show this message and exit.\\n' + where 'Usage: cli-with-choices [OPTIONS]\\n\\nOptions:\\n -g [true|false]\\n --help Show this message and exit.\\n' = <Result okay>.output"
+  ],
+  "packaging": [
+    "tests/test_utils.py::test_canonicalize_name[Foo-foo] tests/test_utils.py:37 AssertionError: assert 'Foo' == 'foo' - foo + Foo",
+    "  tests/test_utils.py::test_canonicalize_name[fOo-foo] AssertionError: assert 'fOo' == 'foo' - foo + fOo",
+    "  2x tests/test_utils.py::test_canonicalize_name[Foo.Bar-foo-bar] [Foo.....Bar-foo-bar] AssertionError: assert 'Foo-Bar' == 'foo-bar' - foo-bar + Foo-Bar",
+    "tests/test_utils.py::test_parse_wheel_filename[some_PACKAGE-1.0-py3-none-any.whl-some-package-version1-build1-tags1] tests/test_utils.py:129 AssertionError: assert ('some-PACKAG...5364209024>})) == ('some-packag...35364260352>}) At index 0 diff: 'some-PACKAGE' != 'some-package'"
+  ],
+  "wheel": [
+    "tests/test_wheelfile.py::test_timestamp tests/test_wheelfile.py:166 assert (2026, 12, 20) == (1980, 1, 1) At index 0 diff: 2026 != 1980"
+  ]
+}

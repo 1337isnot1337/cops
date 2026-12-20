@@ -400,6 +400,24 @@ class BriefTests(unittest.TestCase):
         self.assertIn('Python definitions ' + path, summary)
         self.assertNotIn('assert save', summary)
 
+    def test_related_compact_pytest_failure_reads_only_the_failing_test(self):
+        path = 'tests/test_foo.py'
+        src = 'def test_other(): pass\n\ndef test_fail(key):\n    assert check(key)\n'
+        (self.root / path).write_text(src)
+        self.cmd('git', 'add', path)
+        args = (sys.executable, ROOT / 'cops.py', '52', '-xr')
+        node = path + '::test_fail'
+        expected = self.cmd(*args, node)
+        self.assertIn('def test_fail(key)', expected)
+        for line in (node + '[bad input] tests/test_foo.py:4 assert 0 == 1',
+                     node + r' src\check.py:3 ValueError: invalid input',
+                     '  ' + node + '[one] assert False',
+                     '  2x ' + node + '[one] [two] AssertionError: assert False'):
+            self.assertEqual(self.cmd(*args, '-', stdin=line + '\n'), expected)
+        self.assertEqual(self.cmd(*args, node + '_missing tests/test_foo.py:4 assert False', status=1), '')
+        mixed = '2x ' + node + '[one] test_other[two] src/check.py:3 assert False'
+        self.assertNotEqual(self.cmd(*args, mixed), expected)
+
     def test_related_pytest_node_does_not_guess_or_leak_other_tests(self):
         path = 'tests/test_foo.py'
         (self.root / path).write_text('def test_a(): pass\ndef test_a(): pass\n'

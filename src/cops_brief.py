@@ -605,8 +605,16 @@ def pytest_context(task, chars):
         task = task.split(' ', 1)[1]
     if task.startswith('`') and task.endswith('`'):
         task = task[1:-1]
-    pattern = r'((?:[\w.-]+[/\\])*[\w.-]+\.py)((?:::\w+)+)(?:\[.*\])?'
-    match = re.fullmatch(pattern + (r'(?: - .*)?' if report else ''), task)
+    file = r'(?:[\w.-]+[/\\])*[\w.-]+\.py'
+    node = rf'({file})((?:::\w+)+)'
+    match = re.fullmatch(node + r'(?:\[.*\])?' + (r'(?: - .*)?' if report else ''), task)
+    if not match and not report:
+        # A group can repeat a parameter label, or name a different test.
+        # Only bare labels like "[one] [two]" still identify one function.
+        params = r'(?:\[[^\[\]\r\n]*\](?: \[[^\[\]\r\n]*\])*)?'
+        # Adjacent assertions at the same location can omit the file and line.
+        detail = rf'(?:{file}:[1-9][0-9]*|assert|AssertionError:) .+'
+        match = re.fullmatch(r'(?:[1-9][0-9]*x )?' + node + params + ' ' + detail, task)
     if not match or task.count('.py::') != 1:
         return None
     path = PurePosixPath(match[1].replace('\\', '/'))
