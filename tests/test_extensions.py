@@ -475,6 +475,23 @@ sys.exit(1)
         self.assertEqual(data['check_totals']['pending'], 1); self.assertEqual(data['check_totals']['failed'], 1)
         self.assertTrue(data['files_incomplete']); self.assertEqual(data['headRefOid'], 'abc')
 
+        raw.update(state='OPEN', isDraft=True, mergeStateStatus='BLOCKED', reviewDecision='REVIEW_REQUIRED',
+                   url='https://example.invalid/owner/repo/pull/1')
+        with patch.object(cops_inspect, 'run', return_value=SimpleNamespace(stdout=json.dumps(raw))) as read:
+            code, out, err = self.main('100', '-q', 1, '--limit', 1)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn('--repo', read.call_args.args[0])
+        self.assertNotIn('files', read.call_args.args[0][-1])
+        self.assertEqual(out.splitlines(), [
+            '#1 OPEN DRAFT merge=BLOCKED review=REVIEW_REQUIRED passed=1 failed=1 pending=1 abc',
+            'failed\tfailed', '+1'])
+        raw['statusCheckRollup'] = []
+        with patch.object(cops_inspect, 'run', return_value=SimpleNamespace(stdout=json.dumps(raw))):
+            code, out, err = self.main('600', '-q', 1)
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual((data['repository'], data['checks_total'], data['checks']), ('owner/repo', 0, []))
+
 
 if __name__ == '__main__':
     unittest.main()
