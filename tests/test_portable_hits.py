@@ -39,6 +39,7 @@ class HitsTests(unittest.TestCase):
     def test_late_terms_overlap_and_missing(self):
         self.assertEqual(self.invoke('54', 'red,blue,green,none,red', 'a'),
                          'red=3 blue=1 green=2 none=0\n1:red red\n2:red green\n4:blue green\n')
+        self.assertEqual(self.invoke('54', '-bL', 'red,blue,green', 'a'), '3 1 2\na:1-2,4\n')
         self.assertEqual(self.invoke('54', 'red,redder,re,green,blue', 'a', '-n2'),
                          'red=3 redder=1 re=4 green=2 blue=1\n1:red red\n2:red green\n3:redder\n4:blue green\n')
         self.assertEqual(self.invoke('54', 'none,missing', 'a', status=1), 'none=0 missing=0\n')
@@ -126,6 +127,11 @@ class HitsTests(unittest.TestCase):
         complete = json.loads((self.root / 'saved').read_bytes())
         self.assertEqual(complete['locations'], [{'path': 'log', 'lines': list(range(32768, 53771))},
                                                  {'path': 'other', 'lines': [1]}])
+        result = json.loads(self.invoke('554', '-Lt', 'alpha,beta,omega', 'log', 'other', '--save', 'saved'))
+        self.assertEqual(result['locations'], [{'path': 'log', 'ranges': [[53769, 53770]]},
+                                               {'path': 'other', 'ranges': [[1, 1]]}])
+        self.assertEqual(json.loads((self.root / 'saved').read_bytes())['locations'],
+                         [{'path': 'log', 'ranges': [[32768, 53770]]}, {'path': 'other', 'ranges': [[1, 1]]}])
         self.invoke('54', '-l', 'absent', 'log', '--save', 'saved', status=1)
         self.assertEqual(json.loads((self.root / 'saved').read_bytes()),
                          {'counts': {'absent': 0}, 'locations': []})

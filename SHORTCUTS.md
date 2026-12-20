@@ -159,7 +159,7 @@ Run these from the checkout. Paths in results containing control characters are 
 
 `53 COMMAND ARG...` runs a check with no stdin. It returns the child status. `-e N` previews N lines at each end and keeps a log if it shortens the output. `-n N` shows up to N final lines within 4,096 bytes. `553` includes the log path when retained. See [quiet checks](docs/reference.md#run-a-quiet-local-check).
 
-`54 TERM,TERM FILE...` counts matching lines per literal. It shows one example each, in file order, merging duplicates. Use `-n N` for more, `-t` for the end, `-i` to ignore case, `-l` for locations or `-b` for counts in argument order without labels. [Search files, directories and stdin](docs/reference.md#find-examples-of-several-terms).
+`54 TERM,TERM FILE...` counts matching lines per literal. It shows one example each, in file order, merging duplicates. Use `-n N` for more, `-t` for the end, `-i` to ignore case, `-l` for locations, `-L` for ranges or `-b` for counts in argument order without labels. [Search files, directories and stdin](docs/reference.md#find-examples-of-several-terms).
 
 `55 ID ARGS :: ID ARGS` runs [local reads in order](docs/portable.md#run-several-reads-together). `555` reports each status and both text streams as JSON.
 

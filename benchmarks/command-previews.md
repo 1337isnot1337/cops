@@ -194,6 +194,18 @@ Use all 79 tracked JSON Lines files in [this benchmark directory](https://github
 
 The totals include the command and stdout, counted separately. o200k_base and cl100k_base gave the same totals. We timed one direct CLI call per file and term set for each build, rotating the order. All inputs were ASCII. Unicode case folding still uses Python.
 
+### Reading sample locations
+
+**5.6% fewer tokens** for 158 searches with `54 -bLn4` in place of `54 -bln4`. The capital `L` turns lines such as `log:3,4,5,9` into `log:3-5,9`. It saved tokens on 61 calls and tied on 97. Reading the lines afterward with `114 -b` brought the saving to **0.85%** across the two steps. Most of the tokens were in the source lines themselves.
+
+| Commands and replies, o200k_base | Individual lines | Ranges |
+| --- | ---: | ---: |
+| 158 searches | 7,783 | 7,345 |
+| 124 follow-up reads | 95,057 | 94,619 |
+| Both steps | 102,840 | 101,964 |
+
+Use the same 79 files as above. Run `54 -bln4 input,output,token FILE` and `54 -bLn4 input,output,token FILE`. Repeat with `message,usage,tool_use`. Each term gets up to four matching lines before duplicates are removed. For every nonempty answer, pass the location to `114 -b`. Both forms returned the exact lines selected by an independent scan. Count each command from `shlex.join` and its stdout separately. Stderr was empty. With cl100k_base the combined totals were 102,724 and 101,848.
+
 ## Finding a C function
 
 For a current definition in a known directory, `29 -r0 NAME DIR` was cheapest. For an indexed read without a directory hint, `52 -xr NAME` found 533 of 553 complete functions on its first try with the optional parsers installed. The old version found 68. First replies cost 15.4% more with the new selector. Once we charged for looking up missing code, the total fell 40.2%.

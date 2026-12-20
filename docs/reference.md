@@ -180,11 +180,11 @@ A final `+N` gives the first unread selected line. Resume at that line and retai
 `54 timeout,retry,ERROR build.log.gz` counts lines containing each case-sensitive literal, including substrings. It shows the first line for each term even if one common term fills the beginning of the log. A line containing two terms counts for both and appears once. A line with two copies of one term counts once.
 
 - Use `-t` for the last examples and `-n N` for up to N examples per term. Across several files, the sample covers the whole input in order. `-n0` gives counts only. `-b` prints counts without names in argument order, including repeated terms.
-- `-W24` keeps 24 characters on either side of each term’s first occurrence on the selected line. Overlapping windows merge. An ellipsis marks a gap. Use `-l` instead to get the union of sampled locations for `114`.
+- `-W24` keeps 24 characters on either side of each term’s first occurrence on the selected line. Overlapping windows merge. An ellipsis marks a gap. Use `-l` for the sampled line numbers or `-L` for ranges. Both work with `114`. For example, `54 -Ln4 error,retry log` selects up to four lines per term, removes duplicates and merges consecutive lines into ranges like `log:3-8,12`.
 - `-i` uses Unicode case folding. Separate literals with commas. Quote the entire list if it contains spaces. For a literal containing a comma, use `10 -F`.
 - Named files, including gzip files, need no external search program. Use `-` alone for plain stdin. For directories, or with no paths, cops uses `rg --files` in path order with ignore rules. `-g` and `--hidden` control discovery. Discovered gzip files and files with a NUL in the first 64 KiB are skipped. Name a gzip file explicitly to search it.
 - Each path counts once, even if you name both a file and its directory. Paths through symlinks or `..` can count separately.
-- `554` returns counts and sampled matches or locations. `--save FILE` and `--save-gz FILE` store all matching rows, without clipping, or all matching line numbers with `-l`. Exit 0 means at least one term matched, 1 means none matched, and 2 indicates an error.
+- `554` returns counts and sampled matches or locations. `--save FILE` and `--save-gz FILE` store all matching rows, without clipping, or all matching line numbers with `-l`. With `-L`, both the sample and the saved file use inclusive `[first, last]` pairs in `locations[].ranges`. Exit 0 means at least one term matched, 1 means none matched, and 2 indicates an error.
 
 For a single term with a short answer, a [single ripgrep call](../benchmarks/command-previews.md#several-literals) can cost less.
 
