@@ -33,6 +33,8 @@ def cli_sources():
 
 
 class PortableArchiveTests(unittest.TestCase):
+    archive_bytes = None
+
     def invoke(self, script, *args, status=0):
         # Ignore site packages and PYTHONPATH. No Git, native reader or other
         # command on PATH should be needed to build or read Python sources.
@@ -49,7 +51,13 @@ class PortableArchiveTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
         self.archive = self.work / 'python only.zip'
-        self.invoke(ROOT / 'tools/portable.py', self.archive)
+        # Only the original ZIP bytes are shared. Tests edit their own copies.
+        if self.archive_bytes is None:
+            self.invoke(ROOT / 'tools/portable.py', self.archive)
+            type(self).archive_bytes = self.archive.read_bytes()
+            self.addClassCleanup(setattr, type(self), 'archive_bytes', None)
+        else:
+            self.archive.write_bytes(self.archive_bytes)
         with ZipFile(self.archive) as bundle:
             bundle.extractall(self.work)
 
