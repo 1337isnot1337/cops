@@ -461,6 +461,11 @@ class NavigationTests(unittest.TestCase):
             Path('other.ts').write_text('export function Straße() {}\n')
             names = self.invoke('528', '-m', 'STRASSE', *files)
             self.assertEqual([s['name'] for s in names['symbols']], ['Straße'])
+            Path('unrelated.js').write_text('// ©\nfunction other() {}\n')
+            with patch.dict(os.environ, COPS_SOURCE_CACHE='0'):
+                with patch.object(cops_trees, 'tree_symbols', wraps=cops_trees.tree_symbols) as parsed:
+                    self.assertEqual(self.invoke('528', '-m', 'STRASSE', *files), names)
+                    self.assertEqual(parsed.call_count, 3)
             Path('other.ts').write_bytes(b'// bad \xff\n')
             Path('bad.py').write_text('def broken(\n')
             result = self.invoke('528', '-m', 'absent,read', *files, 'bad.py', status=2)
