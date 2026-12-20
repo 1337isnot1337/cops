@@ -64,9 +64,9 @@ all: build/cops build/cops-read build/worker-index.json $(EDIT_HOOK)
 parsers:
 	python3 native/install_parsers.py
 
-build/commands.inc: native/generate.py $(wildcard cops*.py src/cops_*.py)
+build/commands.inc build/commands.c: native/generate.py $(wildcard cops*.py src/cops_*.py)
 	@mkdir -p build
-	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/generate.py > "$$tmp"; mv "$$tmp" "$@"
+	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/generate.py $(if $(filter build/commands.c,$@),--tables) > "$$tmp"; mv "$$tmp" "$@"
 
 build/worker-index.json: native/worker_index.py $(wildcard cops*.py src/cops_*.py)
 	@mkdir -p build
@@ -80,15 +80,22 @@ build/hash.so: native/hash.c native/lines.inc Makefile
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(CPPFLAGS) $(CFLAGS) $(HASH_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -fPIC -shared $< $(LDFLAGS) $(HASH_LIBS) -o "$$tmp"; mv "$$tmp" "$@"
 
-# Every Python edit regenerates the CLI table. If its contents are unchanged
-# and all native inputs and the executable still match, skip compilation.
-build/cops: native/cops.c $(wildcard native/*.inc) Makefile build/commands.inc | build/worker-index.json $(MAIL_PLUGIN) $(HASH_PLUGIN)
+# Python edits regenerate the command tables. A help change only needs a
+# relink if the table sizes and constants seen by the native code still match.
+define compile_cached
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp" "$$tmp.sha256"' EXIT; \
-	if test "$?" = build/commands.inc && test -x "$@" && test -f "$@.sha256" && \
+	if test -z "$(filter-out build/%,$?)" && test $(1) "$@" && test -f "$@.sha256" && \
 	   sha256sum $^ "$@" | cmp -s "$@.sha256" -; then touch "$@"; exit 0; fi; \
 	sha256sum $^ > "$$tmp.sha256"; \
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic -Ibuild $< $(LDFLAGS) $(NATIVE_LIBS) -o "$$tmp"; \
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_CFLAGS) -std=c17 -Wall -Wextra -Wpedantic $(2) -o "$$tmp"; \
 	mv "$$tmp" "$@"; sha256sum "$@" >> "$$tmp.sha256"; mv "$$tmp.sha256" "$@.sha256"
+endef
+
+build/cops.o: native/cops.c $(wildcard native/*.inc) native/commands.h Makefile build/commands.inc
+	$(call compile_cached,-f,-Ibuild -c $<)
+
+build/cops: build/cops.o build/commands.c native/commands.h Makefile | build/worker-index.json $(MAIL_PLUGIN) $(HASH_PLUGIN)
+	$(call compile_cached,-x,-Inative build/commands.c $< $(LDFLAGS) $(NATIVE_LIBS))
 
 build/cops-after-edit: native/edit_feedback.c Makefile
 	@mkdir -p build

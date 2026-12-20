@@ -14,14 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-struct entry {
-    int id;
-    unsigned short search, brief, full, help;
-    const char *name;
-};
-struct menu {
-    const char *name, *children, *help;
-};
+#include "commands.h"
 #include "commands.inc"
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))

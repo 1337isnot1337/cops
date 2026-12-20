@@ -43,12 +43,7 @@ def help_text(leaf, number):
     return r' "\0" '.join(map(literal, (body, *pages)))
 
 
-if __name__ == '__main__':
-    # Pre-render noninteractive 80-column help from exactly the same parser.
-    os.environ.update(COLUMNS='80', NO_COLOR='1', PYTHON_COLORS='0')
-    sys.argv[0] = 'cops'
-    root = parser()
-    menu = next(a for a in root._actions if isinstance(a, argparse._SubParsersAction))
+def constants():
     # Match the build interpreter's Unicode printability, including unassigned characters.
     print('static const unsigned printable_ranges[][2] = {')
     start = None
@@ -96,32 +91,55 @@ if __name__ == '__main__':
     print('#define PARSER_CORE', literal(PARSER_CORE))
     print('#define SOURCE_SUFFIXES', ', '.join(
         '{' + literal(ext) + ', ' + literal(lang) + '}' for ext, lang in LANGUAGES.items()))
-    print('static const char frame_guide[] =', literal(GUIDE), ';')
-    print('static const char positional_frame_guide[] =', literal(POSITIONAL_GUIDE), ';')
-    print('static const char root_help[] =', literal(root_help(menu.choices)), ';')
-    print('static const char full_help[] =', literal(root.format_help()), ';')
-    print('static const char groups[] =', literal(' '.join(menu.choices)), ';')
-    # Reuse common flag descriptions across commands and JSON aliases.
-    flags = {}
-    print('static const struct { unsigned short id, index; } flag_rows[] = {')
-    for number, name, text in flag_rows(menu):
-        index = flags.setdefault((name, text), len(flags))
-        print(f'    {{{number}, {index}}},')
-    print('};')
-    print('static const char *const flag_text[] = {')
-    for name, text in flags:
-        print('   ', literal(name), r'"\0"', literal(text), ',')
-    print('};')
-    print('static const struct menu menus[] = {')
+
+
+if __name__ == '__main__':
+    # Pre-render noninteractive 80-column help from exactly the same parser.
+    os.environ.update(COLUMNS='80', NO_COLOR='1', PYTHON_COLORS='0')
+    sys.argv[0] = 'cops'
+    root = parser()
+    menu = next(a for a in root._actions if isinstance(a, argparse._SubParsersAction))
+    entries = list(command_metadata(menu))
+    rows = list(flag_rows(menu))
+    tools = [(name, i) for i, (number, *_) in enumerate(entries) for name in TOOL_NAMES.get(number, ())]
+    menus = []
     for group, child in menu.choices.items():
         sub = next((a for a in child._actions if isinstance(a, argparse._SubParsersAction)), None)
         if sub is not None:
-            print('    {', literal(group), ',', literal(' '.join(sub.choices)), ',', literal(child.format_help()), '},')
+            menus.append((group, child, sub))
+
+    if '--tables' not in sys.argv:
+        constants()
+        # Native lookup uses these sizes for bounds and fixed-size scratch arrays.
+        print(f'extern const struct entry entries[{len(entries)}];')
+        print(f'extern const struct menu menus[{len(menus)}];')
+        print(f'extern const struct flag_row flag_rows[{len(rows)}];')
+        print(f'extern const struct tool_name tool_names[{len(tools)}];')
+        sys.exit(0)
+
+    print('#include "commands.h"')
+    print('const char frame_guide[] =', literal(GUIDE), ';')
+    print('const char positional_frame_guide[] =', literal(POSITIONAL_GUIDE), ';')
+    print('const char root_help[] =', literal(root_help(menu.choices)), ';')
+    print('const char full_help[] =', literal(root.format_help()), ';')
+    print('const char groups[] =', literal(' '.join(menu.choices)), ';')
+    # Reuse common flag descriptions across commands and JSON aliases.
+    flags = {}
+    print('const struct flag_row flag_rows[] = {')
+    for number, name, text in rows:
+        index = flags.setdefault((name, text), len(flags))
+        print(f'    {{{number}, {index}}},')
     print('};')
-    print('static const struct entry entries[] = {')
-    tools = []
-    for index, (number, command, description, leaf) in enumerate(command_metadata(menu)):
-        tools.extend((name, index) for name in TOOL_NAMES.get(number, ()))
+    print('const char *const flag_text[] = {')
+    for name, text in flags:
+        print('   ', literal(name), r'"\0"', literal(text), ',')
+    print('};')
+    print('const struct menu menus[] = {')
+    for group, child, sub in menus:
+        print('    {', literal(group), ',', literal(' '.join(sub.choices)), ',', literal(child.format_help()), '},')
+    print('};')
+    print('const struct entry entries[] = {')
+    for number, command, description, leaf in entries:
         # The ID is supplied at dispatch so the two output modes share these bytes.
         texts = [' '.join(command), description,
                  signature(number, command, leaf, False).split(' ', 1)[1],
@@ -134,7 +152,7 @@ if __name__ == '__main__':
         packed = r' "\0" '.join([*map(literal, texts), help_text(leaf, number)])
         print('    {', ', '.join(map(str, (number, *offsets[1:]))), ',', packed, '},')
     print('};')
-    print('static const struct { const char *word; size_t index; } tool_names[] = {')
+    print('const struct tool_name tool_names[] = {')
     for name, index in tools:
         print('    {', literal(name), ',', index, '},')
     print('};')
