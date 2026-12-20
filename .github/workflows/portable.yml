@@ -39,6 +39,11 @@ jobs:
       - run: python -m unittest discover -s tests -p test_task_context.py
       - run: python -m unittest discover -s tests -p test_late_lines.py
       - run: python -m unittest discover -s tests -p test_paired_attempts.py
+      - name: Check macOS disk tool selection and exited process status
+        if: runner.os == 'macOS' && matrix.python == '3.14'
+        run: |
+          python -m unittest discover -s tests -p test_extensions.py -k test_macos_disk_tool_selection
+          python -m unittest discover -s tests -p test_cops.py -k test_process_current_and_missing
       - name: Check the standalone C formatter on macOS
         if: runner.os == 'macOS' && matrix.python == '3.14'
         run: |
