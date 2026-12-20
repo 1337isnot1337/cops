@@ -1,5 +1,7 @@
 """Recorded usage, including retries, without a network or a tokenizer."""
+from contextlib import chdir, redirect_stderr, redirect_stdout
 import gzip
+import io
 import json
 import os
 from pathlib import Path
@@ -7,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import cops
 
 
 CLI = Path(__file__).resolve().parents[1] / 'cops.py'
@@ -69,29 +74,45 @@ class TokenTotalsTests(unittest.TestCase):
     def setUp(self):
         self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-    def invoke(self, *args, data=b'', error=False, status=0):
-        proc = subprocess.run([sys.executable, '-IS', CLI, *args], input=data, cwd=self.path, timeout=10,
-                              capture_output=True, env=dict(os.environ, PATH=''))
-        self.assertNotIn(b'TRANSCRIPT_CANARY_72a4', proc.stdout + proc.stderr)
-        self.assertNotIn(b'Traceback', proc.stderr)
-        self.assertEqual(proc.returncode, 2 if error else status, proc.stderr)
-        if error:
-            self.assertEqual(proc.stdout, b'')
-            self.assertTrue(proc.stderr)
+    def invoke(self, *args, data=b'', error=False, status=0, isolated=False):
+        if isolated:
+            proc = subprocess.run([sys.executable, '-IS', CLI, *args], input=data, cwd=self.path, timeout=10,
+                                  capture_output=True, env=dict(os.environ, PATH=''))
+            code, out, err = proc.returncode, proc.stdout.decode(), proc.stderr.decode()
         else:
-            self.assertFalse(proc.stderr)
-        return proc.stdout.decode().splitlines()
+            # Duplicate detection uses fstat, so stdin needs a real file descriptor.
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with (chdir(self.path), patch.dict(os.environ, PATH=''),
+                  tempfile.TemporaryFile(mode='w+', encoding='utf-8') as stream,
+                  patch.object(sys, 'stdin', stream), patch.object(sys, 'argv', [str(CLI), *map(str, args)]),
+                  redirect_stdout(stdout), redirect_stderr(stderr)):
+                stream.buffer.write(data)
+                stream.seek(0)
+                try:
+                    code = cops.main()
+                except SystemExit as exc:
+                    code = exc.code
+            out, err = stdout.getvalue(), stderr.getvalue()
+        self.assertNotIn('TRANSCRIPT_CANARY_72a4', out + err)
+        self.assertNotIn('Traceback', err)
+        self.assertEqual(code, 2 if error else status, err)
+        if error:
+            self.assertEqual(out, '')
+            self.assertTrue(err)
+        else:
+            self.assertFalse(err)
+        return out.splitlines()
 
     def test_gemini_counts_each_model_once_and_prices_thoughts_as_output(self):
         report = gemini_result('TRANSCRIPT_CANARY_72a4')
         report['stats']['models']['second'] = dict(tokens=dict(
             input=40, prompt=50, cached=10, candidates=7, thoughts=0, tool=0, total=57))
         (self.path / 'full.gz').write_bytes(gzip.compress(json.dumps(report, indent=2).encode()))
-        self.assertEqual(self.invoke('56', '-d', 'full.gz'),
+        self.assertEqual(self.invoke('56', '-d', 'full.gz', isolated=True),
                          ['163 in 82 cached 21 out 184 total 102 without cache',
                           '81 plain 82 read 0 write 21 out 2 tool calls 3 tool input 8 thoughts'])
         out = json.loads(self.invoke('556', '-dp', '-w.05,5', 'full.gz', '::', '-',
-                                     data=events(gemini_result('other')))[0])
+                                     data=events(gemini_result('other')), isolated=True)[0])
         before = out['before']
         self.assertEqual(before['format'], 'gemini-cli')
         self.assertEqual(before['tool_input_tokens'], 3)
