@@ -4,8 +4,9 @@ The agent command receives the task and selected context on stdin. The caller's
 check and COPS review run after the agent exits. No shell is inserted.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import hashlib
+import io
 import os
 from pathlib import Path
 import re
@@ -16,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from cops import CopsError, parse_status, positive_int, run
+from cops import CopsError, main as cops_main, parse_status, positive_int, run
 from cops_brief import clean_worktree, compact_prompt, prompt_summary, task_context
 from cops_verify import first_diagnostic, hidden_diagnostic, strip_color
 
@@ -108,6 +109,20 @@ def evidence(command, archive=None, *, quiet=False, first_error=False):
     text = tail.decode('utf-8', 'replace')
     extra = hidden_diagnostic(found, text.splitlines()) if status and found and size > len(tail) else None
     return status, text, size, extra
+
+
+def review_evidence(archive):
+    """Capture the bounded text from the built-in review without launching another CLI."""
+    output = io.StringIO()
+    with redirect_stdout(output), redirect_stderr(output):
+        status = cops_main(['51', '-uS'])
+    data = output.getvalue().encode('utf-8', 'backslashreplace')
+    if archive is None:
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+    else:
+        archive.write(data)
+    return status, data[-4096:].decode('utf-8', 'replace'), len(data)
 
 
 def submission(root, head, *, allow_empty=False):
@@ -321,8 +336,7 @@ def execute(args, check, clean, *, agent=None, task='', prompt='', patch=None):
             expected = submission(root, head)
             status, tests, size, diagnostic = evidence(check, archive,
                                                        first_error=args.first_error and attempt < args.attempts)
-            review_cmd = [sys.executable, str(ROOT / 'cops.py'), '51', '-uS']
-            review_status, review, review_size, _ = evidence(review_cmd, archive)
+            review_status, review, review_size = review_evidence(archive)
             counts = f'  check bytes {size}  review bytes {review_size}' if archive is not None else ''
             print(f'Attempt {attempt}  check exit {status}  review exit {review_status}{counts}', flush=True)
             if submission(root, head) != expected:
