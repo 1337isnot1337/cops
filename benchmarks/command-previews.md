@@ -83,6 +83,14 @@ We replayed the four issues in this repository (10, 13, 16 and 211), including u
 
 With an 80-character limit per body, `-q` saved about 30% in both encodings. At the default 1,000 characters, the same header changes saved about 7%.
 
+## Finding related names
+
+`28 -lm read,write FILE` finds names containing either term, ignoring case. We compared this with two separate lookups, `28 -lm read FILE` and `28 -lm write FILE`. The combined view lists each declaration once in source order.
+
+We tried six pairs across the 158 tracked Python files under `src` and `tests` at `a8b3c6ec`. We kept every file where both terms matched. The pairs were `read,write` (12 files), `get,set` (11), `load,save` (5), `parse,render` (3), `open,close` (1) and `start,stop` (1). Some files qualified for several pairs.
+
+The 33 combined calls returned 156 declarations. Six matched both terms. Counting commands and replies, the total fell from 2,937 to 2,619 tokens in o200k_base and from 2,907 to 2,595 in cl100k_base.
+
 ## Listing test names
 
 **33% fewer tokens** when choosing tests by name. `28 -t` prints each method under its class and leaves out line ranges. To jump directly to the source by line, use `28 -l`.

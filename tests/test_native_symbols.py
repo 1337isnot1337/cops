@@ -73,6 +73,8 @@ class NativeSymbols(unittest.TestCase):
         self.assertEqual(self.compare('28', '-tn4', 'first.py')[1],
                          b'Client\n  fetch\n    inner\n  caller\n+ -s 4\n')
         self.assertEqual(self.compare('28', '--tree', '-m', 'inner', 'first.py')[1], b'Client.fetch.inner\n')
+        self.assertEqual(self.compare('28', '-tn3', '-m', 'CALL,fetch,inner', 'first.py')[1],
+                         b'Client.fetch\n  inner\nClient.caller\n+ -s 3\n')
 
     @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C and C++')
     def test_header_cache_does_not_reuse_c_ranges_for_identical_bytes(self):
@@ -341,6 +343,7 @@ class Another:
                 ('28', '--locations', '--match=fetch', '--skip', '1', '--limit=2', 'first.py', 'other.py'),
                 ('528', '-lmFETCH', '-n1', 'first.py', 'other.py'),
                 ('outline', '--json', '-cmfetch', 'first.py'),
+                ('outline', '--json', '-cmfetch,call,inner', 'first.py'),
                 ('29', '-lr0', 'fetch', 'first.py'),
                 ('529', '-sr2', 'fetch', 'first.py', 'second.py'),
                 ('focus', '--all-refs', '--count', 'fetch', 'first.py', 'other.py'),

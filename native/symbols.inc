@@ -21,12 +21,12 @@ struct symbol_query {
     bool focus, outline, tree, locations, signatures, count, no_overloads, bindings, hidden, scan, partial, git;
     unsigned found;
     char suffix[16][2]; /* empty, "*" for a prefix, or "=" for a module assignment */
-    char selectors[1024];
+    char selectors[1024], filters[1024];
     const char *names[16], *terms[16], *globs[16], **blobs;
     char *paths[512];
     size_t names_count, paths_count, globs_count;
-    const char *match, *expand[16];
-    size_t expand_count;
+    const char *matches[16], *expand[16];
+    size_t match_count, expand_count;
     const char *candidates;
     long skip, limit, refs, per_name;
 };
@@ -110,8 +110,16 @@ static bool symbol_args(struct symbol_query *q, int argc, char **argv, bool *jso
                         if (!context_size(arg, &q->refs)) return false;
                     } else if (q->outline && *p == 's') {
                         if (!context_size(arg, &q->skip)) return false;
-                    } else if (q->outline && *p == 'm' && ascii(arg)) q->match = arg;
-                    else if (q->outline && *p == 'x') {
+                    } else if (q->outline && *p == 'm' && ascii(arg)) {
+                        if (strlen(arg) >= sizeof(q->filters)) return false;
+                        char *rest = strcpy(q->filters, arg);
+                        q->match_count = 0;
+                        while (rest) {
+                            char *part = strsep(&rest, ",");
+                            if (!*part || q->match_count == COUNT(q->matches)) return false;
+                            q->matches[q->match_count++] = part;
+                        }
+                    } else if (q->outline && *p == 'x') {
                         if (strlen(arg) >= sizeof(q->selectors)) return false;
                         char *rest = strcpy(q->selectors, arg);
                         q->expand_count = 0;
@@ -491,7 +499,11 @@ static bool declaration_json(struct output *out, const struct symbol_query *q, c
 
 /* Keep every matching selector. Apply per-name limits after sorting by source line. */
 static unsigned declaration_match(struct symbol_query *q, const char *name, bool binding) {
-    if (q->outline) return !q->match || strcasestr(name, q->match) != NULL;
+    if (q->outline) {
+        for (size_t i = 0; i < q->match_count; ++i)
+            if (strcasestr(name, q->matches[i])) return 1;
+        return !q->match_count;
+    }
     const char *dot = strrchr(name, '.');
     const char *leaf = dot ? dot + 1 : name;
     size_t len = strlen(name);
@@ -824,10 +836,12 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
      * always need the entire index. Native match strings are ASCII. */
     const char *selector = NULL;
     char query[sizeof(q->selectors) + 1];
-    if (q->outline && q->match && *q->match && strlen(q->match) < sizeof(q->selectors)) {
+    /* A cached subset for one term cannot answer a union of terms. */
+    const char *match = q->match_count == 1 ? q->matches[0] : NULL;
+    if (match && strlen(match) < sizeof(q->selectors)) {
         query[0] = '?';
         size_t j = 0;
-        for (; q->match[j]; ++j) query[j + 1] = (char)tolower((unsigned char)q->match[j]);
+        for (; match[j]; ++j) query[j + 1] = (char)tolower((unsigned char)match[j]);
         query[j + 1] = 0;
         selector = query;
     } else if (!q->refs && q->names_count == 1 && !q->suffix[0][0]) {
@@ -838,7 +852,7 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
             selector = query;
         }
     }
-    bool sparse = q->outline && q->match && *q->match && !strchr(q->match, '.');
+    bool sparse = match && !strchr(match, '.');
     /* Large directory scans reuse buckets. Parsing mutates the scratch copy only. */
     struct span_block *blocks = q->paths_count > 256 ? calloc(256, sizeof(*blocks)) : NULL;
     for (size_t i = 0; ok && i < q->paths_count; ++i) {
@@ -851,7 +865,7 @@ static bool indexed_files(const char *root, struct symbol_query *q, struct symbo
          * restriction and always keep Python syntax diagnostics. */
         if (sparse && data && lang && strcmp(lang, "python")) {
             struct parser_tag *tag = parser_tag_for(lang);
-            if (tag && tag->lang && ascii(data) && !strcasestr(data, q->match)) {
+            if (tag && tag->lang && ascii(data) && !strcasestr(data, match)) {
                 free(data);
                 continue;
             }
