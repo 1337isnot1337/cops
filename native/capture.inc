@@ -130,6 +130,66 @@ static int64_t clock_ms(void) {
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* Keep stdio's buffering for incremental Git reads. Bound each refill and
+ * the wait after EOF by the same deadline, even if a writer stays open. */
+struct capture_reader {
+    int fd;
+    int64_t deadline;
+    bool expired;
+};
+
+static int capture_ready(int fd, int64_t deadline) {
+    struct pollfd p = {fd, POLLIN, 0};
+    for (;;) {
+        int64_t left = deadline - clock_ms();
+        if (left <= 0) return 0;
+        int ready = poll(&p, 1, (int)left);
+        if (ready >= 0 || errno != EINTR) return ready;
+    }
+}
+
+static ssize_t capture_read(void *cookie, char *buf, size_t size) {
+    struct capture_reader *r = cookie;
+    for (;;) {
+        int ready = capture_ready(r->fd, r->deadline);
+        if (ready < 0) return -1;
+        if (!ready) {
+            r->expired = true;
+            errno = ETIMEDOUT;
+            return -1;
+        }
+        ssize_t n = read(r->fd, buf, size);
+        if (n >= 0 || errno != EINTR) return n;
+    }
+}
+
+static bool capture_reap(struct capture_reader *r, pid_t child, int *status) {
+    close(r->fd);
+    int pidfd = -1;
+#ifdef SYS_pidfd_open
+    pidfd = (int)syscall(SYS_pidfd_open, child, 0);
+#endif
+    while (!r->expired) {
+        pid_t ended = waitpid(child, status, WNOHANG);
+        if (ended == child || (ended < 0 && errno != EINTR)) {
+            if (pidfd >= 0) close(pidfd);
+            return ended == child;
+        }
+        if (pidfd < 0) {
+            r->expired = clock_ms() >= r->deadline;
+            if (!r->expired) poll(NULL, 0, 1);
+        } else {
+            int ready = capture_ready(pidfd, r->deadline);
+            if (ready < 0) break;
+            r->expired = !ready;
+        }
+    }
+    if (pidfd >= 0) close(pidfd);
+    kill(child, SIGKILL);
+    while (waitpid(child, status, 0) < 0 && errno == EINTR) {}
+    return false;
+}
+
 /* Anonymous files allow binary, seekable results without holding a large listing in the heap. */
 static int capture_file(void) {
     FILE *file = tmpfile();
