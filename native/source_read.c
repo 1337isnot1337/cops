@@ -93,6 +93,57 @@ static bool handle(const char *p, uint64_t *id, uint64_t *first, uint64_t *last)
            !*p && *first <= *last;
 }
 
+/* Retain just a possible handle across reads, never a whole source line. */
+struct literal_scan {
+    char token[80];
+    size_t used;
+    bool midline, found;
+};
+
+static const char literal_warning[] = "cops-read: literal handles; raw stdout\n";
+
+static bool literal_line(struct literal_scan *s) {
+    size_t len = s->used;
+    if (!len) return false;
+    if (s->token[len - 1] == '\r') --len;
+    if (len == sizeof(s->token) || memchr(s->token, 0, len)) return false;
+    s->token[len] = 0;
+    uint64_t id, first, last;
+    return handle(s->token, &id, &first, &last);
+}
+
+static void literal_handles(struct literal_scan *s, const char *data, size_t n) {
+    const char *p = data, *end = data + n;
+    while (p < end && !s->found) {
+        if (!s->used) {
+            p = memchr(p, '@', (size_t)(end - p));
+            if (!p) break;
+            if (p == data ? s->midline : p[-1] != '\n') { ++p; continue; }
+        }
+        const char *nl = memchr(p, '\n', (size_t)(end - p));
+        const char *stop = nl ? nl : end;
+        /* number() accepts arbitrarily many leading zeros but rejects zero. */
+        while (p < stop && s->used < sizeof(s->token)) {
+            if (*p != '0' || !s->used || !strchr("@:-", s->token[s->used - 1]))
+                s->token[s->used++] = *p;
+            ++p;
+        }
+        if (p == stop) {
+            if (!nl) break;
+            s->found = literal_line(s);
+        }
+        s->used = 0;
+        if (!nl) break;
+        p = nl + 1;
+    }
+    if (n) s->midline = end[-1] != '\n';
+}
+
+static bool raw_output(struct literal_scan *scan, const char *data, size_t n) {
+    if (scan) literal_handles(scan, data, n);
+    return output(data, n);
+}
+
 /* Also handles pipes and files too large for the history, with bounded memory. */
 struct operand {
     const char *file;
@@ -101,6 +152,8 @@ struct operand {
 };
 
 static int raw_ranges(FILE *file, const struct operand *ranges, int count) {
+    struct literal_scan pending = {0};
+    struct literal_scan *scan = !track_batch && getenv("COPS_READ_SESSION") ? &pending : NULL;
     uint64_t span = line_start;
     char buf[32768];
     uint64_t line = 1;
@@ -113,7 +166,7 @@ static int raw_ranges(FILE *file, const struct operand *ranges, int count) {
         if (!received) break;
         size_t n = (size_t)received;
         if (count == 1 && ranges[0].first == 1 && ranges[0].last == UINT64_MAX) {
-            if (!output(buf, n)) return 1;
+            if (!raw_output(scan, buf, n)) return 1;
             continue;
         }
         size_t stop = 0;
@@ -124,10 +177,11 @@ static int raw_ranges(FILE *file, const struct operand *ranges, int count) {
             uint64_t breaks;
             stop += line_span(buf + start, n - start, through - line + 1, &breaks);
             line += breaks;
-            if (selected && !output(buf + start, stop - start)) return 1;
+            if (selected && !raw_output(scan, buf + start, stop - start)) return 1;
             if (line > ranges[i].last) ++i;
         }
     }
+    if (scan && (scan->found || literal_line(scan))) fputs(literal_warning, stderr);
     raw_span(span, written);
     return fflush(stdout) ? 1 : 0;
 }
@@ -268,27 +322,6 @@ static int recover(struct history *s, uint64_t id, uint64_t first, uint64_t last
     }
     if (status) fputs("cops-read: reference unavailable\n", stderr);
     return status;
-}
-
-/* If a source line looks like a handle, leave the entire projection literal. */
-static bool literal_handles(const char *data, size_t n) {
-    const char *p = data, *end = data + n;
-    while ((p = memchr(p, '@', (size_t)(end - p)))) {
-        if (p == data || p[-1] == '\n') {
-            const char *nl = memchr(p, '\n', (size_t)(end - p));
-            size_t len = (size_t)((nl ? nl : end) - p);
-            if (len && p[len - 1] == '\r') --len;
-            char token[80];
-            if (len < sizeof(token)) {
-                uint64_t id, first, last;
-                memcpy(token, p, len);
-                token[len] = 0;
-                if (handle(token, &id, &first, &last)) return true;
-            }
-        }
-        ++p;
-    }
-    return false;
 }
 
 /* A conservative byte/word floor avoids replacing cheap whitespace or small snippets. */
@@ -522,10 +555,12 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
     unsigned char *unique = NULL;
     struct history *s = &src->history;
     int status = 0;
-    bool literal = literal_handles(data + begin, end - begin);
+    struct literal_scan scan = {0};
+    literal_handles(&scan, data + begin, end - begin);
+    bool literal = scan.found || literal_line(&scan);
     if (literal) {
         if (track_batch) raw_span(written, written + end - begin);
-        else fputs("cops-read: literal handles; raw stdout\n", stderr);
+        else fputs(literal_warning, stderr);
     }
     if (count > LINE_LIMIT || !path || !writable(src)) {
         status = !output(data + begin, end - begin) || fflush(stdout);
@@ -627,7 +662,7 @@ static int source(FILE *file, const struct operand *item) {
         pos += line_span(src.data + pos, src.size - pos, item[i].last - item[i].first + 1, &breaks);
         size_t count = (size_t)breaks + (src.data[pos - 1] != '\n');
         /* A missing final LF can join two operands into a literal handle. */
-        if (!text || line_start != written) {
+        if (track_batch && (!text || line_start != written)) {
             uint64_t start = line_start;
             status = !output(src.data + begin, pos - begin) || fflush(stdout);
             raw_span(start, written);

@@ -119,6 +119,51 @@ class SourceReads(unittest.TestCase):
         self.assertEqual(self.expand(projected), self.file.read_bytes())
         self.assertEqual(self.read("@1"), old)
 
+    def test_literal_handles_in_nontext_ranges(self):
+        before = self.read(self.file)
+        for data in (b"@1\ncaf\xe9\n", b"@1:3-7\r\n\0"):
+            self.file.write_bytes(data)
+            result = self.invoke(self.file, 1, 1)
+            self.assertEqual(result.stdout, data.splitlines(keepends=True)[0])
+            self.assertEqual(result.stderr, b"cops-read: literal handles; raw stdout\n")
+            self.assertEqual(self.invoke(self.file, 1, 1, session=False).stderr, b"")
+        self.file.write_bytes(b"@1\0junk\n@1\n")
+        result = self.invoke(self.file, 1, 1)
+        self.assertEqual((result.stdout, result.stderr), (b"@1\0junk\n", b""))
+        self.assertEqual(self.read("@1"), before)
+
+    def test_literal_handles_accept_the_same_padding_as_lookups(self):
+        original = self.read(self.file)
+        padded = "@" + "0" * 78 + "1:" + "0" * 80 + "1-" + "0" * 80 + "2"
+        self.assertEqual(self.read(padded), b"".join(original.splitlines(keepends=True)[:2]))
+        data = (padded + "\n").encode()
+        self.file.write_bytes(data)
+        result = self.invoke(self.file)
+        self.assertEqual((result.stdout, result.stderr), (data, b"cops-read: literal handles; raw stdout\n"))
+
+    def test_streamed_literal_handles(self):
+        warning = b"cops-read: literal handles; raw stdout\n"
+        padded = b"@" + b"0" * 33000
+        for data, bounds, want, expected in [
+                (padded, [], padded, b""),
+                (padded + b"1", [], padded + b"1", warning),
+                (b"\0\n@1", [], b"\0\n@1", warning),
+                (b"@1\n@1:3-7\r\n", [], b"@1\n@1:3-7\r\n", warning),
+                (b"@1\nnormal\n", ["1", "1"], b"@1\n", warning),
+                (b"@1\n@1\0junk\nprefix@1\n@1:7-3\n", ["2"], b"@1\0junk\nprefix@1\n@1:7-3\n", b"")]:
+            result = subprocess.run([READER, "/dev/stdin", *bounds], input=data, capture_output=True,
+                                    env=dict(os.environ, COPS_READ_SESSION=str(self.session)),
+                                    check=True, timeout=5)
+            self.assertEqual((result.stdout, result.stderr), (want, expected))
+        # Split just after '@1' across the reader's 32 KiB buffers.
+        for suffix, expected in [(b":3-7\r\n", warning), (b"more\n", b"")]:
+            with self.file.open("wb") as f:
+                f.write(b"x" * 32765 + b"\n@1" + suffix)
+                f.truncate(1024 * 1024 + 1)
+            result = self.invoke(self.file, 2, 2)
+            self.assertEqual((result.stdout, result.stderr), (b"@1" + suffix, expected))
+        self.assertFalse(list(self.session.iterdir()))
+
     def test_literal_handles_stay_raw_and_preserve_latest_change(self):
         before = self.file.read_bytes()
         self.read(self.file)
