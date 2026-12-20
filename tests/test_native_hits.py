@@ -65,6 +65,9 @@ class NativeHitsTests(unittest.TestCase):
         self.compare('54', '-W2', 'qbl,ue,red', 'cross')
         self.compare('54', '-W2', 'red,blue', 'a', 'cross', '-t')
         self.compare('54', '-W9000', '-n0', 'red,blue', 'a', 'cross')
+        self.compare('54', '-ibn0', 'RED,green,blue,red', 'cross')
+        (self.root / 'cross').write_bytes(b'green\n' + data)
+        self.compare('54', '-tln2', 'red,green,blue', 'a', 'cross')
 
     def test_large_window_samples_recover_without_rescanning_in_python(self):
         terms = [f'k{i:02d}v' for i in range(16)]
@@ -104,6 +107,6 @@ class NativeHitsTests(unittest.TestCase):
         (self.root / 'long').write_bytes(b'x' * 80000 + b'red\n')
         (self.root / 'fold').write_text('Straße\n', encoding='utf-8')
         for args in [('red', 'c.gz'), ('red', '-'), ('-i', 'STRASSE', 'fold'), ('red', 'a', '--json'),
-                     ('red', 'a', 'raw'), ('-n0', 'red', 'long'), ('red', 'a', 'missing'),
+                     ('red', 'a', 'raw'), ('red', 'a', 'long'), ('red', 'a', 'missing'),
                      ('red,,blue', 'a'), ('red', 'a', '-t', 'b'), ('-C0', 'red', 'a')]:
             self.compare('54', *args, fallback=True)
