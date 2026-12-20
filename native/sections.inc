@@ -34,7 +34,7 @@ struct md_document {
     char *data;
     size_t size, count;
     int depth;
-    bool heading;
+    bool heading, git;
     struct md_section sections[512];
 };
 
@@ -141,7 +141,8 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
     out->json = json;
     if (json) {
         append(out, "{\"file\":");
-        json_path(out, argv[0]);
+        if (doc->git) write_json_string(out, argv[0]);
+        else json_path(out, argv[0]);
         append(out, ",\"sections\":[");
     }
     bool bodies = argc > 1 && view == SECTION_BODY;
@@ -191,11 +192,20 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
 
 static int markdown_sections(int id, int argc, char **argv, bool json, struct output *out) {
     (void)id;
-    if (!argc) return DEFER;
     enum section_view view = SECTION_BODY;
-    if (!strcmp(argv[0], "-l") || !strcmp(argv[0], "--locations")) view = SECTION_LOCATIONS;
-    if (!strcmp(argv[0], "-t") || !strcmp(argv[0], "--tree")) view = SECTION_TREE;
-    if (view != SECTION_BODY) {
+    bool git = false;
+    while (argc && argv[0][0] == '-') {
+        const char *flags = argv[0] + 1;
+        if (!strcmp(flags, "-git")) flags = "G";
+        else if (!strcmp(flags, "-locations")) flags = "l";
+        else if (!strcmp(flags, "-tree")) flags = "t";
+        if (!*flags) return DEFER;
+        for (; *flags; ++flags) {
+            if (*flags == 'G') git = true;
+            else if (*flags == 'l' && view != SECTION_TREE) view = SECTION_LOCATIONS;
+            else if (*flags == 't' && view != SECTION_LOCATIONS) view = SECTION_TREE;
+            else return DEFER;
+        }
         ++argv;
         --argc;
     }
@@ -203,9 +213,31 @@ static int markdown_sections(int id, int argc, char **argv, bool json, struct ou
     for (int i = 1; i < argc; ++i)
         if (argv[i][0] == '-' || !valid_utf8(argv[i])) return DEFER;
     if (!md_load()) return DEFER;
-    char *data = small_text(argv[0], 4 * 1024 * 1024);
-    if (!data) return DEFER;
-    struct md_document doc = {.data = data};
+    git = git && strchr(argv[0], ':');
+    char *data;
+#ifdef COPS_JANSSON
+    struct window_file file = {.path = argv[0]};
+    if (git) {
+        int rc = window_blobs(&file, 1, true);
+        if (rc || memchr(file.blob, 0, file.length)) {
+            free(file.blob);
+            return rc ? rc : DEFER;
+        }
+        /* Keep the original bytes for the full parser, before CRLF and BOM handling. */
+        data = strdup(file.blob);
+        if (!data) {
+            free(file.blob);
+            return DEFER;
+        }
+    } else
+#else
+    if (git) return DEFER;
+#endif
+    {
+        data = small_text(argv[0], 4 * 1024 * 1024);
+        if (!data) return DEFER;
+    }
+    struct md_document doc = {.data = data, .git = git};
     char *s = data + (!strncmp(data, "\xef\xbb\xbf", 3) ? 3 : 0);
     while (*s) {
         if (*s == '\r') {
@@ -219,6 +251,10 @@ static int markdown_sections(int id, int argc, char **argv, bool json, struct ou
         free(doc.sections[i].title);
         free(doc.sections[i].folded);
     }
+#ifdef COPS_JANSSON
+    if (git && (rc == DEFER || out->overflow)) pass_window_blobs(&file, 1);
+    free(file.blob);
+#endif
     free(data);
     return rc;
 }

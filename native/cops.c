@@ -970,7 +970,6 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
 #endif
 #include "git.inc"
 #include "text.inc"
-#include "sections.inc"
 #include "search_reads.inc"
 #include "hits.inc"
 #include "symbols.inc"
@@ -980,6 +979,7 @@ static int64_t repo_deadline_ms;
 #include "review.inc"
 #include "lookup.inc"
 #include "windows.inc"
+#include "sections.inc"
 #include "passages.inc"
 #include "issues.inc"
 #include "process_reads.inc"
@@ -1221,13 +1221,11 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
 }
 
 static int backend(char **argv, const char *job_resume, bool source) {
-    if (source) {
-        unsetenv("_COPS_NATIVE_SOURCE_FD");
-        if (source_candidates_fd >= 0) {
-            char number[32];
-            snprintf(number, sizeof(number), "%d", source_candidates_fd);
-            if (!fcntl(source_candidates_fd, F_SETFD, 0)) setenv("_COPS_NATIVE_SOURCE_FD", number, 1);
-        }
+    unsetenv("_COPS_NATIVE_SOURCE_FD");
+    if (source_candidates_fd >= 0) {
+        char number[32];
+        snprintf(number, sizeof(number), "%d", source_candidates_fd);
+        if (!fcntl(source_candidates_fd, F_SETFD, 0)) setenv("_COPS_NATIVE_SOURCE_FD", number, 1);
     }
     char deadline[32];
     snprintf(deadline, sizeof(deadline), "%" PRId64, repo_deadline_ms);
