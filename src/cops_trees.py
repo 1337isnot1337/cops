@@ -81,7 +81,8 @@ def tree_parser(lang):
         return core.Parser(core.Language(getattr(module, getter)()))
     except (ImportError, AttributeError, ValueError) as error:
         from pathlib import Path
-        raise ValueError(f'{lang} parser unavailable; run make parsers in {Path(__file__).resolve().parents[1]}') from error
+        root = Path(__file__).resolve().parents[1]
+        raise ValueError(f'{lang} parser unavailable. Run python3 native/install_parsers.py in {root}') from error
 
 
 FUNCTIONS = set('''function_declaration function_definition function_item method_definition

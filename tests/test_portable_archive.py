@@ -63,6 +63,7 @@ class PortableArchiveTests(unittest.TestCase):
         sources = cli_sources()
         with ZipFile(self.archive) as bundle:
             self.assertEqual(bundle.namelist(), sorted([*sources, 'LICENSE.md', 'NOTICE',
+                                                        'native/install_parsers.py', 'requirements-parsers.txt',
                                                         'tools/checked_task.py', 'tools/checked_patch.py',
                                                         'tools/codex_reply.py', 'tools/read_batch.py', index]))
             for info in bundle.infolist():
@@ -110,6 +111,10 @@ class PortableArchiveTests(unittest.TestCase):
 
     def test_offline_source_reads(self):
         self.assertIn('--check', self.invoke('tools/checked_task.py', '--help'))
+        (self.work / 'api.h').write_text('int read(void);')
+        error = self.invoke('cops.py', '28', '-p', 'api.h', status=2)
+        self.assertIn('native/install_parsers.py', error)
+        self.assertFalse((self.work / 'build/grammars').exists())
         source = self.work / 'sample file.py'
         body = 'def square(x):\n    return x * x'
         source.write_text(body + '\n\nvalue = square(3)\n', encoding='utf-8')

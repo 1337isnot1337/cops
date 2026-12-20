@@ -11,7 +11,8 @@ def sections(text, last):
     try:
         from markdown_it import MarkdownIt
     except ImportError as error:
-        raise CopsError(f'Markdown parser unavailable; run make parsers in {Path(__file__).resolve().parents[1]}') from error
+        root = Path(__file__).resolve().parents[1]
+        raise CopsError(f'Markdown parser unavailable. Run python3 native/install_parsers.py in {root}') from error
     finally:
         sys.path.remove(local)
     # The CommonMark block parser handles fenced examples, setext underlines,
