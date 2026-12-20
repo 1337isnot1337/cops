@@ -154,6 +154,9 @@ class VerifyTests(unittest.TestCase):
             for data in (counts, '==== ' + counts + ' in 0.02s ===='):
                 self.assertEqual(check(*run, data, '0'), [f'ok ({counts})'.encode()])
             self.assertEqual(check(*run, '2 subtests passed', '0'), [b'ok'])
+            self.assertEqual(check(*run, '1 test collected in 0.12s', '0'), [b'ok (1 test collected)'])
+            self.assertEqual(check(*run, '== 6/8 tests collected (2 deselected) in 0.02s ==', '0'),
+                             [b'ok (6/8 tests collected (2 deselected))'])
             for counts in ('4 deselected, 1 xpassed, 1 warning', '3 deselected, 1 xfailed, 1 xpassed, 1 warning'):
                 self.assertEqual(check(*run, counts + ' in 0.01s', '0'), [f'ok ({counts})'.encode()])
             for fragment in ('15 deselected', '15 deselected, 1 warning', '15 deselected, 1 xfailed, 2 passed'):
