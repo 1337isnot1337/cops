@@ -431,7 +431,11 @@ def read_symbols(args, plain, git=None):
         body = row['source']
         if len(header) + len(body) + 2 > budget:
             import shlex
-            hint = f"\n... sed -n '{row['start']},{row['end']}p' -- {shlex.quote(row['path'])}"
+            if git and is_git_path(row['path']):
+                selection = f"{row['path']}:{row['start']}-{row['end']}"
+                hint = f"\n... 114 -Gb {shlex.quote(selection)}"
+            else:
+                hint = f"\n... sed -n '{row['start']},{row['end']}p' -- {shlex.quote(row['path'])}"
             body = body[:max(0, budget - len(header) - len(hint) - 2)] + hint
         rendered = header + '\n' + body
         shown.append(rendered)

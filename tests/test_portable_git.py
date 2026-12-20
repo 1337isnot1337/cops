@@ -3,6 +3,7 @@ import json
 import ntpath
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -94,6 +95,28 @@ class PortableGitTests(unittest.TestCase):
         fixed = json.loads(review('-uS', '--json'))
         self.assertTrue(fixed['passed'])
         self.assertFalse(fixed['clean'])
+
+    @unittest.skipUnless(shutil.which('git'), 'Git is optional')
+    def test_long_definition_hint_reads_the_original_git_version(self):
+        root, run = self.repository()
+        name = "large file's contents.py"
+        body = b'def read():\n' + b'    x = 42\n' * 500
+        for version in ('revision', 'staged', 'working'):
+            (root / name).write_bytes(body + f"    return '{version}'\n".encode())
+            if version != 'working':
+                run('git', 'add', '--', name)
+            if version == 'revision':
+                tree = run('git', 'write-tree').decode().strip()
+        for path, version in ((tree + ':' + name, 'revision'), (':' + name, 'staged'), (name, 'working')):
+            with self.subTest(path=path):
+                preview = run(sys.executable, '-S', CLI, '27', '-G', 'read', path)
+                hint = shlex.split(preview.decode().splitlines()[-1].removeprefix('... '))
+                if version == 'working':
+                    self.assertEqual(hint, ['sed', '-n', '1,502p', '--', name])
+                    continue
+                self.assertEqual(hint, ['114', '-Gb', path + ':1-502'])
+                restored = run(sys.executable, '-S', CLI, *hint)
+                self.assertEqual(restored.splitlines(), (body + f"    return '{version}'\n".encode()).splitlines())
 
     @unittest.skipUnless(shutil.which('git'), 'Git is optional')
     def test_mixed_absolute_worktree_index_and_tree(self):
