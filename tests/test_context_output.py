@@ -236,6 +236,9 @@ class ContextOutput(unittest.TestCase):
             for name in ('first', '@@name', 'third:3', 'last'):
                 (d / name).write_text('find find\nfind\n')
             for flags in (['--files'], ['-l', 'find'], ['-il', 'FIND'], ['-c', 'find'],
+                          ['find', '-l'], ['-e', 'find', '-c'], ['-ieFIND', '-l'],
+                          ['--regexp=absent', '--regexp', 'find', '--count-matches'],
+                          ['--fixed-strings', 'find', '--files-with-matches'],
                           ['--hidden', '-g', '*', '-l', 'find'], ['--glob=*', '-ic', 'Find'],
                           ['--files-with-matches', 'find'], ['--files-without-match', 'absent'],
                           ['--count', 'find'], ['--count-matches', 'find']):
@@ -260,7 +263,7 @@ class ContextOutput(unittest.TestCase):
             d = pathlib.Path(tmp) / 'long directory'
             d.mkdir()
             (d / 'longname.c').write_text('-l --files -c\n' * 10)
-            for args in (['-e', '-l'], ['-e--files'], ['--', '-c']):
+            for args in (['-e', '-l'], ['-e--files'], ['--regexp', '-c'], ['-ie-l'], ['--', '-c']):
                 query = [*args, d.name]
                 raw = subprocess.check_output(['rg', *query], cwd=tmp)
                 result = self.run_tool(query, cwd=tmp)

@@ -527,7 +527,7 @@ Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,1
 
 Ordinary `rg --heading` also cuts repeated paths. [Compared commands, recovery and timings](../benchmarks/CONTEXT_OUTPUT.md) · [515 held-out searches and individual regressions](../benchmarks/CONTEXT_OUTPUT_REPLAY.md)
 
-Use `g -l parse src` for matching filenames and `g -c parse src` for matching line counts. Put the result flag first. These forms, `g --count-matches`, `g --files-without-match` and `g --files` [share a directory across adjacent rows](../benchmarks/CONTEXT_OUTPUT.md#filename-and-count-searches). For example, `@@3<TAB>src/tests/` followed by `reader.c:7` in a count means the first of three files is `src/tests/reader.c` with seven matching lines.
+Use `g -l parse src` for matching filenames and `g -c parse src` for matching line counts. The [result flag can follow the pattern](../benchmarks/CONTEXT_OUTPUT.md#putting-the-flag-after-the-pattern), as in `g parse -l src` or `g -e parse -c src`. Use `g -e -l src` to search for the literal text `-l`. These forms, `g --count-matches`, `g --files-without-match` and `g --files` [share a directory across adjacent rows](../benchmarks/CONTEXT_OUTPUT.md#filename-and-count-searches). For example, `@@3<TAB>src/tests/` followed by `reader.c:7` in a count means the first of three files is `src/tests/reader.c` with seven matching lines.
 
 For complete filename lists, `g --paths` reads NUL-separated names internally. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token.
 

@@ -545,12 +545,13 @@ static int path_option(const char *arg) {
     return 0;
 }
 
-/* Only inspect leading flags whose operands we understand. In particular,
- * "-e -l" searches for the literal pattern and "-gl" supplies a glob. */
+/* rg accepts result flags after a pattern or path. Skip literal operands
+ * such as "-e -l" and stop at -- or an option we cannot safely skip. */
 static bool file_results(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         const char *s = argv[i];
-        if (*s != '-' || !s[1]) break;
+        if (*s != '-' || !s[1]) continue;
+        if (!strcmp(s, "--")) break;
         if (!strcmp(s, "--files") || !strcmp(s, "--files-with-matches") ||
             !strcmp(s, "--files-without-match") || !strcmp(s, "--count") ||
             !strcmp(s, "--count-matches")) return true;
@@ -559,8 +560,18 @@ static bool file_results(int argc, char **argv) {
             i += words - 1;
             continue;
         }
-        if (!strcmp(s, "--no-config")) continue;
+        if (!strcmp(s, "--regexp") || !strcmp(s, "--file")) {
+            ++i;
+            continue;
+        }
+        if (!strncmp(s, "--regexp=", 9) || !strncmp(s, "--file=", 7) ||
+            !strcmp(s, "--no-config") || !strcmp(s, "--fixed-strings") ||
+            !strcmp(s, "--ignore-case") || !strcmp(s, "--smart-case")) continue;
         const char *flag = s + 1 + strspn(s + 1, "abinosuvwxzFHILNPSU");
+        if (*flag == 'e' || *flag == 'f') {
+            if (!flag[1]) ++i;
+            continue;
+        }
         if (*flag) return *flag == 'c' || *flag == 'l';
     }
     return false;
