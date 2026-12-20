@@ -227,12 +227,12 @@ exit "$GH_EXIT"
                     {'body': 'abc\t', 'url': 'second', 'createdAt': 'time', 'author': {'login': 'dev'}}]
         issue = dict(number=42, title='Heading', url='issue-url', state='OPEN', body='👩🏾\u200d🔧\nπ body',
                      author=None, comments={'totalCount': 202, 'nodes': comments}, extra={'x': None})
-        self.response({'data': {'repository': {'issue': issue}}})
+        self.response({'data': {'repository': {'nameWithOwner': 'repo/from-query', 'issue': issue}}})
         for args in (['76', '42'], ['576', '42', '-R', 'example/test', '-n1', '-cu', '-m3'],
                      ['c', 'issue', 'recent', '42', '--count', '--chars=4', '-u'],
                      ['78', '42', '--url'], ['c', 'issue', 'comments', '42', '-Rowner/name', '--count'],
                      ['578', '42'], ['150', '42'], ['650', '42'], ['151', '42'], ['651', '42'],
-                     ['79', 'owner/name', '42', '-n2', '-m4'], ['579', 'owner/name', '42', '--chars', '3']):
+                     ['79', 'owner/name', '42', '-n2', '-m4'], ['579', '42', '--chars', '3']):
             with self.subTest(args=args):
                 expected = self.invoke('reference', args)
                 self.assertEqual(expected[0][0], 0)
