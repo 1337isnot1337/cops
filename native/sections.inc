@@ -219,13 +219,14 @@ static int markdown_sections(int id, int argc, char **argv, bool json, struct ou
     struct window_file file = {.path = argv[0]};
     if (git) {
         int rc = window_blobs(&file, 1, true);
-        if (rc || memchr(file.blob, 0, file.length)) {
+        if (rc) {
             free(file.blob);
-            return rc ? rc : DEFER;
+            return rc;
         }
         /* Keep the original bytes for the full parser, before CRLF and BOM handling. */
-        data = strdup(file.blob);
+        data = memchr(file.blob, 0, file.length) ? NULL : strdup(file.blob);
         if (!data) {
+            pass_window_blobs(&file, 1);
             free(file.blob);
             return DEFER;
         }
