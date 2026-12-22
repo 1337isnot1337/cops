@@ -524,6 +524,30 @@ def shell_frame(args):
     emit(args, {'guide': guide}, [guide])
 
 
+def run_tests(cmd, directory, jobs, timeout):
+    """Run discovery once, or each test module in its own process, within one deadline."""
+    deadline = time.monotonic() + timeout
+
+    def attempt(argv):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return '', '', 124
+        try:
+            check = run(argv, check=False, timeout=left, cwd=directory)
+            return check.stdout, check.stderr, check.returncode
+        except subprocess.TimeoutExpired as exc:
+            return *(text.decode('utf-8', 'replace') if isinstance(text, bytes) else text or ''
+                     for text in (exc.output, exc.stderr)), 124
+
+    # Large modules tend to take longest. Start them first.
+    modules = sorted((directory / 'tests').glob('test*.py'), key=lambda path: (-path.stat().st_size, path.name))
+    if jobs == 1 or not modules:
+        return [attempt(cmd)]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(jobs) as pool:
+        return list(pool.map(attempt, ([*cmd, '-p', path.name] for path in modules)))
+
+
 def self_check(args):
     directory = Path(__file__).resolve().parent
     if not (directory / 'tests').is_dir():
@@ -539,18 +563,19 @@ def self_check(args):
         if not pattern.strip():
             raise CopsError('-k needs a test name or pattern')
         cmd.append('-k' + pattern)
-    start, timed_out = time.monotonic(), False
-    try:
-        check = run(cmd, check=False, timeout=args.timeout, cwd=directory)
-        stdout, stderr, code = check.stdout, check.stderr, check.returncode
-    except subprocess.TimeoutExpired as exc:
-        stdout, stderr = exc.output or '', exc.stderr or ''
-        stdout = stdout.decode('utf-8', 'replace') if isinstance(stdout, bytes) else stdout
-        stderr = stderr.decode('utf-8', 'replace') if isinstance(stderr, bytes) else stderr
-        timed_out, code = True, 124
+    start = time.monotonic()
+    runs = run_tests(cmd, directory, 1 if module or args.patterns else args.jobs, args.timeout)
+    stdout, stderr = (''.join(texts) for texts in zip(*(texts for *texts, _ in runs), strict=True))
+    codes = {code for *_, code in runs}
+    timed_out = 124 in codes
+    # A module without tests exits 5 on Python 3.12+. The total decides.
+    code = 124 if timed_out else max(codes - {0, 5}, default=0)
     log = 'stdout:\n' + stdout + '\nstderr:\n' + stderr
-    summaries = re.findall(r'(?m)^Ran (\d+) tests? in [^\r\n]*(?:\r?\n\r?\n([^\r\n]*))?', stderr)
-    count, summary = (int(summaries[-1][0]), summaries[-1][1]) if summaries else (None, '')
+    count, summary = None, ''
+    for _, errors, _ in runs:
+        summaries = re.findall(r'(?m)^Ran (\d+) tests? in [^\r\n]*(?:\r?\n\r?\n([^\r\n]*))?', errors)
+        if summaries:
+            count, summary = (count or 0) + int(summaries[-1][0]), summaries[-1][1]
     passed = code == 0 and count is not None and count > 0
     if code == 0 and not passed:
         code = 2
@@ -1406,6 +1431,8 @@ cops ssh HOST -- COMMAND ARG...''')
                        help='discover one test module, e.g. efficiency or test_efficiency')
         q.add_argument('-k', dest='patterns', action='append', default=[], metavar='NAME',
                        help='match test names by substring or * pattern (repeat for alternatives)')
+        q.add_argument('-j', '--jobs', type=positive_int, default=min(4, os.cpu_count() or 1), metavar='N',
+                       help='test modules to run at once for the whole suite (default: up to 4)')
         q.add_argument('--timeout', type=positive_float, default=600, help='test budget seconds (default: %(default)s)')
         output_flags(q); q.set_defaults(handler=self_check)
     return p
