@@ -88,7 +88,7 @@ make install BINDIR="$HOME/.local/bin"
 
 To test the project in your working directory, run its usual test command. For a compact reply, `8 run tests` lists `26` for pytest and [`53` for a command you supply](#run-a-quiet-local-check). For example, use `26 -q tests` or `53 make test`.
 
-To check the COPS installation itself, use `23`. It runs the COPS test suite from its own checkout. The full run prints a summary and the path to the log. Failure names are bounded. Tracebacks remain in the log. `523` returns `"suite":"cops"`, counts, status, timing and the log path.
+To check the COPS installation itself, use `23`. It runs the COPS test suite from its own checkout. The full run gives each test module its own process and runs up to four at once. Use `-j N` to change that, or `-j1` for a single process. It prints a summary and the path to the log. Failure names are bounded. Tracebacks remain in the log. `523` returns `"suite":"cops"`, counts, status, timing and the log path.
 
 Use `23 pytest_agent` to discover only the reporter module. The `test_` prefix is optional. To run a few tests within one module, try `23 efficiency -k test_check_`. The JSON form `523` includes the module name when you select one.
 

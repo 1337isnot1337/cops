@@ -75,7 +75,7 @@ class EfficiencyTests(unittest.TestCase):
     def test_check_reports_success_and_keeps_log(self):
         result = SimpleNamespace(returncode=0, stdout='', stderr='Ran 123 tests in 0.001s\n\nOK\n')
         with patch.object(cops, 'run', return_value=result):
-            code, out, _ = self.main('check', '--json')
+            code, out, _ = self.main('check', '-j1', '--json')
         data = json.loads(out)
         self.assertEqual(code, 0); self.assertTrue(data['passed']); self.assertEqual(data['tests_run'], 123)
         self.assertEqual(data['suite'], 'cops')
@@ -135,11 +135,38 @@ class EfficiencyTests(unittest.TestCase):
             self.assertNotEqual(code, 0)
             self.assertIn('-k', err)
 
+    def test_check_runs_modules_in_separate_processes(self):
+        tests = self.root / 'tests'
+        tests.mkdir()
+        body = 'import os, time, unittest\nclass Case(unittest.TestCase):\n    def test_{0}(self):\n        {1}\n'
+        for name in ('one', 'two'):
+            # Each test waits for the other, so they only pass side by side.
+            other = 'two' if name == 'one' else 'one'
+            (tests / f'test_{name}.py').write_text(body.format(name, (
+                f"open({name!r}, 'x').close(); end = time.monotonic() + 20\n"
+                f"        while not os.path.exists({other!r}): self.assertLess(time.monotonic(), end); time.sleep(.01)")))
+        (tests / 'test_none.py').write_text('')
+        with patch.object(cops, '__file__', str(self.root / 'cops.py')):
+            code, out, err = self.main('523', '-j2')
+            data = json.loads(out)
+            self.assertEqual((code, data['tests_run'], data['passed']), (0, 2, True), err or out)
+            (tests / 'test_bad.py').write_text(body.format('bad', 'self.fail("mismatch")'))
+            for name in ('one', 'two'):
+                (self.root / name).unlink()
+            code, out, err = self.main('523', '-j4')
+            data = json.loads(out)
+            self.assertEqual((code, data['tests_run'], data['passed']), (1, 3, False), err or out)
+            self.assertEqual(data['failures'], ['test_bad (test_bad.Case.test_bad)'])
+            self.assertIn('mismatch', Path(data['log']).read_text())
+            (tests / 'test_bad.py').write_text(body.format('slow', 'time.sleep(30)'))
+            code, out, _ = self.main('523', '-j2', '--timeout', '1.5')
+            self.assertEqual((code, json.loads(out)['timed_out']), (124, True))
+
     def test_check_failure_stays_short(self):
         log = ('=' * 70 + '\nFAIL: example_test\n' + '-' * 70 + '\n' +
                'trace ' * 4000 + '\nRan 2 tests in 0.1s\nFAILED (failures=1)\n')
         with patch.object(cops, 'run', return_value=SimpleNamespace(returncode=1, stdout='', stderr=log)):
-            code, out, err = self.main('check')
+            code, out, err = self.main('check', '-j1')
         self.assertEqual(code, 1); self.assertLess(len(out), 2000); self.assertNotIn('Traceback', err)
         self.assertIn('example_test', out)
         self.assertIn('2 COPS tests', out)
@@ -147,7 +174,7 @@ class EfficiencyTests(unittest.TestCase):
     def test_check_timeout_retains_partial_log(self):
         failure = subprocess.TimeoutExpired(['test'], 1, output=b'partial stdout', stderr=b'partial stderr')
         with patch.object(cops, 'run', side_effect=failure):
-            code, out, _ = self.main('check', '--json')
+            code, out, _ = self.main('check', '-j1', '--json')
         data = json.loads(out)
         self.assertEqual(code, 124); self.assertTrue(data['timed_out'])
         self.assertIn('partial stdout', Path(data['log']).read_text())

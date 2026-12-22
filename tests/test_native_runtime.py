@@ -114,7 +114,8 @@ else:
             self.assertEqual(self.capture(file), ((256, 0), b'', b''))
             second = file.parent / 'second'
             second.mkdir()
-            (second / 'data').symlink_to('/bin/echo')
+            (second / 'data').write_text('#!/bin/sh\necho "$@"\n')
+            (second / 'data').chmod(0o700)
             env = {**os.environ, 'PATH': os.pathsep.join([temp, str(second)])}
             self.assertEqual(self.capture('data', 'found', env=env),
                              ((0, 0), subprocess.check_output(['data', 'found'], env=env), b''))

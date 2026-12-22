@@ -97,8 +97,8 @@ class SectionTests(unittest.TestCase):
             p = subprocess.run([BINARY, *args], env={**os.environ, 'PATH': ''}, capture_output=True)
             self.assertEqual((p.returncode, p.stdout, p.stderr), (status, expected.encode(), b''), args)
 
-        body = ('Project ###\n=====\n## Straße ##\nBuild\n### Local\n~~~md\n## Example\n~~~\n'
-                '> # Quote\n\n<!--\n# Comment\n-->\nBuild more\n  ---\n\n## Build\nOne\n## Build\nTwo\n')
+        body = ('Project\n  Title ###\n=====\n## Straße ##\nBuild\n### Local\n~~~md\n## Example\n~~~\n'
+                '> # Quote\n\n<!--\n# Comment\n-->\n\nBuild  \n  more\n  ---\n\n## Build\nOne\n## Build\nTwo\n')
         for data in [body, '\ufeff' + body.rstrip('\n').replace('\n', '\r\n')]:
             Path('file').write_bytes(data.encode())
             for query in [['file'], ['file', 'build'], ['file', 'STRASSE'], ['file', 'uil', 'Build'],
@@ -111,7 +111,19 @@ class SectionTests(unittest.TestCase):
         compare('613', '-l', 'file', 'missing', status=1)
 
     @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
-    def test_fallback_for_multiline_setext_and_nontrivial_headings(self):
-        Path('guide.md').write_text('My\n' + self.source)
+    def test_fallback_for_nontrivial_heading_whitespace(self):
+        Path('guide.md').write_text('My\u00a0\n' + self.source)
         for args in [['613', 'guide.md'], ['113', 'guide.md', 'Build']]:
             self.assertEqual(subprocess.check_output([BINARY, *args], text=True), self.invoke(*args))
+
+    @unittest.skipUnless(BINARY.is_file(), 'requires built CLI')
+    def test_interrupted_paragraphs_match_the_full_parser(self):
+        # MD4C alone reads each of these differently.
+        for text in ['[ref]: /url\n\tCode\n---\n', 'Guide\n    <!--\n===\n', 'Guide\n1.\t\n   Build\n==\n',
+                     '# Top\n\nGuide\n\t<!-- run -->\nBuild\n---\n']:
+            Path('guide.md').write_text(text)
+            with self.subTest(text=text):
+                p = subprocess.run([BINARY, '613', '-l', 'guide.md'], capture_output=True, text=True)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    code = cops.main(['613', '-l', 'guide.md'])
+                self.assertEqual((p.returncode, p.stdout), (code, out.getvalue()))

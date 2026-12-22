@@ -20,13 +20,13 @@ static bool md_load(void) {
     return section_parse && section_map;
 }
 
-/* Locate top-level, single-line titles in the original buffer. Leave
+/* Locate top-level titles in the original buffer. Leave
  * synthesized text and unusual whitespace to the full block parser. */
 struct md_section {
     const char *position;
     char *start, *title;
     utf8proc_uint8_t *folded;
-    unsigned first, level;
+    unsigned first, level, breaks;
     bool selected;
 };
 
@@ -63,9 +63,13 @@ static int md_span(MD_SPANTYPE type, void *detail, void *arg) {
 static int md_position(MD_TEXTTYPE type, const char *p, MD_SIZE len, void *arg) {
     struct md_document *doc = arg;
     if (!doc->heading) return 0;
-    if (type == MD_TEXT_BR || type == MD_TEXT_SOFTBR) return 1;
-    if (!len) return 0;
     struct md_section *h = &doc->sections[doc->count - 1];
+    if (type == MD_TEXT_BR || type == MD_TEXT_SOFTBR) {
+        if (!h->position) return 1;
+        ++h->breaks;
+        return 0;
+    }
+    if (!len) return 0;
     if (!h->position) {
         uintptr_t offset = (uintptr_t)p - (uintptr_t)doc->data;
         if (offset >= doc->size || len > doc->size - offset) return 1;
@@ -79,16 +83,54 @@ static bool md_fold(const char *s, utf8proc_uint8_t **dest) {
     return section_map((const utf8proc_uint8_t *)s, 0, dest, UTF8PROC_NULLTERM | UTF8PROC_CASEFOLD) >= 0;
 }
 
-/* MD4C has already identified a heading. Require its underline on the
- * very next line so a multiline Setext title cannot be truncated. */
-static bool md_underline(const char *end, unsigned level) {
-    if (*end != '\n' || level > 2) return false;
-    const char *line = end + 1, *s = line + strspn(line, " ");
-    char marker = level == 1 ? '=' : '-';
-    if (s - line > 3 || *s != marker) return false;
+/* Match the block parser's space joining without modifying the section body. */
+static void md_join_title(char *title) {
+    char *out = title;
+    bool space = false;
+    for (char *s = title; *s; ++s) {
+        if (*s == ' ' || *s == '\t' || *s == '\n') {
+            space = out != title;
+            continue;
+        }
+        if (space) *out++ = ' ';
+        *out++ = *s;
+        space = false;
+    }
+    *out = 0;
+}
+
+/* Return the marker when a line could underline a title. */
+static char md_marker(const char *line) {
+    size_t indent = strspn(line, " ");
+    const char *s = line + indent;
+    char marker = *s;
+    if (indent > 3 || (marker != '=' && marker != '-')) return 0;
     while (*s == marker) ++s;
     s += strspn(s, " \t");
-    return !*s || *s == '\n';
+    return !*s || *s == '\n' ? marker : 0;
+}
+
+/* Require the underline immediately after the last line MD4C reported. */
+static bool md_underline(const char *end, unsigned level) {
+    return *end == '\n' && level <= 2 && md_marker(end + 1) == (level == 1 ? '=' : '-');
+}
+
+static bool md_text(const char *line) {
+    line += strspn(line, " \t");
+    return *line && *line != '\n';
+}
+
+/* MD4C reads some interrupted paragraphs differently from the full parser.
+ * Look for an underline below text that MD4C did not report as a title. */
+static bool md_stray_underline(const char *line, const char *end) {
+    bool text = false;
+    while (line && line < end) {
+        if (text && md_marker(line)) return true;
+        text = md_text(line);
+        line = strchr(line, '\n');
+        if (line) ++line;
+    }
+    return false;
 }
 
 enum section_view { SECTION_BODY, SECTION_LOCATIONS, SECTION_TREE };
@@ -99,17 +141,19 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
         .enter_span = md_span, .leave_span = md_span, .text = md_position};
     if (section_parse(doc->data, (MD_SIZE)doc->size, &parser, doc)) return DEFER;
     struct md_section *rows = doc->sections;
-    char *line = doc->data;
+    char *line = doc->data, *previous = NULL, *checked = doc->data;
     unsigned number = 1;
     for (size_t i = 0; i < doc->count; ++i) {
         struct md_section *h = &rows[i];
         if (!h->position || h->position < line || h->level < 1 || h->level > 6) return DEFER;
         char *end;
         while ((end = strchr(line, '\n')) && end < h->position) {
+            previous = line;
             line = end + 1;
             ++number;
         }
         if (!end) end = doc->data + doc->size;
+        if (md_stray_underline(checked, line)) return DEFER;
         h->start = line;
         h->first = number;
         char *s = line + strspn(line, " ");
@@ -118,7 +162,16 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
         if (atx) {
             s += h->level;
             s += strspn(s, " \t");
-        } else if (!md_underline(end, h->level)) return DEFER;
+        } else {
+            for (unsigned j = 0; j < h->breaks; ++j) {
+                if (!*end || !(end = strchr(end + 1, '\n'))) return DEFER;
+            }
+            if (!md_underline(end, h->level)) return DEFER;
+            /* The title may have started earlier if text precedes it. */
+            if (previous && line != checked && md_text(previous) && !md_marker(previous)) return DEFER;
+        }
+        checked = strchr(atx || !*end ? end : end + 1, '\n');
+        if (checked) ++checked;
         while (end > s && (end[-1] == ' ' || end[-1] == '\t')) --end;
         if (atx) {
             char *closing = end;
@@ -129,8 +182,11 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
             }
         }
         h->title = strndup(s, (size_t)(end - s));
-        if (!h->title || !md_fold(h->title, &h->folded)) return DEFER;
+        if (!h->title) return DEFER;
+        md_join_title(h->title);
+        if (!md_fold(h->title, &h->folded)) return DEFER;
     }
+    if (md_stray_underline(checked, doc->data + doc->size)) return DEFER;
     for (char *p = line; *p; ++p) if (*p == '\n' && p[1]) ++number;
     const char *missing[COUNT(doc->sections)];
     size_t misses = 0;

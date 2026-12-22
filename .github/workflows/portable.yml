@@ -62,59 +62,8 @@ jobs:
           for check in output blocks ls; do
             python -m unittest discover -s tests -p "test_context_${check}.py"
           done
-      - name: Check native search windows and source history
-        if: runner.os == 'Linux' && matrix.python == '3.14'
-        run: |
-          if ! pkg-config --atleast-version=2.14 jansson || ! pkg-config --atleast-version=1.2.9 zlib || ! pkg-config --exists libcrypto || ! command -v rg || ! command -v jq; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends libjansson-dev zlib1g-dev libssl-dev ripgrep jq
-          fi
-          make build/cops build/cops-context
-          # Also check the translation unit without optional library flags.
-          cc -std=c17 -Ibuild -fsyntax-only native/cops.c
-          build/cops --native-ids | tr ' ' '\n' | grep -x 116
-          build/cops --native-ids | tr ' ' '\n' | grep -x 53
-          python -m unittest discover -s tests -p test_native_verify.py
-          python -m unittest discover -s tests -p test_review.py -k test_short_review
-          python -m unittest discover -s tests -p test_portable_verify.py -k ctest -k only_pytest_counts -k interpreter_flags
-          python -m unittest discover -s tests -p test_pytest_agent.py -k quiet_check_keeps_counts
-          python -m unittest discover -s tests -p test_portable_gzip_windows.py
-          python -m unittest discover -s tests -p test_help_cache.py -k QueryTests
-          build/cops --native-ids | tr ' ' '\n' | grep -x 114
-          python -m unittest discover -s tests -p test_windows.py -k preview -k bounded_windows
-          python -m unittest discover -s tests -p test_portable_width.py
-          python -m unittest discover -s tests -p test_portable_text_gzip.py -k native
-          python -m unittest discover -s tests -p test_native_hits.py
-          python -m unittest discover -s tests -p test_native_search_reads.py -k byte_order_mark -k path_previews
-          (cd benchmarks/rg_file_lists && jq -es --slurpfile study search-rules.json -f check-rules.jq sessions.jsonl > /dev/null)
-          python -m unittest discover -s tests -p test_match_context.py
-          python -m unittest discover -s tests -p 'test_context*.py'
-          python -m unittest discover -s tests -p test_source_read.py
-          python -m unittest discover -s tests -p test_source_batches.py
-          test -f build/hash.so
-          python -m unittest discover -s tests -p test_native_symbols.py -k test_prefix -k assignment
-          python -m unittest discover -s tests -p test_source_index.py -k assignment
-          python -m unittest discover -s tests -p test_watch_errors.py
-          python -m unittest discover -s tests -p test_native_jobs.py -k midstream_format_change
       - run: python -m unittest discover -s tests -p test_tables.py
       - run: python -m unittest discover -s tests -p test_tally.py
-      - name: Check token accounting and new-file review
-        if: runner.os == 'Linux' && matrix.python == '3.14'
-        run: |
-          for check in paired_usage call_costs efficiency_gate workflow_tokens maintenance_trials handoff_report review_new; do
-            python -m unittest discover -s tests -p "test_${check}.py"
-          done
-          python benchmarks/maintenance/report.py --request 1
-          python benchmarks/maintenance/report.py benchmarks/maintenance/profile-results.jsonl --request 1
-          python benchmarks/token_receipts.py --check
-      - name: Check long pytest failures and indexed definitions with native parsers
-        if: runner.os == 'Linux' && matrix.python == '3.14'
-        run: |
-          python -m unittest discover -s tests -p test_pytest_agent.py -k long_messages_group_before_truncation -k detail_mode_duration -k parametrized_failures -k shared_helper_callers
-          make parsers
-          python -m unittest discover -s tests -p test_task_context.py -k related -k cpp
-          python -m unittest discover -s tests -p test_source.py
-          python -m unittest discover -s tests -p test_native_symbols.py -k header_cache
       - name: Check pytest discovers the installed wheel outside the checkout
         if: matrix.python == '3.14'
         shell: python {0}
@@ -133,3 +82,35 @@ jobs:
                       assert report.strip() == "1 passed", report
                   else:
                       assert "1 passed in " in report, report
+  full:
+    name: full suite (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Build the native commands with every optional library
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libjansson-dev zlib1g-dev libssl-dev liblz4-dev \
+            libmd4c-dev libutf8proc-dev libcurl4-openssl-dev ripgrep jq
+          python -m pip install pytest
+          make -j4 all build/cops-context
+          make parsers
+          test -f build/hash.so
+          # Also check the translation unit without optional library flags.
+          cc -std=c17 -Ibuild -fsyntax-only native/cops.c
+          for id in 53 114 116; do
+            build/cops --native-ids | tr ' ' '\n' | grep -x "$id"
+          done
+      - name: Run every test
+        run: python cops.py 23 || { cat "$HOME"/.local/state/cops/output/qa-*; exit 1; }
+      - name: Check the published token measurements
+        run: |
+          (cd benchmarks/rg_file_lists && jq -es --slurpfile study search-rules.json -f check-rules.jq sessions.jsonl > /dev/null)
+          python benchmarks/maintenance/report.py --request 1
+          python benchmarks/maintenance/report.py benchmarks/maintenance/profile-results.jsonl --request 1
+          python benchmarks/token_receipts.py --check
