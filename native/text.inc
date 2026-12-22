@@ -17,8 +17,13 @@ struct search_options {
     size_t paths_count, globs_count;
     long limit, context, skip, per_file, window;
     long *scope_total;
-    bool fixed, word, ignore_case, json, hidden, counted, locations, ranges, scope, paths_only, tail, lean;
+    bool fixed, word, ignore_case, json, hidden, counted, locations, ranges, scope, paths_only, tail, lean, unordered;
 };
+
+/* A plain search reads one match past its page to see whether more remain. */
+static long search_stop(const struct search_options *o) {
+    return o->counted || o->limit == LONG_MAX ? LONG_MAX : o->limit + 1;
+}
 
 /* The last K hits and their neighbors occupy at most K*(2*C+1) rows.
  * Reuse slots on dense input. Large requests can use the Python reader. */
@@ -280,9 +285,9 @@ static int text_finish(const struct search_options *o, struct output *out, long 
             out->size += n;
             data[out->size] = 0;
         }
-        if (o->limit && total - o->skip > o->limit)
-            append(out, o->json ? ",\"next\":%ld" : "+ -s %ld\n", o->skip + o->limit);
     }
+    if (o->limit && total - o->skip > o->limit)
+        append(out, o->json ? ",\"next\":%ld" : "+ -s %ld\n", o->skip + o->limit);
     if (o->json) append(out, "}\n");
     return total > o->skip ? 0 : 1;
 }
@@ -403,7 +408,7 @@ static bool text_prefix(int id, const char *line) {
            (*line == 'c' && !strncmp(line, "class ", 6));
 }
 
-static int text_prefixes(int id, const char *path, long limit, bool json, struct output *out) {
+static int text_prefixes(int id, const char *path, const struct search_options *o, struct output *out) {
     if (!valid_utf8(path)) return DEFER;
     char *data = small_text(path, 1024 * 1024);
     if (!data) return DEFER;
@@ -411,26 +416,24 @@ static int text_prefixes(int id, const char *path, long limit, bool json, struct
         free(data);
         return DEFER;
     }
-    out->capacity = 8192;
-    out->json = json;
-    if (json) append(out, "{\"matches\":[");
-    long number = 1, hits = 0;
+    text_begin(o, out);
+    long number = 1, hits = 0, stop = search_stop(o);
     char *p = data;
     if (id == 112) {
         size_t depth = 0;
         bool string = false;
-        while (p && *p && hits < limit && !out->overflow) {
+        while (p && *p && hits < stop && !out->overflow) {
             char *next = strchr(p, '\n');
             if (next) *next++ = 0;
-            if (lean_scan(p, &depth, &string)) text_emit_match(out, path, number, p, hits++ == 0, 0);
+            if (lean_scan(p, &depth, &string) && ++hits <= o->limit)
+                text_emit_match(out, path, number, p, hits == 1, 0);
             p = next;
             ++number;
         }
         free(data);
-        if (json) append(out, "]}\n");
-        return hits ? 0 : 1;
+        return text_finish(o, out, hits);
     }
-    while (p && hits < limit && !out->overflow) {
+    while (p && hits < stop && !out->overflow) {
         /* A literal space is mandatory in every prefix. Count intervening
          * lines in bulk, even in a file with hundreds of thousands of rows. */
         char *space = strchr(p, ' ');
@@ -442,13 +445,12 @@ static int text_prefixes(int id, const char *path, long limit, bool json, struct
         }
         char *next = strchr(space, '\n');
         if (next) *next++ = 0;
-        if (text_prefix(id, p)) text_emit_match(out, path, number, p, hits++ == 0, 0);
+        if (text_prefix(id, p) && ++hits <= o->limit) text_emit_match(out, path, number, p, hits == 1, 0);
         p = next;
         ++number;
     }
     free(data);
-    if (json) append(out, "]}\n");
-    return hits ? 0 : 1;
+    return text_finish(o, out, hits);
 }
 
 static int text_search(int id, int argc, char **argv, bool json, struct output *out) {
@@ -457,7 +459,7 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
     const char *cmd[80] = {"rg", "--no-config", "--json", "--line-number", "-e",
                            patterns[id - 110]};
     size_t args = 6;
-    if (id == 112) cmd[args++] = "--sort=path";
+    cmd[args++] = "--sort=path";
     cmd[args++] = "--";
     const size_t first_path = args;
     bool single = false, paths_ended = false;
@@ -476,11 +478,11 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
         }
     }
     if (args == first_path) cmd[args] = ".";
+    struct search_options opts = {.limit = limit, .json = json, .lean = id == 112};
     if (single) {
-        int rc = text_prefixes(id, cmd[first_path], limit, json, out);
+        int rc = text_prefixes(id, cmd[first_path], &opts, out);
         if (rc != DEFER) return rc;
     }
-    struct search_options opts = {.limit = limit, .json = json, .lean = id == 112};
     return text_search_stream(cmd, single, RG_JSON, &opts, out);
 }
 
@@ -657,6 +659,7 @@ static bool read_columns(int fd, bool single, const struct search_options *o, st
                          long *count, struct context_page *page) {
     char local[64 * 1024], *buffer = local;
     size_t capacity = sizeof(local), used = 0, dropped = 0;
+    const long stop = search_stop(o);
     struct text_window *w = &page->window;
     while (!out->overflow && used < capacity) {
         ssize_t n = read(fd, buffer + used, capacity - used);
@@ -675,7 +678,7 @@ static bool read_columns(int fd, bool single, const struct search_options *o, st
                 *lf = 0;
                 if (memchr(sep + 1, 0, (size_t)(lf - sep - 1)) ||
                     !context_column(page, o, out, single, p, sep + 1, count)) return false;
-                if (!o->counted && *count >= o->limit && !page->remaining) return true;
+                if (*count >= stop && !page->remaining) return true;
                 p = lf + 1;
                 continue;
             }
@@ -710,7 +713,7 @@ static bool read_columns(int fd, bool single, const struct search_options *o, st
             }
             ++*count;
             dropped = 0;
-            if (!o->counted && *count >= o->limit) return true;
+            if (*count >= stop) return true;
             p = lf + 1;
         }
         used = (size_t)(end - p);
@@ -727,16 +730,29 @@ static bool read_columns(int fd, bool single, const struct search_options *o, st
     return false;
 }
 
+/* Match rg --sort=path, which compares one path component at a time. */
+static int recent_order(const void *a, const void *b) {
+    const struct recent_row *x = a, *y = b;
+    const unsigned char *p = (const unsigned char *)x->data, *q = (const unsigned char *)y->data;
+    while (*p && *p == *q) { ++p; ++q; }
+    if (*p != *q) return (*p == '/' ? 1 : *p ? *p + 1 : 0) - (*q == '/' ? 1 : *q ? *q + 1 : 0);
+    return (x->number > y->number) - (x->number < y->number);
+}
+
 static bool text_columns(int fd, bool single, const struct search_options *o, struct output *out, long *count) {
     struct context_page page = {.window = {.lines.capacity = 8192, .matches.capacity = 8192}};
     struct recent_page recent __attribute__((cleanup(recent_free))) = {0};
     struct search_options scan;
-    if (o->tail) {
+    if (o->tail || o->unordered) {
         if (!recent_begin(&recent, o, &scan)) return false;
         page.window.recent = &recent;
     }
     bool ok = read_columns(fd, single, o->tail ? &scan : o, out, count, &page);
-    if (ok && o->tail) ok = recent_emit(&recent, o, single, out, *count);
+    if (o->unordered) {
+        ok = ok && *count <= o->limit;
+        if (ok) qsort(recent.rows, recent.count, sizeof(*recent.rows), recent_order);
+    }
+    if (ok && page.window.recent) ok = recent_emit(&recent, o, single, out, *count);
     else if (ok) text_flush(&page.window, out);
     context_clear(&page);
     return ok;
@@ -768,7 +784,7 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
         long remaining = o->limit ? o->context : 0;
         bool ignored = false, seen_total = false, lean_string = false;
         size_t lean_depth = 0;
-        while ((o->counted || count < o->limit || remaining) && !out->overflow &&
+        while ((count < search_stop(o) || remaining) && !out->overflow &&
                fgets(record, sizeof(record), stream)) {
             bool tail = count - o->skip >= o->limit;
             bool omit = count < o->skip || (tail && !remaining);
@@ -802,7 +818,7 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
                 count += n;
                 continue;
             }
-            if (omit && !strncmp(record, "{\"type\":\"match\",", 16)) {
+            if (omit && !o->lean && !strncmp(record, "{\"type\":\"match\",", 16)) {
                 if (!ignored) ++count;
                 continue;
             }
@@ -845,7 +861,6 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
                 break;
             }
             if (match < 0) {
-                if (!o->counted) break;
                 remaining = 0;
                 continue;
             }
@@ -860,7 +875,7 @@ static int text_search_stream(const char *const cmd[], bool single, enum rg_form
         fclose(stream);
     }
 
-    bool cut = !o->tail && !o->counted && count >= o->limit;
+    bool cut = !o->tail && !o->counted && count >= search_stop(o);
     int status = 0;
     if (child > 0) {
         if (!complete || cut) kill(child, SIGTERM);

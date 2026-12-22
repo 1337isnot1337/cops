@@ -38,7 +38,7 @@ class ReadShortcuts(unittest.TestCase):
                 [('a', 1, '  hit:1'), ('a', 2, 'Hit:2'), ('b', 1, 'hit:3')],
             )
             Path('many').write_text('hit\n' * 20000)
-            self.assertEqual(self.invoke('match', '-n', '1', 'hit', 'many')[:2], (0, '1:hit\n'))
+            self.assertEqual(self.invoke('match', '-n', '1', 'hit', 'many')[:2], (0, '1:hit\n+ -s 1\n'))
             self.assertEqual(self.invoke('match', 'absent', 'a')[:2], (1, ''))
             self.assertEqual(self.invoke('match', '[invalid', 'a')[0], 2)
             self.assertEqual(self.invoke('match', 'hit', 'missing-file')[0], 2)

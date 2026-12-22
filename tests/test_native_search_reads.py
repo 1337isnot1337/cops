@@ -66,7 +66,7 @@ class SearchReadTests(unittest.TestCase):
             fake.chmod(0o755)
             result = subprocess.run([self.native/'10', '-n1', '^hit', 'code'], cwd=self.work,
                                     capture_output=True, env={**os.environ, 'PATH': folder}, timeout=4)
-            self.assertEqual((result.returncode, result.stdout), (0, b'1:hit\n'))
+            self.assertEqual((result.returncode, result.stdout), (0, b'1:hit\n+ -s 1\n'))
 
     def test_match_traversal_globs_and_hidden_files(self):
         if '10' not in self.ids:
@@ -118,7 +118,7 @@ class SearchReadTests(unittest.TestCase):
             fake.chmod(0o755)
             result = subprocess.run([self.native/'521', '-n2', 'file'], capture_output=True,
                                     env={**os.environ, 'PATH': folder}, timeout=4)
-            self.assertEqual((result.returncode, result.stdout), (0, b'{"paths":["file","file"]}\n'))
+            self.assertEqual((result.returncode, result.stdout), (0, b'{"paths":["file","file"],"next":2}\n'))
 
     def test_files_preserve_a_leading_byte_order_mark(self):
         name = '\ufeffapple.txt'

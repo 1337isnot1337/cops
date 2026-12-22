@@ -118,10 +118,7 @@ static int git_blob_lines(int id, int argc, char **argv, bool json, struct outpu
         (count == 3 && (!positive(words[2], &last) || first > last)))
         return DEFER;
     if (count == 2) last = first;
-    if (raw && (numbered || json)) {
-        fputs("cops: raw Git lines cannot be numbered or rendered as JSON\n", stderr);
-        return 2;
-    }
+    if (raw && (numbered || json)) return DEFER;
     out->capacity = 8192;
     out->json = json;
     if (json) {

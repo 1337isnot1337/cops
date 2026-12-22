@@ -40,6 +40,75 @@ class ContextTests(unittest.TestCase):
                              (code, out.getvalue().encode(), err.getvalue().encode()))
         return out.getvalue()
 
+    def test_plain_pages_match_counted_pages(self):
+        for name in 'zeta', 'alpha', 'mid/one', 'mid/two':
+            path = Path('tree', name + '.py')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(''.join(f'def hit{i}():\n    return {i}\n\n' for i in range(8)))
+        for option in ('-F', '-C1', '-C4', '-l', '-L', '-f', '-W3', '-S', '-Sl', '-t', '-tC1', '-tf', '-p3', '-w'):
+            for total, paths in (32, ['tree']), (16, ['tree/zeta.py', 'tree/alpha.py']), (8, ['tree/alpha.py']):
+                for limit in total - 1, total:
+                    args = [option, f'-n{limit}', 'def' if option != '-w' else 'return', *paths]
+                    with self.subTest(args=args):
+                        # Scope reads can need the Python source parser.
+                        alone = 'S' not in option
+                        counted = self.invoke('10', '-c', *args, standalone=alone)
+                        if option in ('-f', '-tf'):
+                            page = json.loads(self.invoke('510', '-c', *args))
+                            del page['total']
+                            self.assertEqual(json.loads(self.invoke('510', *args)), page)
+                            self.assertEqual(self.invoke('10', *args).endswith(f'\n+ -s {limit}\n'), 'next' in page)
+                            continue
+                        self.assertEqual(self.invoke('10', *args, standalone=alone), counted.partition('\n')[2])
+                        page = json.loads(self.invoke('510', '-c', *args, standalone=alone))
+                        del page['total']
+                        self.assertEqual(json.loads(self.invoke('510', *args, standalone=alone)), page)
+
+    def test_next_page_continues_the_plain_search(self):
+        for i in range(40):
+            Path(f'f{i:02}.txt').write_text('hit\n' * 3)
+        pages = [self.invoke('10', 'hit', '-g', 'f*'), self.invoke('10', '-s20', 'hit', '-g', 'f*')]
+        self.assertEqual(pages[0].splitlines()[-1], '+ -s 20')
+        rows = [dict(path=f'./f{i:02}.txt', line=n, text='hit') for i in range(40) for n in (1, 2, 3)]
+        self.assertEqual(json.loads(self.invoke('510', 'hit', '-g', 'f*')), dict(matches=rows[:20], next=20))
+        self.assertEqual(json.loads(self.invoke('510', '-s20', 'hit', '-g', 'f*'))['matches'], rows[20:40])
+        names = [f'./f{i:02}.txt' for i in range(40)]
+        self.assertEqual(json.loads(self.invoke('521', 'f', '-g', 'f*', '.')), dict(paths=names[:30], next=30))
+        self.assertEqual(self.invoke('21', '-n2', 'f', '-g', 'f*', '.'), './f00.txt\n./f01.txt\n+ -s 2\n')
+        self.assertEqual(self.invoke('21', '-n40', 'f', '-g', 'f*', '.'), '\n'.join(names) + '\n')
+
+    def test_declaration_lists_and_anchors_show_when_more_remain(self):
+        sources = {'110': ('.md', '# T{}\n'), '111': ('.py', 'def f{}(): pass\n'), '112': ('.lean', 'def f{} := 1\n')}
+        for command, (suffix, text) in sources.items():
+            root = Path('src' + command)
+            root.mkdir()
+            for name in 'cab':
+                Path(root, name + suffix).write_text(''.join(map(text.format, range(3))))
+            Path(root, 'note' + suffix).write_text('plain\n')
+            for target, total in ((f'{root}', 9), (f'{root}/a{suffix}', 3)):
+                rows = json.loads(self.invoke(str(int(command) + 500), '-n99', target))
+                self.assertEqual([r['path'] for r in rows['matches']],
+                                 sorted(r['path'] for r in rows['matches']))
+                self.assertEqual((len(rows['matches']), 'more' in rows), (total, False))
+                self.assertNotIn('+', self.invoke(command, f'-n{total}', target))
+                page = json.loads(self.invoke(str(int(command) + 500), '-n2', target))
+                self.assertEqual(page, dict(matches=rows['matches'][:2], next=2))
+                self.assertEqual(self.invoke(command, '-n2', target).splitlines()[-1], '+ -s 2')
+                page = json.loads(self.invoke(str(int(command) + 500), '-n2', '-s2', target, standalone=False))
+                self.assertEqual(page, dict(matches=rows['matches'][2:4], total=total, **({'next': 4} if total > 4 else {})))
+        Path('log').write_text('hit\n\n\n\n\n\n' * 4)
+        for text in ('hit', 'it'):
+            self.assertEqual(self.invoke('19', '-C0', 'log', text), '1:hit\n--\n7:hit\n--\n13:hit\n+ -n 6\n')
+            self.assertNotIn('+', self.invoke('19', '-n4', 'log', text))
+            self.assertEqual(json.loads(self.invoke('519', '-C0', '-n3', 'log', text))['more'], True)
+        self.assertNotIn('+', self.invoke('19', 'log:1'))
+        for name in 'abc':
+            Path(name).mkdir()
+            Path(name, 'same').touch()
+        self.assertEqual(self.invoke('18', '-n2', 'same', '.', standalone=False).splitlines()[-1], '+ -n 4')
+        self.assertNotIn('+', self.invoke('18', '-n3', 'same', '.', standalone=False))
+        self.assertEqual(json.loads(self.invoke('518', '-n2', 'same', '.', standalone=False))['more'], True)
+
     def test_matching_ranges_round_trip_into_exact_windows(self):
         Path('a:b').write_text('intro\nx1\nx2\nx3\n\nx4\n')
         Path('two').write_text('x5\nx6\nx7\nend\nx8')
@@ -63,7 +132,7 @@ class ContextTests(unittest.TestCase):
                          dict(total=12001, locations=[dict(path='one', ranges=[[1, 12000], [12002, 12002]])]))
 
     def test_tail_pages_from_the_end_without_reversing_results(self):
-        self.assertEqual(self.invoke('10', '-itn2', 'needle', 'input'), '9:needleX\n10:Needle\r\n')
+        self.assertEqual(self.invoke('10', '-itn2', 'needle', 'input'), '9:needleX\n10:Needle\r\n+ -s 2\n')
         for pattern in ('needle', 'nee[d]le'):
             rows = json.loads(self.invoke('510', '--tail', '-il', '-s1', '-n2', pattern, 'input'))
             self.assertEqual(rows, {'total': 4, 'next': 3, 'locations': [{'path': 'input', 'lines': [4, 9]}]})
@@ -80,11 +149,11 @@ class ContextTests(unittest.TestCase):
         Path('many').mkdir()
         for i in range(6):
             Path(f'many/m{i}.py').write_text('def step():\n    return ok()\n\ndef next():\n    return ok()\n')
-        self.assertEqual(self.invoke('10', '-tfn2', 'o[k]', 'many'), 'many/m4.py\nmany/m5.py\n')
+        self.assertEqual(self.invoke('10', '-tfn2', 'o[k]', 'many'), 'many/m4.py\nmany/m5.py\n+ -s 2\n')
         files = json.loads(self.invoke('510', '-tfn2', '-s1', 'ok', 'many'))
         self.assertEqual(files, dict(total=6, next=3, paths=['many/m3.py', 'many/m4.py']))
         self.assertEqual(self.invoke('10', '-tlp1', '-n2', 'ok', 'many/m1.py', 'many/m2.py', 'many/m3.py'),
-                         'many/m2.py:2\nmany/m3.py:2\n')
+                         'many/m2.py:2\nmany/m3.py:2\n+ -s 2\n')
         scope = json.loads(self.invoke('510', '-tSln1', 'ok', 'many', standalone=False))
         self.assertEqual([(x['path'], x['name']) for x in scope['blocks']], [('many/m5.py', 'next')])
 
@@ -102,9 +171,9 @@ class ContextTests(unittest.TestCase):
 
     def test_tail_preserves_absolute_lines_and_checks_earlier_input(self):
         Path('log').write_bytes(b'header\n' + b'start\n' * 48000 + b'error\nwait\n' * 5999 + b'error')
-        self.assertEqual(self.invoke('10', '-tln2', 'error', 'log'), 'log:59998,60000\n')
-        self.assertEqual(self.invoke('10', '-tC1', '-n1', 'error', 'log'), '@@59999-60000:60000\nwait\nerror\n')
-        self.assertEqual(self.invoke('10', '-tln1', '-p2', 'error', 'log'), 'log:48004\n')
+        self.assertEqual(self.invoke('10', '-tln2', 'error', 'log'), 'log:59998,60000\n+ -s 2\n')
+        self.assertEqual(self.invoke('10', '-tC1', '-n1', 'error', 'log'), '@@59999-60000:60000\nwait\nerror\n+ -s 1\n')
+        self.assertEqual(self.invoke('10', '-tln1', '-p2', 'error', 'log'), 'log:48004\n+ -s 1\n')
         self.assertEqual(self.invoke('10', '-tcin1', 'ERROR', 'log'), '6000 matches\n60000:error\n+ -s 1\n')
         # Several substring candidates near EOF, but only the first hit is a word.
         Path('log').write_bytes(b'error\n' + b'errors\n' * 24000)
@@ -114,7 +183,7 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(subprocess.check_output([BINARY, *args], env=dict(os.environ, PATH='')), b'1:error\n')
         # An earlier match (and its context) can exceed a single input block.
         Path('log').write_text('🔥' + 'q' * 150000 + 'err\nmore\n\nstop\nerr\nfinal')
-        self.assertEqual(self.invoke('10', '-tn1', '-C1', 'e[r]r', 'log'), '@@4-6:5\nstop\nerr\nfinal\n')
+        self.assertEqual(self.invoke('10', '-tn1', '-C1', 'e[r]r', 'log'), '@@4-6:5\nstop\nerr\nfinal\n+ -s 1\n')
 
     def test_overlap_separate_blocks_crlf_and_whole_word(self):
         text = self.invoke('match', '-iwC1', 'needle', 'input')
@@ -129,7 +198,7 @@ class ContextTests(unittest.TestCase):
 
     def test_limit_preserves_tail_and_does_not_cross_files(self):
         self.assertEqual(self.invoke('10', '-n1', '-C', '2', 'needle', 'input'),
-                         '@@1-4:2\nfirst\nneedle\n  between\nneedle\n')
+                         '@@1-4:2\nfirst\nneedle\n  between\nneedle\n+ -s 1\n')
         Path('one').write_text('needle\n')
         Path('two').write_text('needle\nagain\n')
         # Explicit inputs can be searched in either order by rg.
@@ -146,7 +215,7 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(self.invoke('10', '-fiwF', '-g*.py', 'target', 'src'),
                          'src/a.py\nsrc/b.py\n"src/e\\nf.py"\n')
         self.assertEqual(self.invoke('10', '-fn0', '--hidden', 'target', 'src'), '5 paths\n')
-        self.assertEqual(self.invoke('10', '-f', '-n1', 'targe[t]', 'src'), 'src/a.py\n')
+        self.assertEqual(self.invoke('10', '-f', '-n1', 'targe[t]', 'src'), 'src/a.py\n+ -s 1\n')
         self.assertEqual(self.invoke('10', '-f', 'needle', 'input'), 'input\n')
         self.assertEqual(self.invoke('10', '-fc', 'none-at-all', 'src', status=1), '0 paths\n')
         self.assertEqual(self.invoke('10', '-f', 'none-at-all', 'input', status=1), '')
@@ -226,8 +295,8 @@ class ContextTests(unittest.TestCase):
     def test_ordered_match_page_and_location_handoff(self):
         Path('more').write_text('needle needle\nanother\nneedle')
         locations = self.invoke('10', '-ln4', 'needle', 'input', 'more')
-        self.assertEqual(locations, 'input:2,4,9\nmore:1\n')
-        windows = self.invoke('114', '-C0', *locations.splitlines())
+        self.assertEqual(locations, 'input:2,4,9\nmore:1\n+ -s 4\n')
+        windows = self.invoke('114', '-C0', *locations.splitlines()[:-1])
         self.assertEqual(windows, 'input\n@@2-2\nneedle\n@@4-4\nneedle\n@@9-9\nneedleX\nmore\n@@1-1\nneedle needle\n')
         self.assertEqual(self.invoke('10', '-cln2', 'needle', 'input', 'more'),
                          '5 matches\ninput:2,4\n+ -s 2\n')
@@ -255,7 +324,7 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(self.invoke('10', '-FSl', 'timeout', 'client.py', standalone=fast),
                              '2-4:3,4 Client.fetch\n6 <module>\n')
             body = self.invoke('10', '--scope', '-n2', 'timeo.t', 'client.py', standalone=fast)
-            self.assertEqual(body, '@@2-4:3,4 Client.fetch\n' + '\n'.join(source.splitlines()[1:4]) + '\n')
+            self.assertEqual(body, '@@2-4:3,4 Client.fetch\n' + '\n'.join(source.splitlines()[1:4]) + '\n+ -s 2\n')
             rows = json.loads(self.invoke('510', '-Sic', 'timeo.t', '.', standalone=fast))
             self.assertEqual(rows['total'], 4)
             self.assertEqual([b['name'] for b in rows['blocks']], ['Client.fetch', None, 'test'])
@@ -648,7 +717,7 @@ class ContextTests(unittest.TestCase):
         Path('log').write_bytes(b'{Foo} ' * 200 + b'[FOO]\n' + b'a' * 65536 + b'AbcdA\n' + b'{foo}\n[F[o]\n[Foo]')
         self.assertEqual(self.invoke('10', '-iFl', '[Foo]', 'log'), 'log:1,5\n')
         self.assertEqual(self.invoke('10', '-iFl', 'abcda', 'log'), 'log:2\n')
-        self.assertEqual(self.invoke('10', '-iFtl', '-n1', '[foo]', 'log'), 'log:5\n')
+        self.assertEqual(self.invoke('10', '-iFtl', '-n1', '[foo]', 'log'), 'log:5\n+ -s 1\n')
 
     def test_preserves_undecodable_bytes_and_reports_partial_results(self):
         Path('input').write_bytes(b'\xfe\nneedle\n')

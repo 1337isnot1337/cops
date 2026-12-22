@@ -297,7 +297,8 @@ def add_file_shortcuts(commands):
         p = read_parser(sub, name, description, text_match)
         p.add_argument('paths', nargs='*', metavar='PATH')
         p.add_argument('-n', '--limit', type=positive_int, default=20, help='maximum hits (default 20)')
-        p.set_defaults(ignore_case=False, pattern=pattern, skip=None, count=False, locations=False)
+        p.add_argument('-s', '--skip', type=int, help='skip N matches and show the total')
+        p.set_defaults(ignore_case=False, pattern=pattern, count=False, locations=False)
     from cops_sections import section
     from cops_symbol import git_option
     p = read_parser(sub, 'section', 'Markdown outline and named sections with nested headings', section)

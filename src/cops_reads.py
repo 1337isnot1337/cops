@@ -864,8 +864,9 @@ def text_match(args, *, json_records=False):
     if per_file:
         cmd.extend(['--max-count', str(min(per_file, sys.maxsize))])
     locations = args.locations or ranges or scoped
-    if lean or tail or context or counted or locations or per_file or paths_only or window:
-        cmd.append('--sort=path')
+    # Pages follow path order. A plain search reads one more match to tell
+    # a full page from the end of the results.
+    cmd.append('--sort=path')
     if getattr(args, 'word_regexp', False):
         cmd.append('--word-regexp')
     if getattr(args, 'fixed_strings', False):
@@ -966,11 +967,13 @@ def text_match(args, *, json_records=False):
                             full.append(record)
                         if getattr(args, 'save', None):
                             searched.add(record)
-                        if not tail and not counted and count >= end:
+                        if not tail and not counted and count > end:
                             break
                         continue
-                    if not tail and not ignored and full is None and count >= end and not context and record.startswith(b'{"type":"match",'):
+                    if not tail and not ignored and not lean and full is None and count >= end and not context and record.startswith(b'{"type":"match",'):
                         count += 1
+                        if not counted:
+                            break
                         continue
                     event = json.loads(record)
                     # A positive --glob can override ripgrep's type filter.
@@ -986,7 +989,7 @@ def text_match(args, *, json_records=False):
                     if ignored:
                         continue
                     if event['type'] == 'end':
-                        if not tail and not counted and count >= end:
+                        if not tail and not counted and count > end:
                             break
                         before.clear()
                         active_path = None
@@ -1004,6 +1007,8 @@ def text_match(args, *, json_records=False):
                         if not declaration:
                             continue
                     count += match
+                    if not tail and not counted and count > end and not context:
+                        break
                     selected = match and skip < count <= end
                     if not tail and full is None and not context and not selected:
                         continue
@@ -1030,7 +1035,7 @@ def text_match(args, *, json_records=False):
                             leading.append(recent.popleft())
                         continue
                     show(count, path, number, line, match, offset, skip, end)
-                    if not counted and count >= end and number >= through:
+                    if not counted and count > end and number >= through:
                         break
                 else:
                     exhausted = True
@@ -1043,7 +1048,7 @@ def text_match(args, *, json_records=False):
             return text_match(args, json_records=True)
         errors.seek(0)
         msg = errors.read(1200).decode(errors='replace').strip()
-        cut = not tail and not counted and count >= end and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))
+        cut = not tail and not counted and count > end and -code in (signal.SIGTERM, getattr(signal, 'SIGPIPE', None))
         error = msg or (f'rg exited {code}' if code not in (0, 1) and not cut else '')
         if writer is not None:
             check_search_output(args, searched, error, count)
@@ -1065,7 +1070,7 @@ def text_match(args, *, json_records=False):
             show(rank, path, number, line, match, offset, count - end, count - skip)
     if scoped:
         return searched_scopes(args, hits, single_file, searched, total=count if counted else None,
-                               full=full, error=error)
+                               more=count > end, full=full, error=error)
     lines = []
     if paths_only:
         field = 'paths'
@@ -1073,7 +1078,7 @@ def text_match(args, *, json_records=False):
     elif not getattr(args, 'json', False):
         lines = render_matches(hits, field, single_file)
     return emit_search(args, 'locations' if ranges else field, hits, lines, sources=searched, error=error,
-                       total=count if counted else None, full=full, saved_to=saved_to)
+                       total=count if counted else None, more=count > end, full=full, saved_to=saved_to)
 
 
 def last_commit(args):

@@ -590,7 +590,7 @@ def scope_windows(args, grouped, *, plain_budget=0, git=None):
     return emit_scopes(args, blocks, errors, len(grouped) == 1, grouped, plain_budget)
 
 
-def searched_scopes(args, hits, single, sources, *, total=None, full=None, error='', plain_budget=0):
+def searched_scopes(args, hits, single, sources, *, total=None, more=False, full=None, error='', plain_budget=0):
     def expand(rows):
         grouped = {}
         for row in rows:
@@ -606,21 +606,24 @@ def searched_scopes(args, hits, single, sources, *, total=None, full=None, error
             errors = list(dict.fromkeys([*errors, *all_errors]))
     if error:
         errors.append(error)
-    return emit_scopes(args, blocks, errors, single, sources, plain_budget, total=total, full=full)
+    return emit_scopes(args, blocks, errors, single, sources, plain_budget, total=total, more=more, full=full)
 
 
-def search_page(args, field, rows, lines, total):
-    """Share counted results between the lightweight reader and the full CLI."""
+def search_page(args, field, rows, lines, total, more=False):
+    """Share search pages between the lightweight reader and the full CLI."""
     result = {field: rows}
     if total is not None:
         result['total'] = total
         singular, plural = ('path', 'paths') if field == 'paths' else ('match', 'matches')
         unit = singular if total == 1 else plural
         lines = [f'{total} {unit}', *lines]
-        end = (args.skip or 0) + args.limit
-        if args.limit and end < total:
-            result['next'] = end
-            lines.append(f'+ -s {end}')
+        more = args.limit and (args.skip or 0) + args.limit < total
+    if more and hasattr(args, 'skip'):
+        result['next'] = (args.skip or 0) + args.limit
+        lines = [*lines, f"+ -s {result['next']}"]
+    elif more:
+        result['more'] = True
+        lines = [*lines, f'+ -n {2 * args.limit}']
     found = total > (args.skip or 0) if total is not None and not args.limit else bool(rows)
     return result, lines, 0 if found else 1
 
@@ -628,7 +631,7 @@ def search_page(args, field, rows, lines, total):
 def emit_scopes(args, blocks, errors, single, sources, plain_budget, **page):
     lines = [] if getattr(args, 'json', False) else list(render_scopes(blocks, single))
     if plain_budget and not errors:
-        result, text, status = search_page(args, 'blocks', blocks, lines, page.get('total'))
+        result, text, status = search_page(args, 'blocks', blocks, lines, page.get('total'), page.get('more'))
         if plain_output(args, plain_budget, result, text):
             return status
     from cops import CopsError, emit_search

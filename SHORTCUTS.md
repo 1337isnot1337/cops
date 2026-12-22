@@ -98,9 +98,9 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `10 -p N PATTERN [PATH ...]` | Take the first N matching lines in each input before counting, paging and saving. Use `10 -cp1` to see how many files match, plus one example from each of the first 20. |
 | `10 -W N PATTERN [PATH ...]` | Show the first hit per line as `LINE:COLUMN:TEXT`. Count bytes from 1 for the column. Keep N characters before the hit and N from it, with `…` at cut edges. `--save FILE` keeps full lines. |
 | `10 -S PATTERN [PATH ...]` | Enclosing source declarations with matching line numbers. `-Sl` keeps just ranges and names. `-SC0` shows matching lines, `-SC1` adds one neighbor on each side within the declaration. `-n`, `-c` and `-s` apply to hits before grouping. |
-| `10 -lc PATTERN [PATH ...]` | Total matching lines and the first page as `FILE:LINES`. Use `-l` alone for locations or `-c` alone for the count and source text. `-s N` skips N matching lines and implies `-c`. Use `-n0` for just the count. |
+| `10 -lc PATTERN [PATH ...]` | Total matching lines and the first page as `FILE:LINES`. Use `-l` alone for locations or `-c` alone for the count and source text. `-s N` skips N matching lines and implies `-c`. A page ending in `+ -s N` has more matches. Repeat the search with that offset. Use `-n0` for just the count. |
 | `11 FILE [FIRST [LAST]]` | Whole file, one line or an inclusive range. `-n` adds original line numbers. |
-| `21 -c PATTERN [DIR ...]` | Total matching paths and an ordered page. `-s N` skips N paths. Use `-n0` for the count only. With `-c`, `-s` or `-n0`, `--save FILE` retains all matching paths. |
+| `21 -c PATTERN [DIR ...]` | Total matching paths and an ordered page. `-s N` skips N paths. A final `+ -s N` gives the next offset, with or without `-c`. Use `-n0` for the count only. With `-c`, `-s` or `-n0`, `--save FILE` retains all matching paths. |
 | `28 -pm read,write api.h` | Include C and C++ function prototypes in the outline. Add `-l` for ranges or `-t` for nested names. |
 | `28 -t [PATH ...]` | Names only. Nested declarations appear under the enclosing class or function. |
 | `28 [PATH ...]` | Class and function signatures with ranges. `-l` omits signatures. Use `-m read,write` for names containing either term. The final `+ -s N` gives the next offset. |
@@ -116,8 +116,8 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | `15 RUN [STATE]` | Step numbers, names, statuses and conclusions. For example, `15 RUN failure`. A bracketed status and conclusion apply to the following two-column steps in that job. |
 | `16 [TEXT] [-n N]` | Workflow IDs, names and states. A case-insensitive name search includes every page, then returns the first N matches (default 50). Disabled workflows are included. |
 | `17 NUMBER [TEXT]` | The issue or PR body. With a literal substring, prints matching physical lines and their original line numbers. Returns 1 for no matching lines. |
-| `18 NAME [DIR]` | Locate files by exact basename, including literal glob characters. Defaults to the current worktree root, or the current directory outside Git. Returns up to ten sorted paths relative to your working directory. Use `-n N` for more. |
-| `19 FILE:LINE` · `19 FILE TEXT` | Show a numbered source window around a line or a literal substring. Defaults to two context lines and three hits. Use `-C N` and `-n N` to change them. Overlapping windows are merged. |
+| `18 NAME [DIR]` | Locate files by exact basename, including literal glob characters. Defaults to the current worktree root, or the current directory outside Git. Returns up to ten sorted paths relative to your working directory. Use `-n N` for more. A final `+ -n N` means some were left out. |
+| `19 FILE:LINE` · `19 FILE TEXT` | Show a numbered source window around a line or a literal substring. Defaults to two context lines and three hits. Use `-C N` and `-n N` to change them. A final `+ -n N` means more lines match. Overlapping windows are merged. |
 | `20 LOG` | Print the innermost file, line, function and exception headline of the last ordinary Python traceback in a saved log. The location can be passed to `19` for source context. |
 | `26 [PYTEST_ARG ...]` | Run pytest once using the active Python 3 environment. Shows the final count on success and up to five distinct diagnostics on failure. Each row gives an example test, source location and message. Counts such as `8x` include matching failures. Indented rows share the preceding location. The final `log PATH` points to the complete pytest stdout and stderr, readable with `cat PATH`. Explicit reports such as `--collect-only`, `--markers` and `--durations=5` also keep their full log on success. Exit status matches pytest. Use `526` or `cops --json pytest` for structured results with individual failure rows. Options after `pytest` or the ID go directly to pytest. For an abbreviated subprocess stderr comparison, including `(returncode, stderr)` against a status and an empty string or bytes, the report includes the child exception and source location when available. For the full report use direct pytest, adding `-p no:cops_pytest_agent` if the environment enables automatic compression. |
 
@@ -179,7 +179,7 @@ For newline-separated filenames use `| g ---`. For repeated diagnostic lines use
 
 Use `List -la DIR` for a final external `ls` display. Before a consumer, keep the original `ls`. For `ls -la DIR | head -20`, pack after selection with `ls -la DIR | g --ls head -20`. `Decode` restores every output byte. [Measured costs](benchmarks/ls_prefix/README.md).
 
-The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines across all paths. Add `-n N` to change that limit. Each search matches declarations starting in column one.
+The three source searches use ripgrep’s file and ignore rules and return the first 20 matching lines in path order. Add `-n N` to change that limit. If more match, the last line is `+ -s N` with the offset for the next page. Each search matches declarations starting in column one.
 
 | Command | Answer |
 | --- | --- |
