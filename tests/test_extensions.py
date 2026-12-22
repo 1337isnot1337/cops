@@ -391,7 +391,8 @@ esac""",
 
     def test_macos_disk_tool_selection(self):
         tools = {'du': '/usr/bin/du'}
-        with patch.object(sys, 'platform', 'darwin'), patch.object(shutil, 'which', side_effect=tools.get):
+        with patch.object(sys, 'platform', 'darwin'), patch.object(shutil, 'which', side_effect=tools.get), \
+             patch.object(os.path, 'realpath', side_effect=str):
             with self.assertRaisesRegex(cops.CopsError, 'GNU du.*--filesystem'):
                 cops_inspect.scan_du(str(self.root), 1, 10)
             tools['gdu'] = '/opt/homebrew/bin/gdu'

@@ -10,6 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / 'build/cops'
+GNU_LS = shutil.which('ls') and b'GNU' in subprocess.run(['ls', '--version'], capture_output=True).stdout
 
 
 @unittest.skipUnless(BINARY.is_file(), 'build the native CLI with make')
@@ -62,6 +63,7 @@ class NativeFsScanTests(unittest.TestCase):
             with self.subTest(args=args):
                 self.compare(*args)
 
+    @unittest.skipUnless(GNU_LS, 'other ls versions leave equal times unsorted')
     def test_latest_sorting_symlinks_and_escaping(self):
         self.assertEqual(self.compare('121').stdout, b'')
         self.assertEqual(self.compare('621').stdout, b'{"names":[]}\n')
@@ -91,6 +93,7 @@ class NativeFsScanTests(unittest.TestCase):
         self.assertEqual(details[1]['size'], len('missing'))
         self.assertEqual(details[1]['mode'], format((visible/'broken').lstat().st_mode & 0o7777, 'o'))
 
+    @unittest.skipUnless(GNU_LS, 'other ls versions leave equal times unsorted')
     def test_latest_keeps_page_with_ties_and_long_names(self):
         for i in range(370):
             path = self.cwd / ('z' * 67 + str(i))
@@ -117,6 +120,7 @@ class NativeFsScanTests(unittest.TestCase):
         self.assertEqual([(r['name'], r['type']) for r in rows], [('z', 'link'), ('a', 'file')])
         self.compare('121', '-l', '.', '1', command_dir=commands)
 
+    @unittest.skipUnless(GNU_LS, 'other ls versions leave equal times unsorted')
     def test_unicode_and_non_utf8_listing(self):
         for name in ('café', 'no\u00a0break', 'a\u200db'):
             (self.cwd / name).touch()
