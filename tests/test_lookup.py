@@ -67,7 +67,7 @@ class LookupTests(unittest.TestCase):
             code, out, err = self.cli('at', 's', '.*', '-C', 1)
             self.assertEqual(code, 0, err)
             self.assertEqual(out, '1-first\n2:.*\n3-mid\n4:.*\r\n5-sep\n--\n7-more\n8:.*\n9-last\n')
-            self.assertEqual(self.cli('at', 's', '.*', '-C', 0, '-n', 2)[1], '2:.*\n--\n4:.*\r\n')
+            self.assertEqual(self.cli('at', 's', '.*', '-C', 0, '-n', 2)[1], '2:.*\n--\n4:.*\r\n+ -n 4\n')
             self.assertEqual(self.cli('at', 's', 'missing')[:2], (1, ''))
             self.assertEqual(self.cli('at', 's', '.*', '--save', 's')[0], 2)
             self.assertEqual(self.cli('match', '-F', '.*', 's')[1], '2:.*\n4:.*\r\n8:.*\n')

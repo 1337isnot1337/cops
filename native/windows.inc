@@ -188,8 +188,8 @@ static int search_scopes(const struct search_options *o, struct output *out) {
     release_output(out);
     *out = (struct output){0};
     char header[96];
-    int n = snprintf(header, sizeof(header), "%d %d %d %ld %ld %ld", o->json, o->locations, single,
-                     o->skip, o->limit, o->counted ? count : -1L);
+    int n = snprintf(header, sizeof(header), "%d %d %d %ld %ld %d %ld", o->json, o->locations, single,
+                     o->skip, o->limit, o->counted, count);
     if (n < 0 || (size_t)n >= sizeof(header)) return DEFER;
     int fd = capture_file();
     if (fd < 0) return DEFER;

@@ -301,12 +301,12 @@ def plain_read(command, operands, candidates=None, *, local_only=False):
                 return None
             from cops_source import searched_scopes
             fields = iter(candidates.split(b'\0'))
-            json_mode, locations, single, skip, limit, count = map(int, next(fields).split())
+            json_mode, locations, single, skip, limit, counted, count = map(int, next(fields).split())
             args = SimpleNamespace(json=json_mode, locations=locations, skip=skip, limit=limit)
             hits = [dict(path=path.decode(), lines=list(map(int, lines.split(b','))))
                     for path, lines in zip(fields, fields, strict=True)]
-            return searched_scopes(args, hits, single, (), total=count if count >= 0 else None,
-                                   plain_budget=PREVIEW_CHARS)
+            return searched_scopes(args, hits, single, (), total=count if counted else None,
+                                   more=count > limit, plain_budget=PREVIEW_CHARS)
         if command in ('114', '614', 'windows'):
             from cops_source import plain_scope
             return plain_scope(operands, command == '614', PREVIEW_CHARS, candidates)

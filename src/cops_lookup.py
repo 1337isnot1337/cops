@@ -122,7 +122,8 @@ def where(args):
     root = directory if args.root is not None or repo is None else repo
     found, error = locate(root, name, in_git=repo is not None, untracked=True)
     rows = found[: args.limit]
-    return emit_search(args, 'paths', rows, [display(v) for v in rows], sources=found, error=error)
+    return emit_search(args, 'paths', rows, [display(v) for v in rows], sources=found, error=error,
+                       more=len(found) > args.limit)
 
 
 def missing_file(path):
@@ -161,12 +162,15 @@ def at(args):
     previous = deque(maxlen=args.context)
     rows = {}
     hits = last = end = 0
+    more = False
     with open_log(path) as stream:
         if target is not None and target > args.context + 1:
             last = skip_line_blocks(stream, target - args.context - 1)
         for last, raw in enumerate(stream, last + 1):
             line = raw.removesuffix(b'\n')
-            match = hits < limit and (last == target if target is not None else needle in line)
+            found = last == target if target is not None else needle in line
+            match = found and hits < limit
+            more |= found and not match
             if match:
                 for n, context in previous:
                     rows.setdefault(n, (context, False))
@@ -174,7 +178,7 @@ def at(args):
                 end = last + args.context
             if last <= end:
                 rows[last] = (line, match)
-            if hits == limit and last >= end:
+            if (more or target is not None and hits) and last >= end:
                 break
             previous.append((last, line))
 
@@ -189,6 +193,9 @@ def at(args):
             lines.append('--')
         lines.append(f"{n}{':' if row['match'] else '-'}{row['text']}")
         prior = n
+    if more:
+        result['more'] = True
+        lines.append(f'+ -n {2 * limit}')
     if target is not None and not hits:
         result['line_count'] = last
         print(f'{display(str(path))}: {last} lines (requested {target})', file=sys.stderr)

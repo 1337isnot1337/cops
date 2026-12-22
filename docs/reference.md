@@ -402,7 +402,7 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 - `11 -t20 FILE` reads the last 20 physical lines. Use `11 -nt20 FILE` to include absolute line numbers or `511 -t20 FILE` for the first line number and a JSON array. Plain text without line numbers can skip the prefix of a large log. Numbered output, JSON and saves also count earlier lines.
 - `114 -b FILE:1-3,-5` reads the first three and last five lines, merging any overlap. `-5` selects up to five lines at the end. Use `-C0` for labels or `614 -C0` for JSON. The usual two lines of context also apply to suffixes when you omit `-b` and `-C`. Git examples include `114 -Gb HEAD:FILE:-3 :FILE:-3 FILE:-3`. Enclosing declaration queries (`-s` and `-l`) require explicit line numbers.
-- `10 -lc WORD PATH...` counts matching lines and groups a page of locations by path. `21 -cn20 '' DIR` counts files and returns the first 20 paths. For either search, `-s N` skips N results in path order and implies `-c`. With counting enabled, `--save FILE` keeps the entire result. An empty page returns 1.
+- `10 -lc WORD PATH...` counts matching lines and groups a page of locations by path. `21 -cn20 '' DIR` counts files and returns the first 20 paths. For either search, `-s N` skips N results in path order and implies `-c`. Every page follows path order. If results remain, it ends with `+ -s N`, or `"next":N` in JSON. With counting enabled, `--save FILE` keeps the entire result. An empty page returns 1.
 - `114 FILE:12,16-20 OTHER:42` reads all requested windows with two lines of context. Overlap is merged within each file. Copy individual locations from `10 -l`, quoting each filename as needed. Use `-C0` for exact ranges and `614` for structured blocks. `11 FILE` and `30 REV:PATH` accept zero, one or two line numbers for the full input, one line or an inclusive range.
 - `114 -u main.py:60-120 tests.py:1-80` stops each range at the end of its file. If `main.py` has 90 lines, you get `@@60-90`. Every starting line must exist, even in overlapping ranges. Use `-C0` when the last line must exist too. Both modes omit surrounding context.
 - If one file fails to open, `114` keeps labeled ranges from the other files and exits 2. `614` marks the result as `partial` and includes the error in `diagnostic`. Bare text (`114 -b`) stays empty on error so lines can't be mistaken for another file's contents.
@@ -549,7 +549,7 @@ Use `g -l parse src` for matching filenames and `g -c parse src` for matching li
 
 For complete filename lists, `g --paths` reads NUL-separated names internally. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token.
 
-To filter filenames, use [`21 'command|group' docs`](../benchmarks/rg_file_lists/README.md#filtering-filenames). It matches the full path and shows up to 30 results. For longer results, start with `21 -c 'command|group' docs` and continue with `21 -s30 'command|group' docs`. Repeat the same pattern and directories in the same order. The default search can return a different first page. Add `--json` for complete paths on each page. Piping `g --paths docs` into `grep` can drop the directory that a group of files shares.
+To filter filenames, use [`21 'command|group' docs`](../benchmarks/rg_file_lists/README.md#filtering-filenames). It matches the full path and shows up to 30 results. If the last line is `+ -s 30`, continue with `21 -s30 'command|group' docs`. Repeat the same pattern and directories in the same order. Add `--json` for complete paths on each page. Piping `g --paths docs` into `grep` can drop the directory that a group of files shares.
 
 Use grouped output for the final display. For a pipeline that consumes paths, keep `rg -l -0` or `rg --files -0`. Run `g --unpack` to recover the original output from `g`. [Paired commands and pipeline controls](../benchmarks/rg_file_lists/README.md)
 
@@ -788,7 +788,7 @@ Use these commands when the requested answer fits a scalar or a few rows. GitHub
 | `83 123456` | Job name, status and conclusion for each job. |
 | `47 main` | Full SHA of that exact branch on `origin`. Use `--remote NAME` for another remote. |
 | `48 ANCESTOR [TIP]` | Exit 0 for yes, 1 for no. The default tip is `HEAD`. Ordinary text output is empty. |
-| `21 -i REGEX DIR` · `21 -g GLOB` | First 30 matching paths from `rg --files`. Use repeated `-g GLOB` and `--hidden` to scope traversal or `-n N` for another limit. |
+| `21 -i REGEX DIR` · `21 -g GLOB` | First 30 matching paths from `rg --files` in path order, then `+ -s 30` if more match. Use repeated `-g GLOB` and `--hidden` to scope traversal or `-n N` for another limit. |
 | `146 'backup*'` | Matching user timers with next, remaining, last, elapsed, unit and service. Supports `--all`, `--system` and `--host`. |
 
 Issue and PR listings accept `--state` and `--show-state`. GitHub lists emit tab-separated columns, escaping tabs, newlines and backslashes in values. Empty lists succeed.
@@ -801,7 +801,7 @@ Compare both the command text and the returned output on equivalent inputs when 
 
 | Command | Returned information |
 | --- | --- |
-| `10 REGEX [PATH ...]` | First 20 matching source lines, grouped by path. Use `-g '*.py'` to include matching paths, `-g '!tests/**'` to exclude them, and `--hidden` to search hidden files. Globs apply in the supplied order. Use `-i` for case-insensitive matching and `-n N` for a different global limit. |
+| `10 REGEX [PATH ...]` | First 20 matching source lines in path order. A final `+ -s 20` means more match. Use `-g '*.py'` to include matching paths, `-g '!tests/**'` to exclude them, and `--hidden` to search hidden files. Globs apply in the supplied order. Use `-i` for case-insensitive matching and `-n N` for a different global limit. |
 | `11 FILE FIRST LAST` | Inclusive physical line range, including blank lines. Use `-n` to include the original line numbers. |
 | `31 [REF]` | Abbreviated commit hash and subject. Defaults to HEAD. Use `--full` for the full object ID. |
 | `32 [REV [REV]]` | Changed paths from Git. Text groups three or more consecutive entries in the same directory. JSON has the exact full paths in Git order. Accepts `--staged` or a Git `--filter` such as `U`. |

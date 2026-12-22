@@ -40,25 +40,12 @@ def file_search(args):
         raise CopsError('skip must be nonnegative')
     if args.pattern is None and not (args.glob or args.hidden or counted):
         raise CopsError('expected a path regex, -g GLOB or --hidden')
-    listing = ['rg', '--files', '--null']
-    if counted:
-        listing.append('--sort=path')
-    elif len(args.paths) <= 1 and 'RIPGREP_CONFIG_PATH' not in os.environ:
-        # Avoid a whole worker pool for a likely leaf directory. Still let
-        # ripgrep determine discovery, ignores and traversal errors.
-        import stat
-        try:
-            info = os.stat(args.paths[0] if args.paths else '.')
-            if stat.S_ISDIR(info.st_mode) and info.st_nlink == 2:
-                listing.append('-j1')
-        except OSError:
-            pass
-    listing += [*search_scope_args(args), '--', *args.paths]
+    listing = ['rg', '--files', '--null', '--sort=path', *search_scope_args(args), '--', *args.paths]
     # A leading byte order mark belongs to the first filename.
     matcher = ['rg', '--no-config', '--encoding=none', '--null-data', '--no-heading', '--no-filename',
                '--no-line-number', '--color', 'never']
     if not counted:
-        matcher += ['--max-count', str(args.limit)]
+        matcher += ['--max-count', str(args.limit + 1)]
     matcher += ['-e', args.pattern or '']
     if args.ignore_case:
         matcher.append('-i')
@@ -67,7 +54,7 @@ def file_search(args):
             stop_early = True
             try:
                 found = subprocess.run([*matcher, '-'], stdin=walker.stdout, capture_output=True, timeout=30)
-                stop_early = found.returncode not in (0, 1) or (not counted and found.stdout.count(b'\0') >= args.limit)
+                stop_early = found.returncode not in (0, 1) or (not counted and found.stdout.count(b'\0') > args.limit)
             finally:
                 walker.stdout.close()
                 if stop_early and walker.poll() is None:
@@ -87,8 +74,9 @@ def file_search(args):
         lines = path_preview(args, page, counted)
         return emit_search(args, 'paths', page, lines, sources=[*args.paths, *paths],
                            error=error, total=len(paths), full=paths)
-    lines = path_preview(args, paths, counted)
-    return emit_search(args, 'paths', paths, lines, sources=[*args.paths, *paths], error=error)
+    page = paths[:args.limit]
+    return emit_search(args, 'paths', page, path_preview(args, page, counted), sources=[*args.paths, *paths],
+                       error=error, more=len(paths) > args.limit)
 
 
 def remote_tip(args):

@@ -26,6 +26,12 @@ static bool lookup_path(char dest[PATH_MAX], const char *path, size_t length) {
     return valid_utf8(dest);
 }
 
+/* These lookups have no offset. Point a full page at a larger limit. */
+static void lookup_more(struct output *out, bool more, long limit) {
+    if (out->json) append(out, more ? "],\"more\":true}\n" : "]}\n");
+    else if (more) append(out, "+ -n %ld\n", 2 * limit);
+}
+
 static int lookup_at(const char *source, const char *needle, long context, long limit, bool json,
                      struct output *out) {
     long target = 0;
@@ -53,7 +59,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         struct text_window window = {.numbered = true};
         long matches = 0;
         if (!literal_file(&o, path, &matches, &window, out)) return DEFER;
-        if (json) append(out, "]}\n");
+        lookup_more(out, matches > limit, limit);
         return matches ? 0 : 1;
     }
 #endif
@@ -64,6 +70,7 @@ static int lookup_at(const char *source, const char *needle, long context, long 
     int status = DEFER;
     if (!ring) goto done;
     long count = 0, hits = 0, last_hit = 0, emitted = 0;
+    bool more = false;
     if (target > context + 1 && !skip_lines(stream, &count, target - context - 1)) goto done;
     while (!out->overflow) {
         struct lookup_line *current = &ring[(size_t)count % slots];
@@ -76,8 +83,9 @@ static int lookup_at(const char *source, const char *needle, long context, long 
         if (length && current->text[length - 1] == '\n') current->text[--length] = 0;
         if (length > 32768 || (size_t)length != strlen(current->text) ||
             !valid_utf8(current->text)) goto done;
-        bool match = hits < limit &&
-                     (needle ? strstr(current->text, needle) != NULL : count == target);
+        bool found = needle ? strstr(current->text, needle) != NULL : count == target;
+        bool match = found && hits < limit;
+        more |= found && !match;
         if (match) {
             long start = count - context;
             if (start <= emitted) start = emitted + 1;
@@ -92,13 +100,10 @@ static int lookup_at(const char *source, const char *needle, long context, long 
             at_row(out, count, current->text, match, emitted, json);
             emitted = count;
         }
-        if (hits == limit && count - last_hit >= context) break;
+        if ((more || (target && hits)) && count - last_hit >= context) break;
     }
-    if (json) {
-        append(out, "]");
-        if (target && !hits) append(out, ",\"line_count\":%ld", count);
-        append(out, "}\n");
-    }
+    if (json && target && !hits) append(out, "],\"line_count\":%ld}\n", count);
+    else lookup_more(out, more, limit);
     if (target && !hits) {
         if (out->overflow || !py_printable(path)) goto done;
         fprintf(stderr, "%s: %ld lines (requested %ld)\n", path, count, target);
@@ -184,10 +189,13 @@ static int where_rows(FILE *stream, const char *root, const char *cwd, bool git,
     }
     if (!feof(stream) || ferror(stream)) goto done;
     if (count) qsort(paths, count, sizeof(*paths), lookup_path_order);
+    out->json = json;
     if (json) append(out, "{\"paths\":[");
     long shown = 0;
-    for (size_t i = 0; i < count && shown < limit; ++i) {
+    bool more = false;
+    for (size_t i = 0; i < count; ++i) {
         if (i && !strcmp(paths[i - 1], paths[i])) continue;
+        if ((more = shown == limit)) break;
         if (json) {
             if (shown) append(out, ",");
             write_json_string(out, paths[i]);
@@ -201,7 +209,7 @@ static int where_rows(FILE *stream, const char *root, const char *cwd, bool git,
         }
         ++shown;
     }
-    if (json) append(out, "]}\n");
+    lookup_more(out, more, limit);
     status = shown ? 0 : 1;
 done:
     for (size_t i = 0; i < count; ++i) free(paths[i]);

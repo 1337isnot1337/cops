@@ -471,7 +471,7 @@ static bool literal_file(const struct search_options *o, const char *path, long 
     const size_t chunk = 65536;
     size_t capacity = chunk + 8192, used = 0, start = 0;
     char *data = malloc(capacity + 1);
-    struct search_position pos = {.next = 1, .stop = o->counted ? LONG_MAX : o->limit};
+    struct search_position pos = {.next = 1, .stop = search_stop(o)};
     if (o->paths_only) pos.stop = *count + 1;
     else if (o->per_file && o->per_file < pos.stop - *count) pos.stop = *count + o->per_file;
     bool ok = data != NULL, first = true, tail = false;
@@ -577,8 +577,7 @@ static bool literal_file(const struct search_options *o, const char *path, long 
 }
 
 
-/* Explicit files in a context search are visited in operand order by rg
- * --sort=path. Unordered multi-file searches keep rg's scheduling. */
+/* rg --sort=path visits explicit files in operand order. */
 static int literal_search(const struct search_options *o, struct output *out) {
     const char *pattern = o->pattern;
     size_t length = strlen(pattern);
@@ -592,7 +591,7 @@ static int literal_search(const struct search_options *o, struct output *out) {
     if (o->tail) {
         if (!recent_begin(&recent, o, &scan)) return DEFER;
         if (!o->counted && !o->per_file && !o->paths_only && o->paths_count == 1)
-            recent.probe = o->limit + o->context;
+            recent.probe = search_stop(o) + o->context;
         w.recent = &recent;
         o = &scan;
     }
@@ -600,7 +599,7 @@ static int literal_search(const struct search_options *o, struct output *out) {
     else text_begin(o, out);
     long count = 0;
     bool ok = true;
-    for (size_t i = 0; ok && i < o->paths_count && (o->counted || count < o->limit); ++i) {
+    for (size_t i = 0; ok && i < o->paths_count && count < search_stop(o); ++i) {
         const char *path = o->paths[i];
         long before = count;
         if (w.recent) w.last = 0;
@@ -652,11 +651,10 @@ static int search_matches(const struct search_options *o, struct output *out) {
         cmd[n++] = "--context";
         cmd[n++] = context;
     }
-    bool ordered = o->context || o->counted || o->locations || o->per_file || o->window || o->tail;
-    if (ordered) cmd[n++] = "--sort=path";
-    size_t stats_index = n;
+    size_t sort_index = n++, stats_index = n;
+    cmd[sort_index] = "--sort=path";
     if (totals && !files) cmd[n++] = "--stats";
-    bool compact = ordered && (!o->limit || o->context <= MAX_PRIOR_LINES);
+    bool compact = !o->limit || o->context <= MAX_PRIOR_LINES;
     if (compact && !totals) {
         if (o->window) {
             cmd[n++] = "--column";
@@ -673,13 +671,25 @@ static int search_matches(const struct search_options *o, struct output *out) {
     n = search_scope_args(o, cmd, n);
     if (!o->paths_count) cmd[n] = ".";
     bool single = files && o->paths_count == 1;
-    if (single || (files && ordered)) {
+    if (files) {
         int rc = literal_search(o, out);
         if (rc != DEFER) return rc;
     }
     if (compact) {
         cmd[2] = totals ? "--count" : "--null";
         if (totals) cmd[3] = "--no-filename";
+        /* Sorting limits rg to one thread. Search in parallel first and put a
+         * partial page in order. Repeat the search if more matches remain. */
+        if (!o->counted && !o->tail && !files && o->paths_count <= 1) {
+            struct search_options unordered = *o;
+            unordered.unordered = true;
+            cmd[sort_index] = cmd[1];
+            int rc = text_search_stream(cmd, single, RG_COLUMNS, &unordered, out);
+            if (rc != RETRY_JSON) return rc;
+            free(out->large);
+            *out = (struct output){0};
+            cmd[sort_index] = "--sort=path";
+        }
         enum rg_format format = totals ? (files ? RG_COUNTS : RG_STATS) : RG_COLUMNS;
         int rc = text_search_stream(cmd, single, format, o, out);
         if (rc != RETRY_JSON) return rc;
@@ -699,12 +709,8 @@ static int search_scopes(const struct search_options *o, struct output *out);
 static int git_tree(char *data, size_t len, const char *match, bool json, struct output *out);
 
 static int finish_path_page(const struct search_options *o, struct output *out, long found) {
-    if (!o->counted) {
-        if (o->json) append(out, "]}\n");
-        return found ? 0 : 1;
-    }
-    if (o->json) append(out, "],\"total\":%ld", found);
-    else {
+    if (o->json) append(out, o->counted ? "],\"total\":%ld" : "]", found);
+    else if (o->counted) {
         /* Reuse the path templates from command 13 on just the selected page. */
         struct output page = *out;
         *out = (struct output){.capacity = 8192};
@@ -760,7 +766,8 @@ static int search_paths(int fd, const struct search_options *o, const struct pat
     struct recent_page recent __attribute__((cleanup(recent_free))) = {0};
     if (o->tail && !recent_begin(&recent, o, NULL)) return DEFER;
     begin_path_page(o, out);
-    while ((o->tail || o->counted || *found < o->limit) && !out->overflow) {
+    const long stop = o->tail ? LONG_MAX : search_stop(o);
+    while (*found < stop && !out->overflow) {
         if (used == sizeof(bytes)) return DEFER;
         if (live) {
             struct pollfd pipe = {fd, POLLIN, 0};
@@ -776,7 +783,7 @@ static int search_paths(int fd, const struct search_options *o, const struct pat
         if (!n) break;
         used += (size_t)n;
         char *p = bytes, *end;
-        while ((o->tail || o->counted || *found < o->limit) && (end = memchr(p, 0, bytes + used - p))) {
+        while (*found < stop && (end = memchr(p, 0, bytes + used - p))) {
             if (*p && (!filter || path_matches(p, filter))) {
                 if (*found == LONG_MAX) return DEFER;
                 ++*found;
@@ -796,27 +803,21 @@ static int search_paths(int fd, const struct search_options *o, const struct pat
 
 /* Keep ripgrep's regex semantics and stop the walker at the global limit. */
 static int search_files(const struct search_options *o, struct output *out) {
-    const char *walk[COUNT(o->paths) + 2 * COUNT(o->globs) + 16] = {"rg", "--files", "--null"};
-    size_t flags = 3;
+    const char *walk[COUNT(o->paths) + 2 * COUNT(o->globs) + 16] = {"rg", "--files", "--null", "--sort=path"};
+    size_t flags = 4;
     if (o->paths_only) {
         walk[1] = "--files-with-matches";
         walk[flags++] = "--no-config";
-        walk[flags++] = "--sort=path";
         walk[flags++] = "-e";
         walk[flags++] = o->pattern;
         if (o->fixed) walk[flags++] = "--fixed-strings";
         if (o->word) walk[flags++] = "--word-regexp";
         if (o->ignore_case) walk[flags++] = "--ignore-case";
-    } else if (o->counted) walk[flags++] = "--sort=path";
-    else if (o->paths_count <= 1 && !getenv("RIPGREP_CONFIG_PATH")) {
-        struct stat st;
-        if (!stat(o->paths_count ? o->paths[0] : ".", &st) && S_ISDIR(st.st_mode) && st.st_nlink == 2)
-            walk[flags++] = "-j1";
     }
     flags = search_scope_args(o, walk, flags);
     if (o->paths_only && !o->paths_count) walk[flags] = ".";
     char limit[32];
-    snprintf(limit, sizeof(limit), "%ld", o->limit);
+    snprintf(limit, sizeof(limit), "%ld", search_stop(o));
     /* A leading byte order mark belongs to the first filename. */
     const char *filter[16] = {"rg", "--no-config", "--encoding=none", "--null-data", "--no-heading",
                               "--no-filename", "--no-line-number", "--color", "never"};
@@ -852,7 +853,7 @@ static int search_files(const struct search_options *o, struct output *out) {
             }
         }
         close(pipefd[0]);
-        bool cut = (!o->tail && !o->counted && terminators >= o->limit) || result == DEFER || result == 124;
+        bool cut = (!o->tail && terminators >= search_stop(o)) || result == DEFER || result == 124;
         if (cut) kill(child, result == 124 ? SIGKILL : SIGTERM);
         int status = 0;
         pid_t ended;

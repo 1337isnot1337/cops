@@ -81,7 +81,7 @@ class CompactReads(unittest.TestCase):
             for name in ['A\nB.py', 'c.py', 'no.txt']:Path(name).touch()
             code, out, err = self.invoke('files', '-i', 'b[.]PY$', '--json')
             self.assertEqual((code, json.loads(out)['paths']), (0, ['A\nB.py']), err)
-            self.assertEqual(len(self.invoke('files', 'py$', '-n', 1)[1].splitlines()), 1)
+            self.assertEqual(self.invoke('files', 'py$', '-n', 1)[1].splitlines()[1:], ['+ -s 1'])
             self.assertEqual(self.invoke('files', 'unmatched')[:2], (1, ''))
             self.assertEqual(self.invoke('files', '[broken')[0], 2)
             self.assertEqual(self.invoke('files', 'py', 'absent-directory')[0], 2)

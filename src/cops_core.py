@@ -489,14 +489,14 @@ def check_search_output(args, sources, error, found):
             raise CopsError('--save must not overwrite an input file')
 
 
-def emit_search(args, field, rows, lines, *, sources, error='', total=None, full=None, saved_to=None):
+def emit_search(args, field, rows, lines, *, sources, error='', total=None, more=False, full=None, saved_to=None):
     if saved_to is None:
         check_search_output(args, sources, error, rows or total)
-    if total is None:
+    if total is None and not more:
         result, status = {field: rows}, 0 if rows else 1
     else:
         from cops_source import search_page
-        result, lines, status = search_page(args, field, rows, lines, total)
+        result, lines, status = search_page(args, field, rows, lines, total, more)
     if error:
         result.update(partial=True, diagnostic=error)
     if saved_to is not None:
