@@ -201,9 +201,19 @@ static bool mail_send_options(int id, int argc, char **argv, json_t *args, long 
            !json_object_set_new(args, "subject", json_string(words[1]));
 }
 
+/* The server takes paths relative to the project. */
+static const char *mail_project_path(const char *path, const char *project) {
+    size_t n = strlen(project);
+    while (n && project[n - 1] == '/') --n;
+    if (!n || strncmp(path, project, n) || path[n] != '/') return path;
+    const char *rest = path + n + strspn(path + n, "/");
+    return *rest ? rest : path;
+}
+
 static bool mail_reserve_options(int argc, char **argv, json_t *args, bool *ids_only) {
     json_t *paths = json_array();
     if (!paths || json_object_set_new(args, "paths", paths)) return false;
+    const char *project = json_string_value(json_object_get(args, "project_key"));
     long ttl = 3600;
     bool literal = false, ttl_set = false;
     for (int i = 0; i < argc; ++i) {
@@ -230,7 +240,7 @@ static bool mail_reserve_options(int argc, char **argv, json_t *args, bool *ids_
                 if (ttl_set || !positive(value, &ttl) || ttl < 60) return false;
                 ttl_set = true;
             }
-        } else if (!*word || json_array_append_new(paths, json_string(word))) return false;
+        } else if (!*word || json_array_append_new(paths, json_string(mail_project_path(word, project)))) return false;
     }
     return json_array_size(paths) && !json_object_set_new(args, "ttl_seconds", json_integer(ttl)) &&
            !json_object_set_new(args, "exclusive", json_true());

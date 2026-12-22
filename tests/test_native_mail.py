@@ -202,6 +202,8 @@ class NativeMailTests(unittest.TestCase):
             name, args = self.tool()
             self.assertEqual((name, args['paths'], args['reason'], args['ttl_seconds'], args['exclusive']),
                              ('file_reservation_paths', ['-literal'], 'QA', 90, True))
+        self.invoke(175, PROJECT + '/src/a.py', PROJECT + '//b', PROJECT, PROJECT + '-other/c', 'd', replies=[receipt])
+        self.assertEqual(self.tool()[1]['paths'], ['src/a.py', 'b', PROJECT, PROJECT + '-other/c', 'd'])
         for value in (0, 1, 59):
             self.invoke(175, 'path', '--ttl', value, replies=[], status=2)
             self.assertEqual(self.server.calls, [])

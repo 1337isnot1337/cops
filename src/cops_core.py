@@ -1445,6 +1445,24 @@ def command_index(parser, argv):
     return True
 
 
+def reject_unknown(parser, name):
+    """Name a likely fix. argparse would list every command."""
+    import difflib
+    import shutil
+    from cops_codes import TOOL_NAMES
+    names = next(a.choices for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    if name.startswith('-') or name in names:
+        return
+    close = difflib.get_close_matches(name, names, cutoff=.7)
+    hint = f'Try 8 {shlex.quote(name)}'
+    if not any(name in tools for tools in TOOL_NAMES.values()):
+        if name and shutil.which(name):
+            hint = f'Run the {name} program without cops'
+        elif close:
+            hint = 'Did you mean ' + ' or '.join(close) + '?'
+    parser.error(f'{name!r} is not a COPS command. {hint}')
+
+
 def main(argv=None, *, source_candidates=None):
     from cops_codes import expand_command
     try:
@@ -1483,6 +1501,8 @@ def main(argv=None, *, source_candidates=None):
     # literal argv. A global --save can also precede the named command.
     if first in (['verify'], ['batch']) or (first and first[0].startswith('--save') and 'verify' in argv):
         p.allow_abbrev = False
+    if first:
+        reject_unknown(p, first[0])
     if command_index(p, argv):
         return 0
     args, extra = p.parse_known_args(argv)

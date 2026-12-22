@@ -56,6 +56,22 @@ class EfficiencyTests(unittest.TestCase):
         for name in ['ssh', 'job', 'service', 'pr', 'check']:
             self.assertIn(name, text)
 
+    def test_unknown_commands_get_one_hint(self):
+        bin = self.root / 'bin'
+        bin.mkdir()
+        for name in ('mail-work', 'grep'):
+            (bin / name).write_text('#!/bin/sh\n')
+            (bin / name).chmod(0o755)
+        with patch.dict(self.env, PATH=str(bin)):
+            for name, hint in [('mail-work', 'Run the mail-work program without cops'), ('grep', 'Try 8 grep'),
+                               ('outlin', 'Did you mean outline?'), ('two words', "Try 8 'two words'")]:
+                with self.subTest(name=name), contextlib.redirect_stderr(io.StringIO()) as err:
+                    with self.assertRaises(SystemExit) as stop, patch.dict(os.environ, self.env):
+                        cops.main([name, '-x'])
+                    self.assertEqual(stop.exception.code, 2)
+                    self.assertEqual(err.getvalue().splitlines()[-1].partition(': error: ')[2],
+                                     f'{name!r} is not a COPS command. {hint}')
+
     def test_check_reports_success_and_keeps_log(self):
         result = SimpleNamespace(returncode=0, stdout='', stderr='Ran 123 tests in 0.001s\n\nOK\n')
         with patch.object(cops, 'run', return_value=result):
