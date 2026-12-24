@@ -141,6 +141,33 @@ class ProjectionTests(unittest.TestCase):
         for n in (1, 3, 14, 20, 84, 1015):
             self.compare('503', 'wide', 'a', '--chars', str(n), direct=False)
 
+    def test_long_log_pages_match_python_beyond_the_first_window(self):
+        # Unselected 64-bit integers past the first window need the selective reader.
+        direct = b'libyyjson' in BINARY.read_bytes()
+        extras = [',"wide":18446744073709551615', r',"id":"late\t","item":{"name":null}',
+                  ',"deep":' + '[' * 200 + ']' * 200, r',"it\u0065m":[0.00000015,-0.0,"\ud83c\udf19"]', '']
+        lines = []
+        for i in range(1500):
+            line = json.dumps({'id': i, 'item': {'name': f'job 🌙 {i}', 'took': i / 8}, 'pad': 'x' * 200},
+                              ensure_ascii=i % 2 == 0)
+            # Both ends hold more than one 64 KiB window of plain records.
+            lines.append(line[:-1] + extras[i % 5] + '}' if 400 <= i < 1100 else line)
+        Path('long.jsonl').write_text('\r\n\n'.join(lines))
+        # Keep plain output below the preview limit, which would include a random log path.
+        for flag in ('-n750', '-tn750'):
+            self.compare('116', 'long.jsonl', 'id', flag, direct=direct)
+        for flags in (['-n1200'], ['-tn1200'], ['-n5000', '--chars', '24'], ['-tn5000', '--chars', '24']):
+            self.compare('616', 'long.jsonl', 'id', 'item.name', 'item', *flags, direct=direct)
+        self.compare('616', 'long.jsonl', 'id', 'wide', '-n1200', direct=False)
+        lines[700] = r'{"id":"a\u0000b","\u0000":1}'
+        Path('long.jsonl').write_text('\n'.join(lines))
+        self.compare('616', 'long.jsonl', 'id', 'item', '-tn1200', direct=False)
+        lines[900] = '{"id":01}'
+        Path('long.jsonl').write_text('\n'.join(lines))
+        for number in ('116', '616'):
+            self.compare(number, 'long.jsonl', 'id', '-n800', direct=False)
+            self.compare(number, 'long.jsonl', 'id', '-n1200', status=2, direct=False)
+
     def test_large_previews_and_unicode_cell_limits(self):
         text = '\x0f\x1f\\u000F\naé🌙' + '資料da🎶' * 9000
         Path('long').write_text(json.dumps({'s': text, 'rows': [{'s': text}]}, ensure_ascii=False))

@@ -304,15 +304,16 @@ def check_claude_overlap(row, cli, seen):
 
 def log_rows(stream, number):
     """Read JSONL or a pretty-printed Claude array or Gemini object."""
+    decode = json.JSONDecoder(object_pairs_hook=unique).decode  # json.loads would build a decoder for every line.
     for line, raw in enumerate(iter(lambda: stream.readline(MAX_JSON_BYTES + 1), b''), 1):
         if raw.strip() in (b'[', b'{'):
             raw += stream.read(MAX_JSON_BYTES + 1 - len(raw))
         if len(raw) > MAX_JSON_BYTES:
             raise CopsError(f'input {number}, line {line}: exceeds 32 MiB')
-        if not raw.strip():
+        if raw.isspace():
             continue
         try:
-            record = json.loads(raw.decode('utf-8'), object_pairs_hook=unique)
+            record = decode(raw.decode('utf-8'))
             if not isinstance(record, list):
                 yield line, record
                 continue
@@ -579,9 +580,10 @@ def read_log(stream, number, messages, seen, claude_tools, results, *, comparing
                         raise CopsError(f'input {number}: Codex session overlaps an exec log')
                     seen.add(('codex-exec', thread))
                     fingerprint = hashlib.sha256()
+                    canonical = json.JSONEncoder(sort_keys=True, ensure_ascii=False).encode
             if fingerprint is not None:
                 # Compare parsed records even if a JSONL filter reordered keys.
-                fingerprint.update(json.dumps(row, sort_keys=True, ensure_ascii=False).encode('utf-8', 'surrogatepass'))
+                fingerprint.update(canonical(row).encode('utf-8', 'surrogatepass'))
                 fingerprint.update(b'\n')
             init = kind == 'system' and row.get('subtype') == 'init' and 'session_id' in row
             streaming = kind in ('assistant', 'user', 'stream_event') and (

@@ -459,11 +459,13 @@ static bool array_projection(struct document_input input, struct table_options *
 }
 #endif
 
-static bool table_record(struct table_options *o, json_t *rows, char *data, size_t len, bool projected) {
+static bool table_record(struct table_options *o, json_t *rows, char *data, size_t len,
+                         bool projected, bool selective) {
 #ifdef COPS_YYJSON
-    /* A short preview usually needs no extra library. On oversized records
-     * materialize only requested columns. A rendered row can use either parser. */
-    if (projected || (o->preview_rows && !o->count_all && len >= 16384 && projection_load())) {
+    /* A short preview usually needs no extra library. On long pages and
+     * oversized records materialize only requested columns. A rendered row
+     * can use either parser. */
+    if (projected || selective || (o->preview_rows && !o->count_all && len >= 16384 && projection_load())) {
         yyjson_doc *doc = projection_read(data, len, YYJSON_READ_BIGNUM_AS_RAW, NULL, NULL);
         if (doc) {
             yyjson_val *item = yyjson_doc_get_root(doc);
@@ -476,6 +478,7 @@ static bool table_record(struct table_options *o, json_t *rows, char *data, size
     }
 #else
     (void)projected;
+    (void)selective;
 #endif
     json_auto_t *row = json_loadb(data, len, JSON_DECODE_ANY | JSON_ALLOW_NUL, NULL);
     return row && table_collect(o, rows, row);
@@ -499,8 +502,12 @@ static bool table_log(struct table_options *o, json_t *rows, bool *projected, co
     *projected = (o->filters || o->tally || o->count_all) && remaining >= (off_t)capacity && projection_load();
 #endif
     char *data = malloc(capacity);
-    bool ok = data != NULL;
+    bool ok = data != NULL, selective = false;
     while (ok && remaining && json_array_size(rows) < need) {
+#ifdef COPS_YYJSON
+        /* The page needs more than one window, so the library pays for itself. */
+        selective = o->preview_rows && !o->count_all && remaining < st.st_size && projection_load();
+#endif
         bool cut = remaining > (off_t)capacity;
         size_t size = cut ? capacity : (size_t)remaining;
         off_t start = o->tail ? remaining - (off_t)size : st.st_size - remaining;
@@ -521,7 +528,7 @@ static bool table_log(struct table_options *o, json_t *rows, bool *projected, co
                 break;
             }
             while (first < last && (*first == ' ' || *first == '\t' || *first == '\r')) ++first;
-            if (first != last && !table_record(o, rows, first, last - first, *projected)) {
+            if (first != last && !table_record(o, rows, first, last - first, *projected, selective)) {
                 ok = false;
                 break;
             }
