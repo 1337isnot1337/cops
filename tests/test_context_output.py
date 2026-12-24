@@ -107,6 +107,89 @@ class ContextOutput(unittest.TestCase):
                      b'@@2 ' + b'a' * 32768 + b'\n:hit\nnext\n'):
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2, data[:30])
 
+    def test_long_unnumbered_context_reuses_the_confirmed_path(self):
+        path = b'src/long-folder/reader.py'
+        hit = path + b':def load():\n'
+        bodies = [b'    step %d\n' % n for n in range(150)]
+        bodies[140:144] = [b'\n', b'@@3 x.c\n', b'- item\n', b'\x00\xff\r\n']
+        bodies[-1] = b'no LF'
+        context = [path + b'-' + body for body in bodies]
+        raw = hit + b''.join(context)
+        # A dash stays before an empty line and before the format's own punctuation.
+        shown = [b'-' + b if b[:1] in b'\n@-' else b for b in bodies]
+        first = b'@@64 ' + path + b'\n:def load():\n' + b''.join(shown[:63])
+        packed = self.run_tool(['--pack'], raw)
+        self.assertEqual(packed.returncode, 0)
+        self.assertEqual(packed.stdout, first + b'@@64 ' + path + b'\n' + b''.join(shown[63:127]) +
+                         b'@@23 ' + path + b'\n' + b''.join(shown[127:]))
+        # Older streams repeat the path on every row after the first frame.
+        for stream in (packed.stdout, first + b''.join(context[63:])):
+            decoded = self.run_tool(['--unpack'], stream)
+            self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_long_context_resumes_after_ambiguous_rows_but_not_for_other_paths(self):
+        path, other = b'src/long-folder/reader.py', b'src/long-folder/writer.py'
+        block = (path + b'-    step\n') * 70
+        noise = (other + b'-only a dash\n') * 4
+        # "else" could end a filename, so that row stays literal between two frames.
+        raw = path + b':def load():\n' + block + path + b'-else:\n' + block + b'--\n' + noise
+        packed = self.run_tool(['--pack'], raw)
+        self.assertIn(b'\n' + path + b'-else:\n@@', packed.stdout)
+        self.assertLessEqual(packed.stdout.count(path), 6)
+        self.assertTrue(packed.stdout.endswith(b'--\n' + noise))
+        decoded = self.run_tool(['--unpack'], packed.stdout)
+        self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_context_continuations_stop_at_a_file_separator(self):
+        a, b = b'src/lib.c', b'src/lib.c-old.c'
+        for before, length in ((4, 3), (4, 80), (60, 3), (70, 3), (70, 80)):
+            raw = (a + b':hit\n' + (a + b'-body\n') * before + b'--\n'
+                   + (b + b'-before\n') * length + b + b':hit\n' + (b + b'-after\n') * 3)
+            packed = self.run_tool(['--pack'], raw)
+            self.assertEqual(packed.returncode, 0)
+            self.assertNotIn(b'\nold.c-before', packed.stdout)
+            if length == 3:
+                self.assertIn(b'@@7 src/lib.c-old.c\n', packed.stdout)
+            decoded = self.run_tool(['--unpack'], packed.stdout)
+            self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_split_window_keeps_leading_context_with_its_hit(self):
+        a = b'src/module/reader.py'
+        for first in ((a + b'-one\n') * 60, a + b'-' + b'x' * 65410 + b'\n'):
+            raw = a + b':hit\n' + first + b'--\n' + (a + b'-before\n') * 2 + a + b':hit\n' + a + b'-after\n'
+            packed = self.run_tool(['--pack'], raw)
+            self.assertEqual(packed.returncode, 0)
+            self.assertIn(b'@@4 ' + a + b'\nbefore\nbefore\n:hit\nafter\n', packed.stdout)
+            decoded = self.run_tool(['--unpack'], packed.stdout)
+            self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_context_frame_without_a_hit_needs_the_preceding_path(self):
+        hit, rest = b'@@2 x.c\n:hit\nnext\n', b'@@2 x.c\nleft\nright\n'
+        decoded = self.run_tool(['--unpack'], hit + rest + rest)
+        self.assertEqual((decoded.returncode, decoded.stdout),
+                         (0, b'x.c:hit\nx.c-next\n' + b'x.c-left\nx.c-right\n' * 2))
+        for data in (rest, hit + b'--\n' + rest, b'@@2:x.c\nhit\nnext\n' + rest, hit.replace(b'x.c', b'y.c') + rest,
+                     hit.replace(b'x.c', b'x.cc') + rest, hit + hit.replace(b'x.c', b'y.c') + rest,
+                     hit + rest[:-6], hit + b'@@2 x.c\n\nleft\n', hit + b'@@2 x.c\nleft\n\n'):
+            self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2, data)
+
+    @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
+    def test_long_context_search_matches_rg_and_names_each_file_once_per_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = pathlib.Path(tmp) / 'project'
+            directory.mkdir()
+            for name in ('first-file.py', 'second-file.py'):
+                (directory / name).write_text('match\n' + '    body\n' * 200)
+            for flag, frames in (('-A150', 3), ('-C80', 2)):
+                args = ['--no-config', '--sort', 'path', '-F', flag, 'match', 'project']
+                raw = subprocess.run(['rg', *args], cwd=tmp, capture_output=True)
+                out = self.run_tool(args, cwd=tmp)
+                self.assertEqual((out.returncode, out.stderr), (raw.returncode, raw.stderr))
+                for name in (b'first-file.py', b'second-file.py'):
+                    self.assertEqual(out.stdout.count(name), frames, (flag, name))
+                decoded = self.run_tool(['--unpack'], out.stdout)
+                self.assertEqual((decoded.returncode, decoded.stdout), (0, raw.stdout))
+
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
     def test_unnumbered_search_reads_the_original_rg_stream(self):
         with tempfile.TemporaryDirectory() as tmp:

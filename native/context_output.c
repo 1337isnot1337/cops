@@ -142,6 +142,19 @@ struct range_path {
     char name[65536];
 };
 
+/* A long window can fill later groups without another hit. Such a frame may
+ * repeat the path of the preceding context frame, which contained one. */
+static struct range_path context_path;
+
+static bool known_context(const char *path, size_t n) {
+    return n && n == context_path.length && !memcmp(path, context_path.name, n);
+}
+
+static void remember_context(const char *path, size_t n) {
+    memcpy(context_path.name, path, n);
+    context_path.length = n;
+}
+
 static void flush(struct group *g, bool only_matches, struct range_path *previous) {
     if (!g->size) return;
     struct row *first = g->rows, *last = g->rows + g->size - 1;
@@ -194,6 +207,31 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
     g->size = g->bytes = 0;
 }
 
+/* At the buffer limit, keep an unfinished window with its upcoming match.
+ * Otherwise a separator followed by a few context rows loses the path
+ * evidence we need to distinguish e.g. lib.c from lib.c-old.c. */
+static void split_plain(struct group *g, size_t incoming) {
+    size_t cut = g->size, bytes = 0;
+    while (cut && g->rows[cut - 1].path) {
+        const struct row *r = &g->rows[--cut];
+        bytes += r->length;
+        if (r->body == r->path + 1 || bytes + incoming > 65536) {
+            cut = 0;
+            break;
+        }
+    }
+    if (!cut) {
+        flush_plain(g);
+        return;
+    }
+    size_t pending = g->size - cut;
+    g->size = cut;
+    flush_plain(g);
+    memmove(g->rows, g->rows + cut, pending * sizeof(*g->rows));
+    g->size = pending;
+    g->bytes = bytes;
+}
+
 static int pack(FILE *input) {
     char data[65536];
     size_t length;
@@ -215,13 +253,20 @@ static int pack(FILE *input) {
                             last->num < UINT_MAX && row.num == last->num + 1;
             bool sparse = !last->num ? !row.num :
                           only_matches && row.path && row.sep == ':' && row.num > last->num;
-            if (!match || g.size == 64 || g.bytes + row.length > 65536 ||
-                row.path != g.rows[0].path || memcmp(data, g.rows[0].data, row.path) ||
+            if (!match || row.path != g.rows[0].path || memcmp(data, g.rows[0].data, row.path) ||
                 (!adjacent && !sparse))
                 flush(&g, only_matches, &previous);
+            else if (g.size == 64 || g.bytes + row.length > 65536) {
+                if (last->num) flush(&g, only_matches, &previous);
+                else {
+                    previous.length = 0;
+                    split_plain(&g, row.length);
+                }
+            }
         }
         if (!match && !join) {
-            if (!gap) previous.length = 0;
+            if (gap) context_path.length = 0;
+            else previous.length = 0;
             literal(data, length);
             if (large && !closed_pipe) copy_line(input, getc_unlocked(input));
         } else {
@@ -258,6 +303,7 @@ static void output_paths(struct row *rows, size_t count, size_t prefix, char mar
     }
     bool packed = saved >= length + 1 + 8;
     if (packed) {
+        if (marker == ' ') remember_context(rows[0].data, prefix);
         write_bytes(header, length);
         write_bytes(rows[0].data, prefix - (marker == ':'));
         write_bytes("\n", 1);
@@ -300,20 +346,29 @@ static void flush_plain(struct group *g) {
             if (r->body && (!path || r->body - 1 < path) && same_path(first, r->data, r->body - 1))
                 path = r->body - 1;
         }
-        bool hit = false, context = false;
-        size_t end = i;
+        if (!first->path) context_path.length = 0;
+        bool resumed = !path && context_path.length && same_path(first, context_path.name, context_path.length);
+        if (resumed) path = context_path.length;
+        bool hit = resumed, context = false;
+        size_t end = i, gap = 0;
         while (path && end < g->size) {
             struct row *r = &g->rows[end];
             if (!r->path) {
-                if (end + 1 == g->size || !same_path(r + 1, first->data, path)) break;
+                /* Another file can begin with this same path and a dash.
+                 * Require a hit in the new window before sharing its header. */
+                if (resumed || gap || end + 1 == g->size || !same_path(r + 1, first->data, path)) break;
+                gap = end;
                 context = true;
             } else {
                 if (!same_path(r, first->data, path)) break;
-                if (r->data[path] == ':') hit = true;
-                else context = true;
+                if (r->data[path] == ':') {
+                    hit = true;
+                    gap = 0;
+                } else context = true;
             }
             ++end;
         }
+        if (gap) end = gap;
         if (!hit) end = i + 1;
         output_paths(first, end - i, path + !context, context ? ' ' : ':');
         i = end;
@@ -417,7 +472,7 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
     bool numbered = marker == '\t' && n >= 3 && prefix[n - 2] == ':';
     if (marker == '\t' && !numbered && prefix[n - 2] != '/') return 2;
     unsigned previous = 0;
-    bool gap = false, have_hit = false;
+    bool gap = false, have_hit = context && known_context(prefix, n - 1);
     size_t bytes = 0;
     char name[65537];
     int rc = 0;
@@ -464,7 +519,9 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
         if (extra) write_bytes(digits, extra);
         write_bytes(name, length);
     }
-    return context && !have_hit ? 2 : rc;
+    if (rc || (context && !have_hit)) return 2;
+    if (context) remember_context(prefix, n - 1);
+    return 0;
 }
 
 #include "context_blocks.inc"
@@ -478,7 +535,8 @@ static int unpack(FILE *input) {
     int first;
     while ((first = getc_unlocked(input)) != EOF) {
         if (first != '@') {
-            if (!copy_line(input, first)) previous.length = 0;
+            if (copy_line(input, first)) context_path.length = 0;
+            else previous.length = 0;
             continue;
         }
         int second = getc_unlocked(input);
