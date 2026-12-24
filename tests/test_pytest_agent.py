@@ -616,6 +616,91 @@ class AutomaticPytestTests(unittest.TestCase):
             self.assertIn(f'assert {i} == -1', p.stdout)
         self.assertNotIn('more failed reports', p.stdout)
 
+    def test_same_error_at_several_lines_is_printed_once(self):
+        self.test.write_text(
+            'import pytest\n'
+            'def load(path, *, strict): pass\n'
+            'def test_a(): load("a")\n'
+            'def test_other(): raise ValueError("different bug")\n'
+            '@pytest.mark.parametrize("n", range(2))\n'
+            'def test_b(n): load("b")\n'
+            '@pytest.fixture\n'
+            'def data(): load("c")\n'
+            'def test_c(data): pass\n')
+        setup, repeated = 'setup test_c test_example.py:8', '2x test_b[0] [1] test_example.py:6'
+        # The reporter alternates failures with fixture errors. 26 keeps run order.
+        for prefix, others in ((None, (setup, repeated)),
+                               ([sys.executable, str(ROOT / 'cops.py'), '26'], (repeated, setup))):
+            with self.subTest(prefix=prefix):
+                p = self.invoke('-q', command=prefix)
+                self.assertEqual(p.returncode, 1, p.stderr)
+                rows = p.stdout.splitlines()
+                log = Path(rows[-1].removeprefix('log '))
+                self.addCleanup(log.unlink, missing_ok=True)
+                error = "TypeError: load() missing 1 required keyword-only argument: 'strict'"
+                self.assertEqual(rows[:-2], [
+                    ', '.join(('test_example.py::test_a test_example.py:3', *others)) + ' ' + error,
+                    'test_example.py::test_other test_example.py:4 ValueError: different bug'])
+                self.assertTrue(rows[-2].startswith('4 failed, 1 error'), p.stdout)
+                self.assertIn('test_c', log.read_text())
+
+    def test_repeated_error_across_lines_leaves_room_for_a_distinct_diagnosis(self):
+        self.test.write_text(''.join(f'def test_{i}(): raise ValueError("same")\n' for i in range(5))
+                             + 'def test_last(): raise RuntimeError("other")\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual(p.stdout.count('ValueError: same'), 1)
+        self.assertIn('test_last test_example.py:6 RuntimeError: other', p.stdout)
+        self.assertIn('+1 more fail', p.stdout)
+        self.assertIn('6 failed', p.stdout)
+
+    def test_errors_that_only_look_alike_after_clipping_stay_separate(self):
+        self.test.write_text(''.join(
+            f'def test_{code}(): raise ValueError("a" * 300 + "{code}" + "b" * 100)\n'
+            for code in ('timeout', 'denied')))
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        rows = p.stdout.splitlines()[:-2]
+        self.assertEqual(len(rows), 2, p.stdout)
+        for number, (row, code) in enumerate(zip(rows, ('timeout', 'denied')), 1):
+            self.assertTrue(row.startswith(f'test_example.py::test_{code} test_example.py:{number} ValueError: a'), row)
+
+    def test_shared_error_keeps_each_caller(self):
+        self.test.write_text(
+            'def first(): raise LookupError("no rows")\n'
+            'def second(): raise LookupError("no rows")\n'
+            'def test_a(): first()\n'
+            'def test_b(): second()\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual(p.stdout.splitlines()[0],
+                         'test_example.py::test_a test_example.py:1 (via test_example.py:3), '
+                         'test_b test_example.py:2 (via test_example.py:4) LookupError: no rows')
+
+    def test_rows_below_a_shared_location_omit_only_a_repeated_file(self):
+        (self.root / 'helper.py').write_text('def check(n):\n    raise ValueError(f"bad {n}")\n')
+        for path, numbers in ((self.test, (1, 2)), (self.root / 'test_other.py', (3, 4))):
+            path.write_text('from helper import check\n' + ''.join(f'def test_{n}(): check({n})\n' for n in numbers))
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual(p.stdout.splitlines()[:-2], [
+            'test_example.py::test_1 helper.py:2 (via test_example.py:2) ValueError: bad 1',
+            '  test_2 (via test_example.py:3) ValueError: bad 2',
+            '  test_other.py::test_3 (via test_other.py:2) ValueError: bad 3',
+            '  test_4 (via test_other.py:3) ValueError: bad 4'])
+
+    def test_same_import_error_in_several_files_is_printed_once(self):
+        (self.root / 'helper.py').write_text('')
+        self.test.write_text('from helper import gone\n')
+        (self.root / 'test_other.py').write_text('import sys\nfrom helper import gone\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 2, p.stderr)
+        rows = p.stdout.splitlines()
+        self.assertEqual(len(rows), 3, p.stdout)
+        self.assertTrue(rows[0].startswith(
+            "test_example.py:1, test_other.py:2 ImportError: cannot import name 'gone' from 'helper'"), p.stdout)
+        self.assertEqual(rows[1], '2 errors')
+
     def test_explicit_verbosity_option_keeps_full_report(self):
         p = self.invoke('--verbosity=2')
         self.assertEqual(p.returncode, 0, p.stderr)

@@ -326,7 +326,9 @@ def execute(args, check, clean, *, agent=None, task='', prompt='', patch=None):
                     if attempt == args.attempts:
                         return 2
                     guidance, feedback = rejection
-                    prompt = guidance + '\n\n' + base + '\n\n' + feedback
+                    # Share the trusted start of the last prompt. Keep new instructions ahead of untrusted text.
+                    prefix = task.rstrip() + '\n\n' + PROPOSAL
+                    prompt = prefix + '\n\n' + guidance + base.removeprefix(prefix) + '\n\n' + feedback
                     continue
             else:
                 agent_status = subprocess.run(agent, input=request).returncode
