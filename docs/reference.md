@@ -173,6 +173,8 @@ Per-field truncation still applies. `--save` is the route to full fetched data. 
 
 `25` reads only the log. An absent recorded source line returns status 1 with the known frame and exception.
 
+`55` runs local text reads in order. Separate them with `::`, for example `55 11 FILE 1 10 :: 54 timeout,retry FILE`. Each read has its own preview limit. The batch returns the first nonzero status. Use `55 -f` for a header with the ID, status and byte lengths of stdout and stderr before each reply, or `555` for JSON. On Linux, batches of supported local reads can run entirely in C. If any read needs Python, the native reader discards its buffered output and passes the original batch to Python.
+
 `24` returns numbered runs covering the union of the requested ranges in file order. Use `N`, `N-M` or `N-`. Each invocation defaults to 40 runs.
 
 A final `+N` gives the first unread selected line. Resume at that line and retain any later range boundaries. `524` gives JSON triples of first line, last line and text, plus the continuation. For a known command, call its ID directly.
@@ -413,6 +415,8 @@ Run these examples from the cops checkout. For `113`, install the [optional Mark
 
 ### Declarations and references
 
+Use `27 Client FILE` to read a Python class. For a long class, the preview can end on a complete line and list the ranges of the remaining methods and nested classes. This requires a complete index and enough space for the list. Read one method with `27 Client.send FILE`. The final recovery command and `527 Client FILE` still give you the entire class.
+
 For a C++ method in a header, try [`29 -r0 format_int.size include/fmt/format.h`](../benchmarks/command-previews.md#method-ranges-in-header-files). In `.h` files, the optional parsers look for a C++ class, namespace, template or out-of-class method. They also use C++ when it parses the original bytes cleanly and C fails. Otherwise the file stays in C. The language of `.c` and `.cpp` files still follows the extension.
 
 For a header that declares functions defined elsewhere, try `28 -pm read,write api.h`. The `-p` or `--prototypes` flag adds function prototypes to C and C++ outlines. A function returning a pointer qualifies. A variable holding a function pointer does not. Use `528 -p api.h` to distinguish rows with `kind` set to `prototype`. The option uses the [optional parsers](#optional-parsers-and-rebuilds) and leaves the definition index and `29` searches unchanged.
@@ -531,6 +535,8 @@ On Linux or macOS, run `make install-context BINDIR=/path/to/agent/bin` in the s
 
 `g -C2 parse src` keeps the surrounding lines. In a header like `@@5 src/reader.c`, the space means five rows follow. A colon at the start of a row marks a hit. Other rows give context. An empty row separates windows. A single dash means a blank source line. A dash before `:`, `-` or `@` escapes that character in the source. [Example and comparison](../benchmarks/CONTEXT_OUTPUT.md#surrounding-lines-without-line-numbers)
 
+A long unnumbered window can continue under a second header with the same path and no new hit. Use the same version of `g` for packing and unpacking such windows. The current decoder also accepts older streams.
+
 `g -n parse src` keeps the line numbers. In this example the third hit is on line 20. A leading colon advances one line.
 
 ```text
@@ -623,6 +629,8 @@ With `pytest -q`, the reporter keeps the counts for passed, skipped and expected
 If `-x` or `--maxfail` stops pytest early, the compact report includes pytest’s reason. This also applies when the project sets the limit in `addopts`.
 
 On failure it shows up to five distinct diagnostics and the private log path for the complete report. The reporter and `26` make room for errors in different phases. For example, if six assertions fail before a setup error and a teardown error, the preview shows three assertion failures and both errors. `526` keeps individual reports in input order. It labels fixture errors with `setup` or `teardown`. A count such as `8x` counts failed reports, including repeats of the same test. The [reporter lists up to eight test names per group](../benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together), omitting repeated file paths or showing just the remaining parameter IDs. Extra names get 160 characters per group. An ellipsis means you can find more in the log. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
+
+When several lines raise the same error, the reporter can list the test names and source locations together and print the error once. It compares the full messages before shortening them. An indented row can omit a filename already shown above it.
 
 If pytest fails during collection, the reporter can [locate a broken import](../benchmarks/PYTEST_FEEDBACK.md#finding-a-broken-import) in the working directory. Syntax errors use the parser’s line. Import errors use the innermost project line in the traceback. `26` and the reporter group repeated errors there, while `526` keeps the individual records up to its usual limit.
 
