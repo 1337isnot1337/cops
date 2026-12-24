@@ -30,6 +30,7 @@ struct output {
     bool json;
     bool pretty;
     bool verbatim;
+    bool batched;
     bool no_retry;
     FILE *spool;
 };
@@ -816,6 +817,8 @@ static bool read_range(FILE *stream, struct range range, long number,
             append_bytes(out, block, len);
         }
         first = false;
+        /* A batch can still defer. Don't create a recovery file for a discarded read. */
+        if (out->batched && out->size > TEXT_LIMIT) return false;
         if (out->overflow || (!out->json && out->size >= 65536 && !render_flush(rendered, out))) return false;
     }
     if (save) {
@@ -862,7 +865,7 @@ static int file_lines(int id, int argc, char **argv, bool json, struct output *o
             ++nr;
         }
     }
-    if (!path || !simple_path(path) || (tail && nr)) return DEFER;
+    if (!path || !simple_path(path) || (tail && nr) || (dest && out->batched)) return DEFER;
     /* Save alias checks need the descriptor of the original input. */
     if (dest && gzip_path(path)) return DEFER;
     if (!fold) {
@@ -1016,6 +1019,8 @@ static int64_t repo_deadline_ms;
 #include "pytest.inc"
 
 typedef int (*handler)(int, int, char **, bool, struct output *);
+static handler implementation(int id);
+#include "batch.inc"
 
 static handler implementation(int id) {
 #ifdef COPS_JANSSON
@@ -1092,6 +1097,8 @@ static handler implementation(int id) {
         return search_read;
     case 54:
         return hits_read;
+    case 55:
+        return batch_read;
     case 11:
     case 24:
         return file_lines;
@@ -1235,7 +1242,8 @@ static int dispatch(const char *name, int argc, char **argv, struct output *out)
     bool separator = false;
     for (int i = 0; i < argc; ++i)
         if (!strcmp(argv[i], "--")) separator = true;
-    if (entry->id != 26 && entry->id != 53 && !separator && argc && !strcmp(argv[argc - 1], "--json")) {
+    if (entry->id != 26 && entry->id != 53 && entry->id != 55 &&
+        !separator && argc && !strcmp(argv[argc - 1], "--json")) {
         json = true;
         --argc;
     }
@@ -1308,7 +1316,7 @@ int main(int argc, char **argv) {
     int code = dispatch(slash ? slash + 1 : argv[0], argc - 1, argv + 1, &out);
     if (code == RESUME_JOB_WATCH) return backend(argv, out.bytes, false);
     if (code == SOURCE_READ) return backend(argv, NULL, true);
-    if (code == DEFER || out.overflow || (out.large && !out.json && !render_preview(&out))) {
+    if (code == DEFER || out.overflow || (out.large && !out.json && !out.batched && !render_preview(&out))) {
         release_output(&out);
         if (out.no_retry) {
             fputs("cops: cannot render check result\n", stderr);

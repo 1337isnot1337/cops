@@ -19,7 +19,9 @@ def read(words, parser, *, prompt=False):
         return 2
     argv = expand_command(words, '')
     try:
-        args = parser(argv[0]).parse_args(argv)
+        # A task brief is the only repo read. Avoid loading every Git handler
+        # while keeping one shared parser for the other families of reads.
+        args = parser(argv[0], argv[1] if argv[0] == 'repo' else None).parse_args(argv)
     except SystemExit as exc:
         if prompt and not exc.code:
             print('help is not a local read', file=sys.stderr)

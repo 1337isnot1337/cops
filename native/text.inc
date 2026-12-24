@@ -483,6 +483,7 @@ static int text_search(int id, int argc, char **argv, bool json, struct output *
         int rc = text_prefixes(id, cmd[first_path], &opts, out);
         if (rc != DEFER) return rc;
     }
+    if (out->batched) return DEFER;
     return text_search_stream(cmd, single, RG_JSON, &opts, out);
 }
 

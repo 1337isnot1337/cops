@@ -934,7 +934,7 @@ static int finish_symbol_json(struct output *out, const struct symbol_query *q, 
 static int symbol_result(const char *root, int id, struct symbol_query *q, bool json, struct output *out) {
     struct symbol_page page = {0};
     /* A single implementation can exceed the preview. Use the normal recovery file. */
-    if (q->focus && !q->refs) out->capacity = 8192;
+    if (q->focus && !q->refs && !out->batched) out->capacity = 8192;
     if (json) {
         out->json = true;
         out->capacity = page.references.capacity = 8192;
@@ -1006,6 +1006,8 @@ static int cached_symbols(int id, int argc, char **argv, bool json, struct outpu
                              .limit = id == 29 ? FOCUS_LIMIT : id == 28 ? OUTLINE_LIMIT : LONG_MAX,
                              .refs = id == 29 ? REF_LIMIT : 0};
     if (!symbol_args(&q, argc, argv, &json)) return SOURCE_READ;
+    /* A batch must be safe to replay. Only consult existing local indexes. */
+    if (out->batched && (q.scan || q.git || json)) return DEFER;
     char candidates[256 * 1024];
     if (q.scan) {
         int rc = symbol_discover(&q, candidates, sizeof(candidates));

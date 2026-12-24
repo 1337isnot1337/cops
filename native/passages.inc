@@ -173,9 +173,8 @@ static bool passage_paths(struct passage_query *q, char *paths, char *memory) {
     return q->nf != 0;
 }
 
-/* ASCII searches agree with Python casefold except where a non-ASCII
- * character folds into ASCII. Defer those and Unicode paragraph separators. */
-static bool passage_simple(const char *text) {
+/* Validate UTF-8 and exclude characters that change ASCII search results. */
+static bool simple_casefold(const char *text, const unsigned *special, size_t count) {
     const unsigned char *p = (const unsigned char *)text;
     while (*p) {
         if (*p < 128) {
@@ -184,16 +183,20 @@ static bool passage_simple(const char *text) {
         }
         unsigned c = path_point(&p);
         if (c >= 0xdc80 && c <= 0xdcff) return false;
-        if (c > passage_special[COUNT(passage_special) - 1]) continue;
-        size_t lo = 0, hi = COUNT(passage_special);
+        if (c > special[count - 1]) continue;
+        size_t lo = 0, hi = count;
         while (lo < hi) {
             size_t i = (lo + hi) / 2;
-            if (passage_special[i] == c) return false;
-            if (passage_special[i] < c) lo = i + 1;
+            if (special[i] == c) return false;
+            if (special[i] < c) lo = i + 1;
             else hi = i;
         }
     }
     return true;
+}
+
+static bool passage_simple(const char *text) {
+    return simple_casefold(text, passage_special, COUNT(passage_special));
 }
 
 static char *passage_advance(char *s, size_t chars) {
