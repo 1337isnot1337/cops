@@ -82,10 +82,13 @@ def first_diagnostic(stream, copy=None):
     import re
     location = re.compile(SOURCE_ERROR.encode())
     color = re.compile(COLOR_ESCAPE.encode())
+    # Skip -Werror, test_errors.py and "0 errors" before the slower regex. Every
+    # SOURCE_ERROR branch needs one of these after the word, or a color code.
+    error = re.compile(rb'rror([:\[\r\n\x1b]| [A-Za-z\x1b]|\Z)')
 
     def possible(data):
         # GNU ld can report a missing symbol or library without the word "error".
-        return (b'rror' in data or b'Exception' in data or b'.go' in data
+        return (b'rror' in data and error.search(data) or b'Exception' in data or b'.go' in data
                 or b'FAIL:' in data or b'ERROR:' in data
                 or b'defin' in data or b'find -l' in data or b': Failure' in data)
 

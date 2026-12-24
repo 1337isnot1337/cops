@@ -19,8 +19,29 @@ static struct edge_row *edge_at(struct edge_rows *e, uint64_t i) {
     return e->tail ? &e->rows[e->head + (i - e->head) % e->tail] : NULL;
 }
 
+/* Once the head is full, rows followed by a whole tail in the same block
+ * cannot survive. Count them and resume at the first of the last tail rows,
+ * which refill every slot. Return 0 if the block is too short to skip. */
+static size_t edge_skip(struct edge_rows *e, const char *data, size_t size) {
+    const char *lf = data + size;
+    for (size_t i = 0; i <= e->tail; ++i)
+        if (!(lf = memrchr(data, '\n', (size_t)(lf - data)))) return 0;
+    size = (size_t)(lf - data) + 1;
+    e->total += block_newlines(data, size);
+    e->used = 0;
+    return size;
+}
+
 static void edge_feed(struct edge_rows *e, const char *data, size_t size) {
+    bool skip = size >= 4096;
     while (size) {
+        if (skip && e->total >= e->head) {
+            skip = false;
+            size_t n = edge_skip(e, data, size);
+            data += n;
+            size -= n;
+            continue;
+        }
         const char *lf = memchr(data, '\n', size);
         size_t n = lf ? (size_t)(lf - data) : size;
         size_t room = 4 * (e->width + 1) - e->used;
