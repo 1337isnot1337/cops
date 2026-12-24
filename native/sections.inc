@@ -32,10 +32,12 @@ struct md_section {
 
 struct md_document {
     char *data;
-    size_t size, count;
+    size_t size, count, codes, passed;
     int depth;
-    bool heading, git;
+    bool heading, code, git;
     struct md_section sections[512];
+    /* Text of each top-level code block, in document order. */
+    struct { const char *start, *end; } code_text[256];
 };
 
 static int md_begin(MD_BLOCKTYPE type, void *detail, void *arg) {
@@ -44,14 +46,17 @@ static int md_begin(MD_BLOCKTYPE type, void *detail, void *arg) {
         if (doc->count == COUNT(doc->sections)) return 1;
         doc->heading = true;
         doc->sections[doc->count++].level = ((MD_BLOCK_H_DETAIL *)detail)->level;
+    } else if (doc->depth == 2 && type == MD_BLOCK_CODE && doc->codes < COUNT(doc->code_text)) {
+        doc->code = true;
+        ++doc->codes;
     }
     return 0;
 }
 
 static int md_end(MD_BLOCKTYPE type, void *detail, void *arg) {
-    (void)detail;
+    (void)type; (void)detail;
     struct md_document *doc = arg;
-    if (--doc->depth == 1 && type == MD_BLOCK_H) doc->heading = false;
+    if (--doc->depth == 1) doc->heading = doc->code = false;
     return 0;
 }
 
@@ -62,6 +67,17 @@ static int md_span(MD_SPANTYPE type, void *detail, void *arg) {
 
 static int md_position(MD_TEXTTYPE type, const char *p, MD_SIZE len, void *arg) {
     struct md_document *doc = arg;
+    if (doc->code) {
+        /* MD4C passes indentation and line ends from its own memory. */
+        uintptr_t offset = (uintptr_t)p - (uintptr_t)doc->data;
+        if (offset < doc->size && len <= doc->size - offset) {
+            const char *start = doc->data + offset;
+            size_t i = doc->codes - 1;
+            if (!doc->code_text[i].start) doc->code_text[i].start = start;
+            doc->code_text[i].end = start + len;
+        }
+        return 0;
+    }
     if (!doc->heading) return 0;
     struct md_section *h = &doc->sections[doc->count - 1];
     if (type == MD_TEXT_BR || type == MD_TEXT_SOFTBR) {
@@ -120,13 +136,52 @@ static bool md_text(const char *line) {
     return *line && *line != '\n';
 }
 
+/* Return the length of a code fence, or 0 for any other line. */
+static size_t md_fence(const char *line) {
+    size_t indent = strspn(line, " ");
+    const char *s = line + indent;
+    if (indent > 3 || (*s != '`' && *s != '~')) return 0;
+    size_t width = strspn(s, *s == '`' ? "`" : "~");
+    if (width < 3 || (*s == '`' && s[width + strcspn(s + width, "`\n")] == '`')) return 0;
+    return width;
+}
+
+static bool md_bullet(const char *line) {
+    size_t indent = strspn(line, " ");
+    const char *s = line + indent;
+    return indent <= 3 && (*s == '-' || *s == '*' || *s == '+') &&
+           (s[1] == ' ' || s[1] == '\t') && md_text(s + 1);
+}
+
+/* Lines arrive in document order, so each code block is passed only once. */
+static bool md_in_code(struct md_document *doc, const char *line) {
+    line += strspn(line, " ");
+    while (doc->passed < doc->codes && (!doc->code_text[doc->passed].end ||
+           doc->code_text[doc->passed].end <= line)) ++doc->passed;
+    return doc->passed < doc->codes && doc->code_text[doc->passed].start <= line;
+}
+
 /* MD4C reads some interrupted paragraphs differently from the full parser.
- * Look for an underline below text that MD4C did not report as a title. */
-static bool md_stray_underline(const char *line, const char *end) {
-    bool text = false;
+ * Look for an underline below text that MD4C did not report as a title.
+ * Fences and nonempty bullets always end a paragraph, so neither can be a title.
+ * Inside a fence, trust MD4C only when this scan agrees. HTML can hide a fence
+ * from either one, so stop trusting fences after a line that starts with "<". */
+static bool md_stray_underline(struct md_document *doc, const char *line, const char *end) {
+    bool text = false, html = false;
+    char fence = 0;
+    size_t opened = 0;
     while (line && line < end) {
-        if (text && md_marker(line)) return true;
-        text = md_text(line);
+        if (text && md_marker(line) && (!fence || html || !md_in_code(doc, line))) return true;
+        const char *s = line + strspn(line, " \t");
+        size_t width = md_fence(line);
+        if (!fence) {
+            if (*s == '<') html = true;
+            if (width) {
+                fence = *s;
+                opened = width;
+            }
+        } else if (*s == fence && width >= opened && !md_text(s + width)) fence = 0;
+        text = !width && md_text(line) && !md_bullet(line);
         line = strchr(line, '\n');
         if (line) ++line;
     }
@@ -153,7 +208,7 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
             ++number;
         }
         if (!end) end = doc->data + doc->size;
-        if (md_stray_underline(checked, line)) return DEFER;
+        if (md_stray_underline(doc, checked, line)) return DEFER;
         h->start = line;
         h->first = number;
         char *s = line + strspn(line, " ");
@@ -186,7 +241,7 @@ static int md_render(struct md_document *doc, int argc, char **argv, bool json,
         md_join_title(h->title);
         if (!md_fold(h->title, &h->folded)) return DEFER;
     }
-    if (md_stray_underline(checked, doc->data + doc->size)) return DEFER;
+    if (md_stray_underline(doc, checked, doc->data + doc->size)) return DEFER;
     for (char *p = line; *p; ++p) if (*p == '\n' && p[1]) ++number;
     const char *missing[COUNT(doc->sections)];
     size_t misses = 0;

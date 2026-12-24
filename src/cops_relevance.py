@@ -240,26 +240,54 @@ def rank_sources(task, indexed):
     query = Counter(stems(task))
     if len(query) < 2:
         return []
-    files, frequency, seen = [], Counter(), set()
+
+    def decoded(data):
+        return data.decode().replace('\r\n', '\n').replace('\r', '\n')
+
+    def vocabulary(text):
+        # Lowercasing a large Unicode file and collecting every match at once
+        # can cost several times its size. Split only between whole lines.
+        distinct = set()
+        start = 0
+        while start < len(text):
+            end = text.find('\n', start + 32768) + 1 or len(text)
+            distinct.update(words.findall(text[start:end].lower()))
+            start = end
+        return distinct
+
+    files, frequency, seen, wanted = [], Counter(), set(), {}
+    file_count = 0
     for path, data in indexed:
         if b'\0' in data or (not short and data in seen):
             continue
+        stem = path.rsplit('/', 1)[-1].rsplit('.', 1)[0].lower()
         if not short:
+            # Long briefs use task frequencies alone. Decode only when scoring.
             seen.add(data)
+            files.append((path, stem, data))
+            continue
         try:
-            body = data.decode().replace('\r\n', '\n').replace('\r', '\n')
+            tokens = vocabulary(stem + '\n' + decoded(data))
         except UnicodeDecodeError:
             continue
-        stem = path.rsplit('/', 1)[-1].rsplit('.', 1)[0].lower()
-        files.append((path, stem, body))
-        if short:
-            frequency.update(query.keys() & set(stems(stem + '\n' + body)))
+        file_count += 1
+        # Stem each distinct word once. Later passes only look up the few
+        # spellings that match the task.
+        found = set()
+        for word in tokens:
+            term = word.removesuffix('s')[:5]
+            if term in query and word not in common:
+                wanted[word] = term
+                found.add(term)
+        frequency.update(found)
+        if len(found) >= 2:
+            files.append((path, stem, data))
 
     if short:
         # A one-line request rarely repeats a key word. Favor distinctive
         # terms in this index, including in the filename.
-        weights = {w: max(0.5, log((len(files) + 1) / (n + 0.5))) for w, n in frequency.items()}
-        width, step, threshold = 32, 16, min(5, len(files) + 1)
+        weights = {w: max(0.5, log((file_count + 1) / (n + 0.5))) for w, n in frequency.items()}
+        width, step, threshold = 32, 16, min(5, file_count + 1)
     else:
         # Repetition in a longer brief distinguishes the change from examples.
         weights = {t: log1p(n) for t, n in query.items() if n > 1}
@@ -269,19 +297,32 @@ def rank_sources(task, indexed):
         width, step, threshold = 64, 4, 10
 
     def candidates():
-        for path, stem, body in files:
+        for path, stem, data in files:
+            try:
+                body = decoded(data)
+            except UnicodeDecodeError:
+                continue
             lines = body.removesuffix('\n').split('\n')
             name = set(stems(stem)) & weights.keys() if short else set()
             bonus = sum(weights[t] for t in sorted(name)) if short else 2 * log1p(filenames[stem])
             blocks, counts = deque(maxlen=width // step), Counter()
             best = start = 0
             for i in range(0, len(lines), step):
-                if len(blocks) == blocks.maxlen:
+                if len(blocks) == blocks.maxlen and blocks[0]:
                     counts -= blocks[0]
-                block = Counter(t for t in stems('\n'.join(lines[i:i + step])) if t in weights)
+                tokens = words.findall('\n'.join(lines[i:i + step]).lower())
+                if short:
+                    matches = [wanted[word] for word in tokens if word in wanted]
+                else:
+                    matches = [term for word in tokens if (term := word.removesuffix('s')[:5]) in weights]
+                if not matches:
+                    # Without new evidence, the previous window scored at least as high.
+                    blocks.append(None)
+                    continue
+                block = Counter(matches)
                 blocks.append(block)
                 counts.update(block)
-                if not counts or (len(counts.keys() | name) < 2 if short else len(counts) < 3):
+                if len(counts.keys() | name) < 2 if short else len(counts) < 3:
                     continue
                 # Saturate short-query evidence so repeated boilerplate cannot
                 # outweigh a pair of distinctive terms in another file.

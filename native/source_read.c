@@ -432,13 +432,18 @@ static bool same_line(const struct record *r, const size_t *past, size_t j,
     return past[j + 1] - past[j] == n && !memcmp(r->data + past[j], data + lines[i], n);
 }
 
-/* A shifted run needs a unique line in both whole-file versions. Extend contiguously
-   inside the prior delivered extent, visiting each old line at most a few times. */
-static void shifted(const struct record *r, int id, unsigned first, size_t count,
-                    const char *data, const size_t *lines, const struct index *index,
-                    struct origin *owners) {
+static bool continues(const struct origin *at) {
+    return at->id == at[-1].id && at->line == at[-1].line + 1;
+}
+
+/* A shifted run needs a unique line in both whole-file versions. Prefer newer
+   references unless the old block supplies missing lines or joins more fragments
+   than it splits. Return the number of lines still missing. */
+static size_t shifted(const struct record *r, int id, unsigned first, size_t count,
+                      const char *data, const size_t *lines, const struct index *index,
+                      struct origin *owners, size_t missing) {
     size_t *past = malloc(((size_t)r->h.count + 1) * sizeof(*past));
-    if (!past) return;
+    if (!past) return missing;
     past[0] = 0;
     for (size_t j = 0; j < r->h.count; ++j)
         past[j + 1] = next_line(r->data, past[j], r->h.data_size);
@@ -461,13 +466,23 @@ static void shifted(const struct record *r, int id, unsigned first, size_t count
             ++end;
         }
         if (right - left >= SHIFT_LINES && lines[end] - lines[dest] >= SHIFT_BYTES) {
-            for (size_t k = 0; k < right - left; ++k)
-                owners[dest + k] = (struct origin){id, (unsigned)(r->h.first + left + k)};
+            size_t supplied = 0, joins = 0;
+            for (size_t k = dest; k < end; ++k) {
+                supplied += owners[k].id <= 0;
+                joins += k > dest && !continues(&owners[k]);
+            }
+            size_t splits = (dest && continues(&owners[dest])) + (end < count && continues(&owners[end]));
+            if (supplied || joins > splits) {
+                missing -= supplied;
+                for (size_t k = 0; k < right - left; ++k)
+                    owners[dest + k] = (struct origin){id, (unsigned)(r->h.first + left + k)};
+            }
         }
         floor = right;
         j = right - 1;
     }
     free(past);
+    return missing;
 }
 
 static bool emit(const struct history *s, int id, unsigned old, size_t count,
@@ -575,6 +590,7 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
     }
     bool movable = !literal && count >= SHIFT_LINES && end - begin >= SHIFT_BYTES;
     bool fresh = true;
+    size_t missing = count;
     if (latest || (movable && s->count)) {
         lines = malloc((count + 1) * sizeof(*lines));
         owners = calloc(count, sizeof(*owners));
@@ -589,8 +605,8 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
             remaining -= match(&s->records[k - 1], (int)k, first, count, data, lines, owners);
             if (!remaining) break;
         }
-        fresh = remaining != 0;
-        for (size_t i = 0; i < count && !fresh; ++i) fresh = owners[i].id <= 0;
+        for (size_t i = 0; i < count; ++i) missing -= owners[i].id > 0;
+        fresh = missing != 0;
     }
     if (fresh && movable && index_source(&src->index, data, src->size)) {
         unique = calloc((count + 7) / 8, 1);
@@ -599,12 +615,12 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
                 if (src->index.unique[first + i]) unique[i / 8] |= 1u << (i % 8);
         }
         size_t budget = SHIFT_BUDGET - src->indexed;
-        for (size_t k = s->count; k > 0; --k) {
+        for (size_t k = s->count; k > 0 && missing; --k) {
             struct record *r = &s->records[k - 1];
             if (!r->unique || r->h.path_size != path_size || memcmp(path, r->path, path_size)) continue;
             if (r->h.data_size > budget) break;
             budget -= r->h.data_size;
-            shifted(r, (int)k, (unsigned)first, count, data, lines, &src->index, owners);
+            missing = shifted(r, (int)k, (unsigned)first, count, data, lines, &src->index, owners, missing);
         }
     }
     if (literal || !lines)
