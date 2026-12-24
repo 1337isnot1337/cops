@@ -57,14 +57,18 @@ static int disk_read(int id, int argc, char **argv, bool json, struct output *ou
     return rc;
 }
 
-/* Use byte-order ties only under C collation. Keep the external command if
- * the caller selected a different ls, including a wrapper on PATH. */
-static bool system_ls(void) {
+/* Names with equal times sort in byte order only under C collation. */
+static bool byte_collation(void) {
     const char *locale = getenv("LC_ALL");
     if (!locale || !*locale) locale = getenv("LC_COLLATE");
     if (!locale || !*locale) locale = getenv("LANG");
-    if (locale && *locale && strcmp(locale, "C") && strcmp(locale, "POSIX") &&
-        strcasecmp(locale, "C.UTF-8") && strcasecmp(locale, "C.utf8")) return false;
+    return !locale || !*locale || !strcmp(locale, "C") || !strcmp(locale, "POSIX") ||
+           !strcasecmp(locale, "C.UTF-8") || !strcasecmp(locale, "C.utf8");
+}
+
+/* Keep the external command if the caller selected a different ls,
+ * including a wrapper on PATH. */
+static bool system_ls(void) {
     struct stat bin, found;
     if (stat("/usr/bin/ls", &bin)) return false;
     const char *path = getenv("PATH");
@@ -114,14 +118,16 @@ static void latest_row(struct output *out, bool json, bool comma, const char *na
 }
 
 /* ls -t normally sorts and prints the entire directory. In a short page we
- * can keep just the requested names and reuse the same lstat for -l. */
+ * can keep just the requested names and reuse the same lstat for -l. Without
+ * byte collation, defer before writing if equal times could affect the page. */
 static int latest_page(const char *const cmd[], const char *dir, size_t limit, bool all, bool details,
-                       bool json, struct output *out) {
+                       bool bytewise, bool json, struct output *out) {
     DIR *folder = opendir(dir);
     if (!folder) return DEFER;
     struct recent_entry *page = calloc(limit, sizeof(*page));
     int rc = DEFER;
-    size_t count = 0;
+    size_t count = 0, ties = 0;
+    int64_t omitted = INT64_MIN; /* Newest time left off the page. */
     int64_t until = clock_ms() + 30000;
     if (!page) goto done;
     for (;;) {
@@ -135,6 +141,9 @@ static int latest_page(const char *const cmd[], const char *dir, size_t limit, b
         if (*name == '.' && (!all || !strcmp(name, ".") || !strcmp(name, ".."))) continue;
         struct recent_entry item;
         if (!latest_stat(dirfd(folder), name, &item)) goto done;
+        /* A checkout can give every file the same timestamp. Let ls order it
+         * immediately instead of scanning the entire directory twice. */
+        if (!bytewise && count && item.ns == page[0].ns && ++ties == 3) goto done;
         if (clock_ms() >= until) {
             rc = capture_timeout(cmd, 30);
             goto done;
@@ -142,6 +151,10 @@ static int latest_page(const char *const cmd[], const char *dir, size_t limit, b
         size_t pos = count;
         while (pos && (page[pos - 1].ns < item.ns ||
                (page[pos - 1].ns == item.ns && strcmp(name, page[pos - 1].name) < 0))) --pos;
+        if (count == limit) {
+            int64_t ns = pos == limit ? item.ns : page[limit - 1].ns;
+            if (ns > omitted) omitted = ns;
+        }
         if (pos == limit) continue;
         if (strlen(name) > NAME_MAX) goto done;
         if (count < limit) ++count;
@@ -149,10 +162,13 @@ static int latest_page(const char *const cmd[], const char *dir, size_t limit, b
         strcpy(item.name, name);
         page[pos] = item;
     }
+    for (size_t i = 0; i < count; ++i) {
+        int64_t next = i + 1 < count ? page[i + 1].ns : omitted;
+        if (!valid_utf8(page[i].name) || (!bytewise && page[i].ns == next)) goto done;
+    }
     if (json) append(out, details ? "{\"entries\":[" : "{\"names\":[");
     for (size_t i = 0; i < count; ++i) {
         const struct recent_entry *e = page + i;
-        if (!valid_utf8(e->name)) goto done;
         latest_row(out, json, i != 0, e->name, details ? e : NULL);
     }
     if (json) append(out, "]}\n");
@@ -302,9 +318,12 @@ static int fs_scan(int id, int argc, char **argv, bool json, struct output *out)
     out->capacity = 8192;
     out->json = json;
     if (limit <= 128 && system_ls()) {
-        int rc = latest_page(ls, with_slash, (size_t)limit, all, details, json, out);
-        free(with_slash);
-        return rc;
+        bool bytewise = byte_collation();
+        int rc = latest_page(ls, with_slash, (size_t)limit, all, details, bytewise, json, out);
+        if (bytewise || rc != DEFER) {
+            free(with_slash);
+            return rc;
+        }
     }
     struct capture c;
     int rc = capture_argv(ls, NULL, false, 30000, &c);

@@ -327,6 +327,12 @@ static int git_path_list(int id, int argc, char **argv, bool json, struct output
         if (id == 40) {
             if (strlen(ref) + sizeof("^{commit}") > sizeof(suffix)) return DEFER;
             snprintf(suffix, sizeof(suffix), "%s^{commit}", ref);
+            /* Git can peel a plain revision itself. Resolve anything else
+             * first so a range or exclusion never reaches git show. */
+            if (git_single_object(ref) && !strchr(ref, ':')) {
+                show[COUNT(show) - 3] = suffix;
+                return git_listing(show, id, &opts, json, out);
+            }
             const char *resolve[] = {"git", "rev-parse", "--verify", "--end-of-options", suffix, NULL};
             int rc = git_collect(resolve, &data);
             if (rc) return rc;
