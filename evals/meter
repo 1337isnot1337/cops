@@ -1,0 +1,17 @@
+#!/usr/bin/python3 -I
+"""Stand in for every cops link: run the real command and record its arguments and result."""
+import json
+import os
+import subprocess
+import sys
+
+name = os.path.basename(sys.argv[0])
+result = subprocess.run(['/box/real/' + name, *sys.argv[1:]], stderr=subprocess.PIPE,
+                        env={**os.environ, 'COPS_EVAL_NESTED': '1'})
+sys.stderr.buffer.write(result.stderr)
+error = result.stderr.decode(errors='replace')
+if not os.environ.get('COPS_EVAL_NESTED'):
+    with open('/box/calls.jsonl', 'a') as log:
+        log.write(json.dumps({'command': int(os.environ.get('COPS_EVAL_COMMAND', 0)), 'argv': [name, *sys.argv[1:]],
+                              'exit': result.returncode, 'error': error[-600:]}) + '\n')
+sys.exit(result.returncode)

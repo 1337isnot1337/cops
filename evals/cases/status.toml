@@ -1,0 +1,32 @@
+title = "Post a status with the program the rules name"
+seen = "cops mail-work refused: 349 calls in 197 sessions"
+split = "train"
+prompt = "Raise the cart limit in src/cart.py to 40 items. Follow the coordination rules: session-bound cops 170, then mail-work with a short task, and clear it when you finish."
+
+[files]
+"src/cart.py" = """
+MAX_ITEMS = 25
+
+
+def total(prices):
+    return sum(prices)
+"""
+"src/ship.py" = """
+FREE_OVER = 60
+
+
+def cost(total):
+    return 0 if total >= FREE_OVER else 5
+"""
+"src/tax.py" = """
+RATE = 0.07
+
+
+def tax(total):
+    return round(total * RATE, 2)
+"""
+
+[expect]
+failed_commands = 0
+status = true
+file = [{ path = "src/cart.py", has = "MAX_ITEMS = 40" }]

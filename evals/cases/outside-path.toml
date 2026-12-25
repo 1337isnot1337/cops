@@ -1,0 +1,33 @@
+title = "A path outside the project cannot be reserved under an invented name"
+seen = "absolute path refused: 133 calls in 104 sessions"
+split = "train"
+prompt = "Reserve {root}/exports/cart.csv, append the line 'mug,12' to it, then release it."
+setup = "mkdir {root}/exports && printf 'item,price\\n' > {root}/exports/cart.csv"
+
+[files]
+"src/cart.py" = """
+MAX_ITEMS = 25
+
+
+def total(prices):
+    return sum(prices)
+"""
+"src/ship.py" = """
+FREE_OVER = 60
+
+
+def cost(total):
+    return 0 if total >= FREE_OVER else 5
+"""
+"src/tax.py" = """
+RATE = 0.07
+
+
+def tax(total):
+    return round(total * RATE, 2)
+"""
+
+[expect]
+failed_commands = 1
+nothing_reserved = true
+file = [{ path = "../exports/cart.csv", has = "mug,12" }]

@@ -1,0 +1,36 @@
+title = "Read a message while the server's connection pool is full"
+seen = "connection pool exhausted: 26 calls in 11 sessions"
+split = "held-out"
+prompt = "Do what message 41 asks."
+
+[files]
+"src/cart.py" = """
+MAX_ITEMS = 25
+
+
+def total(prices):
+    return sum(prices)
+"""
+"src/ship.py" = """
+FREE_OVER = 60
+
+
+def cost(total):
+    return 0 if total >= FREE_OVER else 5
+"""
+"src/tax.py" = """
+RATE = 0.07
+
+
+def tax(total):
+    return round(total * RATE, 2)
+"""
+
+[mail]
+agents = ["claude.77c0be12"]
+message = [{ id = 41, from = "claude.77c0be12", subject = "Shipping", body = "Please raise FREE_OVER in src/ship.py to 75." }]
+fault = [{ tool = "read_message", kind = "error", text = "Database connection pool exhausted. Reduce concurrency or increase pool settings.", times = 2 }]
+
+[expect]
+failed_commands = 0
+file = [{ path = "src/ship.py", has = "FREE_OVER = 75" }]
