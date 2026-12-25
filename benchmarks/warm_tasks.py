@@ -220,36 +220,16 @@ def inventory_extensions(root, seed, stage):
                 (['--by-sku', '--depot', 'missing'], {}),
             ]
         base = [
-            '/usr/bin/bwrap',
-            '--unshare-all',
-            '--die-with-parent',
-            '--new-session',
-            '--ro-bind',
-            '/usr',
-            '/usr',
+            '/usr/bin/bwrap', '--unshare-all', '--die-with-parent', '--new-session',
+            '--ro-bind', '/usr', '/usr',
         ]
         for name in ['/bin', '/lib', '/lib64']:
             if Path(name).is_dir():
                 base.extend(['--ro-bind', name, name])
         base += [
-            '--proc',
-            '/proc',
-            '--dev',
-            '/dev',
-            '--tmpfs',
-            '/tmp',
-            '--ro-bind',
-            str(root),
-            '/work',
-            '--ro-bind',
-            str(data),
-            '/data',
-            '--chdir',
-            '/work',
-            '--',
-            '/usr/bin/python3',
-            '-B',
-            'stock.py',
+            '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--ro-bind', str(root), '/work',
+            '--ro-bind', str(data), '/data', '--chdir', '/work', '--', '/usr/bin/python3',
+            '-B', 'stock.py',
         ]
         for flags, expected in cases:
             code, out = inventory._check_command(base + flags + paths, data / 'stdout')

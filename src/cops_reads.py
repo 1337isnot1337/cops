@@ -1085,17 +1085,8 @@ def last_commit(args):
     fmt = '%H%x00%s' if args.full else '%h%x00%s'
     info = run(
         [
-            'git',
-            'log',
-            '-1',
-            '--no-show-signature',
-            '--no-notes',
-            '--no-decorate',
-            '--no-color',
-            '--format=' + fmt,
-            '--end-of-options',
-            args.ref,
-            '--',
+            'git', 'log', '-1', '--no-show-signature', '--no-notes', '--no-decorate', '--no-color',
+            '--format=' + fmt, '--end-of-options', args.ref, '--',
         ]
     ).stdout.removesuffix('\n')
     sha, sep, subject = info.partition('\0')
@@ -1134,24 +1125,9 @@ def changed_paths(args):
 def http_status(args):
     result = run(
         [
-            'curl',
-            '-q',
-            '--globoff',
-            '--proto',
-            '=http,https',
-            '--proto-redir',
-            '=http,https',
-            '--location',
-            '--silent',
-            '--show-error',
-            '--max-time',
-            str(args.timeout),
-            '--output',
-            os.devnull,
-            '--write-out',
-            '%{http_code}\t%{url_effective}',
-            '--url',
-            args.url,
+            'curl', '-q', '--globoff', '--proto', '=http,https', '--proto-redir', '=http,https',
+            '--location', '--silent', '--show-error', '--max-time', str(args.timeout),
+            '--output', os.devnull, '--write-out', '%{http_code}\t%{url_effective}', '--url', args.url,
         ],
         check=False,
         timeout=args.timeout,

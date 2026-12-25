@@ -81,24 +81,8 @@ def locate(root, name, *, in_git, untracked, timeout=30):
         cmd += ['--', ':(glob)**/' + pattern]
     else:
         cmd = [
-            'find',
-            str(root),
-            '-type',
-            'd',
-            '-name',
-            '.git',
-            '-prune',
-            '-o',
-            '(',
-            '-type',
-            'f',
-            '-o',
-            '-type',
-            'l',
-            ')',
-            '-name',
-            pattern,
-            '-print0',
+            'find', str(root), '-type', 'd', '-name', '.git', '-prune', '-o', '(', '-type', 'f', '-o',
+            '-type', 'l', ')', '-name', pattern, '-print0',
         ]
     proc = run(cmd, check=False, timeout=timeout)
     found = set()

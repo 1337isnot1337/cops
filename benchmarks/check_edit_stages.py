@@ -56,17 +56,9 @@ def main():
             smoke = a.out / 'real-client'
             subprocess.run(
                 [
-                    sys.executable,
-                    str(Path(__file__).with_name('edit_feedback_smoke.py')),
-                    '--fixture',
-                    str(a.fixture),
-                    '--fixed',
-                    str(a.fixed),
-                    '--hook',
-                    str(a.hook),
-                    '--out',
-                    str(smoke),
-                    '--identical-manifest',
+                    sys.executable, str(Path(__file__).with_name('edit_feedback_smoke.py')),
+                    '--fixture', str(a.fixture), '--fixed', str(a.fixed), '--hook', str(a.hook),
+                    '--out', str(smoke), '--identical-manifest',
                 ],
                 check=True,
             )

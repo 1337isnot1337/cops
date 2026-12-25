@@ -245,14 +245,8 @@ def rejected(root, repo, env):
         dest = root / 'rejected'
         rc, out, err = run(
             [
-                env['FIXTURE_GIT'],
-                'worktree',
-                'add',
-                *(['-q'] if quiet else []),
-                '-b',
-                'main',
-                str(dest),
-                'HEAD',
+                env['FIXTURE_GIT'], 'worktree', 'add', *(['-q'] if quiet else []),
+                '-b', 'main', str(dest), 'HEAD',
             ],
             repo,
             {**env, **extra},
