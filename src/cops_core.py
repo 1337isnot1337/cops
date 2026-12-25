@@ -1624,22 +1624,10 @@ def cli():
         os.environ.pop('_COPS_NATIVE_REPO_DEADLINE_MS', None)
     else:
         sys.argv[0] = native_argv0
-    # The previous build may still be handing off an issue during an atomic upgrade.
     command = None
-    if (len(sys.argv) in (6, 7) and sys.argv[1] == '--_captured-issue'
-            and sys.argv[2] in ('body', 'title', 'state', 'labels', 'assignees', 'dates')
-            and sys.argv[3] in ('text', 'json') and sys.argv[4] in ('ok', 'error')):
-        field, mode, outcome, number, *repo = sys.argv[2:]
-        fields = 'createdAt,updatedAt,closedAt' if field == 'dates' else field
-        command = ['gh', 'issue', 'view', number] + (['-R', *repo] if repo else []) + ['--json', fields]
-        sys.argv[1:] = ['issue', field, number]
-        if repo:
-            sys.argv.append('--repo=' + repo[0])
-        if mode == 'json':
-            sys.argv.append('--json')
     # Pass the original gh command alongside the COPS arguments. run() checks
     # that the Python handler asks for that exact request before consuming it.
-    elif (len(sys.argv) > 7 and sys.argv[1] == '--_captured-gh'
+    if (len(sys.argv) > 7 and sys.argv[1] == '--_captured-gh'
           and (sys.argv[2] in ('ok', 'error') or re.fullmatch(r'checks[018]:[0-9]{1,20}', sys.argv[2]))
           and sys.argv[3].isdecimal() and len(sys.argv[3]) <= 2 and sys.argv[4] == 'gh'):
         outcome, count = sys.argv[2], int(sys.argv[3])
