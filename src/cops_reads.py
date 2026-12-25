@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 from cops import (CopsError, emit, emit_search, gzip_input, line_range, open_input, output_flags, page_number,
-                  positive_float, positive_int, run, skip_line_blocks, slice_lines, stderr_file)
+                  path_text, positive_float, positive_int, run, skip_line_blocks, slice_lines, stderr_file)
 
 
 def add_peek(commands):
@@ -1119,18 +1119,14 @@ def changed_paths(args):
     data = run([*cmd, *args.refs, '--']).stdout
     paths = data.removesuffix('\0').split('\0') if data else []
     if paths or getattr(args, 'json', False) or getattr(args, 'save', None):
-
-        def display(path):
-            return path if path.isprintable() else json.dumps(path, ensure_ascii=False)
-
         lines = []
         for directory, group in groupby(paths, os.path.dirname):
             members = list(group)
             if directory and len(members) >= 3:
-                lines.append(display(directory + '/'))
-                lines.extend('\t' + display(os.path.basename(p)) for p in members)
+                lines.append(path_text(directory + '/'))
+                lines.extend('\t' + path_text(os.path.basename(p)) for p in members)
             else:
-                lines.extend(display(p) for p in members)
+                lines.extend(path_text(p) for p in members)
         emit(args, {'paths': paths}, lines)
     return 0
 

@@ -1,12 +1,6 @@
 #ifdef COPS_JANSSON
 /* Reuse the status and diff projections. Conflicts, unrepresentable
  * paths and --save use the Python handler, sharing the operation deadline. */
-static void review_name(struct output *out, const char *path) {
-    if (!py_printable(path) || *path == '"' || *path == ' ' || (*path && path[strlen(path) - 1] == ' '))
-        write_json_string(out, path);
-    else
-        append(out, "%s", path);
-}
 
 /* Omit headers already present in the file rows. Hunk lines start with a
  * literal marker, so a line beginning "diff --git " always starts a file. */
@@ -123,10 +117,10 @@ static bool review_lines(struct output *out, json_t *group, json_t *tracked, int
         else append(out, "+%" JSON_INTEGER_FORMAT " -%" JSON_INTEGER_FORMAT " ",
                     json_integer_value(added), json_integer_value(json_object_get(row, "deleted")));
         if (old) {
-            review_name(out, old);
+            write_path(out, old);
             append(out, " -> ");
         }
-        review_name(out, path);
+        write_path(out, path);
         append(out, "\n");
         json_t *lines = json_object_get(row, "lines");
         if (json_is_object(lines)) review_ranges(out, lines);
@@ -278,7 +272,7 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
                 } else if (++unknown <= opts.limit && !json) {
                     if (!valid_utf8(row.path)) return DEFER;
                     append(&untracked, "?? ");
-                    review_name(&untracked, row.path);
+                    write_path(&untracked, row.path);
                     append(&untracked, "\n");
                 }
             } else {
@@ -382,10 +376,10 @@ static int repo_review(int id, int argc, char **argv, bool json, struct output *
             const char *old = json_string_value(json_object_get(change, "original_path"));
             append(out, "%c%c ", code[0] == '.' ? ' ' : code[0], code[1] == '.' ? ' ' : code[1]);
             if (old) {
-                review_name(out, old);
+                write_path(out, old);
                 append(out, " -> ");
             }
-            review_name(out, json_string_value(json_object_get(change, "path")));
+            write_path(out, json_string_value(json_object_get(change, "path")));
             append(out, "\n");
         }
         if (total > opts.limit) append(out, "+%ld files\n", total - opts.limit);

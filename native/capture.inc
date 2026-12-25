@@ -93,6 +93,26 @@ static inline bool py_printable(const char *text) {
     return true;
 }
 
+/* Quote a name that a list could confuse with another, or that could act on
+ * a terminal. This matches path_text() in Python. */
+static void write_path(struct output *out, const char *path) {
+    if (*path != '"' && py_printable(path)) {
+        append(out, "%s", path);
+        return;
+    }
+    append(out, "\"");
+    for (const unsigned char *p = (const unsigned char *)path; *p && !out->overflow;) {
+        char text[5] = {0};
+        const unsigned char *start = p;
+        unsigned point = path_point(&p);
+        memcpy(text, start, (size_t)(p - start));
+        if (point < 127) write_json_body(out, text);
+        else if (py_printable_point(point)) append(out, "%s", text);
+        else render_ascii_json(out, text);
+    }
+    append(out, "\"");
+}
+
 static int capture_timeout(const char *const argv[], double seconds) {
     fputs("cops: Command '[", stderr);
     for (size_t i = 0; argv[i]; ++i) {

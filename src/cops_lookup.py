@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from cops import CopsError, closed_ranges, emit, emit_search, output_flags, positive_int, run
+from cops import CopsError, closed_ranges, emit, emit_search, output_flags, path_text, positive_int, run
 
 
 def add_lookups(commands):
@@ -467,7 +467,7 @@ def read_windows(args, grouped, git=None):
             last = first + len(rows) - 1
             if not args.bare:
                 if len(grouped) > 1 and i == 0:
-                    lines.append(display(str(path)))
+                    lines.append(path_text(str(path)))
                 lines.append(f'@@{first}-{last}')
             lines.extend((clip_line(row, args.width) for row in rows) if args.width else rows)
             blocks.append(dict(path=str(path), first=first, last=last, lines=rows))

@@ -1,11 +1,10 @@
 """A single, read-only view of the branch, index, working tree and diff checks."""
-import json
 from pathlib import Path
 import re
 import stat
 
-from cops import (CopsError, diff_files, diff_paths, diff_scopes, emit, output_flags, parse_status, positive_float,
-                  positive_int, read_diff, run, show_pathspecs, overwrites_input)
+from cops import (CopsError, diff_files, diff_paths, diff_scopes, emit, output_flags, parse_status, path_text,
+                  positive_float, positive_int, read_diff, run, show_pathspecs, overwrites_input)
 
 
 def add_review(sub):
@@ -32,12 +31,6 @@ def add_review(sub):
     p.add_argument('--timeout', type=positive_float, default=30)
     output_flags(p)
     p.set_defaults(handler=review)
-
-
-def display(path):
-    if not path.isprintable() or path != path.strip() or path.startswith('"'):
-        return json.dumps(path, ensure_ascii=False)
-    return path
 
 
 def compact_patch(patch, files):
@@ -337,7 +330,7 @@ def check_untracked(git, root, names):
     for name in names:
         path = root / name
         before = path.lstat()
-        label = display(name)
+        label = path_text(name)
         if not stat.S_ISREG(before.st_mode) or path.resolve() != path:
             raise CopsError(f'{label}: untracked review requires a regular file in the worktree')
         remaining -= before.st_size
@@ -357,13 +350,13 @@ def check_untracked(git, root, names):
         if len(rows) != len(batch) or by_path.keys() != {'./' + name for name in batch}:
             if len(batch) > 1:
                 return False  # Older Git lacks --no-index directory pathspecs.
-            raise CopsError(f'{display(batch[0])}: Git could not count untracked changes')
+            raise CopsError(f'{path_text(batch[0])}: Git could not count untracked changes')
         # Git repeats the path for every bad line. Bound diagnostic expansion too.
         for name in batch:
             counts[name] = by_path['./' + name]
             diagnostic_budget -= (counts[name] or 0) * (len(name.encode('utf-8', 'surrogateescape')) + 96)
             if diagnostic_budget < 0:
-                raise CopsError(f'{display(name)}: too many untracked lines to check; narrow the review with -g')
+                raise CopsError(f'{path_text(name)}: too many untracked lines to check; narrow the review with -g')
         check = run([*diff, '--check', *pair], check=False)
         # --no-index sets exit bit 1 for the new file and bit 2 for check errors.
         if check.returncode == 3:
@@ -373,7 +366,7 @@ def check_untracked(git, root, names):
             if not header.match(check.stdout):
                 raise CopsError('unexpected Git whitespace diagnostic for untracked files')
             for match in header.finditer(check.stdout):
-                messages[match[1]].append(f'{display(match[1])}:{match[2]}')
+                messages[match[1]].append(f'{path_text(match[1])}:{match[2]}')
         elif check.returncode != 1 or check.stdout:
             raise CopsError('Git could not check untracked changes')
         return True
@@ -396,7 +389,7 @@ def check_untracked(git, root, names):
         after = (root / name).lstat()
         if any(getattr(before, key) != getattr(after, key)
                for key in ('st_dev', 'st_ino', 'st_mode', 'st_size', 'st_mtime_ns', 'st_ctime_ns')):
-            raise CopsError(f'{display(name)}: changed during untracked review')
+            raise CopsError(f'{path_text(name)}: changed during untracked review')
         lines = counts[name]
         files.append(dict(path=name, added=lines, deleted=0 if lines is not None else None, bytes=before.st_size))
         diagnostics.extend(messages[name])
@@ -486,13 +479,13 @@ def review(args):
             if group['diagnostics_truncated']:
                 lines.append('... more diagnostics with --save')
         for index, f in enumerate(shown):
-            name = display(f['path'])
+            name = path_text(f['path'])
             if scope == 'untracked':
                 counts = 'binary' if f['added'] is None else f"+{f['added']}"
                 lines.append(f"?? {counts} {f['bytes']}B {name}")
                 continue
             if 'old_path' in f:
-                name = display(f['old_path']) + ' -> ' + name
+                name = path_text(f['old_path']) + ' -> ' + name
             counts = 'binary' if f['added'] is None else f"+{f['added']} -{f['deleted']}"
             state = tracked.get(f['path'], '..')[side]
             lines.append(('' if state == '.' else state + ' ') + counts + ' ' + name)
@@ -513,11 +506,11 @@ def review(args):
     if not revisions:
         if not args.untracked:
             for name in untracked[:args.limit]:
-                lines.append('?? ' + display(name))
+                lines.append('?? ' + path_text(name))
             if len(untracked) > args.limit:
                 lines.append(f'+{len(untracked) - args.limit} untracked')
         if conflicts:
-            lines.insert(0, 'unmerged ' + ', '.join(map(display, conflicts[:args.limit])))
+            lines.insert(0, 'unmerged ' + ', '.join(map(path_text, conflicts[:args.limit])))
     passed = not conflicts and all(group['passed'] for group in groups)
     clean = not changes and not any(group['files_total'] for group in groups)
     label = 'clean' if clean else 'check OK' if passed else 'check FAILED'
@@ -550,9 +543,9 @@ def review(args):
     elif args.short and passed and (clean or changes):
         lines = ['clean'] if clean else []
         for change in changes[:args.limit]:
-            name = display(change['path'])
+            name = path_text(change['path'])
             if 'original_path' in change:
-                name = display(change['original_path']) + ' -> ' + name
+                name = path_text(change['original_path']) + ' -> ' + name
             lines.append(change['status'].replace('.', ' ') + ' ' + name)
         if len(changes) > args.limit:
             lines.append(f'+{len(changes) - args.limit} files')
