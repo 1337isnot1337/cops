@@ -407,7 +407,7 @@ def check_state(item):
         return 'passed'
     if state in ['NEUTRAL', 'SKIPPED']:
         return 'neutral'
-    if state in ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE']:
+    if state in ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE']:
         return 'failed'
     if state in ['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED']:
         return 'pending'
