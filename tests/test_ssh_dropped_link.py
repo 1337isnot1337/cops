@@ -7,6 +7,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+import cops  # Puts src on the import path.
 import cops_remote
 
 # `dead` accepts shared sessions and never answers, like a master whose link is lost.
