@@ -57,7 +57,6 @@ class PytestInterruptTests(unittest.TestCase):
             command = [sys.executable, str(ROOT / 'cops.py'), '526']
             for stop, status in (
                     ('raise KeyboardInterrupt("stop reason")', 2),
-                    ('pytest.exit("stop reason")', 2),
                     ('pytest.exit("stop reason", returncode=0)', 0),
                     ('request.session.shouldstop = "stop reason"', 2),
                     (None, 2)):

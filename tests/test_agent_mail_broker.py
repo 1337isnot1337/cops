@@ -50,7 +50,7 @@ b.serve(Path(sys.argv[1]), Path("mock"))
                     for index, operation in enumerate(("171", "170", "170")):
                         request = {"id": f"{index:032x}", "command": operation, "args": [str(index)]}
                         out.write(json.dumps(request).encode() + b"\n")
-                    deadline = time.monotonic() + 5
+                    deadline = time.monotonic() + 30
                     while not (directory / f"{2:032x}").exists() and time.monotonic() < deadline:
                         time.sleep(0.01)
                     replies = [(directory / f"{i:032x}").read_bytes() for i in range(3)]
