@@ -19,7 +19,6 @@ import urllib.request
 
 
 VERSION = '8.2.1'
-UPSTREAM_COMMIT = 'fd183b2ced1cb5857784fe7fb22f4982f671f098'
 SHA256 = '27c491cc05d968d271d5a1db13e3b5a184636d9d930f148c50b038f0d0646202'
 URL = ('https://files.pythonhosted.org/packages/60/6c/'
        '8ca2efa64cf75a977a0d7fac081354553ebe483345c734fb6b6515d96bbc/click-8.2.1.tar.gz')
