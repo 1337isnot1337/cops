@@ -1,5 +1,7 @@
 /* One stateless Agent Mail JSON-RPC request. The caller owns the returned value
-   and must not retry or defer after a failure (the service may have committed it). */
+   and must not retry or defer after a failure (the service may have committed it).
+   Only this file repeats a request, and only when the server answers a call listed in
+   mail_read_only with 503. Writes, unknown tools and every other failure get one attempt. */
 #define _GNU_SOURCE
 #include <stdbool.h>
 #include <stdio.h>
@@ -9,6 +11,7 @@
 #include <curl/curl.h>
 #include <jansson.h>
 #include <strings.h>
+#include <time.h>
 
 enum { MAIL_RESPONSE_LIMIT = 8 * 1024 * 1024 };
 
@@ -160,6 +163,26 @@ static json_t *mail_payload(json_t *env, const char *method) {
     return payload;
 }
 
+/* Calls that change nothing on the server. Without mark_read=false, fetch_inbox marks mail as read. */
+static bool mail_read_only(const char *method, json_t *params) {
+    static const char *const tools[] = {"list_agents", "fetch_inbox_events", "get_message_delivery_receipt"};
+    if (!strcmp(method, "resources/read")) return true;
+    json_t *name = json_object_get(params, "name");
+    for (size_t i = 0; i < sizeof tools / sizeof *tools; ++i)
+        if (mail_string_is(name, tools[i])) return true;
+    return mail_string_is(name, "fetch_inbox") &&
+           json_is_false(json_object_get(json_object_get(params, "arguments"), "mark_read"));
+}
+
+/* Wait 0.5, 1.5, then 3 seconds, each up to half as long again so that sessions spread out. */
+static void mail_pause(int attempt) {
+    static const long delays[] = {500, 1500, 3000};
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    long wait = delays[attempt] + now.tv_nsec / 1000 % (delays[attempt] / 2);
+    nanosleep(&(struct timespec){wait / 1000, wait % 1000 * 1000000}, NULL);
+}
+
 json_t *cops_mail_rpc(const char *url, const char *method, json_t *params) {
     const char *token = getenv("COPS_MAIL_TOKEN");
     if (!url || !*url) {
@@ -226,9 +249,18 @@ json_t *cops_mail_rpc(const char *url, const char *method, json_t *params) {
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, mail_write) ||
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response)) goto done;
 
-    CURLcode rc = curl_easy_perform(curl);
-    long status = 0;
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    CURLcode rc;
+    long status;
+    for (int attempt = 0;; ++attempt) {
+        rc = curl_easy_perform(curl);
+        status = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        if (rc || status != 503 || attempt == 3 || !mail_read_only(method, params)) break;
+        json_decref(response.response);
+        free(response.bytes);
+        response = (struct mail_body){.curl = curl};
+        mail_pause(attempt);
+    }
     if (rc && !(rc == CURLE_WRITE_ERROR && response.response)) {
         error = response.oversized ? "response exceeds 8 MiB" : curl_easy_strerror(rc);
         goto done;
