@@ -194,6 +194,33 @@ class SourceReads(unittest.TestCase):
         self.assertIn(self.lines[-1], output)
         self.assertEqual(self.expand(output), self.file.read_bytes())
 
+    def test_dense_code_uses_short_references_without_whitespace(self):
+        code = (b'call(api.jobs[1].task.result,client.get(index),logger.flush())\n'
+                b'call(api.jobs[2].task.result,client.get(index),logger.flush())\n')
+        self.file.write_bytes(code + b'end\n')
+        self.assertEqual(self.read(self.file), code + b'end\n')
+        repeated = self.read(self.file, 1, 2)
+        self.assertEqual(repeated, b'@1:1-2\n')
+        self.assertEqual(self.expand(repeated), code)
+
+    def test_short_moved_function_and_changed_neighbors(self):
+        fn = (b'def size(item):\n'
+              b'    total = sum(p.width for p in item.parts)\n'
+              b'    return max(total, item.min_width)\n')
+        self.file.write_bytes(b'# old\n' + fn + b'# last\n')
+        self.assertEqual(self.read(self.file, 2, 4), fn)
+        updated = b'import sys\n# now\n' + fn + b'# changed\n'
+        self.file.write_bytes(updated)
+        moved = self.read(self.file)
+        self.assertEqual(moved, b'import sys\n# now\n@1\n# changed\n')
+        self.assertEqual(self.expand(moved), updated)
+
+    def test_runs_of_punctuation_are_cheaper_as_source(self):
+        data = (b'-' * 64 + b'\n') * 2
+        self.file.write_bytes(data)
+        self.assertEqual(self.read(self.file), data)
+        self.assertEqual(self.read(self.file), data)
+
     def test_moved_range_can_join_many_smaller_reads(self):
         original = [f'source line {i} with several words and a distinct number\n'.encode() for i in range(320)]
         self.file.write_bytes(b''.join(original))

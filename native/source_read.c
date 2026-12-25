@@ -1,5 +1,6 @@
 /* Session-local references for line ranges previously delivered on stdout. */
 #define _XOPEN_SOURCE 700
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -27,8 +28,8 @@ struct header {
 };
 #define RECORD_MAGIC UINT32_C(0x43535231)
 #define INDEXED_MAGIC UINT32_C(0x43535232)
-#define SHIFT_LINES 8
-#define SHIFT_BYTES 256
+#define SHIFT_LINES 3
+#define SHIFT_BYTES 80
 #define SHIFT_BUDGET (2 * SOURCE_LIMIT)
 
 struct record {
@@ -329,11 +330,15 @@ static bool worthwhile(const char *p, size_t n, size_t marker) {
     if (n < 48 || n <= marker) return false;
     if (n > 128 * (marker + 1)) return true;
     size_t words = 0;
-    bool between = true;
+    /* One whitespace-delimited word can be a whole call or a JSON row.
+       Count the names between separators, not the punctuation itself. */
+    bool space = true, in_word = false;
     for (size_t i = 0; i < n; ++i) {
-        bool space = (unsigned char)p[i] <= ' ';
-        if (between && !space && ++words > marker + 1) return true;
-        between = space;
+        unsigned char c = (unsigned char)p[i];
+        bool word = isalnum(c) || c >= 128;
+        if (((space && c > ' ') || (word && !in_word)) && ++words > marker + 1) return true;
+        space = c <= ' ';
+        in_word = word;
     }
     return false;
 }
