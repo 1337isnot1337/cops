@@ -17,6 +17,8 @@ import time
 from cops import CopsError, emit, overwrites_input
 
 RECORD_LIMIT = 64 * 1024 * 1024
+READY = 'cops-ssh-ready'
+SHARED_WAIT = 5  # seconds
 
 
 def private_dir(path):
@@ -83,6 +85,15 @@ def terminate(proc, *, whole_group=False):
 
 def transport(host, script, *, timeout=60, connect_timeout=8, reuse=True, chars=4000, on_line=None):
     argv, reuse = ssh_argv(host, min(connect_timeout, timeout), reuse)
+    # A shared connection can outlive its network path, and ssh then waits for
+    # the keepalives to expire. Hold the script until the remote shell answers,
+    # so a silent session can be replaced without running anything twice.
+    # Only the holder of `sending` may deliver it or give up on this session.
+    ready, sending = threading.Event(), threading.Lock()
+    if reuse and any(Path(argv[-4].removeprefix('ControlPath=')).parent.glob('cm-*')):
+        argv[-1] = f'echo {READY}; exec bash -s'
+    else:
+        ready.set()
     state = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'cops/ssh'
     private_dir(state)
     directory = Path(tempfile.mkdtemp(prefix=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-'), dir=state))
@@ -96,9 +107,16 @@ def transport(host, script, *, timeout=60, connect_timeout=8, reuse=True, chars=
             with target.open('wb') as output:
                 target.chmod(0o600)
                 while True:
-                    chunk = stream.readline(RECORD_LIMIT + 1) if index == 0 and on_line else stream.read(65536)
+                    waiting = index == 0 and not ready.is_set()
+                    chunk = (stream.readline(RECORD_LIMIT + 1) if waiting or (index == 0 and on_line)
+                             else stream.read(65536))
                     if not chunk:
                         break
+                    if waiting and chunk.endswith(READY.encode() + b'\n'):
+                        ready.set()
+                        chunk = chunk[:-len(READY) - 1]
+                        if not chunk:
+                            continue
                     output.write(chunk)
                     counts[index] += len(chunk)
                     previews[index].extend(chunk[:max(0, chars - len(previews[index]))])
@@ -109,11 +127,15 @@ def transport(host, script, *, timeout=60, connect_timeout=8, reuse=True, chars=
         except Exception as exc:
             errors.append(exc)
         finally:
+            if index == 0:
+                ready.set()
             stream.close()
     def feed():
         try:
-            proc.stdin.write(script)
-            proc.stdin.flush()
+            ready.wait()
+            if sending.acquire(blocking=False):
+                proc.stdin.write(script)
+                proc.stdin.flush()
         except BrokenPipeError:
             pass
         except Exception as exc:
@@ -130,6 +152,24 @@ def transport(host, script, *, timeout=60, connect_timeout=8, reuse=True, chars=
                threading.Thread(target=feed, daemon=True)]
     for thread in threads:
         thread.start()
+    if not ready.wait(min(timeout, SHARED_WAIT)):
+        # Fails when this host has no shared connection and is only slow to
+        # connect. Otherwise the next command opens a new one, and sessions
+        # already running on the old one keep it.
+        try:
+            shared = not subprocess.run([*argv[:-3], '-O', 'stop', *argv[-3:-1]],
+                                        capture_output=True, timeout=1).returncode
+        except subprocess.TimeoutExpired:
+            shared = True
+    if not ready.is_set() and shared and sending.acquire(blocking=False):
+        # If the old session answers late, its output must not reach the caller.
+        callback, on_line = on_line, None
+        ready.set()
+        terminate(proc)
+        result = transport(host, script, timeout=max(.1, timeout - (time.monotonic() - start)),
+                           connect_timeout=connect_timeout, reuse=False, chars=chars, on_line=callback)
+        result['elapsed_seconds'] = round(time.monotonic() - start, 3)
+        return result
     timed_out = False
     try:
         while proc.poll() is None or any(thread.is_alive() for thread in threads):
