@@ -198,6 +198,18 @@ def compact(value):
     return repr(value) if type(value) is int else encode(value)
 
 
+def name_non_finite(item, number, fields):
+    """JSON has no NaN or infinity. Name the record and field holding one. Count from the end if number < 0."""
+    for field in fields:
+        try:
+            compact(select(item, field))
+        except (KeyError, IndexError):
+            pass
+        except ValueError:
+            place = f'record {number}' if number > 0 else f'record {-number} from the end'
+            raise CopsError(f'{place} field {field!r}: non-finite number') from None
+
+
 def matches(item, filters):
     for key, wanted in filters:
         try:
@@ -268,8 +280,10 @@ def rows(args):
     full = page() if getattr(args, 'save', None) or getattr(args, '_full_output', False) else None
     as_json = getattr(args, 'json', False)
     display, total = page(), 0
+    number, step = 0, -1 if args.tail and not scan else 1
     try:
         for item in source:
+            number += step
             if not matches(item, filters):
                 continue
             total += 1
@@ -291,6 +305,9 @@ def rows(args):
                 display.append('\t'.join(cell(row[key], args.chars) if key in row else '?' for key in columns))
             # Release the previous projection before reading another large record.
             del row, item
+    except ValueError:
+        name_non_finite(item, number, [key for key, _ in filters] + columns)
+        raise
     finally:
         if is_log(args):
             source.close()
@@ -345,13 +362,16 @@ def tally(args):
     source, filters = table_input(args, path)
     total, counts = 0, {}
     try:
-        for item in source:
+        for number, item in enumerate(source, 1):
             if not matches(item, filters):
                 continue
             total += 1
             if args.group is not None:
                 key = group_key(item, args.group)
                 counts[key] = counts.get(key, 0) + 1
+    except ValueError:
+        name_non_finite(item, number, [key for key, _ in filters] + [args.group] * (args.group is not None))
+        raise
     finally:
         if is_log(args):
             source.close()
@@ -426,6 +446,9 @@ def stats(args):
                     if not col['count'] or value > col['max']:
                         col['max'] = value
                     col['count'] += 1
+        except ValueError:
+            name_non_finite(item, number, [key for key, _ in filters] + [args.group] * grouped)
+            raise
         finally:
             if is_log(args, path):
                 source.close()
