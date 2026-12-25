@@ -11,9 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
         python: ['3.11', '3.14']
         include:
+          # Windows starts processes slowly, so two runners share its tests.
+          - {os: windows-latest, python: '3.11', shard: 1/2}
+          - {os: windows-latest, python: '3.11', shard: 2/2}
+          - {os: windows-latest, python: '3.14', shard: 1/2}
+          - {os: windows-latest, python: '3.14', shard: 2/2}
           - os: ubuntu-latest
             python: '3.12'
           - os: ubuntu-latest
@@ -29,16 +34,16 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install pytest
-      - run: python -m unittest discover -s tests -p "test_portable*.py"
-      - run: python -m unittest discover -s tests -p test_efficiency.py -k test_check_
-      - run: python -m unittest discover -s tests -p test_help_cache.py -k test_short_searches
-      - run: python -m unittest discover -s tests -p test_source.py -k test_prefix -k assignment
-      - name: Check plain pytest in a Claude Code capture and redirected reports
-        if: runner.os != 'Windows'
-        run: python -m unittest discover -s tests -p test_pytest_agent.py -k claude_code_capture_file -k optin_switch -k only_effective
-      - run: python -m unittest discover -s tests -p test_task_context.py
-      - run: python -m unittest discover -s tests -p test_late_lines.py
-      - run: python -m unittest discover -s tests -p test_paired_attempts.py
+      - name: Run the portable tests in parallel
+        # The pytest_agent tests check plain pytest in a Claude Code capture and redirected reports.
+        run: >-
+          python .github/run_tests.py --shard ${{ matrix.shard || '1/1' }}
+          test_portable_checked_task.py test_portable_pytest_interrupt.py
+          ${{ runner.os != 'Windows' && 'test_pytest_agent.py:claude_code_capture_file,optin_switch,only_effective' || '' }}
+          test_portable_pytest_child_text.py test_task_context.py "test_portable*.py"
+          test_efficiency.py:test_check_ test_help_cache.py:test_short_searches
+          test_source.py:test_prefix,assignment test_late_lines.py test_paired_attempts.py
+          test_tables.py test_tally.py
       - name: Check macOS disk tool selection and exited process status
         if: runner.os == 'macOS' && matrix.python == '3.14'
         run: |
@@ -47,8 +52,9 @@ jobs:
       - name: Check disk and SSH paths under a linked temporary directory
         if: runner.os != 'Windows' && matrix.python == '3.14'
         run: |
-          if [ "$RUNNER_OS" = macOS ] && ! command -v gdu; then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils
+          if [ "$RUNNER_OS" = macOS ] && ! { command -v gdu && command -v rg; }; then
+            # The C formatter check below needs ripgrep. One install is faster than two.
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install coreutils ripgrep
           fi
           mkdir "$RUNNER_TEMP/path-tests"
           ln -s "$RUNNER_TEMP/path-tests" "$RUNNER_TEMP/linked-tmp"
@@ -59,13 +65,9 @@ jobs:
         run: |
           command -v rg || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
           make build/cops-context
-          for check in output blocks ls; do
-            python -m unittest discover -s tests -p "test_context_${check}.py"
-          done
-      - run: python -m unittest discover -s tests -p test_tables.py
-      - run: python -m unittest discover -s tests -p test_tally.py
+          python .github/run_tests.py test_context_output.py test_context_blocks.py test_context_ls.py
       - name: Check pytest discovers the installed wheel outside the checkout
-        if: matrix.python == '3.14'
+        if: matrix.python == '3.14' && matrix.shard != '2/2'
         shell: python {0}
         run: |
           import os, subprocess, sys, tempfile
