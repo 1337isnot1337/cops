@@ -1,7 +1,11 @@
 # Paired COPS measurements
 
+For the follow-up on search output, source reads, pytest and retries, see
+https://github.com/1337isnot1337/cops/blob/main/benchmarks/performance_pair/TOKENS.md
+
 These runs compare the public tree at `173882250e64e09a5f49fb645079c5b417040f66`
-with the changes in this branch. The accompanying `results.json` identifies both
+with the first round of improvements at `baeeb25fb10ba6520ca4e77ca4f59bc24ff40dfb`.
+The accompanying `results.json` identifies both
 source trees and binaries by SHA-256. It records the controls as well as the
 workloads that improved. All measurements were local. The token counts cover
 commands and replies, with no model requests.
@@ -64,8 +68,8 @@ The quartiles and win count use those same pairs. Peak RSS is the Linux
 
 ## Reproduce
 
-Use Bash on Linux. Set `BEFORE` to an empty directory, `AFTER` to the full
-checkout with these changes, `OUT` to a new results directory, and `WHEEL`
+Use Bash on Linux. Set `BEFORE` to an empty directory, `AFTER` to a full
+checkout at `baeeb25`, `OUT` to a new results directory, and `WHEEL`
 to the wheel 0.45.1 source archive. Use absolute paths. The archive's expected
 SHA-256 is `661e1abd9198507b1409a20c02106d9670b2576e916d58f520316666abca6729`.
 Keep the same compiler, flags and optional libraries in both builds. The
