@@ -110,6 +110,17 @@ static bool mail_header(struct curl_slist **headers, const char *line) {
     return next != NULL;
 }
 
+/* Does the server say that the calling agent itself is missing from the project? */
+static bool mail_unregistered(json_t *response, json_t *params) {
+    json_t *args = json_object_get(params, "arguments"), *agent = json_object_get(args, "agent_name");
+    const char *name = json_string_value(agent ? agent : json_object_get(args, "sender_name"));
+    char *text = name ? json_dumps(response, JSON_ENCODE_ANY) : NULL, *refusal = NULL;
+    bool found = text && asprintf(&refusal, "Agent '%s' not found in project", name) > 0 && strstr(text, refusal);
+    free(refusal);
+    free(text);
+    return found;
+}
+
 static bool mail_loopback(const char *host) {
     struct in_addr ip;
     return !strcasecmp(host, "localhost") || !strcasecmp(host, "localhost.") ||
@@ -250,6 +261,10 @@ json_t *cops_mail_rpc(const char *url, const char *method, json_t *params) {
     answer = mail_payload(response.response, method);
 done:
     if (error) fprintf(stderr, "cops: mail: %s\n", error);
+    /* The server lists similar names, which belong to other agents. */
+    if (!answer && mail_unregistered(response.response, params))
+        fputs("cops: this session's own agent name is not registered, so every mail command will fail. "
+              "Continue without mail and do not use another agent's name\n", stderr);
     json_decref(response.response);
     free(response.bytes);
     curl_easy_cleanup(curl);
