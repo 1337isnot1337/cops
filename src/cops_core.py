@@ -1528,6 +1528,11 @@ def main(argv=None, *, source_candidates=None):
                 if argv is None else expand_command(list(argv), ''))
     except CopsError as exc:
         parser().error(str(exc))
+    # Agents pair this separate program with `cops 170` and carry the prefix over. Run only this name.
+    if argv[:1] == ['mail-work']:
+        import shutil
+        if program := shutil.which('mail-work'):
+            os.execv(program, argv)
     # Keep isolated reads independent of other commands in their group.
     if argv[:1] == ['symbol'] or argv[:2] == ['--json', 'symbol']:
         from cops_symbol import add_symbol

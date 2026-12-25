@@ -59,11 +59,11 @@ class EfficiencyTests(unittest.TestCase):
     def test_unknown_commands_get_one_hint(self):
         bin = self.root / 'bin'
         bin.mkdir()
-        for name in ('mail-work', 'grep'):
-            (bin / name).write_text('#!/bin/sh\n')
+        for name in ('mail-work', 'mail-watch', 'grep'):
+            (bin / name).write_text('#!/bin/sh\necho "$@"\nexit 3\n')
             (bin / name).chmod(0o755)
         with patch.dict(self.env, PATH=str(bin)):
-            for name, hint in [('mail-work', 'Run the mail-work program without cops'), ('grep', 'Try 8 grep'),
+            for name, hint in [('mail-watch', 'Run the mail-watch program without cops'), ('grep', 'Try 8 grep'),
                                ('outlin', 'Did you mean outline?'), ('two words', "Try 8 'two words'")]:
                 with self.subTest(name=name), contextlib.redirect_stderr(io.StringIO()) as err:
                     with self.assertRaises(SystemExit) as stop, patch.dict(os.environ, self.env):
@@ -71,6 +71,12 @@ class EfficiencyTests(unittest.TestCase):
                     self.assertEqual(stop.exception.code, 2)
                     self.assertEqual(err.getvalue().splitlines()[-1].partition(': error: ')[2],
                                      f'{name!r} is not a COPS command. {hint}')
+        # Only this program runs with the prefix, with its own arguments, output and status.
+        script = Path(cops.__file__).resolve().parent / 'cops.py'
+        for path, expected in ((bin, (3, '--task two words\n')), (self.root, (2, ''))):
+            result = subprocess.run([sys.executable, script, 'mail-work', '--task', 'two words'],
+                                    env={**os.environ, **self.env, 'PATH': str(path)}, capture_output=True, text=True)
+            self.assertEqual((result.returncode, result.stdout), expected)
 
     def test_check_reports_success_and_keeps_log(self):
         result = SimpleNamespace(returncode=0, stdout='', stderr='Ran 123 tests in 0.001s\n\nOK\n')
