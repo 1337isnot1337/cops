@@ -163,7 +163,7 @@ static json_t *mail_payload(json_t *env, const char *method) {
 json_t *cops_mail_rpc(const char *url, const char *method, json_t *params) {
     const char *token = getenv("COPS_MAIL_TOKEN");
     if (!url || !*url) {
-        fputs("cops: mail: configure the Agent Mail URL\n", stderr);
+        fputs("cops: mail: set COPS_MAIL_URL to the Agent Mail endpoint, as listed in your MCP configuration\n", stderr);
         return NULL;
     }
     if (strcmp(method, "tools/call") && strcmp(method, "resources/read")) {

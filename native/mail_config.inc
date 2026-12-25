@@ -159,4 +159,15 @@ static const char *mail_setting(const char *key) {
     value = json_string_value(item);
     return value && *value && strlen(value) == json_string_length(item) ? value : NULL;
 }
+
+/* Repeating the command cannot bind the session, and a guessed identity would read
+ * someone else's mail. Say both, and name every variable a manual setup needs. */
+static bool mail_identity(const char **project, const char **agent) {
+    *project = mail_setting("project");
+    *agent = mail_setting("agent");
+    if (*project && *agent) return true;
+    fputs("cops: this session has no mailbox, so every mail command will fail. Continue without mail. "
+          "If you were given an identity, set COPS_MAIL_URL, COPS_MAIL_PROJECT and COPS_MAIL_AGENT\n", stderr);
+    return false;
+}
 #endif

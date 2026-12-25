@@ -491,11 +491,8 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
     if (id < 170 || id > 177) return DEFER;
     for (int i = 0; i < argc && strcmp(argv[i], "--"); ++i)
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return DEFER;
-    const char *project = mail_setting("project"), *agent = mail_setting("agent");
-    if (!project || !agent) {
-        fputs("cops: set COPS_MAIL_PROJECT and COPS_MAIL_AGENT or use a bound session\n", stderr);
-        return 2;
-    }
+    const char *project, *agent;
+    if (!mail_identity(&project, &agent)) return 2;
     json_t *args = json_pack("{s:s}", "project_key", project);
     const char *who = id == 172 || id == 173 ? "sender_name" : "agent_name";
     long number = 0, after = 0;

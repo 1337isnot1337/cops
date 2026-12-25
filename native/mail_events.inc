@@ -131,11 +131,8 @@ static int mail_events(int id, int argc, char **argv, bool json, struct output *
     if (argc > 2 || (argc && !mail_delivery_cursor(argv[0], &after)) ||
         (argc == 2 && (!positive(argv[1], &limit) || limit > 1000))) return DEFER;
     bool position = argc == 0;
-    const char *project = mail_setting("project"), *agent = mail_setting("agent");
-    if (!project || !agent) {
-        fputs("cops: set COPS_MAIL_PROJECT and COPS_MAIL_AGENT or use a bound session\n", stderr);
-        return 2;
-    }
+    const char *project, *agent;
+    if (!mail_identity(&project, &agent)) return 2;
     json_t *args = json_pack("{s:s,s:s}", "project_key", project, "agent_name", agent);
     if (!args) return 2;
     int bad = position ? json_object_set_new(args, "position_now", json_true()) :
