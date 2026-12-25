@@ -236,8 +236,10 @@ class NativeMailTests(unittest.TestCase):
         for other in (dict(row, id=18), dict(row, project_id=10), dict(row, kind='to')):
             self.assertEqual(self.invoke(171, 17, replies=[broadcast, [other], {}], status=2).stdout, b'')
             self.assertEqual(self.tool()[0], 'get_message_delivery_receipt')
-        for bad in (None, {}):
-            self.assertEqual(self.invoke(171, 17, replies=[broadcast, bad], status=2).stdout, b'')
+        # A read is repeated after a 503 (None here), but not after a malformed reply.
+        for bad, requests in ((None, 4), ({}, 1)):
+            self.assertEqual(self.invoke(171, 17, replies=[broadcast, *[bad] * requests], status=2).stdout, b'')
+            self.assertEqual([call['params'].get('name') for call in self.server.calls], [None] + ['fetch_inbox'] * requests)
         self.assertEqual(self.invoke(171, 17, replies=[broadcast, [row], dict(receipt, message_id=18)],
                                      status=2).stdout, b'')
 

@@ -707,7 +707,7 @@ When one client starts another, its commands inherit both session IDs. cops read
 
 If one process introduces several client IDs together, `COPS_MAIL_SESSION` applies first, then the Antigravity, Codex and Claude IDs. When several client IDs are present and the process tree is hidden or unreadable, cops stays unbound unless you set an independent `COPS_MAIL_SESSION` that does not name one of those clients.
 
-Explicit routing variables take precedence. Supply an optional bearer credential through `COPS_MAIL_TOKEN`. Remote bearer authentication requires HTTPS. The client sends each mutation once.
+Explicit routing variables take precedence. Supply an optional bearer credential through `COPS_MAIL_TOKEN`. Remote bearer authentication requires HTTPS. The client sends each mutation once. It repeats a read that the server refuses with HTTP 503 up to three times, which adds at most 7.5 seconds per request.
 
 Nine fixture workflows took **1,346 tokens through the shell CLI versus 2,852 with direct MCP calls** in `o200k_base` with both interfaces already known. Each workflow checked its result and mail state. [Benchmark method and cold-session results](../benchmarks/RESULTS.md#agent-mail)
 
