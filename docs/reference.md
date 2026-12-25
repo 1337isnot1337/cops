@@ -676,7 +676,7 @@ In a replay of 34 repeat checks, the ID filter saved 907 command-plus-output tok
 | --- | --- |
 | `170 [-b or -q] [@ID] [N]` · `178 [N]` | Peek at unread messages (default 20) or take them (default 1). `-b` adds body previews to a peek. |
 | `179` · `179 CURSOR [N]` | Position at the delivery tail, or fetch the following delivery headers (default 20, maximum 1000). |
-| `171 ID` · `172 ID BODY` | Read a delivered message in full, or reply in its thread. |
+| `171 ID` · `172 ID BODY` | Read a message to or from this agent in full, or reply in its thread. |
 | `173 TO SUBJECT BODY` | Send a message. Add `--thread` or `--topic` when needed. Send and reply accept `--key` for server idempotency. |
 | `174 ID` · `177` | Acknowledge a message, or list project agents. |
 | `175 [-i] PATH...` · `176 ID...` | Reserve paths exclusively, or release the specified lease IDs. Absolute paths inside the project become relative. With `-i`, an exact, ordered grant prints just the IDs. Partial or conflicting responses show paths. Use `--reason TEXT` for a reservation note and `--ttl SECONDS` to change the one-hour lease (minimum 60 seconds). Conflicts report the owner and return status 1. |
