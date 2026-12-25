@@ -234,10 +234,7 @@ static size_t git_dir_prefix(const char *p) {
 
 static bool git_display_path(struct output *out, const char *path) {
     if (!valid_utf8(path)) return false;
-    if (py_printable(path))
-        append(out, "%s", path);
-    else
-        write_json_string(out, path);
+    write_path(out, path);
     return true;
 }
 

@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 
-from cops import CopsError, bounded, emit, process_status, run
+from cops import CopsError, bounded, emit, path_text, process_status, run
 
 
 def search_scope_options(parser):
@@ -29,8 +29,7 @@ def path_preview(args, paths, counted):
     if counted:
         from cops_brief import path_lines
         return path_lines(paths)
-    return [p if p.isprintable() and not p.startswith('"') else json.dumps(p, ensure_ascii=False)
-            for p in paths]
+    return list(map(path_text, paths))
 
 
 def file_search(args):

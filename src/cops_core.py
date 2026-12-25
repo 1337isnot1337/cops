@@ -190,6 +190,13 @@ def json_string_length(value):
     return size
 
 
+def path_text(path):
+    """Quote a name that a list could confuse with another, or that could act on a terminal."""
+    if path.isprintable() and not path.startswith('"'):
+        return path
+    return ''.join(c if c.isprintable() else json.dumps(c)[1:-1] for c in json.dumps(path, ensure_ascii=False))
+
+
 def bounded(value, limit=1600):
     if isinstance(value, str) and 0 <= limit < 65536 < len(value):
         preview = json.encoder.encode_basestring(value[:limit])[:limit]

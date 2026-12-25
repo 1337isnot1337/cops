@@ -159,8 +159,7 @@ static bool page_path(const struct search_options *o, struct output *out, const 
         write_json_string(out, path);
     } else if (o->counted) append(out, "%s%c", path, 0);
     else {
-        if (*path != '"' && py_printable(path)) append(out, "%s", path);
-        else write_json_string(out, path);
+        write_path(out, path);
         append(out, "\n");
     }
     return !out->overflow;

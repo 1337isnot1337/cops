@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from cops import CopsError, emit, overwrites_input, run
-from cops import output_flags, positive_int, remote_flags
+from cops import output_flags, path_text, positive_int, remote_flags
 
 
 def display(value):
@@ -24,7 +24,7 @@ def scalar(args, field, value, **metadata):
 
 def listing(args, field, values):
     if values or getattr(args, 'json', False) or getattr(args, 'save', None):
-        emit(args, {field: values}, [display(value) for value in values])
+        emit(args, {field: values}, list(map(path_text if field == 'paths' else display, values)))
     return 0
 
 
