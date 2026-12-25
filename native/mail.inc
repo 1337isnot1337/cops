@@ -210,6 +210,18 @@ static const char *mail_project_path(const char *path, const char *project) {
     return *rest ? rest : path;
 }
 
+/* The server suggests a relative path, which has no meaning for a file elsewhere. */
+static void mail_outside_project(json_t *args) {
+    size_t i;
+    json_t *path;
+    json_array_foreach(json_object_get(args, "paths"), i, path)
+        if (*json_string_value(path) == '/') {
+            fprintf(stderr, "cops: %s is outside project %s. 175 reserves files inside the project only\n",
+                    json_string_value(path), json_string_value(json_object_get(args, "project_key")));
+            return;
+        }
+}
+
 static bool mail_reserve_options(int argc, char **argv, json_t *args, bool *ids_only) {
     json_t *paths = json_array();
     if (!paths || json_object_set_new(args, "paths", paths)) return false;
@@ -532,6 +544,7 @@ static int mail_command(int id, int argc, char **argv, bool json, struct output 
         json_decref(response);
     }
     if (!result) {
+        if (id == 175) mail_outside_project(args);
         json_decref(args);
         return 2;
     }
