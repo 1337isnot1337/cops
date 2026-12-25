@@ -7,11 +7,8 @@ static int mail_next(int id, int argc, char **argv, bool json, struct output *ou
         ++argv;
     }
     if (argc > 1 || (argc && !positive(argv[0], &limit))) return DEFER;
-    const char *project = mail_setting("project"), *agent = mail_setting("agent");
-    if (!project || !agent) {
-        fputs("cops: set COPS_MAIL_PROJECT and COPS_MAIL_AGENT or use a bound session\n", stderr);
-        return 2;
-    }
+    const char *project, *agent;
+    if (!mail_identity(&project, &agent)) return 2;
     json_t *args = json_pack("{s:s,s:s,s:I,s:b,s:b,s:b}", "project_key", project, "agent_name", agent,
                              "limit", (json_int_t)limit, "unread_only", 1, "mark_read", 1, "include_bodies", 1);
     if (!args) return 2;
