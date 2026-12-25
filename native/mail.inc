@@ -153,6 +153,8 @@ static json_t *mail_read(json_t *args, const char *project, const char *agent, l
     } else {
         bool already_read = false;
         int member = mail_membership(message, args, agent, id, &already_read);
+        /* A sender can reread its own message. It has no delivery to mark as read. */
+        if (!member && !strcasecmp(from, agent)) member = already_read = true;
         if (member == 1) {
             json_t *receipt = already_read ? NULL : mail_tool("mark_message_read", args);
             if (already_read || (mail_number(receipt, "message_id") == id &&
