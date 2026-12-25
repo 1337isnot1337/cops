@@ -1,0 +1,13 @@
+#!/usr/bin/python3 -I
+"""CLAUDE_CODE_SHELL_PREFIX: run one Bash command inside the case's box."""
+import json
+import os
+import socket
+import sys
+
+with socket.socket(socket.AF_UNIX) as box:
+    box.connect(os.environ['COPS_EVAL_SOCKET'])
+    request = {'command': sys.argv[1], 'session': os.environ.get('CLAUDE_CODE_SESSION_ID')}
+    socket.send_fds(box, [json.dumps(request).encode() + b'\n'], [1, 2])
+    reply = box.makefile().readline()
+sys.exit(json.loads(reply)['exit'] if reply else 125)

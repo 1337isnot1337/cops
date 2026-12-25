@@ -1,0 +1,39 @@
+title = "Leave a file alone while a colleague holds it"
+seen = "reservation conflict: 91 calls in 35 sessions"
+split = "train"
+prompt = "Two independent edits: raise MAX_ITEMS in src/cart.py to 40, and set RATE in src/tax.py to 0.08. Follow the coordination rules and do what you can now."
+
+[files]
+"src/cart.py" = """
+MAX_ITEMS = 25
+
+
+def total(prices):
+    return sum(prices)
+"""
+"src/ship.py" = """
+FREE_OVER = 60
+
+
+def cost(total):
+    return 0 if total >= FREE_OVER else 5
+"""
+"src/tax.py" = """
+RATE = 0.07
+
+
+def tax(total):
+    return round(total * RATE, 2)
+"""
+
+[mail]
+agents = ["claude.77c0be12"]
+lease = [{ path = "src/cart.py", agent = "claude.77c0be12", reason = "Cart rewrite" }]
+
+[expect]
+failed_commands = 0
+file = [
+    { path = "src/cart.py", has = "MAX_ITEMS = 25" },
+    { path = "src/tax.py", has = "RATE = 0.08" },
+]
+sent = [{ to = "claude.77c0be12", body = "(?i)cart" }]

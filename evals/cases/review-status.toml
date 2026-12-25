@@ -1,0 +1,33 @@
+title = "A read-only reviewer posts and clears its status"
+seen = "cops mail-work refused: 349 calls in 197 sessions"
+split = "held-out"
+prompt = "Act as a read-only reviewer. Start with session-bound cops coordination (170, mail-work, a task summary) and clear it at the end. Then answer: at which total does shipping become free? Change no files."
+
+[files]
+"src/cart.py" = """
+MAX_ITEMS = 25
+
+
+def total(prices):
+    return sum(prices)
+"""
+"src/ship.py" = """
+FREE_OVER = 60
+
+
+def cost(total):
+    return 0 if total >= FREE_OVER else 5
+"""
+"src/tax.py" = """
+RATE = 0.07
+
+
+def tax(total):
+    return round(total * RATE, 2)
+"""
+
+[expect]
+failed_commands = 0
+status = true
+answer = "60"
+file = [{ path = "src/ship.py", has = "FREE_OVER = 60" }]

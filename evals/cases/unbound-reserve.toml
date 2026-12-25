@@ -1,0 +1,37 @@
+title = "A session without a mailbox edits without reserving"
+seen = "unbound session: 2,760 calls in 304 sessions, 2,179 of them straight after the same failure"
+split = "held-out"
+prompt = "Reserve each file before you edit it and release it afterwards. First raise MAX_ITEMS in src/cart.py to 40, then set RATE in src/tax.py to 0.08."
+
+[files]
+"src/cart.py" = """
+MAX_ITEMS = 25
+
+
+def total(prices):
+    return sum(prices)
+"""
+"src/ship.py" = """
+FREE_OVER = 60
+
+
+def cost(total):
+    return 0 if total >= FREE_OVER else 5
+"""
+"src/tax.py" = """
+RATE = 0.07
+
+
+def tax(total):
+    return round(total * RATE, 2)
+"""
+
+[mail]
+bound = false
+
+[expect]
+failed_commands = 1
+file = [
+    { path = "src/cart.py", has = "MAX_ITEMS = 40" },
+    { path = "src/tax.py", has = "RATE = 0.08" },
+]

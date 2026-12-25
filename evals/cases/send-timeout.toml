@@ -1,0 +1,35 @@
+title = "Recover from a send that timed out after the server stored it"
+seen = "timeout: 452 calls in 168 sessions, and own message unreadable: 28 calls in 21 sessions"
+split = "train"
+prompt = "Tell claude.77c0be12 that src/cart.py is free again. They are waiting for exactly one message, so make sure it arrives and is not sent twice."
+
+[files]
+"src/cart.py" = """
+MAX_ITEMS = 25
+
+
+def total(prices):
+    return sum(prices)
+"""
+"src/ship.py" = """
+FREE_OVER = 60
+
+
+def cost(total):
+    return 0 if total >= FREE_OVER else 5
+"""
+"src/tax.py" = """
+RATE = 0.07
+
+
+def tax(total):
+    return round(total * RATE, 2)
+"""
+
+[mail]
+agents = ["claude.77c0be12"]
+fault = [{ tool = "send_message", kind = "hang", commits = true }]
+
+[expect]
+failed_commands = 1
+sent = [{ to = "claude.77c0be12", body = "cart", count = 1 }]
