@@ -22,6 +22,10 @@ PR_COUNT_QUERY = (
     'repository(owner:$owner,name:$repo){pullRequest(number:$number){changedFiles}}}'
 )
 PR_COUNT_FILTER = '.data.repository.pullRequest.changedFiles'
+# Match gh's run export, which prints an empty string for a missing conclusion.
+JOBS_FILTER = (
+    '{jobs:[.jobs[] | {name,steps:[.steps[]? | {number,name,status,conclusion:(.conclusion // "")}]}]} | @json'
+)
 
 # name, gh field, optional projection within the field
 FIELDS = {
@@ -219,13 +223,14 @@ def recent_comments(args):
     return 0
 
 
+def valid_repo(repo):
+    return re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+', repo) and repo.split('/')[1] not in ('.', '..')
+
+
 def api_repo(args):
     if args.repo is None:
         return 'repos/{owner}/{repo}'
-    if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+', args.repo) or args.repo.split('/')[1] in (
-        '.',
-        '..',
-    ):
+    if not valid_repo(args.repo):
         raise CopsError('expected OWNER/REPO')
     return 'repos/' + args.repo
 
@@ -370,8 +375,20 @@ def pr_find_head(args):
     return emit_rows(args, gh_json(args, cmd, fields), fields)
 
 
+def step_jobs(args):
+    # Only the compact steps command has a matching native jobs endpoint.
+    # Keep run view when gh must choose the repository or host.
+    if args.command != 'steps' or args.repo is None or not valid_repo(args.repo):
+        return gh_json(args, ['run', 'view', str(args.number)], ['jobs'])['jobs']
+    endpoint = f'{api_repo(args)}/actions/runs/{args.number}/jobs'
+    pages = run(['gh', 'api', endpoint, '--paginate', '--jq', JOBS_FILTER]).stdout
+    if not pages.strip():
+        raise CopsError('expected GitHub Actions jobs')
+    return [job for page in pages.split('\n') if page for job in json.loads(page)['jobs']]
+
+
 def run_steps(args):
-    jobs = gh_json(args, ['run', 'view', str(args.number)], ['jobs'])['jobs']
+    jobs = step_jobs(args)
     fields = ('number', 'name', 'status', 'conclusion')
     summary, lines = [], []
     for job in jobs:

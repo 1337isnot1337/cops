@@ -190,8 +190,12 @@ def shape(args):
     return 0
 
 
+# json.dumps would build a new encoder for the group key or filter value of every record.
+encode = json.JSONEncoder(ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode
+
+
 def compact(value):
-    return json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    return repr(value) if type(value) is int else encode(value)
 
 
 def matches(item, filters):

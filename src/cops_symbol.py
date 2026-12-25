@@ -240,7 +240,7 @@ def signature_hints(records, lines, requested):
         yield index, cops_index.header_span(item, lines, True)
 
 
-def definitions(path, names, batch=None, git=None, mismatched_lines=None):
+def definitions(path, names, batch=None, git=None, mismatched_lines=None, previews=None):
     import cops_index
     if git and is_git_path(path):
         try:
@@ -263,6 +263,8 @@ def definitions(path, names, batch=None, git=None, mismatched_lines=None):
     single = next(iter(names)) if len(names) == 1 else None
     if records is None and slot and slot[2] and single:
         records = cops_index.read(cops_index.symbol_location(slot, single), len(lines))
+        if records is not None:
+            previews = None  # The per-name cache omits other declarations.
     if records is None and slot and len(data) >= cops_index.COMPACT_MIN:
         records = cops_index.read(slot, len(lines), compact=data)
     fresh = records is None
@@ -270,8 +272,13 @@ def definitions(path, names, batch=None, git=None, mismatched_lines=None):
         records, slot = python_spans(path, lines, text, slot, keep=lambda _: False)
     for parent, start, end, _ in records:
         if parent in names or parent.rsplit('.', 1)[-1] in names:
-            matches.append(dict(path=path, name=parent, start=start, end=end,
-                                source='\n'.join(lines[start - 1:end])))
+            source = '\n'.join(lines[start - 1:end])
+            matches.append(dict(path=path, name=parent, start=start, end=end, source=source))
+            if previews is not None and len(source) > 1000 and source.lstrip().startswith('class'):
+                # Reuse the complete index. The range also distinguishes repeated class names.
+                previews[path, start] = sorted(
+                    (a, b, name.rsplit('.', 1)[-1]) for name, a, b, _ in records
+                    if start < a <= end and name.rpartition('.')[0] == parent)
     if fresh and slot:
         rows = ((name, start, end, '') for name, start, end, _ in records)
         hints = signature_hints(records, lines, {row['name'] for row in matches})
@@ -370,6 +377,27 @@ def symbol(args, *, plain=False, candidates=None):
     return read_symbols(args, plain)
 
 
+def class_preview(row, entries, room):
+    """Fit whole source lines and the location of every method they leave out."""
+    if not entries:
+        return None
+    members = [(end, f'\n{start}-{end} {name}' if end != start else f'\n{start} {name}')
+               for start, end, name in entries]
+    title = f"\n... more in {row['name']}"
+    # Line ranges generally cost more tokens per character than source.
+    room -= len(title) + 2 * sum(len(text) for _, text in members)
+    # A very long list would leave too little source to be useful.
+    if room < 1000:
+        return None
+    cut = row['source'].rfind('\n', 0, room + 1)
+    if cut < 0:
+        return None
+    body = row['source'][:cut]
+    last = row['start'] + body.count('\n')
+    later = ''.join(text for end, text in members if end > last)
+    return body + title + later if later else None
+
+
 def read_symbols(args, plain, git=None):
     selectors = args.names.split(',')
     if not all(all(part.isidentifier() for part in name.split('.')) for name in selectors):
@@ -383,11 +411,12 @@ def read_symbols(args, plain, git=None):
     wanted = set(names.values())
     rows, errors, found = [], [], set()
     mismatched_lines = set()
+    previews = None if getattr(args, 'json', False) else {}
     import cops_index
     batch = cops_index.Batch()
     for path in dict.fromkeys(args.files):
         try:
-            matches = definitions(path, wanted, batch, git, mismatched_lines)
+            matches = definitions(path, wanted, batch, git, mismatched_lines, previews)
         except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError) as error:
             if isinstance(error, SyntaxError):
                 errors.append(f'{path}:{error.lineno or 1}: {error.msg}')
@@ -443,7 +472,9 @@ def read_symbols(args, plain, git=None):
                 hint = f"\n... 114 -Gb {shlex.quote(selection)}"
             else:
                 hint = f"\n... sed -n '{row['start']},{row['end']}p' -- {shlex.quote(row['path'])}"
-            body = body[:max(0, budget - len(header) - len(hint) - 2)] + hint
+            room = max(0, budget - len(header) - len(hint) - 2)
+            entries = previews and previews.get((row['path'], row['start']))
+            body = (class_preview(row, entries, room) or body[:room]) + hint
         rendered = header + '\n' + body
         shown.append(rendered)
         budget -= len(rendered) + 1

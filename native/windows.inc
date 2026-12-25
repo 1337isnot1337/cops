@@ -594,7 +594,7 @@ static int source_windows(int id, int argc, char **argv, bool json, struct outpu
         }
     }
     if (json) width = 0;
-    if (!count || width > TEXT_LIMIT) goto done;
+    if (!count || width > TEXT_LIMIT || (out->batched && (git || scope || json))) goto done;
     if (git || scope)
         for (size_t i = 0; i < count; ++i)
             if (gzip_path(files[i].path)) goto done;

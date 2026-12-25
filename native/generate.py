@@ -61,6 +61,9 @@ def constants():
             start = None
     print('};')
     print('static const unsigned passage_special[] = {', ', '.join(map(str, special)), '};')
+    # Physical log lines keep Unicode spaces. Only folds to ASCII matter.
+    folds = [p for p in special if any(c.isascii() for c in chr(p).casefold())]
+    print('static const unsigned fold_special[] = {', ', '.join(map(str, folds)), '};')
     print('static const int json_offset =', JSON_OFFSET, ';')
     print('#define SOURCE_ERROR', literal(SOURCE_ERROR))
     print('#define CTEST_RESULT', literal(CTEST_RESULT))

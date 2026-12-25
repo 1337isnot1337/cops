@@ -10,10 +10,25 @@ struct block_window {
     size_t ends[BLOCK_ROWS + 1], count;
 };
 
+/* A long divider may cost only two tokens. Reserve single-line references
+ * for diagnostics with several words or identifiers. */
+static bool block_message(const char *p, size_t n) {
+    size_t words = 0;
+    bool word = false;
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char c = (unsigned char)p[i];
+        bool next = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+                    (c >= 'A' && c <= 'Z') || c >= 128;
+        if (next && !word && ++words >= 12) return true;
+        word = next;
+    }
+    return false;
+}
+
 static bool find_blocks(const struct block_window *w, const uint32_t *hash, size_t anchor,
                         unsigned short *start, unsigned short *length) {
     if (w->count < 2 * anchor || w->ends[w->count] < 2 * BLOCK_MIN_BYTES) return false;
-    unsigned short recent[BLOCK_BUCKETS][4] = {{0}};
+    unsigned short recent[BLOCK_BUCKETS][5] = {{0}};
     bool matched = false;
     size_t next = 0;
     for (size_t i = 0; i + anchor <= w->count; ++i) {
@@ -23,7 +38,7 @@ static bool find_blocks(const struct block_window *w, const uint32_t *hash, size
         if (length[i]) next = i + length[i];
         if (i >= next) {
             size_t best = 0, source = 0;
-            for (size_t c = 0; c < 4 && bucket[c]; ++c) {
+            for (size_t c = 0; c < 5 && bucket[c]; ++c) {
                 size_t prev = bucket[c] - 1u, n = 0;
                 while (prev + n < i && i + n < w->count && !length[i + n] && hash[prev + n] == hash[i + n]) {
                     size_t bytes = w->ends[i + n + 1] - w->ends[i + n];
@@ -34,13 +49,17 @@ static bool find_blocks(const struct block_window *w, const uint32_t *hash, size
                 }
                 if (n > best) { best = n; source = prev; }
             }
-            if (best >= anchor && w->ends[i + best] - w->ends[i] >= BLOCK_MIN_BYTES) {
+            if (best >= anchor && w->ends[i + best] - w->ends[i] >= BLOCK_MIN_BYTES &&
+                (best > 1 || block_message(w->data + w->ends[i], w->ends[i + 1] - w->ends[i]))) {
                 start[i] = (unsigned short)(source + 1);
                 length[i] = (unsigned short)best;
                 next = i + best;
                 matched = true;
             }
         }
+        /* Keep the first occurrence too. On a long run the four most
+         * recent positions only let us copy up to four periods at once. */
+        if (!bucket[4]) bucket[4] = bucket[3];
         memmove(bucket + 1, bucket, 3 * sizeof(*bucket));
         bucket[0] = (unsigned short)(i + 1);
     }
@@ -59,6 +78,7 @@ static void emit_block_window(struct block_window *w) {
     /* Preserve the original four-line matches before filling gaps with shorter ones. */
     bool matched = find_blocks(w, hash, 4, start, length);
     if (find_blocks(w, hash, 2, start, length)) matched = true;
+    if (find_blocks(w, hash, 1, start, length)) matched = true;
     if (matched) printf("@@=%zu\n", w->count);
     for (size_t i = 0; i < w->count && !closed_pipe;) {
         if (length[i]) {

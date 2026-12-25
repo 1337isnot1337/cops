@@ -153,9 +153,11 @@ class InstalledClient(unittest.TestCase):
             (tmp / 'trusted/settings.json').write_text(json.dumps({'hooks': {'PostToolUse': [
                 {'matcher': '^(Edit|Write)$', 'hooks': [{'type': 'command', 'command': COMMAND, 'timeout': 10}]}
             ]}}))
+            # The ELF loader lives in /usr/lib on Arch and /usr/lib64 on Ubuntu.
+            lib64 = 'usr/lib64' if Path('/usr/lib64').is_dir() else 'usr/lib'
             args = ['bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv',
                     '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
-                    '--symlink', 'usr/lib', '/lib64', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp',
+                    '--symlink', lib64, '/lib64', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp',
                     '--dir', '/etc', '--ro-bind', str(tmp / 'etc'), '/etc/codex', '--ro-bind', binary, '/client',
                     '--ro-bind', str(tmp / 'trusted'), '/trusted', '--ro-bind', str(Path(__file__).resolve()), '/smoke.py',
                     '--bind', str(tmp / 'home'), '/home/mock', '--bind', str(tmp / 'work'), '/work',
@@ -164,7 +166,7 @@ class InstalledClient(unittest.TestCase):
                     '--setenv', 'LANG', 'C.UTF-8', '--chdir', '/work', '--', '/usr/bin/python3', '/smoke.py', client]
             if client == 'claude':
                 args.append(output)
-            result = subprocess.run(args, capture_output=True, text=True, timeout=40)
+            result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stderr)
             totals = subprocess.check_output([sys.executable, '-IS', source / 'cops.py', '556', '-d', '-'],
                                              input=result.stdout, text=True, timeout=10)

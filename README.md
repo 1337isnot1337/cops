@@ -224,6 +224,17 @@ Save that preference in my global instructions.
 
 Search results share a file path across nearby hits. When tests fail with the same error, the agent gets the count, [up to eight names](benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together) and the error. The full pytest log stays on disk.
 
+Across 511 searches and file listings in seven projects, `g` built from source used **46.4% fewer tokens than ripgrep** for the commands and replies. Every reply expanded back to the original bytes. The latest changes accounted for 104,458 of the tokens saved, a 2.1% drop from the previous COPS build.
+
+<details>
+<summary>Search costs by command and project</summary>
+
+Filename and count searches went from 209,669 tokens with ripgrep to 126,011 with `g`. Numbered searches, with and without context, went from 8,925,516 to 4,769,053. The larger projects contributed more to the totals.
+
+https://github.com/1337isnot1337/cops/blob/main/benchmarks/performance_pair/TOKENS.md
+
+</details>
+
 <details>
 <summary>What the agent sees in a search</summary>
 

@@ -25,10 +25,22 @@ static void verify_uncolor(char *row) {
     *dest = 0;
 }
 
+/* Skip -Werror, test_errors.py and "0 errors" before the slower regex. Every
+ * SOURCE_ERROR branch needs one of these after the word, or a color code. */
+static bool verify_error_hint(const char *data, size_t n) {
+    const char *end = data + n;
+    while ((data = memmem(data, (size_t)(end - data), "rror", 4))) {
+        data += 4;
+        if (data == end || memchr(":[\r\n\033", *data, 5)) return true;
+        if (*data == ' ' && end - data > 1 && (data[1] == '\033' || isalpha((unsigned char)data[1]))) return true;
+    }
+    return false;
+}
+
 static bool verify_hint(const char *data, size_t n) {
     /* Match both error and Error. Test progress often mentions every .py
      * file, and ordinary Go logs commonly have a line but no column. */
-    if (memmem(data, n, "rror", 4) || (memchr(data, 'E', n) && memmem(data, n, "Exception", 9))) return true;
+    if (verify_error_hint(data, n) || (memchr(data, 'E', n) && memmem(data, n, "Exception", 9))) return true;
     if (memmem(data, n, "FAIL:", 5) || memmem(data, n, "ERROR:", 6)) return true;
     if (memmem(data, n, "defin", 5)) return true;  /* GNU ld: undefined or multiple definition */
     if (memmem(data, n, "find -l", 7)) return true;  /* GNU ld: cannot find -lNAME */

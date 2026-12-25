@@ -27,9 +27,13 @@ def summarize(rows):
 def emitted_blocks(packed):
     # Consume the counted literal body so header-shaped source cannot become a new block.
     lines = io.BytesIO(packed)
-    path = b''
+    path = context = b''
     for line in lines:
-        plain = re.fullmatch(rb'@@([1-9][0-9]*)([: ])(.+)\n', line)
+        header = line
+        if context and re.fullmatch(rb'@@[1-9][0-9]*\n', line):
+            header = line[:-1] + b' ' + context + b'\n'
+        plain = re.fullmatch(rb'@@([1-9][0-9]*)([: ])(.+)\n', header)
+        context = plain[3] if plain and plain[2] == b' ' and header == line else b''
         if plain:
             rows = [next(lines) for _ in range(int(plain[1]))]
             source = []
@@ -45,15 +49,22 @@ def emitted_blocks(packed):
             continue
         sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t(.+:)\n', line)
         if sparse:
-            rows = [next(lines) for _ in range(int(sparse[1]))]
-            source, previous = [], 0
-            for row in rows:
-                number, body = row.split(b':', 1)
-                previous = int(number) if number else previous + 1
-                source.append(sparse[2] + str(previous).encode() + b':' + body)
+            source, rows, previous = [], [], 0
+            while len(source) < int(sparse[1]):
+                row = next(lines)
+                rows.append(row)
+                numbers, body = row.split(b':', 1)
+                for number in numbers.split(b','):
+                    previous = int(number) if number else previous + 1
+                    source.append(sparse[2] + str(previous).encode() + b':' + body)
             yield b''.join(source), line + b''.join(rows)
             continue
-        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,-]*)(?:\t(.*))?\n', line)
+        centered = re.fullmatch(rb'@@([1-9][0-9]*)\xc2\xb1([1-9][0-9]*)((?:\t.*)?\n)', line)
+        header = line
+        if centered:
+            hit, width = int(centered[1]), int(centered[2])
+            header = b'@@%d-%d:%d' % (hit - width, hit + width, hit) + centered[3]
+        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,-]*)(?:\t(.*))?\n', header)
         if h is None:
             continue
         if h[4] is not None:

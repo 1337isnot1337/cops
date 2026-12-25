@@ -91,3 +91,47 @@ class SymbolTests(unittest.TestCase):
         self.assertIn("sed -n '1,501p' -- 'big file.py'", p.stdout)
         self.assertEqual(json.loads((self.root / 'out.json').read_text())['definitions'][0]['source'],
                          src.rstrip('\n'))
+
+    def test_long_class_preview_lists_the_methods_it_leaves_out(self):
+        filler = '        x = 1\n' * 80
+        methods = ''.join(f'    def step_{n}(self):\n{filler}' for n in range(12))
+        tail = ('    if True:\n        @property\n        def late(self):\n            def hidden(): pass\n'
+                '    class Meta:\n        def deep(self): pass\n')
+        text = 'class Big:\n    pattern = "\\d"\n' + methods + tail
+        nested = 'class Outer:\n' + ''.join('    ' + line + '\n' for line in text.splitlines())
+        for name, source in (('Big', text), ('Outer.Big', nested)):
+            (self.root / 'big.py').write_text(source)
+            first = source.splitlines().index('    class Big:' if '.' in name else 'class Big:') + 1
+            last = len(source.splitlines())
+            with self.subTest(name=name):
+                p = self.call('27', name, 'big.py')
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertLessEqual(len(p.stdout), 4800)
+                self.assertLessEqual(p.stderr.count('SyntaxWarning'), 1)
+                shown, rest = p.stdout.split(f'\n... more in {name}\n')
+                header, _, body = shown.partition('\n')
+                self.assertEqual(header, f'{first}-{last}')
+                # Complete source lines, then every method that is not fully shown.
+                lines = body.split('\n')
+                self.assertEqual(lines, source.splitlines()[first - 1:first - 1 + len(lines)])
+                *members, hint = rest.splitlines()
+                self.assertEqual(hint, f"... sed -n '{first},{last}p' -- big.py")
+                rows = json.loads(self.call('527', ','.join(row.split()[1] for row in members),
+                                            'big.py').stdout)['definitions']
+                self.assertEqual([f"{r['start']}-{r['end']} {r['name'].rsplit('.', 1)[1]}" for r in rows],
+                                 members)
+                end = first - 1 + len(lines)
+                names = [row.split()[1] for row in members]
+                self.assertEqual(names[-2:], ['late', 'Meta'])
+                self.assertEqual(names[:-2], [f'step_{n}' for n in range(12 - len(names) + 2, 12)])
+                self.assertTrue(all(row['end'] > end for row in rows))
+                self.assertLessEqual(rows[0]['start'], end + 1)
+
+    def test_long_class_preview_without_room_for_every_method_keeps_source(self):
+        source = 'class Wide:\n' + ''.join(f'    def method_number_{n}(self): pass\n' for n in range(400))
+        (self.root / 'wide.py').write_text(source)
+        p = self.call('27', 'Wide', 'wide.py')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertLessEqual(len(p.stdout), 4800)
+        self.assertNotIn('... more in', p.stdout)
+        self.assertTrue(p.stdout.endswith("\n... sed -n '1,401p' -- wide.py\n"))

@@ -177,6 +177,34 @@ static bool recent_paths(const struct recent_page *p, const struct search_option
 
 static int finish_path_page(const struct search_options *o, struct output *out, long found);
 
+#ifdef COPS_AVX2
+/* On ASCII text compare 32 possible starts in parallel. Test both ends,
+ * then verify the whole candidate (including punctuation) before use.
+ * Let libc take over once false candidates outnumber the blocks scanned. */
+__attribute__((target("avx2")))
+static char *folded_literal(char *p, char *end, const char *pattern, size_t length) {
+    const __m256i fold = _mm256_set1_epi8(32);
+    const __m256i a = _mm256_set1_epi8(pattern[0] | 32);
+    const __m256i b = _mm256_set1_epi8(pattern[length - 1] | 32);
+    const char *start = p;
+    size_t misses = 0;
+    for (; (size_t)(end - p) >= length + 31; p += 32) {
+        __m256i x = _mm256_loadu_si256((const __m256i *)p);
+        __m256i y = _mm256_loadu_si256((const __m256i *)(p + length - 1));
+        x = _mm256_cmpeq_epi8(_mm256_or_si256(x, fold), a);
+        y = _mm256_cmpeq_epi8(_mm256_or_si256(y, fold), b);
+        unsigned hits = (unsigned)_mm256_movemask_epi8(_mm256_and_si256(x, y));
+        while (hits) {
+            char *hit = p + __builtin_ctz(hits);
+            if (!strncasecmp(hit, pattern, length)) return hit;
+            if (++misses > 8 + (size_t)(p - start) / 32) return strcasestr(hit + 1, pattern);
+            hits &= hits - 1;
+        }
+    }
+    return strcasestr(p, pattern);
+}
+#endif
+
 #ifdef COPS_JANSSON
 static bool context_word(char c) {
     return isalnum((unsigned char)c) || c == '_';
@@ -280,31 +308,6 @@ static long count_literal_lines(const char *data, size_t size, const struct sear
         carry = sum >> 32;
     }
     return count + (long)carry;
-}
-
-/* On ASCII text compare 32 possible starts in parallel. Test both ends,
- * then verify the whole candidate (including punctuation) before use.
- * Let libc take over on repetitive data with many false candidates. */
-__attribute__((target("avx2")))
-static char *folded_literal(char *p, char *end, const char *pattern, size_t length) {
-    const __m256i fold = _mm256_set1_epi8(32);
-    const __m256i a = _mm256_set1_epi8(pattern[0] | 32);
-    const __m256i b = _mm256_set1_epi8(pattern[length - 1] | 32);
-    unsigned misses = 0;
-    for (; (size_t)(end - p) >= length + 31; p += 32) {
-        __m256i x = _mm256_loadu_si256((const __m256i *)p);
-        __m256i y = _mm256_loadu_si256((const __m256i *)(p + length - 1));
-        x = _mm256_cmpeq_epi8(_mm256_or_si256(x, fold), a);
-        y = _mm256_cmpeq_epi8(_mm256_or_si256(y, fold), b);
-        unsigned hits = (unsigned)_mm256_movemask_epi8(_mm256_and_si256(x, y));
-        while (hits) {
-            char *hit = p + __builtin_ctz(hits);
-            if (!strncasecmp(hit, pattern, length)) return hit;
-            if (++misses == 8) return strcasestr(hit + 1, pattern);
-            hits &= hits - 1;
-        }
-    }
-    return strcasestr(p, pattern);
 }
 #endif
 
@@ -882,6 +885,10 @@ static int search_read(int id, int argc, char **argv, bool json, struct output *
 #endif
     if (!search_options(argc, argv, &opts, id == 10, NULL)) return DEFER;
 #ifdef COPS_JANSSON
+    if (out->batched) {
+        if (opts.dest || opts.json || opts.scope || !opts.paths_count) return DEFER;
+        return literal_search(&opts, out);
+    }
     if (opts.dest) {
         if (!opts.counted || !opts.paths_count || opts.context || opts.locations || opts.scope ||
             opts.paths_only || opts.window || opts.word || opts.ignore_case || opts.per_file)

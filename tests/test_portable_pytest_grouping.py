@@ -24,6 +24,37 @@ class PytestGroupingTests(unittest.TestCase):
             reports._record(report)
         return failure_lines(reports.failures)
 
+    def test_only_exact_repeats_in_pytest_where_lines_are_abbreviated(self):
+        value = repr('Usage: tool [OPTIONS]\n--long-option   Show status\n')
+        first = f"AssertionError: assert 'ready' in {value}"
+        row, = self.grouped([('one', first + f'\n +  where {value} = <Result>.output')])
+        self.assertIn(first + ' (from <Result>.output)', row)
+        self.assertEqual(row.count(value), 1)
+        for other in (value.replace('   ', '  '), value.replace('Show', 'Hide')):
+            row, = self.grouped([('two', first + f'\n +  where {other} = <Result>.output')])
+            self.assertIn(first, row)
+            self.assertIn(other + ' = <Result>.output', row)
+        original = f"AssertionError: assert 'ready' in {value} +  where {value} = output"
+        self.assertIn(original, self.grouped([('three', original)])[0])
+
+    def test_where_abbreviation_keeps_the_json_message_and_group_identity(self):
+        with patch.object(sys, 'path', [str(SRC), *sys.path]):
+            from cops_pytest import Reports
+
+        value = repr('a long assertion operand shared with the explanation')
+        first = f"assert 'x' in {value}"
+        original = first + f'\n +  where {value} = result.output'
+        grouped, raw = Reports(group_diagnostics=True), Reports()
+        for message in (original, first + ' (from result.output)'):
+            crash = SimpleNamespace(path='test_city.py', lineno=12, message=message)
+            report = SimpleNamespace(nodeid='test_city.py::test_lookup', when='call',
+                                     longrepr=SimpleNamespace(reprcrash=crash))
+            raw._record(report)
+            grouped._record(report)
+        self.assertEqual(raw.failures[0]['message'], original.replace('\n ', ' '))
+        self.assertEqual(len(grouped.failures), 2)
+        self.assertNotEqual(grouped.failures[0]['diagnosis'], grouped.failures[1]['diagnosis'])
+
     def test_mixed_phases_share_the_text_limit_but_json_keeps_input_order(self):
         with patch.object(sys, 'path', [str(SRC), *sys.path]):
             from cops_pytest import Reports

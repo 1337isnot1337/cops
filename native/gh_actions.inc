@@ -124,6 +124,12 @@ static int render_actions(int id, json_t *doc, const void *match, struct output 
     return 0;
 }
 
+/* gh run view also loads the run and its workflow before the jobs. An explicit
+ * OWNER/REPO can go straight to the jobs endpoint. Each page stays an object,
+ * with an empty conclusion as in gh's own export. */
+static const char jobs_filter[] =
+    "{jobs:[.jobs[] | {name,steps:[.steps[]? | {number,name,status,conclusion:(.conclusion // \"\")}]}]} | @json";
+
 static int gh_actions(int id, int argc, char **argv, bool json, struct output *out) {
     const char *repo = NULL, *workflow = NULL, *branch = NULL, *commit = NULL, *match = NULL;
     bool checks = id == 14 || id == 95, list = id == 82 || id == 84;
@@ -148,6 +154,13 @@ static int gh_actions(int id, int argc, char **argv, bool json, struct output *o
     if ((!list && !number) || (id == 82 && !workflow)) return DEFER;
     if (id == 14 && match && strcmp(match, "pass") && strcmp(match, "fail") && strcmp(match, "pending") &&
         strcmp(match, "skipping") && strcmp(match, "cancel")) return DEFER;
+    if (id == 15 && repo && gh_api_repo(repo)) {
+        struct output endpoint = {0};
+        append(&endpoint, "repos/%s/actions/runs/%ld/jobs", repo, number);
+        if (endpoint.overflow) return DEFER;
+        const char *api[] = {"gh", "api", endpoint.bytes, "--paginate", "--jq", jobs_filter, NULL};
+        return gh_request(id, argc, argv, json, out, api, render_actions, match);
+    }
     char digits[32];
     snprintf(digits, sizeof(digits), "%ld", list ? limit : number);
     const char *cmd[18] = {"gh", checks ? "pr" : "run", checks ? "checks" : list ? "list" : "view"};

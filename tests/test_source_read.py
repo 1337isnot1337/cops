@@ -194,6 +194,85 @@ class SourceReads(unittest.TestCase):
         self.assertIn(self.lines[-1], output)
         self.assertEqual(self.expand(output), self.file.read_bytes())
 
+    def test_dense_code_uses_short_references_without_whitespace(self):
+        code = (b'call(api.jobs[1].task.result,client.get(index),logger.flush())\n'
+                b'call(api.jobs[2].task.result,client.get(index),logger.flush())\n')
+        self.file.write_bytes(code + b'end\n')
+        self.assertEqual(self.read(self.file), code + b'end\n')
+        repeated = self.read(self.file, 1, 2)
+        self.assertEqual(repeated, b'@1:1-2\n')
+        self.assertEqual(self.expand(repeated), code)
+
+    def test_short_moved_function_and_changed_neighbors(self):
+        fn = (b'def size(item):\n'
+              b'    total = sum(p.width for p in item.parts)\n'
+              b'    return max(total, item.min_width)\n')
+        self.file.write_bytes(b'# old\n' + fn + b'# last\n')
+        self.assertEqual(self.read(self.file, 2, 4), fn)
+        updated = b'import sys\n# now\n' + fn + b'# changed\n'
+        self.file.write_bytes(updated)
+        moved = self.read(self.file)
+        self.assertEqual(moved, b'import sys\n# now\n@1\n# changed\n')
+        self.assertEqual(self.expand(moved), updated)
+
+    def test_runs_of_punctuation_are_cheaper_as_source(self):
+        data = (b'-' * 64 + b'\n') * 2
+        self.file.write_bytes(data)
+        self.assertEqual(self.read(self.file), data)
+        self.assertEqual(self.read(self.file), data)
+
+    def test_moved_range_can_join_many_smaller_reads(self):
+        original = [f'source line {i} with several words and a distinct number\n'.encode() for i in range(320)]
+        self.file.write_bytes(b''.join(original))
+        self.read(self.file)
+        lines = [b'# inserted\n', *original]
+        self.file.write_bytes(b''.join(lines))
+        for start in range(1, len(lines), 40):
+            self.read(self.file, start, start + 39)
+        lines[160] = b'# changed\n'
+        self.file.write_bytes(b''.join(lines))
+        result = self.read(self.file)
+        self.assertEqual(self.expand(result), self.file.read_bytes())
+        self.assertIn(lines[160], result)
+        self.assertLessEqual(len(result.splitlines()), 4)
+
+    def test_successive_edits_reference_only_the_newest_version(self):
+        lines = [f"    value_{i} = compute_{i}(alpha, beta, gamma)  # step {i}\n".encode()
+                 for i in range(1, 121)]
+        self.file.write_bytes(b"".join(lines))
+        self.assertEqual(self.read(self.file), b"".join(lines))
+        # Each insertion shifts everything below it relative to all older versions.
+        for version, at in enumerate((10, 40, 70, 100), 1):
+            total = len(lines)
+            inserted = f"    check_{version}(x)\n".encode()
+            lines.insert(at, inserted)
+            self.file.write_bytes(b"".join(lines))
+            projected = self.read(self.file)
+            self.assertEqual(projected, f"@{version}:1-{at}\n".encode() + inserted +
+                             f"@{version}:{at + 1}-{total}\n".encode())
+            self.assertEqual(self.expand(projected), b"".join(lines))
+        lines[110] = b"    changed\n"
+        self.file.write_bytes(b"".join(lines))
+        self.assertEqual(self.read(self.file), b"@5:1-110\n    changed\n@5:112-124\n")
+        del lines[60:65]
+        self.file.write_bytes(b"".join(lines))
+        projected = self.read(self.file)
+        self.assertEqual(projected, b"@6:1-60\n@6:66-124\n")
+        self.assertEqual(self.expand(projected), b"".join(lines))
+
+    def test_older_version_supplies_lines_missing_from_the_newest(self):
+        self.read(self.file)
+        inserted = b"new first line\n" * 4
+        self.file.write_bytes(inserted + b"".join(self.lines))
+        self.assertEqual(self.read(self.file, 13, 20), b"@1:9-16\n")
+        # The newest record covers just the middle of the older moved block.
+        self.assertEqual(self.read(self.file), inserted + b"@1\n")
+        # Remove nine lines, then restore them at another offset.
+        self.file.write_bytes(b"".join(self.lines[:6] + self.lines[15:]))
+        self.read(self.file)
+        self.file.write_bytes(b"restored\n" + b"".join(self.lines))
+        self.assertEqual(self.read(self.file), b"restored\n@3:5-24\n")
+
     def test_ambiguous_old_or_new_locations_never_supply_moved_lines(self):
         block = self.lines[:12]
         self.file.write_bytes(b"".join(block * 2))

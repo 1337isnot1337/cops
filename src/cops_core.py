@@ -1184,12 +1184,28 @@ class CliParser(argparse.ArgumentParser):
                     counts.pop()
             return counts
 
-    # From 3.15 argparse validates without color and needs its own theme cache.
-    if sys.version_info < (3, 15) and hasattr(argparse.ArgumentParser, '_get_validation_formatter'):
+    if hasattr(argparse.ArgumentParser, '_get_validation_formatter'):
         def _get_validation_formatter(self):
             if self._cached_formatter is None:
-                self._cached_formatter = _ValidationFormatter(prog=self.prog, width=80)
+                if sys.version_info >= (3, 15):
+                    # Keep argparse's theme cache without measuring the terminal.
+                    formatter = self.formatter_class(prog=self.prog, width=80)
+                    formatter._set_color(False)
+                    self._cached_formatter = formatter
+                else:
+                    self._cached_formatter = _ValidationFormatter(prog=self.prog, width=80)
             return self._cached_formatter
+    elif sys.version_info < (3, 14):
+        _validation = argparse.HelpFormatter(prog='', width=80)
+
+        def add_argument(self, *args, **options):
+            # Older releases import shutil and measure the terminal for every
+            # argument, only to check its metavar. Help keeps the real formatter.
+            self._get_formatter = lambda: self._validation
+            try:
+                return super().add_argument(*args, **options)
+            finally:
+                del self._get_formatter
 
     def add_subparsers(self, **options):
         # Without parent operands the default prefix is simply the program name.
@@ -1198,13 +1214,16 @@ class CliParser(argparse.ArgumentParser):
         return super().add_subparsers(**options)
 
 
-def parser(command=None):
+def parser(command=None, leaf=None):
     from cops_codes import COMMANDS, add_code_parsers
 
     # Discovery and usage errors need the complete menu. Ordinary requests only
     # load the module and argparse branch that will actually handle them.
     if command not in {route[0] for route in COMMANDS.values()} | {'id', 'link'}:
         command = None
+    # Only a known verb can skip its siblings. Help and errors list them all.
+    if (command, leaf) not in {route[:2] for route in COMMANDS.values()}:
+        leaf = None
     p = CliParser(formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''cops GROUP lists commands. ID+500 for JSON.
 cops ssh HOST -- COMMAND ARG...''')
@@ -1304,39 +1323,46 @@ cops ssh HOST -- COMMAND ARG...''')
         q.add_argument('--chars', type=positive_int, default=1200, help='body characters per comment (default: 1200)')
         output_flags(q); q.set_defaults(handler=discussion_read)
     if command in (None, 'repo'):
-        from cops_inspect import remote_tip, repo_contains
-        from cops_local_reads import add_repo_shortcuts
-        from cops_reads import add_repo_reads
-        from cops_review import add_review
         repo = commands.add_parser('repo', help='branches, worktrees and diffs')
         sub = repo.add_subparsers(required=True)
-        add_repo_reads(sub)
-        add_repo_shortcuts(sub)
-        q = sub.add_parser('tip', help='print the full SHA of an exact remote branch')
-        q.add_argument('branch')
-        q.add_argument('--remote', default='origin')
-        output_flags(q); q.set_defaults(handler=remote_tip)
-        q = sub.add_parser('contains', help='is ANCESTOR in TIP? Quiet exit 0=yes, 1=no')
-        q.add_argument('ancestor', metavar='ANCESTOR')
-        q.add_argument('tip', metavar='TIP', nargs='?', default='HEAD')
-        output_flags(q); q.set_defaults(handler=repo_contains)
-        q = sub.add_parser('inspect')
-        q.add_argument('path', nargs='?', default='.')
-        q.add_argument('--limit', type=positive_int, default=20, help='maximum changed files/worktrees displayed (default: 20)')
-        remote_flags(q)
-        output_flags(q); q.set_defaults(handler=repo_inspect)
-        q = sub.add_parser('check', help='Git diff statistics and whitespace/conflict-marker checks')
-        q.add_argument('path', nargs='?', default='.')
-        scope = q.add_mutually_exclusive_group()
-        scope.add_argument('--staged', action='store_true', help='check only the staged diff')
-        scope.add_argument('--range', dest='rev_range', metavar='BASE...HEAD', help='check BASE..HEAD or BASE...HEAD')
-        diff_paths(q)
-        q.add_argument('-q', '--brief', action='store_true', help='show only totals for passing diffs')
-        q.add_argument('--limit', type=positive_int, default=12, help='file rows and diagnostic lines per diff')
-        remote_flags(q); output_flags(q); q.set_defaults(handler=repo_check)
-        add_review(sub)
-        from cops_brief import add_task_brief
-        add_task_brief(sub)
+        if leaf in (None, 'lines', 'last', 'changed'):
+            from cops_reads import add_repo_reads
+            add_repo_reads(sub)
+        if leaf not in ('lines', 'last', 'changed', 'tip', 'contains', 'inspect', 'check', 'review', 'brief'):
+            from cops_local_reads import add_repo_shortcuts
+            add_repo_shortcuts(sub)
+        if leaf in (None, 'tip', 'contains'):
+            from cops_inspect import remote_tip, repo_contains
+            q = sub.add_parser('tip', help='print the full SHA of an exact remote branch')
+            q.add_argument('branch')
+            q.add_argument('--remote', default='origin')
+            output_flags(q); q.set_defaults(handler=remote_tip)
+            q = sub.add_parser('contains', help='is ANCESTOR in TIP? Quiet exit 0=yes, 1=no')
+            q.add_argument('ancestor', metavar='ANCESTOR')
+            q.add_argument('tip', metavar='TIP', nargs='?', default='HEAD')
+            output_flags(q); q.set_defaults(handler=repo_contains)
+        if leaf in (None, 'inspect'):
+            q = sub.add_parser('inspect')
+            q.add_argument('path', nargs='?', default='.')
+            q.add_argument('--limit', type=positive_int, default=20, help='maximum changed files/worktrees displayed (default: 20)')
+            remote_flags(q)
+            output_flags(q); q.set_defaults(handler=repo_inspect)
+        if leaf in (None, 'check'):
+            q = sub.add_parser('check', help='Git diff statistics and whitespace/conflict-marker checks')
+            q.add_argument('path', nargs='?', default='.')
+            scope = q.add_mutually_exclusive_group()
+            scope.add_argument('--staged', action='store_true', help='check only the staged diff')
+            scope.add_argument('--range', dest='rev_range', metavar='BASE...HEAD', help='check BASE..HEAD or BASE...HEAD')
+            diff_paths(q)
+            q.add_argument('-q', '--brief', action='store_true', help='show only totals for passing diffs')
+            q.add_argument('--limit', type=positive_int, default=12, help='file rows and diagnostic lines per diff')
+            remote_flags(q); output_flags(q); q.set_defaults(handler=repo_check)
+        if leaf in (None, 'review'):
+            from cops_review import add_review
+            add_review(sub)
+        if leaf in (None, 'brief'):
+            from cops_brief import add_task_brief
+            add_task_brief(sub)
     if command in (None, 'context'):
         context = commands.add_parser('context', help='search notes and memory')
         q = context.add_subparsers(required=True).add_parser('search', description='Literal, case-insensitive words; all words must occur in the same paragraph.')
@@ -1353,53 +1379,58 @@ cops ssh HOST -- COMMAND ARG...''')
         output_flags(q); q.set_defaults(handler=context_search)
     if command in (None, 'json'):
         js = commands.add_parser('json', help='JSON fields and tables')
-        from cops_tables import add_tables
         sub = js.add_subparsers(required=True)
         q = sub.add_parser('get')
         q.add_argument('path'); q.add_argument('fields', nargs='+', help='dot paths; numeric components index arrays')
         q.add_argument('--chars', type=positive_int, default=1600, help='maximum serialized characters per field before preview')
         remote_flags(q)
         output_flags(q); q.set_defaults(handler=json_get)
-        add_tables(sub)
+        if leaf != 'get':
+            from cops_tables import add_tables
+            add_tables(sub)
     if command in (None, 'process'):
-        from cops_inspect import process_inspect, process_usage
-        from cops_local_reads import add_system_shortcuts
         process = commands.add_parser('process', help='process tree, IO and cgroups')
         sub = process.add_subparsers(required=True)
-        add_system_shortcuts(sub, 'process')
-        q = sub.add_parser('usage', help='elapsed time, CPU percent and resident KiB of one PID')
-        q.add_argument('pid', type=positive_int)
-        remote_flags(q); output_flags(q); q.set_defaults(handler=process_usage)
-        q = sub.add_parser('inspect')
-        q.add_argument('pid', type=positive_int); q.add_argument('--limit', type=positive_int, default=20)
-        remote_flags(q); output_flags(q); q.set_defaults(handler=process_inspect)
+        if leaf in (None, 'cwd', 'exe'):
+            from cops_local_reads import add_system_shortcuts
+            add_system_shortcuts(sub, 'process')
+        if leaf not in ('cwd', 'exe'):
+            from cops_inspect import process_inspect, process_usage
+            q = sub.add_parser('usage', help='elapsed time, CPU percent and resident KiB of one PID')
+            q.add_argument('pid', type=positive_int)
+            remote_flags(q); output_flags(q); q.set_defaults(handler=process_usage)
+            q = sub.add_parser('inspect')
+            q.add_argument('pid', type=positive_int); q.add_argument('--limit', type=positive_int, default=20)
+            remote_flags(q); output_flags(q); q.set_defaults(handler=process_inspect)
     if command in (None, 'service'):
-        from cops_inspect import service_inspect, service_log, service_state, service_timers
-        from cops_local_reads import add_system_shortcuts
         service = commands.add_parser('service', help='systemd properties and journal')
         sub = service.add_subparsers(required=True)
-        add_system_shortcuts(sub, 'service')
-        q = sub.add_parser('state', help='unit ID, active state, substate and main exit status')
-        q.add_argument('units', nargs='+', metavar='UNIT')
-        q.add_argument('-u', '--usage', action='store_true', help='append PID, memory bytes, CPU nanoseconds and task count')
-        q.add_argument('--system', action='store_true')
-        remote_flags(q); output_flags(q); q.set_defaults(handler=service_state)
-        q = sub.add_parser('log', help='newest journal messages for one unit')
-        q.add_argument('unit')
-        q.add_argument('-n', '--lines', type=positive_int, default=20)
-        q.add_argument('--since', help='journalctl time expression')
-        q.add_argument('--system', action='store_true')
-        remote_flags(q); output_flags(q); q.set_defaults(handler=service_log)
-        q = sub.add_parser('timers', help='matching user timers, one compact schedule per row')
-        q.add_argument('patterns', nargs='*', metavar='GLOB')
-        q.add_argument('--all', action='store_true', help='include inactive timers')
-        q.add_argument('--system', action='store_true')
-        remote_flags(q); output_flags(q); q.set_defaults(handler=service_timers)
-        q = sub.add_parser('inspect')
-        q.add_argument('unit'); q.add_argument('--system', action='store_true', help='inspect the system manager (default: user manager)')
-        q.add_argument('--lines', type=positive_int, default=20); q.add_argument('--since', default='1 hour ago')
-        q.add_argument('--chars', type=positive_int, default=600, help='message characters per journal entry')
-        remote_flags(q); output_flags(q); q.set_defaults(handler=service_inspect)
+        if leaf in (None, 'pid', 'active', 'enabled', 'props'):
+            from cops_local_reads import add_system_shortcuts
+            add_system_shortcuts(sub, 'service')
+        if leaf not in ('pid', 'active', 'enabled', 'props'):
+            from cops_inspect import service_inspect, service_log, service_state, service_timers
+            q = sub.add_parser('state', help='unit ID, active state, substate and main exit status')
+            q.add_argument('units', nargs='+', metavar='UNIT')
+            q.add_argument('-u', '--usage', action='store_true', help='append PID, memory bytes, CPU nanoseconds and task count')
+            q.add_argument('--system', action='store_true')
+            remote_flags(q); output_flags(q); q.set_defaults(handler=service_state)
+            q = sub.add_parser('log', help='newest journal messages for one unit')
+            q.add_argument('unit')
+            q.add_argument('-n', '--lines', type=positive_int, default=20)
+            q.add_argument('--since', help='journalctl time expression')
+            q.add_argument('--system', action='store_true')
+            remote_flags(q); output_flags(q); q.set_defaults(handler=service_log)
+            q = sub.add_parser('timers', help='matching user timers, one compact schedule per row')
+            q.add_argument('patterns', nargs='*', metavar='GLOB')
+            q.add_argument('--all', action='store_true', help='include inactive timers')
+            q.add_argument('--system', action='store_true')
+            remote_flags(q); output_flags(q); q.set_defaults(handler=service_timers)
+            q = sub.add_parser('inspect')
+            q.add_argument('unit'); q.add_argument('--system', action='store_true', help='inspect the system manager (default: user manager)')
+            q.add_argument('--lines', type=positive_int, default=20); q.add_argument('--since', default='1 hour ago')
+            q.add_argument('--chars', type=positive_int, default=600, help='message characters per journal entry')
+            remote_flags(q); output_flags(q); q.set_defaults(handler=service_inspect)
     if command in (None, 'disk'):
         from cops_inspect import disk_inspect
         disk = commands.add_parser('disk', help='space and largest entries')
@@ -1474,12 +1505,12 @@ def command_index(parser, argv):
 
 def reject_unknown(parser, name):
     """Name a likely fix. argparse would list every command."""
-    import difflib
-    import shutil
-    from cops_codes import TOOL_NAMES
     names = next(a.choices for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     if name.startswith('-') or name in names:
         return
+    import difflib
+    import shutil
+    from cops_codes import TOOL_NAMES
     close = difflib.get_close_matches(name, names, cutoff=.7)
     hint = f'Try 8 {shlex.quote(name)}'
     if not any(name in tools for tools in TOOL_NAMES.values()):
@@ -1505,25 +1536,13 @@ def main(argv=None, *, source_candidates=None):
         add_symbol(p.add_subparsers(dest='command', required=True))
         return execute(p.parse_args(argv))
     command = argv[1:3] if argv[:1] == ['--json'] else argv[:2]
-    if command in (['repo', 'review'], ['repo', 'brief']):
-        p = CliParser()
-        output_flags(p)
-        repo = p.add_subparsers(dest='command', metavar='COMMAND', required=True).add_parser('repo')
-        sub = repo.add_subparsers(required=True)
-        if command[1] == 'brief':
-            from cops_brief import add_task_brief
-            add_task_brief(sub)
-        else:
-            from cops_review import add_review
-            add_review(sub)
-        return execute(p.parse_args(argv))
     # Pass pytest options, plugin arguments and separators literally.
     if argv[:1] == ['pytest'] or argv[:2] == ['--json', 'pytest']:
         from cops_pytest import run
         json_mode = argv[0] == '--json'
         return run(argv[2 if json_mode else 1:], json_mode)
     first = argv[1:2] if argv[:1] == ['--json'] else argv[:1]
-    p = parser(first[0] if first else None)
+    p = parser(*command)
     # On 3.11 even the root parser looks for ambiguous options in the child's
     # literal argv. A global --save can also precede the named command.
     if first in (['verify'], ['batch']) or (first and first[0].startswith('--save') and 'verify' in argv):

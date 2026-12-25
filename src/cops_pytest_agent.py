@@ -289,7 +289,49 @@ def pytest_sessionstart(session):
     config._cops_agent_output = (terminal, stream, log, trace)
 
 
-def _ordinary_pass(log, session, terminal, summary):
+def _project_reasons(log, terminal, summary):
+    """Keep pytest's own folded reasons. Fall back if the footer is unfamiliar."""
+    remaining = {}
+    for flag, label, key in (('s', 'SKIPPED', 'skipped'), ('x', 'XFAIL', 'xfailed'), ('X', 'XPASS', 'xpassed')):
+        if flag not in terminal.reportchars:
+            continue
+        reports = terminal.stats.get(key, ())
+        remaining[label] = len(reports)
+        # A continuation could itself look like a FAILED or ERROR row.
+        for report in reports:
+            reason = getattr(report, 'wasxfail', '')
+            if flag == 's':
+                if not isinstance(getattr(report, 'longrepr', None), tuple) or not report.longrepr:
+                    return None
+                reason = report.longrepr[-1]
+            if '\n' in str(reason) or '\r' in str(reason):
+                return None
+    if not any(remaining.values()):
+        return []
+    # Captured test output can contain a whole, convincing copy of a footer.
+    # Start at the real end. Leave oversized summaries in their original form.
+    log.seek(0, os.SEEK_END)
+    log.seek(max(0, log.tell() - 65536))
+    lines = log.read().splitlines()
+    if not lines or not ANSI.sub('', lines.pop()).lstrip('= ').startswith(summary + ' in '):
+        return None
+    rows = []
+    for line in reversed(lines):
+        text = ANSI.sub('', line).strip()
+        if re.fullmatch(r'=+ short test summary info =+', text):
+            return rows[::-1] if not any(remaining.values()) else None
+        if text.startswith(('FAILED ', 'ERROR ')):
+            continue
+        label = text.partition(' ')[0]
+        if label not in remaining:
+            return None
+        folded = re.match(r'SKIPPED \[([1-9]\d{0,8})\] ', text)
+        remaining[label] -= int(folded[1]) if folded else 1
+        rows.append(text)
+    return None
+
+
+def _ordinary_pass(log, session, terminal, summary, reasons=()):
     verbose = session.config.option.verbose
     normal = verbose >= 0
     explicit = getattr(session.config, '_cops_explicit_opts', {})
@@ -309,11 +351,15 @@ def _ordinary_pass(log, session, terminal, summary):
     for mark, key in (('-', 'skipped'), ('y', 'xfailed')):
         subtests[mark] = sum(type(r).__module__ == '_pytest.subtests' for r in terminal.stats.get(key, ()))
     in_durations = False
+    reason_rows = set(reasons)
     log.seek(0)
     for line in log:
         for part in line.split('\r'):
             text = ANSI.sub('', part).strip()
             if not text:
+                continue
+            if reason_rows and (text in reason_rows or re.fullmatch(r'=+ (?:short test summary info|XPASSES) =+', text)):
+                in_durations = False
                 continue
             if in_durations:
                 if text.startswith('=') and text.endswith('=') and text.strip('= ').startswith(summary + ' in '):
@@ -435,15 +481,14 @@ def pytest_sessionfinish(session):
     if not summary:
         return
     warnings = terminal.stats.get('warnings', [])
-    reportchars = session.config.option.reportchars or ''
-    # Keep the reasons a project's -r asked for: skips, xfails and xpasses.
-    if any((char in reportchars or 'a' in reportchars) and terminal.stats.get(key)
-           for char, key in (('s', 'skipped'), ('x', 'xfailed'), ('X', 'xpassed'))):
+    reasons = _project_reasons(log, terminal, summary)
+    if reasons is None:
+        log.seek(0, os.SEEK_END)
         return
     if _has_custom_log_output(log, session, terminal):
         log.seek(0, os.SEEK_END)
         return
-    if not status and not warnings and not _ordinary_pass(log, session, terminal, summary):
+    if not status and not warnings and not _ordinary_pass(log, session, terminal, summary, reasons):
         log.seek(0, os.SEEK_END)
         return
     mode = os.environ.get('COPS_PYTEST', '')
@@ -457,6 +502,7 @@ def pytest_sessionfinish(session):
         lines.append(f'+{omitted} more failed reports')
     if trace.failure_stop:
         lines.append(trace.failure_stop)
+    lines.extend(reasons)
     lines.append(f'{summary} {duration}' if duration else summary)
     if warnings and not status and not session.config.option.disable_warnings:
         if mode == 'warnings':

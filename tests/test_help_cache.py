@@ -145,7 +145,9 @@ class CachedHelp(unittest.TestCase):
     def test_every_leaf_and_group_without_python(self):
         env = dict(os.environ, COLUMNS='80', PYTHON_COLORS='0', NO_COLOR='1', PATH='')
         env.pop('FORCE_COLOR', None)
-        with patch.dict(os.environ, env, clear=True), patch.object(sys, 'argv', ['cops']):
+        # Since 3.14 argparse also checks __main__.__spec__ for a -m invocation.
+        with (patch.dict(os.environ, env, clear=True), patch.object(sys, 'argv', ['cops']),
+              patch.object(sys.modules['__main__'], '__spec__', None)):
             root = cops.parser()
             menu = next(a for a in root._actions if isinstance(a, argparse._SubParsersAction))
             for name, parser in menu.choices.items():

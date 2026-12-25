@@ -84,23 +84,36 @@ static size_t array_cut(const char *p, size_t len) {
 }
 
 /* Prefer a comma between two values of the same form. This only suggests
- * a split. The parser must accept the entire batch including both brackets. */
+ * a split. The parser must accept the entire batch including both brackets.
+ * Records often contain lists of objects. Prefer the first record's leading
+ * key and spacing, limiting extra work for heterogeneous arrays. */
 static size_t array_guess(const char *p, size_t len) {
     size_t begin = 1;
     while (begin < len && isspace((unsigned char)p[begin])) ++begin;
     if (begin == len) return len;
     char open = p[begin], close = open == '{' ? '}' : open == '[' ? ']' : open == '"' ? '"' : 0;
+    size_t same = 1, guess = len, candidates = 0;
+    if (open == '{') {
+        const char *key = memchr(p + begin, '"', len - begin);
+        const char *end = key ? memchr(key + 1, '"', len - (size_t)(key + 1 - p)) : NULL;
+        if (end) same = (size_t)(end + 1 - p) - begin;
+    }
     for (size_t i = len; i > begin;) {
         const char *comma = memrchr(p, ',', i);
         if (!comma) break;
         i = (size_t)(comma - p);
         if (!close) return i;
+        if (guess < len && i < len / 2) break;
         size_t before = i, after = i + 1;
         while (before && isspace((unsigned char)p[before - 1])) --before;
         while (after < len && isspace((unsigned char)p[after])) ++after;
-        if (before && p[before - 1] == close && after < len && p[after] == open) return i;
+        if (before && p[before - 1] == close && after < len && p[after] == open) {
+            if (same <= len - after && !memcmp(p + after, p + begin, same)) return i;
+            if (guess == len) guess = i;
+            if (++candidates == 32) break;
+        }
     }
-    return len;
+    return guess;
 }
 
 /* A top-level array is unnamed. For an object, each property yields a

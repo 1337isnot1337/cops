@@ -90,6 +90,12 @@ FUNCTIONS = set('''function_declaration function_definition function_item method
 TYPES = set('''class_declaration abstract_class_declaration interface_declaration struct_declaration
     enum_declaration record_declaration class_specifier struct_specifier union_specifier enum_specifier
     struct_item enum_item trait_item type_item type_spec type_alias_declaration class module'''.split())
+DECLARATIONS = frozenset(FUNCTIONS | TYPES | set('''variable_declarator public_field_definition field_definition
+    impl_item namespace_definition mod_item namespace_declaration'''.split()))
+PROTOTYPES = DECLARATIONS | {'declaration', 'field_declaration'}
+# Compiling a query scans the grammar's whole parse table. Below this many
+# syntax nodes per parse state, visiting each node from Python costs less.
+QUERY_NODES = 8
 
 
 def node_name(node):
@@ -292,47 +298,77 @@ def has_cpp_declaration(cpp, data):
 
 
 def source_root(lang, data):
+    """Return the grammar that was chosen along with its tree."""
     if lang not in ('header', 'cpp'):
-        return tree_parser(lang).parse(data).root_node
+        return lang, tree_parser(lang).parse(data).root_node
     c = None
     if lang == 'header' and not any(word in data for word in (b'namespace', b'class', b'template', b'::')):
         c = tree_parser('c').parse(data).root_node
         if not c.has_error:
-            return c
+            return 'c', c
     try:
         parser = tree_parser('cpp')
     except ValueError:
         if lang == 'header':
-            return c or tree_parser('c').parse(data).root_node
+            return 'c', c or tree_parser('c').parse(data).root_node
         raise
     cpp = parser.parse(data).root_node
     # A .h file without C++ markers can only qualify via a clean parse.
     # Don't run macro recovery or scan for declarations a second time.
     if c is not None:
-        return c if cpp.has_error else cpp
+        return ('c', c) if cpp.has_error else ('cpp', cpp)
     clean = not cpp.has_error
     if not clean:
         repaired = recover_cpp_macros(data)
         if repaired != data:
             cpp = parser.parse(repaired).root_node
     if lang == 'cpp' or has_cpp_declaration(cpp, data):
-        return cpp
+        return 'cpp', cpp
     # Only a clean parse of the unmodified bytes can break a tie by itself.
     c = tree_parser('c').parse(data).root_node
-    return cpp if clean and c.has_error else c
+    return ('cpp', cpp) if clean and c.has_error else ('c', c)
+
+
+@lru_cache(maxsize=None)
+def declaration_query(grammar, kinds):
+    language = tree_parser(grammar).language
+    # Asking for a kind the grammar lacks is an error. A supertype such as
+    # C#'s "declaration" would match nodes of other kinds.
+    known = [kind for kind in sorted(kinds) if (i := language.id_for_node_kind(kind, True))
+             and language.node_kind_is_visible(i)]
+    return tree_binding('tree_sitter').Query(language, '[' + ' '.join(f'({kind})' for kind in known) + '] @d')
+
+
+def declaration_nodes(grammar, root, data, needle, kinds):
+    """Yield nodes of the given kinds in source order, each before those inside it."""
+    if not needle and root.descendant_count >= QUERY_NODES * tree_parser(grammar).language.parse_state_count:
+        cursor = tree_binding('tree_sitter').QueryCursor(declaration_query(grammar, kinds))
+        # Unlike captures(), matches() is a list in the order of the tree.
+        for _, found in cursor.matches(root):
+            if found['d'][0].named_child_count:
+                yield found['d'][0]
+        return
+    todo = [root]
+    while todo:
+        node = todo.pop()
+        if needle and data.find(needle, node.start_byte, node.end_byte) < 0:
+            continue
+        if node.type in kinds:
+            yield node
+        todo.extend(child for child in reversed(node.named_children) if child.named_child_count)
 
 
 def tree_symbols(lang, data, *, allow_body_errors=False, needle=None, prototypes=False):
-    root = source_root(lang, data)
+    grammar, root = source_root(lang, data)
     if prototypes and root.has_error:
         masked = mask_extern_annotations(root, data)
         if masked != data:
-            root = source_root(lang, masked)
-    todo = [(root, '')]
-    while todo:
-        node, scope = todo.pop()
-        if needle and data.find(needle, node.start_byte, node.end_byte) < 0:
-            continue
+            grammar, root = source_root(lang, masked)
+    scopes = []  # End and scope of each declaration around the current one
+    for node in declaration_nodes(grammar, root, data, needle, PROTOTYPES if prototypes else DECLARATIONS):
+        while scopes and scopes[-1][0] <= node.start_byte:
+            scopes.pop()
+        scope = scopes[-1][1] if scopes else ''
         node_type = node.type
         kind, body = None, None
         if node_type in FUNCTIONS:
@@ -373,6 +409,4 @@ def tree_symbols(lang, data, *, allow_body_errors=False, needle=None, prototypes
             if node.has_error and not (allow_body_errors and bounded_function(node, body)):
                 item['incomplete'] = True
             yield item
-        for child in reversed(node.named_children):
-            if child.named_child_count:
-                todo.append((child, scope))
+        scopes.append((node.end_byte, scope))

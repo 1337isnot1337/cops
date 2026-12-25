@@ -249,14 +249,20 @@ def child_trace_plugin(pytest):
     return ChildTracePlugin()
 
 
+def shared_file(failure):
+    """Return the FILE:: prefix common to every test name kept for this failure."""
+    names = list((failure.get('names') or {'': failure['node']}).values())
+    path, sep, _ = names[0].partition('::')
+    return path + sep if sep and all(name.startswith(path + sep) for name in names) else ''
+
+
 def grouped_names(failure):
     names = failure.get('names')
     if not names or len(names) == 1:
         return failure['node']
     first, *others = names.values()
     # Omit a repeated file path, or the whole test name for parameter variants.
-    path, sep, _ = first.partition('::')
-    common = path + sep if sep and all(name.startswith(path + sep) for name in others) else ''
+    common = shared_file(failure)
     base, bracket, _ = first.partition('[')
     parameters = bracket and '::' in base and all(node.startswith(base + '[') for node in others)
     if parameters:
@@ -288,23 +294,47 @@ def failure_lines(failures):
     locations = {}
     for failure in failures:
         locations.setdefault(failure['location'], []).append(failure)
+    blocks = []
+    shared = {}
+    for rows in locations.values():
+        # Print an error raised at several locations once, after all of them.
+        diagnosis = rows[0].get('diagnosis') if len(rows) == 1 else None
+        if diagnosis and diagnosis in shared:
+            shared[diagnosis].extend(rows)
+            continue
+        if diagnosis:
+            shared[diagnosis] = rows
+        blocks.append(rows)
     lines = []
-    for location, rows in locations.items():
+    for rows in blocks:
+        merged = rows[0]['location'] != rows[-1]['location']
+        heads = []
+        file = ''
         for index, failure in enumerate(rows):
+            location = failure['location']
             child = failure.get('child_traceback')
             detail = 'compared traceback: ' + child if child else failure['message']
             via = '' if child or not failure.get('via') else f" (via {failure['via']})"
             count = failure.get('reports', 1)
             prefix = f'{count}x ' if count > 1 else ''
-            indent = '  ' if index else ''
-            where = '' if index else ' ' + location
+            below = index and not merged
+            where = '' if below else ' ' + location
             names = grouped_names(failure)
             if failure.get('phase') in ('setup', 'teardown'):
                 prefix += failure['phase'] + ' '
-            if (not index and failure.get('phase') == 'collect'
+            if (not below and failure.get('phase') == 'collect'
                     and (location == names or location.startswith(names + ':'))):
                 where = location[len(names):]
-            lines.append(f'{indent}{prefix}{names}{where}{via} {detail}')
+            # The preceding names already show this file.
+            names = names.removeprefix(file)
+            file = shared_file(failure)
+            head = f'{prefix}{names}{where}{via}'
+            if merged:
+                heads.append(head)
+            else:
+                lines.append(f"{'  ' if below else ''}{head} {detail}")
+        if merged:
+            lines.append(f"{', '.join(heads)} {detail}")
     return lines
 
 
@@ -368,9 +398,18 @@ class Reports:
         else:
             reason = reasons[-1] if reasons else ' '.join(lines[-2:])
         diagnostic = clean_failure_message(reason)
+        preview = diagnostic
+        # Pytest may quote the last operand again to name its source. Keep
+        # the complete original for grouping and for the individual JSON rows.
+        if (self.groups is not None and crash and len(lines) == 2
+                and lines[0].startswith(('assert ', 'AssertionError: assert '))
+                and lines[1].startswith('+  where ')):
+            value, _, source = lines[1].removeprefix('+  where ').partition(' = ')
+            if source and len(value) >= 24 and lines[0].endswith(' ' + value):
+                preview = f'{lines[0]} (from {source})'
         node = ' '.join(ANSI.sub('', report.nodeid).splitlines()).strip()
         failure = {'node': failure_preview(node, True, NODE_CHARS), 'location': short(location),
-                   'message': failure_preview(diagnostic, self.groups is not None),
+                   'message': failure_preview(preview, self.groups is not None),
                    'phase': getattr(report, 'when', 'collect')}
         child = getattr(report, 'cops_child_traceback', None)
         if child:
@@ -402,13 +441,22 @@ class Reports:
                 # Keep the earliest groups in each phase and count displaced reports as omitted.
                 phases = [row['phase'] for row in self.failures]
                 crowded = max(phases, key=phases.count)
-                if phases.count(crowded) <= phases.count(failure['phase']) + 1:
-                    return
-                last = next(k for k in reversed(self.groups) if k[0] == crowded)
+                if phases.count(crowded) > phases.count(failure['phase']) + 1:
+                    last = next(k for k in reversed(self.groups) if k[0] == crowded)
+                else:
+                    # A repeated error on several lines should not crowd out
+                    # a different diagnosis from the same phase.
+                    peers = [k for k in self.groups if k[0] == failure['phase']]
+                    diagnoses = [k[-2:] for k in peers]
+                    last = next((k for k in reversed(peers) if diagnoses.count(k[-2:]) > 1), None)
+                    if last is None or key[-2:] in diagnoses:
+                        return
                 del self.groups[last]
                 self.failures = list(self.groups.values())
             failure['reports'] = 1
             failure['names'] = {identity: label}
+            # Compare unshortened text, since different errors can share a preview.
+            failure['diagnosis'] = key[-2:]
             self.groups[key] = failure
         # The structured API retains individual failure rows in input order.
         elif hasattr(report, '_sub_test_description') and failure in self.failures:

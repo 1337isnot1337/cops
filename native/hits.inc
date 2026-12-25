@@ -19,6 +19,19 @@ struct hit_span {
     char text[HIT_SPAN];
 };
 
+/* Share the build interpreter's generated Unicode casefold exclusions. */
+static bool simple_casefold(const char *text, const unsigned *special, size_t count);
+
+static char *find_term(const struct search_options *o, char *p, char *end, const char *name) {
+    if (!o->ignore_case) return strstr(p, name);
+#ifdef COPS_AVX2
+    if (end - p >= 64 && __builtin_cpu_supports("avx2")) return folded_literal(p, end, name, strlen(name));
+#else
+    (void)end;
+#endif
+    return strcasestr(p, name);
+}
+
 /* The next chunk only needs the longest possible window of the current
  * line. Keep each complete first hit even if the line runs for gigabytes.
  * Byte offsets are character offsets here. Python handles Unicode. */
@@ -50,7 +63,7 @@ static bool hit_windows(FILE *stream, const struct search_options *o, size_t fil
             for (size_t j = 0; j < count && found < count; ++j) {
                 struct hit_span *s = &spans[j];
                 if (s->end) continue;
-                const char *hit = o->ignore_case ? strcasestr(p, terms[j].name) : strstr(p, terms[j].name);
+                const char *hit = find_term(o, p, p + size, terms[j].name);
                 if (!hit) continue;
                 if (!pending) {  /* Counts only, or every sample page is full. */
                     s->end = 1;
@@ -132,15 +145,19 @@ static bool hit_file(FILE *stream, const struct search_options *o, size_t file,
         }
         char next = size < used ? block[size] : 0;
         block[size] = 0;
-        /* Python handles Unicode folds, including expansions such as ß to ss. */
-        if (!ascii_bytes(block, size) && (o->ignore_case || !valid_utf8(block))) return false;
+        /* Python handles folds that yield ASCII, including expansions such as ß to ss. */
+        if (!ascii_bytes(block, size)) {
+            if (o->ignore_case ? !simple_casefold(block, fold_special, COUNT(fold_special)) : !valid_utf8(block))
+                return false;
+        }
         /* Scan complete lines in bulk. A hit skips the rest of that row.
            Only locate and copy the samples that survive this block. */
         for (size_t j = 0; j < count; ++j) {
             struct hit_term *t = &terms[j];
-            const char *found[HIT_LOCATIONS], *p = block;
+            const char *found[HIT_LOCATIONS];
+            char *p = block;
             size_t kept = 0, limit = (size_t)o->limit;
-            while ((p = o->ignore_case ? strcasestr(p, t->name) : strstr(p, t->name))) {
+            while ((p = find_term(o, p, block + size, t->name))) {
                 ++t->count;
                 if (limit && (o->tail || t->count <= o->limit)) {
                     found[kept % limit] = p;

@@ -166,11 +166,23 @@ def read(location, line_count, *, compact=b''):
     _, key, data, _ = location
     # A cold batch adds many short records to the same slots. A cheap byte
     # search rules out an absent key without walking every older entry.
-    if key not in data:
+    pos = data.find(key) - 2
+    if pos < 0:
         return None
-    entry = next((v for v in entries(data) if v[2:34] == key), None)
+    # Hop over sizes without copying older entries. A damaged one must stay a
+    # miss, as in the native reader, so the next write rebuilds the slot.
+    start = 0
+    while start < pos:
+        size = data[start] | data[start + 1] << 8
+        if size < 66:
+            return None
+        start += size
+    size = data[pos] | data[pos + 1] << 8
+    if start != pos or size < 66 or pos + size > len(data):
+        return None
+    entry = data[pos:pos + size]
     try:
-        if not entry or entry[-32:] != sha256(entry[2:-32]).digest():
+        if entry[-32:] != sha256(entry[2:-32]).digest():
             return None
         body = entry[34:-32]
         if body.startswith(b'\0'):
@@ -207,7 +219,9 @@ def read(location, line_count, *, compact=b''):
                     name = prefix + compact[start:cursor]
             name = name.decode()
             b = a + int(length) - 1
-            if not 1 <= a <= b <= line_count or not all(p.isidentifier() for p in name.replace('$', '_').split('.')):
+            # Most names are plain identifiers. Only split qualified or $ names.
+            if not 1 <= a <= b <= line_count or not (
+                    name.isidentifier() or all(map(str.isidentifier, name.replace('$', '_').split('.')))):
                 return None
             records.append((name, a, b, header[0] if header else None))
         return records

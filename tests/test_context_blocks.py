@@ -46,6 +46,23 @@ class DiagnosticBlocks(unittest.TestCase):
             reply = self.run_mode(['--blocks'], data)
             self.assertEqual(self.run_mode(['--unpack'], reply.stdout).stdout, data)
 
+    def test_isolated_long_diagnostics_and_repeated_progress(self):
+        detail = b'@@warning: ' + b'cannot resolve the requested member of this type in module std.io ' * 2 + b'\r\n'
+        raw = b'one\n' + detail + b'two\n' + detail + b'end\n'
+        packed = self.run_mode(['--blocks'], raw)
+        self.assertEqual(packed.stdout, b'@@=5\none\n@' + detail + b'two\n@@=2+1\nend\n')
+        self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, raw)
+        repeated = b'waiting for a build slot\n' * 500
+        packed = self.run_mode(['--blocks'], repeated)
+        self.assertLess(len(packed.stdout), 350)
+        self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, repeated)
+
+    def test_single_dividers_and_similar_diagnostics_stay_literal(self):
+        divider = b'=' * 128 + b'\n'
+        warning = b'warning: ' + b'a long explanation ' * 7
+        raw = divider + warning + b'1\n' + divider + warning + b'2\n'
+        self.assertEqual(self.run_mode(['--blocks'], raw).stdout, raw)
+
     def test_bad_and_partial_frames_preserve_only_verified_prefix(self):
         for frame in (b'@@=513\n', b'@@=2\n@@=1+1\n', b'@@=4\na\n@@=1+3\n',
                       b'@@=2\na\n@@=1+1x\n', b'@@=2\na\n@@3\n', b'@@=3\na\n',

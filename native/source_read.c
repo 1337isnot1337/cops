@@ -1,5 +1,6 @@
 /* Session-local references for line ranges previously delivered on stdout. */
 #define _XOPEN_SOURCE 700
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -27,8 +28,8 @@ struct header {
 };
 #define RECORD_MAGIC UINT32_C(0x43535231)
 #define INDEXED_MAGIC UINT32_C(0x43535232)
-#define SHIFT_LINES 8
-#define SHIFT_BYTES 256
+#define SHIFT_LINES 3
+#define SHIFT_BYTES 80
 #define SHIFT_BUDGET (2 * SOURCE_LIMIT)
 
 struct record {
@@ -329,11 +330,15 @@ static bool worthwhile(const char *p, size_t n, size_t marker) {
     if (n < 48 || n <= marker) return false;
     if (n > 128 * (marker + 1)) return true;
     size_t words = 0;
-    bool between = true;
+    /* One whitespace-delimited word can be a whole call or a JSON row.
+       Count the names between separators, not the punctuation itself. */
+    bool space = true, in_word = false;
     for (size_t i = 0; i < n; ++i) {
-        bool space = (unsigned char)p[i] <= ' ';
-        if (between && !space && ++words > marker + 1) return true;
-        between = space;
+        unsigned char c = (unsigned char)p[i];
+        bool word = isalnum(c) || c >= 128;
+        if (((space && c > ' ') || (word && !in_word)) && ++words > marker + 1) return true;
+        space = c <= ' ';
+        in_word = word;
     }
     return false;
 }
@@ -432,13 +437,18 @@ static bool same_line(const struct record *r, const size_t *past, size_t j,
     return past[j + 1] - past[j] == n && !memcmp(r->data + past[j], data + lines[i], n);
 }
 
-/* A shifted run needs a unique line in both whole-file versions. Extend contiguously
-   inside the prior delivered extent, visiting each old line at most a few times. */
-static void shifted(const struct record *r, int id, unsigned first, size_t count,
-                    const char *data, const size_t *lines, const struct index *index,
-                    struct origin *owners) {
+static bool continues(const struct origin *at) {
+    return at->id == at[-1].id && at->line == at[-1].line + 1;
+}
+
+/* A shifted run needs a unique line in both whole-file versions. Prefer newer
+   references unless the old block supplies missing lines or joins more fragments
+   than it splits. Return the number of lines still missing. */
+static size_t shifted(const struct record *r, int id, unsigned first, size_t count,
+                      const char *data, const size_t *lines, const struct index *index,
+                      struct origin *owners, size_t missing) {
     size_t *past = malloc(((size_t)r->h.count + 1) * sizeof(*past));
-    if (!past) return;
+    if (!past) return missing;
     past[0] = 0;
     for (size_t j = 0; j < r->h.count; ++j)
         past[j + 1] = next_line(r->data, past[j], r->h.data_size);
@@ -461,13 +471,23 @@ static void shifted(const struct record *r, int id, unsigned first, size_t count
             ++end;
         }
         if (right - left >= SHIFT_LINES && lines[end] - lines[dest] >= SHIFT_BYTES) {
-            for (size_t k = 0; k < right - left; ++k)
-                owners[dest + k] = (struct origin){id, (unsigned)(r->h.first + left + k)};
+            size_t supplied = 0, joins = 0;
+            for (size_t k = dest; k < end; ++k) {
+                supplied += owners[k].id <= 0;
+                joins += k > dest && !continues(&owners[k]);
+            }
+            size_t splits = (dest && continues(&owners[dest])) + (end < count && continues(&owners[end]));
+            if (supplied || joins > splits) {
+                missing -= supplied;
+                for (size_t k = 0; k < right - left; ++k)
+                    owners[dest + k] = (struct origin){id, (unsigned)(r->h.first + left + k)};
+            }
         }
         floor = right;
         j = right - 1;
     }
     free(past);
+    return missing;
 }
 
 static bool emit(const struct history *s, int id, unsigned old, size_t count,
@@ -575,6 +595,7 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
     }
     bool movable = !literal && count >= SHIFT_LINES && end - begin >= SHIFT_BYTES;
     bool fresh = true;
+    size_t missing = count;
     if (latest || (movable && s->count)) {
         lines = malloc((count + 1) * sizeof(*lines));
         owners = calloc(count, sizeof(*owners));
@@ -589,8 +610,8 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
             remaining -= match(&s->records[k - 1], (int)k, first, count, data, lines, owners);
             if (!remaining) break;
         }
-        fresh = remaining != 0;
-        for (size_t i = 0; i < count && !fresh; ++i) fresh = owners[i].id <= 0;
+        for (size_t i = 0; i < count; ++i) missing -= owners[i].id > 0;
+        fresh = missing != 0;
     }
     if (fresh && movable && index_source(&src->index, data, src->size)) {
         unique = calloc((count + 7) / 8, 1);
@@ -599,12 +620,12 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
                 if (src->index.unique[first + i]) unique[i / 8] |= 1u << (i % 8);
         }
         size_t budget = SHIFT_BUDGET - src->indexed;
-        for (size_t k = s->count; k > 0; --k) {
+        for (size_t k = s->count; k > 0 && missing; --k) {
             struct record *r = &s->records[k - 1];
             if (!r->unique || r->h.path_size != path_size || memcmp(path, r->path, path_size)) continue;
             if (r->h.data_size > budget) break;
             budget -= r->h.data_size;
-            shifted(r, (int)k, (unsigned)first, count, data, lines, &src->index, owners);
+            missing = shifted(r, (int)k, (unsigned)first, count, data, lines, &src->index, owners, missing);
         }
     }
     if (literal || !lines)
