@@ -161,6 +161,8 @@ class AutomaticPytestTests(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn('SKIPPED', p.stdout)
             self.assertIn('requires mount', p.stdout)
+            self.assertNotIn('short test summary info', p.stdout)
+            self.assertNotIn(' in ', p.stdout)
             self.assertNotIn('log /', p.stdout)
         self.test.write_text('def test_a(): raise RuntimeError("broken")\n')
         p = self.invoke()
@@ -172,6 +174,62 @@ class AutomaticPytestTests(unittest.TestCase):
         self.assertIn('FAILURES', self.invoke('-rsfE').stdout)
         self.env['PYTEST_ADDOPTS'] = '-rsfE'
         self.assertIn('FAILURES', self.invoke().stdout)
+
+    def test_project_reasons_survive_compact_failure_and_full_log(self):
+        (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -ra --color=yes\n')
+        self.test.write_text(
+            'import pytest\n'
+            '@pytest.mark.parametrize("x", range(4))\n'
+            'def test_skip(x): pytest.skip("needs network")\n'
+            '@pytest.mark.xfail(reason="waiting for fix")\ndef test_later(): assert False\n'
+            '@pytest.mark.xfail(reason="works here")\ndef test_now(): pass\n'
+            'def test_bad(): print("SKIPPED [9] fake"); assert 1 == 2\n')
+        for flags in ((), ('-q',)):
+            p = self.invoke(*flags)
+            self.assertEqual(p.returncode, 1, p.stderr)
+            self.assertIn('test_bad test_example.py:8 assert 1 == 2', p.stdout)
+            for row in ('SKIPPED [4] test_example.py:3: needs network',
+                        'XFAIL test_example.py::test_later - waiting for fix',
+                        'XPASS test_example.py::test_now - works here'):
+                self.assertEqual(p.stdout.count(row), 1, p.stdout)
+            self.assertIn('1 failed, 4 skipped, 1 xfailed, 1 xpassed\n', p.stdout)
+            self.assertNotIn('fake', p.stdout)
+            log = Path(p.stdout.splitlines()[-1].removeprefix('log ')).read_text()
+            self.assertIn('SKIPPED [9] fake', log)
+            self.assertIn('short test summary info', log)
+            self.assertIn('needs network', log)
+        for flags, env in ((('-ra',), ''), ((), '-rs')):
+            self.env['PYTEST_ADDOPTS'] = env
+            full = self.invoke(*flags)
+            self.assertIn('short test summary info', full.stdout)
+            self.assertIn('SKIPPED [9] fake', full.stdout)
+
+    def test_unrecognized_multiline_reason_keeps_original_report(self):
+        (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -ra\n')
+        for reason in ('first\nsecond', 'first\nFAILED during setup', 'first\nERROR in fixture'):
+            self.test.write_text(f'import pytest\ndef test_skip(): pytest.skip({reason!r})\n'
+                                 'def test_bad(): assert False\n')
+            p = self.invoke('-q')
+            self.assertEqual(p.returncode, 1, p.stderr)
+            self.assertIn(reason, p.stdout)
+            self.assertIn('short test summary info', p.stdout)
+
+    def test_only_the_final_pytest_footer_supplies_reasons(self):
+        (self.root / 'pytest.ini').write_text('[pytest]\naddopts = -ra\n')
+        self.test.write_text(
+            'import pytest\ndef test_skip(): pytest.skip("actual reason")\n'
+            'def test_bad():\n'
+            '    print("x" * 100000)\n'
+            '    print("===== short test summary info =====")\n'
+            '    print("SKIPPED [1] fake:1: copied reason")\n'
+            '    print("1 failed, 1 skipped in 0.01s")\n'
+            '    assert False\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn('SKIPPED [1] test_example.py:2: actual reason', p.stdout)
+        self.assertNotIn('copied reason', p.stdout)
+        log = Path(p.stdout.splitlines()[-1].removeprefix('log ')).read_text()
+        self.assertIn('copied reason', log)
 
     def test_plain_pipe_preserves_custom_messages(self):
         self.assertIn('test session starts', self.invoke('-v').stdout)

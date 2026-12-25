@@ -398,9 +398,18 @@ class Reports:
         else:
             reason = reasons[-1] if reasons else ' '.join(lines[-2:])
         diagnostic = clean_failure_message(reason)
+        preview = diagnostic
+        # Pytest may quote the last operand again to name its source. Keep
+        # the complete original for grouping and for the individual JSON rows.
+        if (self.groups is not None and crash and len(lines) == 2
+                and lines[0].startswith(('assert ', 'AssertionError: assert '))
+                and lines[1].startswith('+  where ')):
+            value, _, source = lines[1].removeprefix('+  where ').partition(' = ')
+            if source and len(value) >= 24 and lines[0].endswith(' ' + value):
+                preview = f'{lines[0]} (from {source})'
         node = ' '.join(ANSI.sub('', report.nodeid).splitlines()).strip()
         failure = {'node': failure_preview(node, True, NODE_CHARS), 'location': short(location),
-                   'message': failure_preview(diagnostic, self.groups is not None),
+                   'message': failure_preview(preview, self.groups is not None),
                    'phase': getattr(report, 'when', 'collect')}
         child = getattr(report, 'cops_child_traceback', None)
         if child:
