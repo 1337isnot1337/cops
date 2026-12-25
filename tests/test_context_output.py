@@ -40,6 +40,37 @@ class ContextOutput(unittest.TestCase):
         decoded = self.run_tool(['--unpack'], packed.stdout)
         self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
 
+    def test_repeated_numbered_hits_keep_all_locations_and_literal_bytes(self):
+        prefix = b'lib/signals/reader.c:'
+        same = b'    return event->next;\x00\xff\r\n'
+        hits = [(1, same), (4, same), (7, same), (8, b'@@7:body\n'),
+                (10, same), (13, same), (15, same.rstrip())]
+        raw = b''.join(prefix + b'%d:' % n + row for n, row in hits)
+        result = self.run_tool(['--pack'], raw)
+        self.assertEqual(result.stdout, b'@@7\t' + prefix + b'\n1,4,7:' + same +
+                         b':@@7:body\n10,13:' + same + b'15:' + same.rstrip())
+        restored = self.run_tool(['--unpack'], result.stdout)
+        self.assertEqual((restored.returncode, restored.stdout), (0, raw))
+        for rows in (b'1,:x\n', b',2:x\n', b'1,1:x\n', b'2,1:x\n', b'1,2,3:x\n',
+                     b'1,4294967296:x\n', b'1,02:x\n', b'1,2:no lf', b'1,2:' + b'x' * 32768 + b'\n'):
+            self.assertEqual(self.run_tool(['--unpack'], b'@@2\t' + prefix + b'\n' + rows).returncode, 2)
+
+    def test_centered_numbered_windows_and_legacy_ranges(self):
+        path = b'lib/signals/reader.c'
+        for center, width in ((2, 1), (1002, 2), (4294967264, 31)):
+            raw = b''.join(path + sep + str(n).encode() + sep + b'code\n'
+                           for n in range(center - width, center + width + 1)
+                           for sep in [b':' if n == center else b'-'])
+            expected = f'@@{center}±{width}'.encode() + b'\t' + path + b'\n' + b'code\n' * (2 * width + 1)
+            old = f'@@{center - width}-{center + width}:{center}'.encode() + expected[expected.index(b'\t'):]
+            self.assertEqual(self.run_tool(['--pack'], raw).stdout, expected)
+            for stream in (old, expected):
+                actual = self.run_tool(['--unpack'], stream)
+                self.assertEqual((actual.returncode, actual.stdout), (0, raw))
+        for header in ('1±1', '2±0', '2±01', '2±1,5', '3±1:3', '72±32', '4294967295±1'):
+            bad = f'@@{header}\tx\n'.encode() + b'x\n' * 65
+            self.assertEqual(self.run_tool(['--unpack'], bad).returncode, 2)
+
     def test_plain_matches_share_paths_without_reinterpreting_source(self):
         path = b'@@project/long folder/reader.c'
         bodies = [b'char *s = "a:b";\r\n', b'@@2:fake.txt\n', b'\n', b':\x00\xff\n', b'no LF']
@@ -120,7 +151,7 @@ class ContextOutput(unittest.TestCase):
         first = b'@@64 ' + path + b'\n:def load():\n' + b''.join(shown[:63])
         packed = self.run_tool(['--pack'], raw)
         self.assertEqual(packed.returncode, 0)
-        self.assertEqual(packed.stdout, first + b'@@64 ' + path + b'\n' + b''.join(shown[63:127]) +
+        self.assertEqual(packed.stdout, first + b'@@64\n' + b''.join(shown[63:127]) +
                          b'@@23 ' + path + b'\n' + b''.join(shown[127:]))
         # Older streams repeat the path on every row after the first frame.
         for stream in (packed.stdout, first + b''.join(context[63:])):
@@ -139,6 +170,16 @@ class ContextOutput(unittest.TestCase):
         self.assertTrue(packed.stdout.endswith(b'--\n' + noise))
         decoded = self.run_tool(['--unpack'], packed.stdout)
         self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_unnamed_context_needs_an_immediately_preceding_named_frame(self):
+        first = b'@@2 src/example.py\n:hit\nbody\n'
+        next_frame = b'@@2\nleft\nright\n'
+        got = self.run_tool(['--unpack'], first + next_frame)
+        self.assertEqual((got.returncode, got.stdout), (0, b'src/example.py:hit\nsrc/example.py-body\n'
+                                                        b'src/example.py-left\nsrc/example.py-right\n'))
+        for prefix in (b'', first + next_frame, first + b'--\n', first + b'text\n',
+                       first + b'@@2:other.py\nfoo\nbar\n', first + b'@@1-2:*\tfile\nx\ny\n'):
+            self.assertEqual(self.run_tool(['--unpack'], prefix + next_frame).returncode, 2)
 
     def test_context_continuations_stop_at_a_file_separator(self):
         a, b = b'src/lib.c', b'src/lib.c-old.c'
@@ -174,19 +215,19 @@ class ContextOutput(unittest.TestCase):
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2, data)
 
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
-    def test_long_context_search_matches_rg_and_names_each_file_once_per_frame(self):
+    def test_long_context_search_matches_rg_and_refreshes_each_filename(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = pathlib.Path(tmp) / 'project'
             directory.mkdir()
             for name in ('first-file.py', 'second-file.py'):
                 (directory / name).write_text('match\n' + '    body\n' * 200)
-            for flag, frames in (('-A150', 3), ('-C80', 2)):
+            for flag, headers in (('-A150', 2), ('-C80', 1)):
                 args = ['--no-config', '--sort', 'path', '-F', flag, 'match', 'project']
                 raw = subprocess.run(['rg', *args], cwd=tmp, capture_output=True)
                 out = self.run_tool(args, cwd=tmp)
                 self.assertEqual((out.returncode, out.stderr), (raw.returncode, raw.stderr))
                 for name in (b'first-file.py', b'second-file.py'):
-                    self.assertEqual(out.stdout.count(name), frames, (flag, name))
+                    self.assertEqual(out.stdout.count(name), headers, (flag, name))
                 decoded = self.run_tool(['--unpack'], out.stdout)
                 self.assertEqual((decoded.returncode, decoded.stdout), (0, raw.stdout))
 
@@ -264,8 +305,8 @@ class ContextOutput(unittest.TestCase):
         packed = self.run_tool(['--pack'], raw)
         self.assertEqual(packed.stdout.count(a), 1)
         self.assertEqual(packed.stdout.count(b), 1)
-        self.assertIn(b'--\n@@30-32:31\n', packed.stdout)
-        self.assertIn(b'--\n@@99-101:100\n', packed.stdout)
+        self.assertIn('--\n@@31±1\n'.encode(), packed.stdout)
+        self.assertIn('--\n@@100±1\n'.encode(), packed.stdout)
         self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
         many = b'--\n'.join(window(a, n) for n in range(1, 231, 10))
         packed = self.run_tool(['--pack'], many).stdout
@@ -295,7 +336,7 @@ class ContextOutput(unittest.TestCase):
         source = hits + context + b'--\n' + path + b':4294967295:final\n'
         packed = self.run_tool(['--pack'], source)
         self.assertEqual(packed.stdout.count(b'@@64\t'), 2)
-        self.assertIn(b'@@647-649:648\t' + path, packed.stdout)
+        self.assertIn('@@648±1\t'.encode() + path, packed.stdout)
         self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, source)
 
     def test_invalid_sparse_frames_are_rejected(self):
@@ -403,6 +444,32 @@ class ContextOutput(unittest.TestCase):
             self.assertEqual((failed.returncode, failed.stderr), (error.returncode, error.stderr))
             for invalid in (['--json'], ['--null'], ['-g'], ['--sort']):
                 self.assertEqual(self.run_tool(['--paths', *invalid], cwd=root).returncode, 2)
+
+    def test_path_groups_share_extensions_and_delimited_stems(self):
+        for prefix in (b'tests/test_', b'source dir/', b'src/build-'):
+            for counts in (False, True):
+                cases = [(name, b':%d' % n if counts else b'')
+                         for n, name in enumerate((b'one', b'two', b'three', b'four', b'five', b'last.part'))]
+                raw = b''.join(prefix + name + b'.py' + count + b'\n' for name, count in cases)
+                packed = self.run_tool(['--pack-paths'], raw)
+                self.assertEqual(packed.stdout, b'@@6\t' + prefix + b'*.py\n' +
+                                 b''.join(name + count + b'\n' for name, count in cases))
+                decoded = self.run_tool(['--unpack'], packed.stdout)
+                self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_shared_extensions_do_not_reinterpret_punctuation_or_unusual_names(self):
+        old = b'@@6\tsrc/*/\n' + b'original.py\n' * 6
+        self.assertEqual(self.run_tool(['--unpack'], old).stdout, b'src/*/original.py\n' * 6)
+        for odd in (b'.py', b'name:3.py', b'*.py', b'file.py:yes', b'mixed.else', b'file.py:2:3'):
+            raw = b'example/directory/a.py\n' * 6 + b'example/directory/' + odd + b'\n'
+            p = self.run_tool(['---'], raw)
+            self.assertNotIn(b'*.py\n', p.stdout.splitlines(True)[0])
+            self.assertEqual(self.run_tool(['--unpack'], p.stdout).stdout, raw)
+        for data in (b'@@2\tpath/**.py\na\nb\n', b'@@2\tpath/*.py\na:2:b\nc\n',
+                     b'@@2\tpath/*.py\na/b\nc\n', b'@@2\tpath/*.py\n:3\nb\n',
+                     b'@@2\tpath/*.py\na\nb', b'@@2\tpath/*.\na\nb\n',
+                     b'@@2\t' + b'd' * 32765 + b'/*.py\na\nb\n'):
+            self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
 
     def test_pack_final_path_lines_and_command_status(self):
         lines = b''.join(b'long/shared/directory/file-%d.py\n' % i for i in range(15))

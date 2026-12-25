@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include <ctype.h>
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
@@ -12,8 +13,8 @@
 
 extern char **environ;
 
-/* Pack consecutive context ranges or sparse numbered matches. Each header
- * describes exactly how many following lines belong to that group. */
+/* Pack consecutive context ranges or sparse numbered matches. Headers
+ * describe the number of original rows restored by the group. */
 struct row {
     char *data;
     size_t length, path, body;
@@ -145,6 +146,8 @@ struct range_path {
 /* A long window can fill later groups without another hit. Such a frame may
  * repeat the path of the preceding context frame, which contained one. */
 static struct range_path context_path;
+/* At most one immediately adjacent frame may omit the same filename. */
+static bool named_context;
 
 static bool known_context(const char *path, size_t n) {
     return n && n == context_path.length && !memcmp(path, context_path.name, n);
@@ -158,6 +161,7 @@ static void remember_context(const char *path, size_t n) {
 static void flush(struct group *g, bool only_matches, struct range_path *previous) {
     if (!g->size) return;
     struct row *first = g->rows, *last = g->rows + g->size - 1;
+    if (first->num) named_context = false;
     if (!first->num || last->num - first->num != g->size - 1) {
         /* Sparse matches share "path:" and keep a line number after each gap. */
         previous->length = 0;
@@ -166,11 +170,16 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
         return;
     }
     char header[1024];
-    int len = snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num, only_matches ? "*" : "");
     bool have_match = false;
-    size_t prefixes = 0;
-    for (size_t i = 0; i < g->size; ++i) prefixes += g->rows[i].body;
-    for (size_t i = 0; !only_matches && i < g->size; ++i) {
+    size_t prefixes = 0, hits = 0, middle = g->size / 2;
+    for (size_t i = 0; i < g->size; ++i) {
+        prefixes += g->rows[i].body;
+        hits += g->rows[i].sep == ':';
+    }
+    bool centered = hits == 1 && middle && g->size % 2 && g->rows[middle].sep == ':';
+    int len = centered ? snprintf(header, sizeof(header), "@@%u±%zu", g->rows[middle].num, middle)
+                       : snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num, only_matches ? "*" : "");
+    for (size_t i = 0; !only_matches && !centered && i < g->size; ++i) {
         struct row *r = &g->rows[i];
         if (r->sep != ':') continue;
         len += snprintf(header + len, sizeof(header) - (size_t)len, "%s%u",
@@ -265,6 +274,7 @@ static int pack(FILE *input) {
             }
         }
         if (!match && !join) {
+            named_context = false;
             if (gap) context_path.length = 0;
             else previous.length = 0;
             literal(data, length);
@@ -302,10 +312,12 @@ static void output_paths(struct row *rows, size_t count, size_t prefix, char mar
             if (!rows[i].path) saved = saved - prefix + 2;
     }
     bool packed = saved >= length + 1 + 8;
+    bool repeat = marker == ' ' && named_context && known_context(rows[0].data, prefix);
+    named_context = packed && marker == ' ' && !repeat;
     if (packed) {
-        if (marker == ' ') remember_context(rows[0].data, prefix);
-        write_bytes(header, length);
-        write_bytes(rows[0].data, prefix - (marker == ':'));
+        if (named_context) remember_context(rows[0].data, prefix);
+        write_bytes(header, length - repeat);
+        if (!repeat) write_bytes(rows[0].data, prefix - (marker == ':'));
         write_bytes("\n", 1);
     }
     for (size_t i = 0; i < count; ++i) {
@@ -314,6 +326,16 @@ static void output_paths(struct row *rows, size_t count, size_t prefix, char mar
         else if (packed) {
             /* A bare ':' continues the previous hit on the next line. */
             size_t skip = i && row->num && row->num == rows[i - 1].num + 1 ? row->body - 1 : prefix;
+            /* For repeated sparse hits, share the exact body after a list
+             * of source locations. The header still counts restored rows. */
+            while (row->num && skip == prefix && i + 1 < count && row[1].num > row->num + 1 &&
+                   row->length - row->body >= 12 && row->length - row->body == row[1].length - row[1].body &&
+                   !memcmp(row->data + row->body, row[1].data + row[1].body, row->length - row->body)) {
+                write_bytes(row->data + prefix, row->body - 1 - prefix);
+                write_bytes(",", 1);
+                free(row->data);
+                row = &rows[++i];
+            }
             if (marker == ' ' && row->data[skip] == '-' && !context_escape(row->data[skip + 1])) ++skip;
             write_bytes(row->data + skip, row->length - skip);
         } else literal(row->data, row->length);
@@ -321,8 +343,71 @@ static void output_paths(struct row *rows, size_t count, size_t prefix, char mar
     }
 }
 
+/* Ignore a trailing decimal count, but never move an extension across
+ * a colon in a literal basename. A zero length declines the shorthand. */
+static size_t stem_end(const char *s, size_t n) {
+    const char *colon = memchr(s, ':', n);
+    if (!colon) return n;
+    size_t end = (size_t)(colon - s);
+    if (end + 1 == n) return 0;
+    for (size_t i = end + 1; i < n; ++i)
+        if (s[i] < '0' || s[i] > '9') return 0;
+    return end;
+}
+
+static bool extension(const char *s, size_t n) {
+    if (n < 2 || n > 16 || s[0] != '.') return false;
+    for (size_t i = 1; i < n; ++i)
+        if (!isalnum((unsigned char)s[i])) return false;
+    return true;
+}
+
+/* In a homogeneous directory listing, put the common filename pieces
+ * in one pattern, e.g. tests/test_*.py followed by one stem per row. */
+static bool pattern_paths(struct group *g, size_t dir) {
+    const char *first = g->rows[0].data;
+    if (g->size < 6 || memchr(first, '*', dir)) return false;
+    size_t prefix = 0, suffix = 0, ends[64];
+    for (size_t i = 0; i < g->size; ++i) {
+        struct row *r = &g->rows[i];
+        const char *name = r->data + dir;
+        size_t n = stem_end(name, r->length - dir - 1);
+        if (!n || name[0] == '.') return false;
+        for (size_t j = 0; j < n; ++j)
+            if (!isalnum((unsigned char)name[j]) && name[j] != '_' && name[j] != '-' && name[j] != '.')
+                return false;
+        if (!i) {
+            size_t dot = n;
+            while (dot && name[dot - 1] != '.') --dot;
+            if (!dot || !extension(name + dot - 1, n - dot + 1)) return false;
+            suffix = n - dot + 1;
+            prefix = dir + n - suffix;
+        }
+        if (n <= suffix) return false;
+        ends[i] = dir + n - suffix;
+        if (i && memcmp(first + ends[0], r->data + ends[i], suffix)) return false;
+        size_t j = dir;
+        while (j < prefix && j + 1 < ends[i] && first[j] == r->data[j]) ++j;
+        prefix = j;
+    }
+    while (prefix > dir && first[prefix - 1] != '_' && first[prefix - 1] != '-') --prefix;
+    printf("@@%zu\t", g->size);
+    write_bytes(first, prefix);
+    write_bytes("*", 1);
+    write_bytes(first + ends[0], suffix);
+    write_bytes("\n", 1);
+    for (size_t i = 0; i < g->size; ++i) {
+        struct row *r = &g->rows[i];
+        write_bytes(r->data + prefix, ends[i] - prefix);
+        write_bytes(r->data + ends[i] + suffix, r->length - ends[i] - suffix);
+        free(r->data);
+    }
+    return true;
+}
+
 static void flush_paths(struct group *g, size_t prefix) {
-    output_paths(g->rows, g->size, prefix, '\t');
+    if (g->rows[0].num || !pattern_paths(g, prefix))
+        output_paths(g->rows, g->size, prefix, '\t');
     g->size = g->bytes = 0;
 }
 
@@ -470,7 +555,16 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
         return 2;
     bool plain = marker == ':', context = marker == ' ';
     bool numbered = marker == '\t' && n >= 3 && prefix[n - 2] == ':';
-    if (marker == '\t' && !numbered && prefix[n - 2] != '/') return 2;
+    const char *suffix = NULL;
+    size_t suffix_len = 0;
+    if (marker == '\t' && !numbered && prefix[n - 2] != '/') {
+        const char *star = memchr(prefix, '*', n - 1);
+        if (!star || !memchr(prefix, '/', (size_t)(star - prefix))) return 2;
+        suffix = star + 1;
+        suffix_len = n - 1 - (size_t)(suffix - prefix);
+        if (!extension(suffix, suffix_len)) return 2;
+        n = (size_t)(star - prefix) + 1;
+    }
     unsigned previous = 0;
     bool gap = false, have_hit = context && known_context(prefix, n - 1);
     size_t bytes = 0;
@@ -488,20 +582,32 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
         gap = false;
         if (!length || length == sizeof(name) || (!plain && !context && length == 1)) { rc = 2; break; }
         bool implicit = false;
-        char digits[16];
-        size_t extra = 0;
         if (numbered) {
-            size_t at = 0;
-            unsigned line;
+            size_t at = 0, used = 0;
+            unsigned lines[64];
             if (name[0] == ':' && previous && previous < UINT_MAX) {
-                line = previous + 1;
-                extra = (size_t)snprintf(digits, sizeof(digits), "%u", line);
-            } else line = number(name, length, &at);
-            if (line <= previous || at == length || name[at] != ':') {
-                rc = 2;
-                break;
+                lines[used++] = ++previous;
+            } else {
+                for (;;) {
+                    unsigned line = number(name, length, &at);
+                    if (line <= previous || at == length || used >= count - k) return 2;
+                    lines[used++] = previous = line;
+                    if (name[at] == ':') break;
+                    if (name[at++] != ',') return 2;
+                }
             }
-            previous = line;
+            if (used > 1 && name[length - 1] != '\n') return 2;
+            for (size_t j = 0; j < used; ++j) {
+                char digits[16];
+                size_t len = (size_t)snprintf(digits, sizeof(digits), "%u", lines[j]);
+                bytes += n - 1 + len + length - at;
+                if (bytes > 65536) return 2;
+                write_bytes(prefix, n - 1);
+                write_bytes(digits, len);
+                write_bytes(name + at, length - at);
+            }
+            k += (unsigned)used - 1;
+            continue;
         } else if (context) {
             implicit = name[0] != ':' && name[0] != '-';
             if (name[0] == '@' || (length == 1 && !implicit)) return 2;
@@ -511,12 +617,20 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
             rc = 2;
             break;
         }
-        bytes += n - 1 + plain + implicit + extra + length;
+        bytes += n - 1 + plain + implicit + length + suffix_len;
         if (bytes > 65536) { rc = 2; break; }
+        if (suffix) {
+            size_t end = stem_end(name, length - 1);
+            if (!end) return 2;
+            write_bytes(prefix, n - 1);
+            write_bytes(name, end);
+            write_bytes(suffix, suffix_len);
+            write_bytes(name + end, length - end);
+            continue;
+        }
         write_bytes(prefix, n - 1);
         if (plain) write_bytes(":", 1);
         if (implicit) write_bytes("-", 1);
-        if (extra) write_bytes(digits, extra);
         write_bytes(name, length);
     }
     if (rc || (context && !have_hit)) return 2;
@@ -534,6 +648,8 @@ static int unpack(FILE *input) {
     int result = 0;
     int first;
     while ((first = getc_unlocked(input)) != EOF) {
+        bool follow = named_context;
+        named_context = false;
         if (first != '@') {
             if (copy_line(input, first)) context_path.length = 0;
             else previous.length = 0;
@@ -570,15 +686,34 @@ static int unpack(FILE *input) {
         size_t n = line_piece(input, data, sizeof(data), third), i = 0;
         if (!n || n == sizeof(data) || data[n - 1] != '\n') { result = 2; break; }
         unsigned start = number(data, n, &i), end = 0;
+        if (start && follow && i + 1 == n) {
+            previous.length = 0;
+            memcpy(data, context_path.name, context_path.length);
+            data[context_path.length] = '\n';
+            result = unpack_paths(input, start, data, context_path.length + 1, ' ');
+            if (result) break;
+            continue;
+        }
         if (start && i < n && (data[i] == '\t' || data[i] == ':' || data[i] == ' ')) {
             previous.length = 0;
+            named_context = data[i] == ' ';
             result = unpack_paths(input, start, data + i + 1, n - i - 1, data[i]);
             if (result) break;
             continue;
         }
-        if (start && i < n && data[i++] == '-') end = number(data, n, &i);
-        if (!end || end < start || end - start >= 64 || i >= n || data[i++] != ':') { result = 2; break; }
         bool hits[64] = {0};
+        if (start && i + 2 < n && !memcmp(data + i, "±", 2)) {
+            i += 2;
+            unsigned radius = number(data, n, &i);
+            if (!radius || radius > 31 || start <= radius || start > UINT_MAX - radius ||
+                i >= n || (data[i] != '\t' && data[i] != '\n')) return 2;
+            end = start + radius;
+            start -= radius;
+            hits[radius] = true;
+        } else {
+            if (start && i < n && data[i++] == '-') end = number(data, n, &i);
+            if (!end || end < start || end - start >= 64 || i >= n || data[i++] != ':') { result = 2; break; }
+        }
         if (i + 1 < n && data[i] == '*' && (data[i + 1] == '\t' || data[i + 1] == '\n')) {
             for (unsigned k = 0; k <= end - start; ++k) hits[k] = true;
             ++i;

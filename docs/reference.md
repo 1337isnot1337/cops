@@ -523,7 +523,7 @@ With `COPS_READ_SESSION` set, a repeated span can appear as `@3` or `@3:42-76`. 
 
 The session directory must belong to the current user and have mode `0700` or `2700`. The latter occurs when a private directory inherits setgid from its parent. If the directory grants group or other access, the reader returns the source in full and leaves history alone.
 
-The reader compares the actual lines and can recognize unchanged blocks moved by an edit. Files over 1 MiB and binary inputs pass through as raw bytes. If a source line itself looks like a reference, the reader reports literal output on stderr. In a batch it identifies raw byte ranges as `[start,end)`.
+The reader compares the actual lines and can recognize unchanged blocks moved by an edit. A moved block can be as short as three lines and 80 bytes when both versions have a unique line in common. References save tokens while the earlier output is still in context. Fetching every handle separately can cost more than reading the file again. Files over 1 MiB and binary inputs pass through as raw bytes. If a source line itself looks like a reference, the reader reports literal output on stderr. In a batch it identifies raw byte ranges as `[start,end)`.
 
 A session keeps up to 8 MiB of private history. Give each agent its own directory. For a byte-exact stream into another program, use `cat`, `sed`, or `env -u COPS_READ_SESSION r FILE`. The shell setup above removes the history when the agent exits. [Agent comparisons, replay and recovery costs](../benchmarks/SOURCE_READS.md)
 
@@ -535,7 +535,7 @@ On Linux or macOS, run `make install-context BINDIR=/path/to/agent/bin` in the s
 
 `g -C2 parse src` keeps the surrounding lines. In a header like `@@5 src/reader.c`, the space means five rows follow. A colon at the start of a row marks a hit. Other rows give context. An empty row separates windows. A single dash means a blank source line. A dash before `:`, `-` or `@` escapes that character in the source. [Example and comparison](../benchmarks/CONTEXT_OUTPUT.md#surrounding-lines-without-line-numbers)
 
-A long unnumbered window can continue under a second header with the same path and no new hit. Use the same version of `g` for packing and unpacking such windows. The current decoder also accepts older streams.
+A long unnumbered window can continue without a new hit. A bare `@@20` carries the filename from the immediately preceding named context block for another 20 rows. The next block prints its path again. A separator outside a block ends this shorthand.
 
 `g -n parse src` keeps the line numbers. In this example the third hit is on line 20. A leading colon advances one line.
 
@@ -547,11 +547,15 @@ A long unnumbered window can continue under a second header with the same path a
 427:    return parse();
 ```
 
-Use `g -n -C3 parse src` for surrounding lines. In a range header, `@@10-16:12,15` marks hits at 12 and 15, `@@10-16:11-13,15` marks [consecutive hits](../benchmarks/CONTEXT_OUTPUT.md#consecutive-matches-in-numbered-context) at 11 through 13 and another at 15, and `@@10-16:*` means every line matched. A header that ends immediately after the hit list carries over the last range’s filename. A trailing tab with an empty filename means a search without a path. The formatter repeats the name at least every 64 source lines. To filter ordinary rows first, put `g --pack` at the end of the pipeline. This version of `g --unpack` restores stdout bytes from both current and older formats. Older decoders cannot expand ranges in the hit list.
+Adjacent hits with identical text can share one row. For example, `7,19,42:    return parse();` shows the same line at all three locations. The count in the header includes each hit.
+
+Use `g -n -C3 parse src` for surrounding lines. A single hit on line 13 with three lines on either side appears as `@@13±3`, equivalent to `@@10-16:13`. In a range header, `@@10-16:12,15` marks hits at 12 and 15, `@@10-16:11-13,15` marks [consecutive hits](../benchmarks/CONTEXT_OUTPUT.md#consecutive-matches-in-numbered-context) at 11 through 13 and another at 15, and `@@10-16:*` means every line matched. A header that ends immediately after the hit list carries over the last range’s filename. A trailing tab with an empty filename means a search without a path. The formatter repeats the name at least every 64 source lines. To filter ordinary rows first, put `g --pack` at the end of the pipeline. This version of `g --unpack` restores stdout bytes from both current and older formats. Use the same build for packing and unpacking. Older decoders may reject abbreviated ranges, lists of locations and filename patterns.
 
 Ordinary `rg --heading` also cuts repeated paths. [Compared commands, recovery and timings](../benchmarks/CONTEXT_OUTPUT.md) · [515 held-out searches and individual regressions](../benchmarks/CONTEXT_OUTPUT_REPLAY.md)
 
 Use `g -l parse src` for matching filenames and `g -c parse src` for matching line counts. The [result flag can follow the pattern](../benchmarks/CONTEXT_OUTPUT.md#putting-the-flag-after-the-pattern), as in `g parse -l src` or `g -e parse -c src`. Use `g -e -l src` to search for the literal text `-l`. These forms, `g --count-matches`, `g --files-without-match` and `g --files` [share a directory across adjacent rows](../benchmarks/CONTEXT_OUTPUT.md#filename-and-count-searches). For example, `@@3<TAB>src/tests/` followed by `reader.c:7` in a count means the first of three files is `src/tests/reader.c` with seven matching lines.
+
+Six or more simple names with the same extension can share a pattern. Under `@@6<TAB>tests/test_*.py`, the row `reader:7` means seven matching lines in `tests/test_reader.py`. The star marks where to put the name. No glob is evaluated.
 
 For complete filename lists, `g --paths` reads NUL-separated names internally. On 93 held-out listings it cost the same 2,454 invocation tokens as `rg --files` and removed 7,534 tokens from the recorded tool replies. One reply grew by one token.
 
@@ -559,7 +563,7 @@ To filter filenames, use [`21 'command|group' docs`](../benchmarks/rg_file_lists
 
 Use grouped output for the final display. For a pipeline that consumes paths, keep `rg -l -0` or `rg --files -0`. Run `g --unpack` to recover the original output from `g`. [Paired commands and pipeline controls](../benchmarks/rg_file_lists/README.md)
 
-For a filename list already produced by a pipeline, append `| g ---`. For repeated compiler diagnostics, `g ---- COMMAND ARG...` folds identical blocks of stdout and preserves the child’s exit status. `g --unpack` restores either stream. [Compiler replay and recovery costs](../benchmarks/diagnostic_blocks/README.md)
+For a filename list already produced by a pipeline, append `| g ---`. For repeated compiler diagnostics, `g ---- COMMAND ARG...` folds identical blocks of stdout and preserves the child’s exit status. A long diagnostic can also repeat as a single line. In a block, `@@=2+1` copies the second original line once. `g --unpack` restores either stream. [Compiler replay and recovery costs](../benchmarks/diagnostic_blocks/README.md)
 
 ## Run a quiet local check
 
@@ -622,7 +626,7 @@ Set `COPS_PYTEST=detail` to add the run time to the count line and up to two gro
 
 ### Reports and full logs
 
-The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m pytest`. A passing run returns the pytest counts when the output goes to an agent: a pipe, the output file of a Claude Code command on Linux or macOS, or the terminal Antigravity gives a command (`TERM=dumb`). Reporting defaults from the project configuration, such as `-v`, `-ra`, `--durations` or `--color=yes`, are compacted too. The same options given on the command line, in `PYTEST_ADDOPTS` or in an `@FILE` argument file keep pytest's report. A project `-r` setting that requests skip, xfail or xpass reasons keeps the full report when such a test occurs.
+The agent can keep running `pytest`, `pytest -q`, or `PYTHONPATH=src python -m pytest`. A passing run returns the pytest counts when the output goes to an agent: a pipe, the output file of a Claude Code command on Linux or macOS, or the terminal Antigravity gives a command (`TERM=dumb`). Reporting defaults from the project configuration, such as `-v`, `-ra`, `--durations` or `--color=yes`, are compacted too. The same options given on the command line, in `PYTEST_ADDOPTS` or in an `@FILE` argument file keep pytest's report. For a project `-r` setting, the compact reply keeps pytest’s skip, xfail and xpass reasons, including the counts for grouped skips. Multiline reasons or an unfamiliar summary keep the full report.
 
 With `pytest -q`, the reporter keeps the counts for passed, skipped and expected-failure subtests that pytest prints. Use `-rsx` to see the reasons for skips and expected failures.
 
@@ -630,7 +634,7 @@ If `-x` or `--maxfail` stops pytest early, the compact report includes pytest’
 
 On failure it shows up to five distinct diagnostics and the private log path for the complete report. The reporter and `26` make room for errors in different phases. For example, if six assertions fail before a setup error and a teardown error, the preview shows three assertion failures and both errors. `526` keeps individual reports in input order. It labels fixture errors with `setup` or `teardown`. A count such as `8x` counts failed reports, including repeats of the same test. The [reporter lists up to eight test names per group](../benchmarks/PYTEST_FEEDBACK.md#which-tests-failed-together), omitting repeated file paths or showing just the remaining parameter IDs. Extra names get 160 characters per group. An ellipsis means you can find more in the log. Indented rows share the source location above them. When the failing line is in a helper, `(via FILE:LINE)` names the test line that called it. A grouped row leaves it out when the callers differ.
 
-When several lines raise the same error, the reporter can list the test names and source locations together and print the error once. It compares the full messages before shortening them. An indented row can omit a filename already shown above it.
+When several lines raise the same error, the reporter can list the test names and source locations together and print the error once. It compares the full messages before shortening them. An indented row can omit a filename already shown above it. When pytest repeats a long operand on a separate `where` line, the compact reply can name the source in parentheses after the first copy. The full report and individual JSON records keep both copies.
 
 If pytest fails during collection, the reporter can [locate a broken import](../benchmarks/PYTEST_FEEDBACK.md#finding-a-broken-import) in the working directory. Syntax errors use the parser’s line. Import errors use the innermost project line in the traceback. `26` and the reporter group repeated errors there, while `526` keeps the individual records up to its usual limit.
 
