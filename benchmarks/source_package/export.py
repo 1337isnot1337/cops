@@ -46,11 +46,11 @@ def aggregate(root):
     for name in plan['order']:
         scored_arm = result['arms'][name]
         private = root / 'submissions' / name
-        row = private / 'row.json'
-        raw = json.loads(row.read_text()) if row.is_file() else scored_arm
-        complete = raw['status'] == 'completed'
+        # The summary gives a status only to interrupted arms, whose row and event log may be torn.
+        complete = scored_arm.get('status', 'completed') == 'completed'
+        raw = json.loads((private / 'row.json').read_text()) if complete else scored_arm
         events = private / 'events.jsonl'
-        usage = last_usage(events, raw.get('thread_id')) if events.exists() else None
+        usage = last_usage(events, raw.get('thread_id')) if complete and events.exists() else None
         total = scored_arm.get('total')
         if total and complete:
             if not usage or (total['provider_tokens'], total['cached_input'], total['output_tokens']) != (
@@ -59,7 +59,7 @@ def aggregate(root):
                 raise ValueError('staged totals do not match final provider receipt')
         arm = arms[name] = {
             'status': raw['status'], 'passed_all_milestones': scored_arm.get('all_milestones_correct', False),
-            'process_seconds': raw.get('process_seconds'), 'startup_seconds': raw.get('startup_seconds'),
+            'process_seconds': raw['process_seconds'] if complete else raw.get('process_seconds'), 'startup_seconds': raw.get('startup_seconds'),
             'initial_request_input': scored_arm.get('initial_request_input_tokens'),
             'provider_receipt': {k: usage[k] for k in ('inputTokens', 'cachedInputTokens', 'outputTokens')} if usage else None,
             'milestones': [scored(s, complete) for s in scored_arm['stages']], 'total': total,
