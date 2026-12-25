@@ -396,21 +396,6 @@ static json_t *mail_summary(int id, json_t *response, long requested, long after
     return number > 0 ? json_pack("{s:I}", "id", number) : NULL;
 }
 
-/* Keep text rows one line even when the server returns tabs or line breaks. */
-static void mail_column(const char *s) {
-    for (; *s; ++s) {
-        switch (*s) {
-        case '\t': fputs("\\t", stdout); break;
-        case '\r': fputs("\\r", stdout); break;
-        case '\n': fputs("\\n", stdout); break;
-        case '\\': fputs("\\\\", stdout); break;
-        default:
-            if ((unsigned char)*s < 32 || *s == 127) printf("\\x%02x", (unsigned char)*s);
-            else putchar((unsigned char)*s);
-        }
-    }
-}
-
 static bool mail_print_reservation_ids(json_t *value, json_t *paths) {
     json_t *grants = json_object_get(value, "granted");
     if (json_array_size(json_object_get(value, "conflicts")) ||
@@ -464,13 +449,13 @@ static int mail_print(int id, json_t *value, bool json) {
     } else if (json_is_array(rows)) {
         json_array_foreach(rows, i, row) {
             if (id == 177) {
-                mail_column(json_string_value(row));
+                mail_event_column(row);
             } else {
                 printf("%" JSON_INTEGER_FORMAT "\t", mail_number(row, "id"));
                 if (id == 175)
-                    mail_column(mail_string(row, "path"));
+                    mail_event_column(json_object_get(row, "path"));
                 else {
-                    mail_column(mail_string(row, "from"));
+                    mail_event_column(json_object_get(row, "from"));
                     putchar('\t');
                     mail_event_column(json_object_get(row, "subject"));
                     if (json_is_true(json_object_get(row, "ack_required"))) fputs("\tACK", stdout);
@@ -486,7 +471,7 @@ static int mail_print(int id, json_t *value, bool json) {
         }
         json_array_foreach(conflicts, i, row) {
             fputs("conflict ", stderr);
-            json_dumpf(row, stderr, JSON_COMPACT | JSON_ENCODE_ANY);
+            json_dumpf(row, stderr, JSON_COMPACT | JSON_ENCODE_ANY | JSON_ENSURE_ASCII);
             fputc('\n', stderr);
         }
     } else if (id == 171) {
