@@ -118,19 +118,9 @@ def git_divergence(args):
 def history_rows(git, ref, limit, full=False, paths=()):
     raw = run(
         [
-            *git,
-            'log',
-            '-n',
-            str(limit),
-            '--no-notes',
-            '--no-show-signature',
-            '--no-decorate',
-            '--no-color',
-            '--format=%H%x00%s' if full else '--format=%h%x00%s',
-            '--end-of-options',
-            revision(ref),
-            '--',
-            *paths,
+            *git, 'log', '-n', str(limit), '--no-notes', '--no-show-signature', '--no-decorate',
+            '--no-color', '--format=%H%x00%s' if full else '--format=%h%x00%s',
+            '--end-of-options', revision(ref), '--', *paths,
         ]
     ).stdout
     return [

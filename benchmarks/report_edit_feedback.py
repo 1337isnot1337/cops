@@ -20,48 +20,13 @@ from edit_feedback_trial import HERE, ORDER
 def grade(work, original, visible, out):
     out.mkdir(parents=True)
     bind = [
-        '/usr/bin/bwrap',
-        '--unshare-all',
-        '--die-with-parent',
-        '--new-session',
-        '--ro-bind',
-        '/usr',
-        '/usr',
-        '--symlink',
-        'usr/bin',
-        '/bin',
-        '--symlink',
-        'usr/lib',
-        '/lib',
-        '--symlink',
-        'usr/lib',
-        '/lib64',
-        '--ro-bind',
-        str(work.resolve()),
-        '/candidate',
-        '--ro-bind',
-        str(original.resolve()),
-        '/base',
-        '--ro-bind',
-        str(visible.resolve()),
-        '/visible',
-        '--ro-bind',
-        str(HERE / 'click_checks.py'),
-        '/checks.py',
-        '--bind',
-        str(out.resolve()),
-        '/out',
-        '--tmpfs',
-        '/tmp',
-        '--dev',
-        '/dev',
-        '--proc',
-        '/proc',
-        '--chdir',
-        '/base',
-        '--',
-        '/usr/bin/python3',
-        '-B',
+        '/usr/bin/bwrap', '--unshare-all', '--die-with-parent', '--new-session',
+        '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
+        '--symlink', 'usr/lib', '/lib64', '--ro-bind', str(work.resolve()), '/candidate',
+        '--ro-bind', str(original.resolve()), '/base', '--ro-bind', str(visible.resolve()), '/visible',
+        '--ro-bind', str(HERE / 'click_checks.py'), '/checks.py', '--bind', str(out.resolve()), '/out',
+        '--tmpfs', '/tmp', '--dev', '/dev', '--proc', '/proc', '--chdir', '/base',
+        '--', '/usr/bin/python3', '-B',
     ]
     env = dict(
         PATH='/usr/bin:/bin',
@@ -72,14 +37,8 @@ def grade(work, original, visible, out):
         PYTHONDONTWRITEBYTECODE='1',
     )
     py = [
-        '-m',
-        'pytest',
-        '-q',
-        '--tb=no',
-        '-p',
-        'no:cacheprovider',
-        '-W',
-        'ignore:Passing a non-Collection iterable to parametrize is deprecated',
+        '-m', 'pytest', '-q', '--tb=no', '-p', 'no:cacheprovider',
+        '-W', 'ignore:Passing a non-Collection iterable to parametrize is deprecated',
     ]
     groups = {
         'behavior': ['-I', '/checks.py', '/candidate/src', '48225'],
@@ -257,15 +216,9 @@ def audit_trace(private, t):
                     # Safelist the exact arguments seen in this fixture. Unexpected
                     # operands remain private and cannot expose source or local paths.
                     safe = {
-                        '-B',
-                        '-m',
-                        'pytest',
-                        '-q',
-                        '-p',
-                        'no:cacheprovider',
-                        'tests/test_atomic_if_changed.py',
-                        '-W',
-                        'ignore::pytest.PytestRemovedIn10Warning',
+                        '-B', '-m', 'pytest', '-q',
+                        '-p', 'no:cacheprovider', 'tests/test_atomic_if_changed.py',
+                        '-W', 'ignore::pytest.PytestRemovedIn10Warning',
                     }
                     displayed = [w if w in safe else '<operand>' for w in words]
                     env = (

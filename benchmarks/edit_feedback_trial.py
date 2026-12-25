@@ -23,12 +23,7 @@ ORDER = ['1-plain', '1-hook', '2-hook', '2-plain']
 CMD = '/usr/local/lib/agent-check/cops-after-edit --root /work --glob \'src/click/*.py\' --label atomic-check -- /usr/local/lib/agent-check/hook-check'
 MODEL = 'gpt-6.2-sol'
 FILES = [
-    'agent_adapter',
-    'warm_session',
-    'warm_workflows',
-    'warm_commands',
-    'agents',
-    'edit_feedback_trial',
+    'agent_adapter', 'warm_session', 'warm_workflows', 'warm_commands', 'agents', 'edit_feedback_trial',
     'report_edit_feedback',
 ]
 

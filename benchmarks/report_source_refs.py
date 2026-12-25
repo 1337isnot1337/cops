@@ -23,24 +23,12 @@ REFERENCE = r"@[1-9][0-9]*(?::[1-9][0-9]*-[1-9][0-9]*)?"
 MARKER = re.compile(r"^(" + REFERENCE + r")(?:\n|\Z)", re.MULTILINE)
 NUMBERED = re.compile(r"^\s*\d+[ \t]+(" + REFERENCE + r")[ \t]*$", re.MULTILINE)
 COUNTERS = (
-    "written_reader_calls",
-    "written_file_reads",
-    "written_literal_recoveries",
-    "dynamic_reader_arguments",
-    "other_reader_commands",
-    "unparsed_shell_calls",
-    "shell_items_using_reader",
-    "nonzero_shell_items_using_reader",
-    "visible_exact_markers",
-    "visible_range_markers",
-    "numbered_marker_lines",
-    "markers_without_saved_contents",
-    "marker_item_bytes",
-    "expanded_item_bytes",
-    "marker_item_estimated_tokens",
-    "expanded_item_estimated_tokens",
-    "recovered_bytes",
-    "all_shell_output_estimated_tokens",
+    "written_reader_calls", "written_file_reads", "written_literal_recoveries",
+    "dynamic_reader_arguments", "other_reader_commands", "unparsed_shell_calls",
+    "shell_items_using_reader", "nonzero_shell_items_using_reader", "visible_exact_markers",
+    "visible_range_markers", "numbered_marker_lines", "markers_without_saved_contents",
+    "marker_item_bytes", "expanded_item_bytes", "marker_item_estimated_tokens",
+    "expanded_item_estimated_tokens", "recovered_bytes", "all_shell_output_estimated_tokens",
 )
 
 
@@ -247,18 +235,8 @@ def main():
         data = {
             k: plan[k]
             for k in (
-                "order",
-                "model",
-                "effort",
-                "fixture_sha256",
-                "harness_sha256",
-                "module_sha256",
-                "source_reader_sha256",
-                "primary",
-                "secondary",
-                "treatment",
-                "stages",
-                "grading",
+                "order", "model", "effort", "fixture_sha256", "harness_sha256", "module_sha256",
+                "source_reader_sha256", "primary", "secondary", "treatment", "stages", "grading",
             )
         }
         data.update(
