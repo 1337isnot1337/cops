@@ -83,13 +83,19 @@ all: build/cops build/cops-read build/worker-index.json $(EDIT_HOOK)
 parsers:
 	python3 native/install_parsers.py
 
-build/commands.inc build/commands.c: native/generate.py $(wildcard cops*.py src/cops_*.py)
+build/commands.inc build/commands.c: native/generate.py $(wildcard cops*.py src/cops_*.py) | build/bytecode
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/generate.py $(if $(filter build/commands.c,$@),--tables) > "$$tmp"; mv "$$tmp" "$@"
 
-build/worker-index.json: native/worker_index.py $(wildcard cops*.py src/cops_*.py)
+build/worker-index.json: native/worker_index.py $(wildcard cops*.py src/cops_*.py) | build/bytecode
 	@mkdir -p build
 	@set -e; tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; python3 native/worker_index.py > "$$tmp"; mv "$$tmp" "$@"
+
+# With PYTHONDONTWRITEBYTECODE set, as in many agent runs, Python reads cached
+# bytecode but never saves it, so every process would compile the source again.
+build/bytecode: $(wildcard cops*.py src/cops_*.py)
+	@mkdir -p build
+	@python3 -m compileall -q $? && touch $@
 
 build/mail_transport.so: native/mail_transport.c Makefile build/mail_transport.so.flags
 	@mkdir -p build
