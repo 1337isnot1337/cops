@@ -56,7 +56,7 @@ class ExportTests(unittest.TestCase):
         self.assertIsNone(arms['1-plain']['process_seconds'])
 
     def test_completed_arm_with_missing_counts_is_still_an_error(self):
-        broken = dict(all_milestones_correct=True, stages=[dict(stage='first', tests={})])
+        broken = dict(status='completed', all_milestones_correct=True, stages=[dict(stage='first', tests={})])
         with patch.object(self.export, 'last_usage', return_value=None), self.assertRaisesRegex(KeyError, 'seconds'):
             self.aggregate({'1-auto': broken}, {'1-auto': '{"status": "completed", "process_seconds": 1}'})
 
