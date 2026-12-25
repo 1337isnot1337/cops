@@ -85,8 +85,16 @@ jobs:
                   else:
                       assert "1 passed in " in report, report
   full:
-    name: full suite (Linux)
+    name: full suite (Linux, ${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
+    env:
+      PACKAGES: >-
+        libjansson-dev zlib1g-dev libssl-dev liblz4-dev
+        libmd4c-dev libutf8proc-dev libcurl4-openssl-dev ripgrep jq
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,14 +102,26 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
+      # Package versions must match the runner image, so each image has its own copy.
+      - id: debs
+        run: echo "key=debs-$ImageOS-$ImageVersion-$(sha256sum <<< "$PACKAGES" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Keep the system packages, since the mirrors can take over a minute
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/debs
+          key: ${{ steps.debs.outputs.key }}
       - name: Build the native commands and parsers
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libjansson-dev zlib1g-dev libssl-dev liblz4-dev \
-            libmd4c-dev libutf8proc-dev libcurl4-openssl-dev ripgrep jq
-          python -m pip install pytest
+          { python -m pip install pytest && make parsers; } &
+          if [ ! -d ~/debs ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --download-only --no-install-recommends $PACKAGES
+            mkdir ~/debs
+            cp /var/cache/apt/archives/*.deb ~/debs/
+          fi
+          sudo dpkg -i ~/debs/*.deb
           make -j4 all build/cops-context
-          make parsers
+          wait $!
           test -f build/hash.so
           # Also check the translation unit without optional library flags.
           cc -std=c17 -Ibuild -fsyntax-only native/cops.c
@@ -109,8 +129,12 @@ jobs:
             build/cops --native-ids | tr ' ' '\n' | grep -x "$id"
           done
       - name: Run every test
-        run: python cops.py 23 || { cat "$HOME"/.local/state/cops/output/qa-*; exit 1; }
+        run: python .github/run_tests.py --shard ${{ matrix.shard }}/3 "test*.py"
+      - name: Check the self-test command
+        if: matrix.shard == 1
+        run: python cops.py 23 late_lines
       - name: Check the published token measurements
+        if: matrix.shard == 1
         run: |
           (cd benchmarks/rg_file_lists && jq -es --slurpfile study search-rules.json -f check-rules.jq sessions.jsonl > /dev/null)
           python benchmarks/maintenance/report.py --request 1
