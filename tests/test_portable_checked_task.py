@@ -467,6 +467,20 @@ else:
         self.assertIn('Attempt 2  check exit 0  review exit 0', out)
         self.assertFalse((self.root / 'omit.txt').exists())
 
+    def test_rejected_literal_file_can_be_confirmed_without_resending_it(self):
+        agent = r"""
+if 'Proposal rejected' in task:
+    assert not Path('answer.txt').exists()
+    assert '*** Reuse Edit: PATH' in task and 'Verify the inferred' in task
+    assert '*** New File: answer.txt\n42\n*** End File\n*** End Patch' in task
+    print('*** Begin Patch\n*** Reuse Edit: answer.txt\n*** End Patch')
+else:
+    print('*** Begin Patch\n*** New File: answer.txt\n42\n*** End Patch')
+"""
+        out = self.workflow(agent, CHECK, '--proposal', '--attempts', '2')
+        self.assertEqual(out.count('check exit'), 1)
+        self.assertIn('Attempt 2  check exit 0  review exit 0', out)
+
     def test_retry_reuses_only_explicit_edits_from_the_rejected_patch(self):
         agent = r"""
 if 'Proposal rejected' in task:

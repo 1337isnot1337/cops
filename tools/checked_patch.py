@@ -18,6 +18,29 @@ def _git(*args, data=b'', statuses=(0,), umask=-1):
     return process.stdout
 
 
+def _close_literals(lines):
+    """For the retry prompt only, show where consistently missing file ends would go."""
+    if (lines[0] != '*** Begin Patch' or lines[-1] != '*** End Patch'
+            or '*** End File' in lines):
+        return None
+    closed, literal = [], False
+    for line in lines:
+        if literal and line.lstrip().startswith(('```', '~~~')):
+            return None  # A new document might contain an example patch.
+        if literal and line.startswith('*** '):
+            if line != '*** End Patch' and not line.startswith(
+                    ('*** New File: ', '*** Add File: ', '*** Update File: ')):
+                return None
+            closed.append('*** End File')
+            literal = False
+        if line.startswith('*** New File: '):
+            literal = True
+        closed.append(line)
+    if len(closed) != len(lines):
+        return '\n'.join(closed).encode()
+    return None
+
+
 def retry_proposal(reply, previous):
     """Show all retained edits on a further retry, without a chain of references."""
     try:
@@ -31,7 +54,11 @@ def retry_proposal(reply, previous):
                 block = b'*** Begin Patch\n' + reply
                 _, sections = _sections(block)
                 return (block, True) if len(block) <= 65536 and len(sections) > 1 else (reply, False)
-            lines = reply.decode().replace('\r\n', '\n').split('\n')
+            lines = reply.decode().replace('\r\n', '\n').removesuffix('\n').split('\n')
+            closed = _close_literals(lines)
+            if closed is not None and len(closed) <= 65536:
+                _sections(closed)
+                return closed, True
             start = lines.index('*** Begin Patch')
             stop = lines.index('*** End Patch', start + 1)
             for line in lines[:start] + lines[stop + 1:]:

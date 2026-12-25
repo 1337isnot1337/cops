@@ -92,6 +92,35 @@ class ProposalTests(GitFixture):
         self.assertEqual(Path('example.txt').read_bytes(), text.encode())
         self.assertEqual(self.src.read_bytes(), self.original.replace(b'one', b'first'))
 
+    def test_missing_literal_ends_can_only_be_reused_on_an_explicit_retry(self):
+        body = ('*** New File: a\nfirst\n\n+literal\n'
+                '*** Update File: src\n@@\n-one\n+fixed\n*** New File: b\nlast')
+        reply = proposal(body).replace(b'\n', b'\r\n')
+        with self.assertRaisesRegex(ValueError, 'expected .* End File'):
+            apply_proposal(reply)
+        patch, reuse = retry_proposal(reply, b'')
+        self.assertTrue(reuse)
+        self.assertIn(b'+literal\n*** End File\n*** Update File: src', patch)
+        self.assertIn(b'last\n*** End File\n*** End Patch', patch)
+        self.assertFalse(Path('a').exists())
+        self.assertFalse(Path('b').exists())
+        self.assertEqual(self.src.read_bytes(), self.original)
+        apply_proposal(proposal('*** Reuse Edit: b\n*** Reuse Edit: a'), previous=patch)
+        self.assertEqual(Path('a').read_bytes(), b'first\n\n+literal\n')
+        self.assertEqual(Path('b').read_bytes(), b'last\n')
+        self.assertEqual(self.src.read_bytes(), self.original)
+
+    def test_retry_does_not_guess_across_mixed_or_partial_literal_sections(self):
+        raw = proposal('*** New File: a\ncontent\n*** New File: b\nlast')
+        for bad in (raw[:-5], raw + b'notes\n', b'notes\n' + raw, raw + raw, raw.replace(b'last', b'\0'),
+                    raw.replace(b'content\n', b''), raw.replace(b'content', b'*** Unknown: path'),
+                    raw.replace(b'content', b'content\n*** End File'), raw.replace(b'last', b'x' * 65480),
+                    raw.replace(b'File: b', b'File: a'), raw.replace(b'content', b'*** Reuse Edit: src'),
+                    raw.replace(b'content', b'  ```patch'), raw.replace(b'content', b'~~~')):
+            with self.subTest(reply=bad[:80]):
+                self.assertEqual(retry_proposal(bad, b''), (bad, False))
+        self.assertEqual(retry_proposal(raw, proposal('*** Add File: x\n+one')), (raw, False))
+
     def test_literal_file_requires_a_terminator_and_rejects_nested_sections(self):
         start = '*** New File: example.txt\n'
         for body in ('unfinished', '*** End File', 'text\n*** End File\nstray',
