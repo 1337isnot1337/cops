@@ -74,8 +74,11 @@ class ArrayPerfTests(unittest.TestCase):
             row['pad'] = 'y' * (9000 + 4600 * i)
             row['n'] = [2**63 - 1, -2**63, 0.1, 1e-7, 1.0, 1, '1', None][i % 8]
         Path('rows').write_text(json.dumps(rows))
-        self.compare('617', 'rows', 'n')
-        self.compare('616', 'rows', '-ct', '-n3', 'id', 'n')
+        self.compare('617', 'rows', 'group')
+        # Jansson-only builds use Python to match its float formatting.
+        direct = b'libyyjson' in BINARY.read_bytes()
+        self.compare('617', 'rows', 'n', direct=direct)
+        self.compare('616', 'rows', '-ct', '-n3', 'id', 'n', direct=direct)
         # An oversized integer restarts in the reference reader, without partial counts.
         rows = nested(300)
         rows[-1]['n'] = 2**80

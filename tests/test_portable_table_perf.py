@@ -19,10 +19,11 @@ class TablePerfTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.log = self.root / 'events.jsonl'
 
-    def write(self, count, tail=''):
-        lines = [json.dumps(dict(status=STATUSES[i % 5], keep=i % 2)) + '\n' for i in range(count)]
-        self.log.write_text(''.join(lines) + tail, encoding='utf-8')
-        return sum(map(len, lines))
+    def write(self, count, tail=b'', newline=b'\n'):
+        rows = (json.dumps(dict(status=STATUSES[i % 5], keep=i % 2)) for i in range(count))
+        prefix = b''.join(row.encode() + newline for row in rows)
+        self.log.write_bytes(prefix + tail)
+        return len(prefix)
 
     def cli(self, *args, status=0):
         p = run_cli(self.root, *args)
@@ -68,9 +69,11 @@ class TablePerfTests(unittest.TestCase):
         # Compare as JSON because Python treats 1, 1.0 and true as equal.
         self.assertEqual(json.dumps([group['value'] for group in result['groups']]), '["200", null, 200, true, 1.0]')
 
-        offset = self.write(100, 'broken\n')
-        self.assertIn(f'byte {offset}:', self.cli(*args, status=2))
-        self.assertEqual(saved.read_bytes(), before)
+        for newline in (b'\n', b'\r\n'):
+            with self.subTest(newline=newline):
+                offset = self.write(100, b'broken' + newline, newline)
+                self.assertIn(f'byte {offset}:', self.cli(*args, status=2))
+                self.assertEqual(saved.read_bytes(), before)
 
 
 if __name__ == '__main__':
