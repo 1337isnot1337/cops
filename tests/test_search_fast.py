@@ -45,13 +45,12 @@ class SearchFastTests(unittest.TestCase):
     def test_characters_that_fold_to_ascii_still_match(self):
         # Every character here has an ASCII character in its full case folding.
         for char in 'ßİŉſǰẖẗẘẙẚẞ\u212aﬀﬁﬂﬃﬄﬅﬆ':
-            for term in {c for c in char.casefold() if c < '\x80'} | {char.casefold()[:2]}:
-                if not term.isascii():
-                    continue
-                with self.subTest(char=char, term=term):
-                    (self.work / 'fold').write_text(f'-\n[{char}]\n-\n', encoding='utf-8')
-                    got = self.compare('54', '-i', term.upper(), 'fold', path=os.environ['PATH'])
-                    self.assertIn(f'2:[{char}]', got.stdout.decode())
+            fold = char.casefold()
+            terms = sorted({c for c in fold if c.isascii()} | ({fold[:2]} if fold[:2].isascii() else set()))
+            with self.subTest(char=char, terms=terms):
+                (self.work / 'fold').write_text(f'-\n[{char}]\n-\n', encoding='utf-8')
+                got = self.compare('54', '-i', ','.join(terms).upper(), 'fold', path=os.environ['PATH'])
+                self.assertEqual(got.stdout.decode(), ' '.join(f'{t.upper()}=1' for t in terms) + f'\n2:[{char}]\n')
         # Invalid UTF-8, a term outside ASCII and character windows use Python.
         (self.work / 'raw').write_bytes(b'Red\xff\nred\n')
         (self.work / 'accent').write_text('É red\n', encoding='utf-8')

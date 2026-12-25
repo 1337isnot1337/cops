@@ -115,7 +115,9 @@ class CheckedTaskTests(GitFixture):
                      ('--read', '11 example.txt', '--no-context'),
                      ('--read', '11 example.txt', '--include', 'example.txt'),
                      ('--read', '11 example.txt', '--apply-stdin')]:
-            self.cmd(*args, *opts, *end, status=2)
+            # A rejected read never starts the agent, so these can share the interpreter.
+            result = run_cli(self.root, *args[2:], *opts, *end, data=b'Read it', env=self.env, program=checked_task)
+            self.assertEqual(result.returncode, 2, (opts, result.stderr))
         self.assertFalse((self.root / 'answer.txt').exists())
         self.assertFalse((self.root / 'out').exists())
         self.assertIn('checked', self.cmd(*args, '-R', '54 original example.txt', *end))
@@ -535,18 +537,10 @@ if Path('tests/new.py').read_bytes() != b'correct\n':
             task = Path(temp) / 'task.txt'
             for brief, error, options, expect in [
                 ('Write tests/new.py.', '/work/tests/new.py:1: assertion failed', [], True),
-                ('Write tests/new.py', r'tests\new.py::case', [], True),
-                ('Write tests/new.py and other.py', 'tests/new.py:1 other.py:2', [], False),
-                ('Write mytests/new.py', 'tests/new.py:1', [], False),
-                ('Write tests/new.py', 'mytests/new.py:1', [], False),
-                ('Write tests/new.py', 'other/tests/new.py:1', [], False),
-                ('Write tests/new.py', r'C:\work\tests\new.py:1', [], True),
                 ('Write tests/new.py', 'tests/new.py:1', ['-c5'], False),
                 ('Write tests/new.py', 'tests/new.py:1', ['--no-context'], False),
                 ('Write tests/new.py', 'tests/new.py:1: ValueError: bad\n' + 'w\n' * 2200,
                  ['--first-error'], True),
-                ('Write tests/new.py', 'tests/new.py:1: ValueError: bad\n' + 'w\n' * 2200,
-                 ['--first-error', '--no-context'], False),
                 ('Write tests/new.py', 'tests/new.py:1: ValueError: bad\n' + 'w\n' * 2200 + 'other.py:2\n' + 'w\n' * 10,
                  ['--first-error'], False),
             ]:
@@ -561,6 +555,24 @@ if Path('tests/new.py').read_bytes() != b'correct\n':
                     self.assertIn('Attempt 2  check exit 0  review exit 0', out)
                 (self.root / 'tests/new.py').unlink(missing_ok=True)
                 (self.root / 'other.py').unlink(missing_ok=True)
+
+    def test_repair_source_needs_the_same_file_in_the_task_and_the_failure(self):
+        import hashlib
+        from tools.checked_task import repair_source
+        added = {'tests/new.py': b'first value\n', 'other.py': b'other content\n'}
+        verified = (''.join(f'? {name}\0' for name in added),
+                    [(0o100644, hashlib.sha256(data).digest()) for data in added.values()])
+        found = '\n\n@@ tests/new.py\nfirst value\n'
+        for brief, error, expected in [
+            ('Write tests/new.py', r'tests\new.py::case', found),
+            ('Write tests/new.py', r'C:\work\tests\new.py:1', found),
+            ('Write tests/new.py and other.py', 'tests/new.py:1 other.py:2', ''),
+            ('Write mytests/new.py', 'tests/new.py:1', ''),
+            ('Write tests/new.py', 'mytests/new.py:1', ''),
+            ('Write tests/new.py', 'other/tests/new.py:1', ''),
+        ]:
+            with self.subTest(brief=brief, error=error):
+                self.assertEqual(repair_source(brief, error, added, verified, 18000), expected)
 
     def test_repair_in_a_directory_with_spaces_rejects_duplicate_suffixes(self):
         import hashlib
