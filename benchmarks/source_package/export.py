@@ -18,17 +18,18 @@ def last_usage(path, thread):
     return last
 
 
-def scored(stage):
+def scored(stage, complete):
     suites = stage.get('tests') or {}
+    # An interrupted arm has grades but no usage or reader counts.
+    value = stage.__getitem__ if complete else stage.get
     return {
         'stage': stage['stage'],
         'passed': sum(item['passed'] for item in suites.values()),
         'checks': sum(item['total'] for item in suites.values()),
         'suites': suites,
-        **{name: stage[name] for name in ('seconds', 'provider_tokens', 'cached_input', 'uncached_input',
-                                         'output_tokens', 'requests', 'tool_calls', 'shell_calls',
-                                         'written_commands', 'observed_pytests', 'implicit_filter')},
-        'source_reads': stage['source_reads'],
+        **{name: value(name) for name in ('seconds', 'provider_tokens', 'cached_input', 'uncached_input',
+                                          'output_tokens', 'requests', 'tool_calls', 'shell_calls',
+                                          'written_commands', 'observed_pytests', 'implicit_filter', 'source_reads')},
     }
 
 
@@ -45,22 +46,25 @@ def aggregate(root):
     for name in plan['order']:
         scored_arm = result['arms'][name]
         private = root / 'submissions' / name
-        raw = json.loads((private / 'row.json').read_text())
+        # An interrupted arm's row and event log may be torn. The summary already graded what they hold.
+        complete = scored_arm['status'] == 'completed'
+        raw = json.loads((private / 'row.json').read_text()) if complete else scored_arm
         events = private / 'events.jsonl'
-        usage = last_usage(events, raw.get('thread_id')) if events.exists() else None
+        usage = last_usage(events, raw.get('thread_id')) if complete and events.exists() else None
         total = scored_arm.get('total')
-        if total and raw['status'] == 'completed':
+        if total and complete:
             if not usage or (total['provider_tokens'], total['cached_input'], total['output_tokens']) != (
                 usage['inputTokens'] + usage['outputTokens'], usage['cachedInputTokens'], usage['outputTokens']
             ):
                 raise ValueError('staged totals do not match final provider receipt')
         arm = arms[name] = {
             'status': raw['status'], 'passed_all_milestones': scored_arm.get('all_milestones_correct', False),
-            'process_seconds': raw['process_seconds'], 'startup_seconds': raw.get('startup_seconds'),
+            'process_seconds': raw['process_seconds'] if complete else raw.get('process_seconds'),
+            'startup_seconds': raw.get('startup_seconds'),
             'initial_request_input': scored_arm.get('initial_request_input_tokens'),
             'provider_receipt': {k: usage[k] for k in ('inputTokens', 'cachedInputTokens', 'outputTokens')} if usage else None,
-            'milestones': [scored(s) for s in scored_arm['stages']], 'total': total,
-            'source_reads': scored_arm['source_reads'],
+            'milestones': [scored(s, complete) for s in scored_arm['stages']], 'total': total,
+            'source_reads': scored_arm['source_reads'] if complete else None,
         }
         if name in docs:
             arm['documentation_executed'] = 'inspection_needed' not in docs[name]
