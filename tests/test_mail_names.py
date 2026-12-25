@@ -24,6 +24,12 @@ class MailNameTests(unittest.TestCase):
         granted = dict(granted=[dict(id=7, path_pattern=NAME)], conflicts=[])
         self.assertEqual(self.invoke(175, 'src', replies=[granted]).stdout, b'7\t' + SHOWN + b'\n')
 
+    def test_a_conflict_escapes_the_holder_and_the_path(self):
+        conflict = dict(path=NAME, holders=[dict(agent_name=NAME)])
+        result = self.invoke(175, 'src', replies=[dict(granted=[], conflicts=[conflict])], status=1)
+        self.assertTrue(result.stderr.isascii(), result.stderr)
+        self.assertEqual(json.loads(result.stderr.decode().removeprefix('conflict ')), conflict)
+
     def test_json_keeps_the_exact_name(self):
         row = dict(id=17, subject='s', ack_required=False, **{'from': NAME})
         self.assertEqual(json.loads(self.invoke(670, replies=[[row]]).stdout), [row])

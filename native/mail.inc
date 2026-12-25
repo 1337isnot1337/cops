@@ -471,7 +471,7 @@ static int mail_print(int id, json_t *value, bool json) {
         }
         json_array_foreach(conflicts, i, row) {
             fputs("conflict ", stderr);
-            json_dumpf(row, stderr, JSON_COMPACT | JSON_ENCODE_ANY);
+            json_dumpf(row, stderr, JSON_COMPACT | JSON_ENCODE_ANY | JSON_ENSURE_ASCII);
             fputc('\n', stderr);
         }
     } else if (id == 171) {
