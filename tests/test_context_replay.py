@@ -16,6 +16,18 @@ class ContextReplay(unittest.TestCase):
         ]:
             self.assertEqual(list(emitted_blocks(frame)), [(raw, frame)])
 
+    def test_shared_context_uses_the_outermost_hits_for_the_bounds(self):
+        first = '@@3-5,7±1\tp\n'.encode() + b'@@8,9\n' * 7
+        second = b'@@15,17\n' + b'end\n' * 5
+        def source(a, b, hits, body):
+            return b''.join(b'p' + sep + str(n).encode() + sep + body for n in range(a, b + 1)
+                            for sep in [b':' if n in hits else b'-'])
+
+        self.assertEqual(list(emitted_blocks(first + b'--\n' + second)), [
+            (source(2, 8, [3, 4, 5, 7], b'@@8,9\n'), first),
+            (source(14, 18, [15, 17], b'end\n'), second),
+        ])
+
     def test_unrelated_frames_end_a_numbered_context(self):
         first = '@@2±1\tp\na\nb\nc\n'.encode()
         for frame in (b'@@2:q\nu\nv\n', b'@@2\tq:\n1:u\n3:v\n', b'@@2\tq/\nu\nv\n'):

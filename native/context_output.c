@@ -169,24 +169,23 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
         else flush_plain(g);
         return;
     }
-    char header[1024];
+    char header[1024] = "@@";
     bool have_match = false;
-    size_t prefixes = 0, hits = 0, middle = g->size / 2;
+    size_t prefixes = 0, leading = g->size, trailing = 0;
     for (size_t i = 0; i < g->size; ++i) {
         prefixes += g->rows[i].body;
-        hits += g->rows[i].sep == ':';
+        if (g->rows[i].sep == ':') {
+            if (leading == g->size) leading = i;
+            trailing = g->size - i - 1;
+        }
     }
-    bool centered = hits == 1 && middle && g->size % 2 && g->rows[middle].sep == ':';
+    /* With equal margins the hit list and width determine both endpoints. */
+    size_t radius = leading == trailing ? leading : 0;
     bool repeat = first->path && first->path == previous->length && previous->rows + g->size <= 64 &&
                   !memcmp(first->data, previous->name, first->path);
-    int len;
-    if (centered && repeat && previous->radius == middle)
-        len = snprintf(header, sizeof(header), "@@%u", g->rows[middle].num);
-    else if (centered)
-        len = snprintf(header, sizeof(header), "@@%u±%zu", g->rows[middle].num, middle);
-    else
-        len = snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num, only_matches ? "*" : "");
-    for (size_t i = 0; !only_matches && !centered && i < g->size; ++i) {
+    int len = radius ? 2 : snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num,
+                                    only_matches ? "*" : "");
+    for (size_t i = 0; !only_matches && i < g->size; ++i) {
         struct row *r = &g->rows[i];
         if (r->sep != ':') continue;
         len += snprintf(header + len, sizeof(header) - (size_t)len, "%s%u",
@@ -198,6 +197,8 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
             len += snprintf(header + len, sizeof(header) - (size_t)len, "-%u", g->rows[i].num);
         }
     }
+    if (radius && (!repeat || previous->radius != radius))
+        len += snprintf(header + len, sizeof(header) - (size_t)len, "±%zu", radius);
     /* 64 decimal unsigned IDs, commas and the range fit in header. */
     bool packed = prefixes >= (size_t)len + 1 + (repeat ? 0 : 1 + first->path) + 8;
     if (packed) {
@@ -210,7 +211,7 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
             previous->rows = 0;
         }
         previous->rows += g->size;
-        previous->radius = centered ? middle : 0;
+        previous->radius = radius;
         write_bytes("\n", 1);
     } else previous->length = 0;
     for (size_t i = 0; i < g->size; ++i) {
@@ -653,6 +654,27 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
 #include "context_blocks.inc"
 #include "context_ls.inc"
 
+/* A range header already supplies both bounds. A symmetric window starts
+ * with its first hit instead. Return the last hit so the caller can add
+ * the two margins. Offsets always fit in one 64-row group. */
+static unsigned hit_list(const char *data, size_t n, size_t *at, unsigned start, unsigned end, bool hits[64]) {
+    unsigned last = 0;
+    for (;;) {
+        unsigned hit = number(data, n, at);
+        if (hit < start || (!end && hit <= last) || *at >= n) return 0;
+        last = hit;
+        if (data[*at] == '-') {
+            ++*at;
+            last = number(data, n, at);
+            if (last <= hit || *at >= n) return 0;
+        }
+        if (last - start >= 64 || (end && last > end)) return 0;
+        for (unsigned k = hit - start; k <= last - start; ++k) hits[k] = true;
+        if (data[*at] != ',') return last;
+        ++*at;
+    }
+}
+
 static int unpack(FILE *input) {
     char data[65537];
     struct range_path previous;
@@ -713,42 +735,37 @@ static int unpack(FILE *input) {
             if (result) break;
             continue;
         }
+        if (!start || i >= n) return 2;
         bool hits[64] = {0};
         unsigned radius = 0;
-        bool inherit = start && i + 1 == n && previous.length && previous.radius;
-        if (inherit || (start && i + 2 < n && !memcmp(data + i, "±", 2))) {
-            if (inherit) radius = (unsigned)previous.radius;
-            else {
+        size_t next = i;
+        if (data[next] == '-') {
+            ++next;
+            end = number(data, n, &next);
+        }
+        if (end && next < n && data[next] == ':') {
+            if (end < start || end - start >= 64) return 2;
+            i = next + 1;
+            if (data[i] == '*') {
+                for (unsigned k = 0; k <= end - start; ++k) hits[k] = true;
+                ++i;
+            } else if (data[i] != '\t' && data[i] != '\n' && !hit_list(data, n, &i, start, end, hits))
+                return 2;
+        } else {
+            i = 0;
+            end = hit_list(data, n, &i, start, 0, hits);
+            if (!end) return 2;
+            if (i + 1 == n && previous.length) radius = (unsigned)previous.radius;
+            else if (i + 2 < n && !memcmp(data + i, "±", 2)) {
                 i += 2;
                 radius = number(data, n, &i);
             }
-            if (!radius || radius > 31 || start <= radius || start > UINT_MAX - radius ||
-                i >= n || (data[i] != '\t' && data[i] != '\n')) return 2;
-            end = start + radius;
+            if (!radius || radius > 31 || start <= radius || end > UINT_MAX - radius ||
+                end - start + 2 * radius >= 64) return 2;
             start -= radius;
-            hits[radius] = true;
-        } else {
-            if (start && i < n && data[i++] == '-') end = number(data, n, &i);
-            if (!end || end < start || end - start >= 64 || i >= n || data[i++] != ':') { result = 2; break; }
+            end += radius;
         }
-        if (i + 1 < n && data[i] == '*' && (data[i + 1] == '\t' || data[i + 1] == '\n')) {
-            for (unsigned k = 0; k <= end - start; ++k) hits[k] = true;
-            ++i;
-        }
-        while (i < n && data[i] != '\t' && data[i] != '\n') {
-            unsigned hit = number(data, n, &i);
-            if (hit < start || hit > end || i >= n) { result = 2; break; }
-            unsigned last = hit;
-            if (data[i] == '-') {
-                ++i;
-                last = number(data, n, &i);
-                if (last <= hit || last > end || i >= n) { result = 2; break; }
-            }
-            for (unsigned k = hit - start; k <= last - start; ++k) hits[k] = true;
-            if (data[i] == '\t' || data[i] == '\n') break;
-            if (data[i++] != ',' || i >= n || data[i] == '\t' || data[i] == '\n') { result = 2; break; }
-        }
-        if (result || i >= n) { result = 2; break; }
+        if (i >= n || (data[i] != '\t' && data[i] != '\n')) return 2;
         if (data[i] == '\t') {
             previous.length = n - 2 - i;
             previous.rows = 0;
@@ -762,7 +779,7 @@ static int unpack(FILE *input) {
             size_t length = line_piece(input, data, sizeof(data), getc_unlocked(input));
             bytes += previous.length + length;
             if (!length || bytes > 65536) { result = 2; break; }
-            char sep = hits[k] ? ':' : '-';
+            char sep = k >= radius && hits[k - radius] ? ':' : '-';
             if (previous.length) { write_bytes(previous.name, previous.length); write_bytes(&sep, 1); }
             if (printf("%u%c", start + k, sep) < 0) { result = 2; break; }
             write_bytes(data, length);

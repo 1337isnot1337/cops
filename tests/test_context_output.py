@@ -306,6 +306,42 @@ class ContextOutput(unittest.TestCase):
         for bad in (b'9-11', b'13-12', b'10-23', b'11-', b'13-13', b'13-14-15', b'11-13,'):
             self.assertEqual(self.run_tool(['--unpack'], packed.replace(fields, bad)).returncode, 2)
 
+    def test_multiple_hits_share_the_context_width_and_keep_literal_rows(self):
+        path = b'lib/source.py'
+
+        def window(start, end, hits):
+            return b''.join(path + sep + str(n).encode() + sep + b'@@31,32\n'
+                            for n in range(start, end + 1)
+                            for sep in [b':' if n in hits else b'-'])
+
+        raw = b'--\n'.join([window(10, 18, [12, 13, 14, 16]), window(29, 34, [31, 32]),
+                           window(41, 46, [42, 43, 44]), window(61, 65, [63])])
+        packed = self.run_tool(['--pack'], raw).stdout
+        self.assertTrue(packed.startswith('@@12-14,16±2\tlib/source.py\n'.encode()))
+        self.assertIn(b'--\n@@31,32\n', packed)
+        self.assertIn(b'--\n@@41-46:42-44\n', packed)
+        self.assertIn('--\n@@63±2\n'.encode(), packed)
+        legacy = packed.replace('@@12-14,16±2'.encode(), b'@@10-18:12-14,16').replace(
+            b'--\n@@31,32\n', b'--\n@@29-34:31,32\n')
+        for data in (packed, legacy):
+            result = self.run_tool(['--unpack'], data)
+            self.assertEqual((result.returncode, result.stdout), (0, raw))
+
+    def test_multi_hit_bounds_include_context_on_both_sides(self):
+        for start in (2, 4294967233):
+            stop = start + 61
+            header = f'@@{start}-{stop}±1\tsrc/code.c\n'.encode()
+            raw = b''.join(b'src/code.c' + sep + str(n).encode() + sep + b'line\n'
+                           for n in range(start - 1, stop + 2)
+                           for sep in [b':' if start <= n <= stop else b'-'])
+            packed = self.run_tool(['--pack'], raw).stdout
+            self.assertEqual(packed, header + b'line\n' * 64)
+            self.assertEqual(self.run_tool(['--unpack'], packed).stdout, raw)
+        for bad in ('2,64±1', '2-65±1', '2,4294967295±1', '2,5±2', '3,2±1', '2,2±1',
+                    '3-6,5±1', '3,±1', '3,,5±1', '3,5±0', '3,5±1:5', '3,5', '3-6'):
+            stream = f'@@{bad}\tfile\n'.encode() + b'x\n' * 68
+            self.assertEqual(self.run_tool(['--unpack'], stream).returncode, 2, bad)
+
     def test_ranges_can_use_the_preceding_path_across_rg_separators(self):
         def window(path, first):
             return b''.join(path + sep + str(first + index).encode() + sep + b'code\n'

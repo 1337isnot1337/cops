@@ -74,12 +74,13 @@ def emitted_blocks(packed):
             yield b''.join(source), line + b''.join(rows)
             continue
         header = line
-        if width and re.fullmatch(rb'@@[1-9][0-9]*\n', line):
-            header = line[:-1] + b'\xc2\xb1%d\n' % width
-        centered = re.fullmatch(rb'@@([1-9][0-9]*)\xc2\xb1([1-9][0-9]*)((?:\t.*)?\n)', header)
-        if centered:
-            hit, width = int(centered[1]), int(centered[2])
-            header = b'@@%d-%d:%d' % (hit - width, hit + width, hit) + centered[3]
+        centered = re.fullmatch(rb'@@([1-9][0-9,-]*)(?:\xc2\xb1([1-9][0-9]*))?((?:\t.*)?\n)', line)
+        if centered and (centered[2] or width):
+            numbers = centered[1]
+            width = int(centered[2] or width)
+            first = int(numbers.split(b',')[0].split(b'-')[0]) - width
+            last = int(numbers.split(b',')[-1].split(b'-')[-1]) + width
+            header = b'@@%d-%d:' % (first, last) + numbers + centered[3]
         elif line != b'--\n':
             width = 0
         h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,-]*)(?:\t(.*))?\n', header)
