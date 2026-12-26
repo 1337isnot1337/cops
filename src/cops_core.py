@@ -1482,8 +1482,8 @@ def root_help(choices):
         ' '.join(choices),
         '10 -C2 search | 28 outline | 29 NAME definitions + refs | 51 -p Git review | 53 quiet check | 113 Markdown | 114 FILE:LINES | 115-118 JSON | 119 head + tail | 125 line counts | 126 file info',
         'cops GROUP lists subcommands',
-        '8 KEY... or cops q KEY... finds signatures. Add -o for options. 8 -f 29 refs explains a flag',
-        f'cops q ID [ID ...] shows options. ID+{JSON_OFFSET} selects JSON',
+        '8 KEY... or cops q KEY... signatures (-o flags) | 8 -f 29 refs flag help',
+        f'8 -q 10 29 operands | cops q ID... flags | ID+{JSON_OFFSET} JSON',
         '--json (watch JSONL)  --save FILE or --save-gz FILE (SSH log references)',
         'cops -hh full help',
     ))

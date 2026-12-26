@@ -40,7 +40,8 @@ class RootHelpTests(unittest.TestCase):
         short = self.invoke(self.python, '--help')
         self.assertEqual(short, self.invoke(self.python, '-h'))
         self.assertEqual(short[1].splitlines()[0], self.invoke(self.python)[1].rstrip(b'\n'))
-        for hint in (b'cops GROUP', b'8 KEY', b'cops q KEY', b'cops q ID', b'+500', b'--json', b'--save', b'cops -hh'):
+        for hint in (b'cops GROUP', b'8 KEY', b'cops q KEY', b'-o', b'8 -f 29 refs',
+                     b'8 -q 10 29 operands', b'cops q ID', b'+500', b'--json', b'--save', b'cops -hh'):
             self.assertIn(hint, short[1])
         self.assertEqual(full, self.invoke(self.python, '-hh'))
         self.assertIn(b'usage:', full[1])

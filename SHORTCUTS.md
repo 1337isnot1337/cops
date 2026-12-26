@@ -15,6 +15,7 @@ Use `8 -q 10 28 29 51 113 115 116 125` for the arguments to eight common command
 | Read a function and see where its name occurs | `29 NAME` or `29 Class.method DIR` |
 | Read a Python export list and a function | `29 -r0 __all__=,get src` |
 | Check signatures and reference lines | `29 -sa NAME DIR` |
+| See two lines around each use with the signature | `29 -sC2 NAME DIR` |
 | See only ranges and reference locations | `29 -l NAME DIR` |
 | Count definitions and matching lines outside their bodies | `29 -c NAME DIR` |
 | Count declarations whose name contains a term | `28 -c -m TERM DIR` |

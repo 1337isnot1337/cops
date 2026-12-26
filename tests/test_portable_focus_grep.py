@@ -74,7 +74,7 @@ class FocusGrepTests(unittest.TestCase):
         self.assertEqual((block['first'], block['last'], block['matches']), (3, 5, [3, 5]))
         self.assertEqual(result['definitions'][1]['blocks'], [])
         self.assertEqual(result['references'], [])
-        for flags in (['-C1'], ['-lC1', '-e', 'return'], ['-C-1', '-e', 'return']):
+        for flags in (['-lC1'], ['-lC1', '-e', 'return'], ['-C-1', '-e', 'return']):
             self.invoke('29', *flags, 'read', 'app.py', status=2)
 
     def test_separated_context_blocks(self):
