@@ -445,6 +445,26 @@ def grouped_warnings(warnings, limit=2):
     return out
 
 
+def _failure_lines(failures):
+    lines = failure_lines(failures)
+    # A location with mixed errors can repeat a diagnosis also shown elsewhere.
+    # Try sharing the full diagnosis instead, accounting for repeated locations.
+    diagnoses = {}
+    for failure in failures:
+        diagnoses.setdefault(failure['diagnosis'], []).append(failure)
+    if len(diagnoses) < len(lines):
+        grouped = [line for rows in diagnoses.values() for line in failure_lines(rows)]
+        # A long run of letters can cost less than a short path with many
+        # separators and numbers. Compare rough token counts as well as length.
+        def estimate(rows):
+            return sum(len(re.findall(r'[A-Za-z]{1,8}|[0-9]{1,3}|\S', line)) for line in rows)
+
+        if (len(grouped) < len(lines) and sum(map(len, grouped)) < sum(map(len, lines))
+                and estimate(grouped) < estimate(lines)):
+            return grouped
+    return lines
+
+
 def _duration_from_log(log, summary):
     log.seek(0)
     duration = ''
@@ -496,7 +516,7 @@ def pytest_sessionfinish(session):
     session.config._cops_agent_compacted = True
     terminal._tw._file = stream
     log.close()
-    lines = failure_lines(reports.failures)
+    lines = _failure_lines(reports.failures)
     omitted = reports.omitted()
     if omitted:
         lines.append(f'+{omitted} more failed reports')

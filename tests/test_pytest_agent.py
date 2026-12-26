@@ -702,6 +702,53 @@ class AutomaticPytestTests(unittest.TestCase):
                 self.assertTrue(rows[-2].startswith('4 failed, 1 error'), p.stdout)
                 self.assertIn('test_c', log.read_text())
 
+    def test_mixed_location_shares_only_exact_diagnoses_across_phases(self):
+        self.test.write_text(
+            'import pytest\n'
+            'def message(code): return "a" * 300 + code + "b" * 100\n'
+            '@pytest.mark.parametrize("code", ["timeout", "timeout", "denied"], ids=["a", "b", "c"])\n'
+            'def test_fetch(code): raise ValueError(message(code))\n'
+            '@pytest.fixture\n'
+            'def data(): raise ValueError(message("timeout"))\n'
+            'def test_use(data): pass\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        rows = p.stdout.splitlines()
+        self.assertEqual(len(rows), 4, p.stdout)
+        self.assertTrue(rows[0].startswith('2x test_example.py::test_fetch[a] [b] test_example.py:4, '
+                                          'setup test_use test_example.py:6 ValueError: a'), p.stdout)
+        self.assertTrue(rows[1].startswith('test_example.py::test_fetch[c] test_example.py:4 ValueError: a'), p.stdout)
+        self.assertEqual(rows[2], '3 failed, 1 error')
+        log = Path(rows[3].removeprefix('log ')).read_text()
+        for code in ('timeout', 'denied'):
+            self.assertIn('a' * 300 + code + 'b' * 100, log)
+
+    def test_cheap_repeated_diagnosis_does_not_duplicate_an_expensive_location(self):
+        filename = 'test_' + 'x0192a9f_' * 10 + '.py'
+        self.test = self.test.rename(self.root / filename)
+        self.test.write_text(
+            'import pytest\n'
+            '@pytest.mark.parametrize("n", [1, 2])\n'
+            'def test_alpha(n): raise ValueError("a" * 300 if n == 1 else "other")\n'
+            'def test_beta(): raise ValueError("a" * 300)\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual(p.stdout.count(filename + ':3'), 1, p.stdout)
+        self.assertIn('  test_alpha[2] ValueError: other', p.stdout)
+
+    def test_mixed_location_keeps_indentation_when_shorter(self):
+        self.test.write_text(
+            'import pytest\n'
+            '@pytest.mark.parametrize("n", [1, 2])\n'
+            'def test_alpha(n): raise KeyError(n)\n'
+            'def test_beta(): raise KeyError(1)\n')
+        p = self.invoke('-q')
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertEqual(p.stdout.splitlines()[:-2], [
+            'test_example.py::test_alpha[1] test_example.py:3 KeyError: 1',
+            '  test_alpha[2] KeyError: 2',
+            'test_example.py::test_beta test_example.py:4 KeyError: 1'])
+
     def test_repeated_error_across_lines_leaves_room_for_a_distinct_diagnosis(self):
         self.test.write_text(''.join(f'def test_{i}(): raise ValueError("same")\n' for i in range(5))
                              + 'def test_last(): raise RuntimeError("other")\n')

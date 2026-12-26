@@ -125,6 +125,13 @@ def pytest_cases():
     yield 'parameters', 1, {'test_names.py': 'import pytest\n'
         '@pytest.mark.parametrize("raw,want", [("Foo","foo"),("fOo","foo"),("Foo.Bar","foo-bar"),("A_B","a-b")])\n'
         'def test_canonicalize_name(raw, want):\n    assert raw.replace(".", "-") == want\n'}
+    yield 'mixed', 1, {'test_api.py': 'import pytest\n'
+        'def error(): return ConnectionRefusedError(111, "Connection refused", "http://127.0.0.1:8080/api/v1/jobs")\n'
+        '@pytest.mark.parametrize("exc", [error(), error(), ValueError("bad key")], ids=["a", "b", "c"])\n'
+        'def test_fetch(exc): raise exc\n'
+        '@pytest.fixture\n'
+        'def data(): raise error()\n'
+        'def test_use(data): pass\n'}
     yield 'imports', 2, {'helper.py': '', **{f'test_{name}.py': '\n' * i + 'from helper import gone\n'
                                             for i, name in enumerate(('api', 'cli', 'db', 'io', 'web'))}}
     yield 'distinct', 1, {'test_distinct.py': 'def test_first(): assert 1 == 2\ndef test_next(): assert 3 == 4\n'}
@@ -143,6 +150,9 @@ def check_diagnostics(case, output):
                          (('Foo', 'foo'), ('fOo', 'foo'), ('Foo-Bar', 'foo-bar'), ('A_B', 'a-b')))],
         'imports': ['5 errors', "ImportError: cannot import name 'gone' from 'helper'",
                     *(f'tests/unit/test_{n}.py:{i}' for i, n in enumerate(('api', 'cli', 'db', 'io', 'web'), 1))],
+        'mixed': ['3 failed, 1 error', '2x tests/unit/test_api.py::test_fetch[a] [b] tests/unit/test_api.py:4',
+                  'test_fetch[c]', 'setup ', 'test_use tests/unit/test_api.py:6', 'ValueError: bad key',
+                  'ConnectionRefusedError: [Errno 111] Connection refused', 'http://127.0.0.1:8080/api/v1/jobs'],
         'distinct': ['2 failed', 'test_first tests/unit/test_distinct.py:1 assert 1 == 2',
                      'test_next tests/unit/test_distinct.py:2 assert 3 == 4'],
         'passing': ['1 passed'],
