@@ -57,6 +57,9 @@ class BriefTests(GitFixture):
         self.assertTrue(prompt.startswith(task + '\n\n'))
         self.assertIn('café = 2', prompt)
         self.assertIn('docs/foo.md', prompt)
+        self.assertIn('Batch independent reads into one tool call.', prompt)
+        self.assertIn('Test edge cases', prompt)
+        self.assertIn('Check working changes', prompt)
         self.assertNotIn('private', prompt)
         self.assertNotIn('foo.pem', prompt)
         self.assertNotIn('\x00', prompt)
@@ -69,7 +72,8 @@ class BriefTests(GitFixture):
         self.assertIn('working changes', current)
         self.assertNotIn('distinct marker', current)
         self.assertNotIn('private', current)
-        self.assertNotIn('Batch related edits', current)
+        self.assertIn('Batch independent reads into one tool call.', full)
+        self.assertNotIn('Batch independent reads', current)
         self.assertIn('café = 2', current)
         self.assertEqual(current[current.index('@@ '):], full[full.index('@@ '):])
         self.assertEqual(current.count('src/project/foo.py'), 1)
@@ -121,6 +125,10 @@ class BriefTests(GitFixture):
         task = 'Build project.foo.run and add tests'
         prompt = self.cmd(*args, stdin=task)
         self.assertTrue(prompt.startswith(task + '\n\n'))
+        self.assertEqual(prompt.count('Batch independent reads into one tool call.'), 1)
+        self.assertIn('Test edge cases', prompt)
+        self.assertIn('cops 51 -uS', prompt)
+        self.assertIn('New files have summaries only.', prompt)
         for path in ('tests/test_foo.py', 'src/project/foo.py', 'build.py', 'docs/foo.md'):
             self.assertEqual(prompt.count(path), 1, prompt)
         for snippet in ('Python outline, partial', 'return [42]', '6-7 TestFoo.test_foo(self, records)',

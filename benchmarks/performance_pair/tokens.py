@@ -76,15 +76,14 @@ def search(tree, binaries, dirs, words):
                 for decoder in dict.fromkeys((binary, binaries['after'])):
                     if run([decoder, '--unpack'], tree, env, packed) != (0, raw, b''):
                         raise ValueError(f'{decoder} cannot restore {name} output for {command}')
-                if mode.startswith('-n'):
-                    start = consumed = 0
-                    for source, frame in emitted_blocks(packed):
-                        start = raw.find(source, start)
-                        consumed = packed.find(frame, consumed)
-                        if min(start, consumed) < 0:
-                            raise ValueError(f'{name} numbered frame disagrees with source for {command}')
-                        start += len(source)
-                        consumed += len(frame)
+                start = consumed = 0
+                for source, frame in emitted_blocks(packed):
+                    start = raw.find(source, start)
+                    consumed = packed.find(frame, consumed)
+                    if min(start, consumed) < 0:
+                        raise ValueError(f'{name} frame disagrees with source for {command}')
+                    start += len(source)
+                    consumed += len(frame)
                 row[name] = tokens(command.encode()) + tokens(packed)
             yield row
 
@@ -95,18 +94,38 @@ def total(rows):
                 longer=sum(d > 0 for d in delta), **{k: sum(r[k] for r in rows) for k in ('raw', 'before', 'after')})
 
 
+def long_listings(tree, binaries):
+    """Use the exact same ls bytes for both filters, including . and .. metadata."""
+    env = benchmark_env(tree)
+    env.update(LC_ALL='C', TZ='UTC')
+    env.pop('TIME_STYLE', None)
+    for directory in (tree, *sorted(p for p in tree.rglob('*') if p.is_dir() and not p.is_symlink())):
+        raw = subprocess.check_output(['ls', '-la'], cwd=directory, env=env)
+        row = dict(raw=tokens(raw))
+        for name, binary in binaries.items():
+            packed = subprocess.check_output([binary, '--ls'], input=raw)
+            for decoder in dict.fromkeys((binary, binaries['after'])):
+                if subprocess.check_output([decoder, '--unpack'], input=packed) != raw:
+                    raise ValueError(f'{decoder} cannot restore {name} listing')
+            row[name] = tokens(packed)
+        yield row
+
+
 def diagnostics(binaries):
-    """A real compiler and two synthetic progress streams. Read seekable input to avoid pipe timing."""
+    """Two compiler diagnostics and two synthetic streams. Use seekable input to avoid pipe timing."""
     with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / 'project.h').write_text(
-            '#warning "deprecated API: move this call to the new context-aware implementation before the next release"\n')
         program = b''.join(b'#include "project.h"\nint a%d;\n' % i for i in range(80))
-        cc = subprocess.run(['cc', '-fsyntax-only', '-fno-diagnostics-show-caret', '-x', 'c', '-'],
-                            cwd=tmp, input=program, capture_output=True, check=True)
-        if cc.stderr.count(b'deprecated API') != 80:
-            raise ValueError('expected 80 GCC warnings')
+        streams = []
+        for kind, text in [('compiler', 'move this call to the new context-aware implementation before the next release'),
+                           ('short_compiler', 'use api_v2()')]:
+            (Path(tmp) / 'project.h').write_text(f'#warning "deprecated API: {text}"\n')
+            cc = subprocess.run(['cc', '-fsyntax-only', '-fno-diagnostics-show-caret', '-x', 'c', '-'],
+                                cwd=tmp, input=program, capture_output=True, check=True)
+            if cc.stderr.count(b'deprecated API') != 80:
+                raise ValueError('expected 80 GCC warnings')
+            streams.append((kind, cc.stderr))
     result = {}
-    for kind, raw in [('compiler', cc.stderr), ('waiting', b'waiting for a build slot\n' * 500),
+    for kind, raw in [*streams, ('waiting', b'waiting for a build slot\n' * 500),
                       ('distinct', b''.join(b'compiled unit %d\n' % i for i in range(500)))]:
         row = dict(sha256=sha256(raw).hexdigest(), raw=tokens(raw))
         with tempfile.TemporaryFile() as stream:
@@ -129,15 +148,18 @@ def main():
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument('--fixtures', type=Path, help='optional directory of six other Git repositories')
     parser.add_argument('--rows', type=Path)
+    parser.add_argument('--ls', action='store_true', help='also compare long listings in every directory')
     args = parser.parse_args()
     binaries = {k: formatter(getattr(args, k).resolve()) for k in ('before', 'after')}
-    rows = []
+    rows, listings = [], []
     for project, (revision, dirs, words) in PROJECTS.items():
         if project != 'cops' and not args.fixtures:
             continue
         repo = args.repo if project == 'cops' else args.fixtures / project
         with snapshot(repo, revision, dirs.split()) as tree:
             rows.extend(dict(project=project, **r) for r in search(tree, binaries, dirs.split(), words))
+            if args.ls:
+                listings.extend(long_listings(tree, binaries))
     if args.rows:
         args.rows.write_text(''.join(json.dumps(r) + '\n' for r in rows))
     print(json.dumps(dict(tiktoken=version('tiktoken'),
@@ -145,6 +167,7 @@ def main():
                           cc=subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],
                           binaries={k: sha256(b.read_bytes()).hexdigest() for k, b in binaries.items()},
                           diagnostics=diagnostics(binaries),
+                          **(dict(long_listings=total(listings)) if args.ls else {}),
                           modes={m: total([r for r in rows if r['mode'] == m]) for m in MODES},
                           projects={p: total([r for r in rows if r['project'] == p and r['mode'] in MODES[:5]])
                                     for p in PROJECTS if args.fixtures or p == 'cops'},

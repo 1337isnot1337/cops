@@ -16,7 +16,7 @@ For pytest, install the reporter in the agent’s pytest environment and persist
 
 Run known IDs directly. When needed, `8 fs mode` finds commands and `8 123` shows options. Add 500 for JSON.
 
-Batch local reads with `55 ID ARGS :: ID ARGS`. `54 a,b FILE` counts lines per literal and shows one example each. `119 LOG.gz` previews both ends of a log. `114 -b FILE:1,7-10` reads exact ranges. Use `-W160` for short prefixes or `-p3` for the edges of a long range. Follow up on gaps. `28 FILE` lists declarations. `29 NAME DIR` finds definitions and lexical references. Use `29 -e PATTERN NAME FILE` inside a definition or `-le` for numbers only. `29 -Gd NAME HEAD:FILE FILE` compares one definition.
+Batch local reads with `55 ID ARGS :: ID ARGS`. `54 a,b FILE` counts lines per literal and shows one example each. `119 LOG.gz` previews both ends of a log. `114 -b FILE:1,7-10` reads exact ranges. Use `-W160` for short prefixes or `-p3` for the edges of a long range. Follow up on gaps. `28 FILE` lists declarations. `29 NAME DIR` finds definitions and lexical references. `29 -sC2 NAME DIR` shows signatures and two lines around each use. Use `29 -e PATTERN NAME FILE` inside a definition or `-le` for numbers only. `29 -Gd NAME HEAD:FILE FILE` compares one definition.
 
 `115 FILE` inspects JSON structure. `116 FILE COLUMN` projects rows and `117 FILE COLUMN` tallies values. `118 -sg KEY FILE COLUMN` sums by group. All four accept JSON Lines and gzip.
 

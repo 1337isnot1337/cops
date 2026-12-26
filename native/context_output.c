@@ -139,7 +139,7 @@ static bool copy_line(FILE *input, int first);
 
 /* Reprint the path at least every 64 source rows, even for many short windows. */
 struct range_path {
-    size_t length, rows;
+    size_t length, rows, radius;
     char name[65536];
 };
 
@@ -169,17 +169,23 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
         else flush_plain(g);
         return;
     }
-    char header[1024];
+    char header[1024] = "@@";
     bool have_match = false;
-    size_t prefixes = 0, hits = 0, middle = g->size / 2;
+    size_t prefixes = 0, leading = g->size, trailing = 0;
     for (size_t i = 0; i < g->size; ++i) {
         prefixes += g->rows[i].body;
-        hits += g->rows[i].sep == ':';
+        if (g->rows[i].sep == ':') {
+            if (leading == g->size) leading = i;
+            trailing = g->size - i - 1;
+        }
     }
-    bool centered = hits == 1 && middle && g->size % 2 && g->rows[middle].sep == ':';
-    int len = centered ? snprintf(header, sizeof(header), "@@%u±%zu", g->rows[middle].num, middle)
-                       : snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num, only_matches ? "*" : "");
-    for (size_t i = 0; !only_matches && !centered && i < g->size; ++i) {
+    /* With equal margins the hit list and width determine both endpoints. */
+    size_t radius = leading == trailing ? leading : 0;
+    bool repeat = first->path && first->path == previous->length && previous->rows + g->size <= 64 &&
+                  !memcmp(first->data, previous->name, first->path);
+    int len = radius ? 2 : snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num,
+                                    only_matches ? "*" : "");
+    for (size_t i = 0; !only_matches && i < g->size; ++i) {
         struct row *r = &g->rows[i];
         if (r->sep != ':') continue;
         len += snprintf(header + len, sizeof(header) - (size_t)len, "%s%u",
@@ -191,9 +197,9 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
             len += snprintf(header + len, sizeof(header) - (size_t)len, "-%u", g->rows[i].num);
         }
     }
+    if (radius && (!repeat || previous->radius != radius))
+        len += snprintf(header + len, sizeof(header) - (size_t)len, "±%zu", radius);
     /* 64 decimal unsigned IDs, commas and the range fit in header. */
-    bool repeat = first->path && first->path == previous->length && previous->rows + g->size <= 64 &&
-                  !memcmp(first->data, previous->name, first->path);
     bool packed = prefixes >= (size_t)len + 1 + (repeat ? 0 : 1 + first->path) + 8;
     if (packed) {
         write_bytes(header, (size_t)len);
@@ -205,6 +211,7 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
             previous->rows = 0;
         }
         previous->rows += g->size;
+        previous->radius = radius;
         write_bytes("\n", 1);
     } else previous->length = 0;
     for (size_t i = 0; i < g->size; ++i) {
@@ -326,10 +333,11 @@ static void output_paths(struct row *rows, size_t count, size_t prefix, char mar
         else if (packed) {
             /* A bare ':' continues the previous hit on the next line. */
             size_t skip = i && row->num && row->num == rows[i - 1].num + 1 ? row->body - 1 : prefix;
-            /* For repeated sparse hits, share the exact body after a list
-             * of source locations. The header still counts restored rows. */
-            while (row->num && skip == prefix && i + 1 < count && row[1].num > row->num + 1 &&
-                   row->length - row->body >= 12 && row->length - row->body == row[1].length - row[1].body &&
+            /* A gap already costs a line number. For consecutive hits,
+             * share only longer bodies to pay for the extra digits. */
+            while (row->num && skip == prefix && i + 1 < count &&
+                   row->length - row->body >= (row[1].num == row->num + 1 ? 12u : 4u) &&
+                   row->length - row->body == row[1].length - row[1].body &&
                    !memcmp(row->data + row->body, row[1].data + row[1].body, row->length - row->body)) {
                 write_bytes(row->data + prefix, row->body - 1 - prefix);
                 write_bytes(",", 1);
@@ -366,7 +374,7 @@ static bool extension(const char *s, size_t n) {
  * in one pattern, e.g. tests/test_*.py followed by one stem per row. */
 static bool pattern_paths(struct group *g, size_t dir) {
     const char *first = g->rows[0].data;
-    if (g->size < 6 || memchr(first, '*', dir)) return false;
+    if (g->size < 3 || memchr(first, '*', dir)) return false;
     size_t prefix = 0, suffix = 0, ends[64];
     for (size_t i = 0; i < g->size; ++i) {
         struct row *r = &g->rows[i];
@@ -381,7 +389,7 @@ static bool pattern_paths(struct group *g, size_t dir) {
             while (dot && name[dot - 1] != '.') --dot;
             if (!dot || !extension(name + dot - 1, n - dot + 1)) return false;
             suffix = n - dot + 1;
-            prefix = dir + n - suffix;
+            prefix = dir + n - suffix - 1;
         }
         if (n <= suffix) return false;
         ends[i] = dir + n - suffix;
@@ -391,6 +399,10 @@ static bool pattern_paths(struct group *g, size_t dir) {
         prefix = j;
     }
     while (prefix > dir && first[prefix - 1] != '_' && first[prefix - 1] != '-') --prefix;
+    /* A bare listing must pay for the entire header. Even a long suffix
+     * like ".example" can be a single token. */
+    if (!dir && ((prefix == 0 && g->size < 7) || (g->size == 3 && prefix < 8))) return false;
+    if (g->size < 6 && (g->size - 1) * (prefix - dir + suffix) < 16) return false;
     printf("@@%zu\t", g->size);
     write_bytes(first, prefix);
     write_bytes("*", 1);
@@ -499,18 +511,19 @@ static bool copy_line(FILE *input, int first) {
 
 static int path_record(struct group *g, char *data, size_t n, bool complete) {
     size_t prefix = 0;
-    if (complete && n <= 65536) {
+    bool valid = complete && n > 1 && n <= 65536;
+    if (valid) {
         for (size_t i = 0; i + 1 < n; ++i) {
             unsigned char c = (unsigned char)data[i];
-            if (c < 32 || c == 127) { prefix = 0; break; }
+            if (c < 32 || c == 127) { valid = false; break; }
             if (c == '/') prefix = i + 1;
         }
-        if (prefix + 1 == n) prefix = 0;
+        if (prefix + 1 == n || (!prefix && !memchr(data, '.', n))) valid = false;
     }
-    if (g->size && (!prefix || g->size == 64 || g->bytes + n > 65536 ||
+    if (g->size && (!valid || g->size == 64 || g->bytes + n > 65536 ||
                     g->rows[0].path != prefix || memcmp(g->rows[0].data, data, prefix)))
         flush_paths(g, g->rows[0].path);
-    if (!prefix) {
+    if (!valid) {
         literal_lines(data, n);
     } else {
         char *copy = malloc(n);
@@ -559,7 +572,7 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
     size_t suffix_len = 0;
     if (marker == '\t' && !numbered && prefix[n - 2] != '/') {
         const char *star = memchr(prefix, '*', n - 1);
-        if (!star || !memchr(prefix, '/', (size_t)(star - prefix))) return 2;
+        if (!star) return 2;
         suffix = star + 1;
         suffix_len = n - 1 - (size_t)(suffix - prefix);
         if (!extension(suffix, suffix_len)) return 2;
@@ -641,6 +654,27 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
 #include "context_blocks.inc"
 #include "context_ls.inc"
 
+/* A range header already supplies both bounds. A symmetric window starts
+ * with its first hit instead. Return the last hit so the caller can add
+ * the two margins. Offsets always fit in one 64-row group. */
+static unsigned hit_list(const char *data, size_t n, size_t *at, unsigned start, unsigned end, bool hits[64]) {
+    unsigned last = 0;
+    for (;;) {
+        unsigned hit = number(data, n, at);
+        if (hit < start || (!end && hit <= last) || *at >= n) return 0;
+        last = hit;
+        if (data[*at] == '-') {
+            ++*at;
+            last = number(data, n, at);
+            if (last <= hit || *at >= n) return 0;
+        }
+        if (last - start >= 64 || (end && last > end)) return 0;
+        for (unsigned k = hit - start; k <= last - start; ++k) hits[k] = true;
+        if (data[*at] != ',') return last;
+        ++*at;
+    }
+}
+
 static int unpack(FILE *input) {
     char data[65537];
     struct range_path previous;
@@ -701,42 +735,43 @@ static int unpack(FILE *input) {
             if (result) break;
             continue;
         }
+        if (!start || i >= n) return 2;
         bool hits[64] = {0};
-        if (start && i + 2 < n && !memcmp(data + i, "±", 2)) {
-            i += 2;
-            unsigned radius = number(data, n, &i);
-            if (!radius || radius > 31 || start <= radius || start > UINT_MAX - radius ||
-                i >= n || (data[i] != '\t' && data[i] != '\n')) return 2;
-            end = start + radius;
-            start -= radius;
-            hits[radius] = true;
-        } else {
-            if (start && i < n && data[i++] == '-') end = number(data, n, &i);
-            if (!end || end < start || end - start >= 64 || i >= n || data[i++] != ':') { result = 2; break; }
+        unsigned radius = 0;
+        size_t next = i;
+        if (data[next] == '-') {
+            ++next;
+            end = number(data, n, &next);
         }
-        if (i + 1 < n && data[i] == '*' && (data[i + 1] == '\t' || data[i + 1] == '\n')) {
-            for (unsigned k = 0; k <= end - start; ++k) hits[k] = true;
-            ++i;
-        }
-        while (i < n && data[i] != '\t' && data[i] != '\n') {
-            unsigned hit = number(data, n, &i);
-            if (hit < start || hit > end || i >= n) { result = 2; break; }
-            unsigned last = hit;
-            if (data[i] == '-') {
+        if (end && next < n && data[next] == ':') {
+            if (end < start || end - start >= 64) return 2;
+            i = next + 1;
+            if (data[i] == '*') {
+                for (unsigned k = 0; k <= end - start; ++k) hits[k] = true;
                 ++i;
-                last = number(data, n, &i);
-                if (last <= hit || last > end || i >= n) { result = 2; break; }
+            } else if (data[i] != '\t' && data[i] != '\n' && !hit_list(data, n, &i, start, end, hits))
+                return 2;
+        } else {
+            i = 0;
+            end = hit_list(data, n, &i, start, 0, hits);
+            if (!end) return 2;
+            if (i + 1 == n && previous.length) radius = (unsigned)previous.radius;
+            else if (i + 2 < n && !memcmp(data + i, "±", 2)) {
+                i += 2;
+                radius = number(data, n, &i);
             }
-            for (unsigned k = hit - start; k <= last - start; ++k) hits[k] = true;
-            if (data[i] == '\t' || data[i] == '\n') break;
-            if (data[i++] != ',' || i >= n || data[i] == '\t' || data[i] == '\n') { result = 2; break; }
+            if (!radius || radius > 31 || start <= radius || end > UINT_MAX - radius ||
+                end - start + 2 * radius >= 64) return 2;
+            start -= radius;
+            end += radius;
         }
-        if (result || i >= n) { result = 2; break; }
+        if (i >= n || (data[i] != '\t' && data[i] != '\n')) return 2;
         if (data[i] == '\t') {
             previous.length = n - 2 - i;
             previous.rows = 0;
             memcpy(previous.name, data + i + 1, previous.length);
         } else if (!previous.length) { result = 2; break; }
+        previous.radius = radius;
         previous.rows += end - start + 1;
         if (previous.rows > 64) { result = 2; break; }
         size_t bytes = 0;
@@ -744,7 +779,7 @@ static int unpack(FILE *input) {
             size_t length = line_piece(input, data, sizeof(data), getc_unlocked(input));
             bytes += previous.length + length;
             if (!length || bytes > 65536) { result = 2; break; }
-            char sep = hits[k] ? ':' : '-';
+            char sep = k >= radius && hits[k - radius] ? ':' : '-';
             if (previous.length) { write_bytes(previous.name, previous.length); write_bytes(&sep, 1); }
             if (printf("%u%c", start + k, sep) < 0) { result = 2; break; }
             write_bytes(data, length);

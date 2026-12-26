@@ -109,6 +109,66 @@ class NavigationTests(unittest.TestCase):
                          f'3-7 {signature}\n')
         self.assertIsNone(cops_source.plain_source('focus', ['-ls', 'read', 'app.py'], False))
 
+    def test_reference_context_requires_reference_text(self):
+        for flags in (['-lC2'], ['-cC2'], ['-dC2'], ['-C2', '-r0']):
+            self.assertEqual(self.invoke('29', *flags, 'read', 'app.py', 'test_app.py', status=2), '')
+        with self.assertRaises(SystemExit):
+            self.invoke('29', '-C-1', 'read', 'app.py')
+        self.assertEqual(self.invoke('529', '-C0', 'read', 'app.py'), self.invoke('529', 'read', 'app.py'))
+
+    def test_reference_context_merges_across_scopes_and_stops_at_definitions(self):
+        Path('calls.py').write_text('read(0)\ndef read(x):\n    return x\ndef run():\n    read(1)\nread(2)\n')
+        refs = 'refs\n@@1-1:1\nread(0)\n@@4-6:5 run,6\ndef run():\n    read(1)\nread(2)\n'
+        self.assertEqual(self.invoke('29', '-C2', 'read', 'calls.py'),
+                         '2-3\ndef read(x):\n    return x\n' + refs)
+        self.assertEqual(self.invoke('29', '-sC2', 'read', 'calls.py'), '2-3 read(x)\n' + refs)
+        self.assertEqual(self.invoke('529', '-C2', 'run', 'calls.py')['reference_windows'], [])
+
+    @unittest.skipUnless((ROOT / 'build/grammars/tree_sitter_c').is_dir(), 'needs C grammar')
+    def test_reference_context_cleans_crlf_without_changing_definition_source(self):
+        Path('calls.c').write_bytes(b'int pick(void) { return 1; }\r\nint run(void) {\r\n    return pick();\r\n}\r\n')
+        data = self.invoke('529', '-C2', 'pick', 'calls.c')
+        self.assertEqual(data['definitions'][0]['source'], 'int pick(void) { return 1; }\r')
+        self.assertEqual(data['reference_windows'][0]['lines'], ['int run(void) {', '    return pick();', '}'])
+        Path('other.c').write_bytes(b'int next(void) {\r\n    return pick();\r\n}\r')
+        both = self.invoke('529', '-sC2', 'pick', 'calls.c', 'other.c')
+        self.assertEqual(both['reference_windows'][1]['lines'], ['int next(void) {', '    return pick();', '}\r'])
+
+    def test_reference_context_pages_never_include_hidden_hits_or_bodies(self):
+        Path('calls.py').write_text('def read(): pass\ndef run():\n    read()\n    read(42)\n'
+                                    'def read(): return 99\nread(3)\n')
+        args = ['--context=2', '-n1', '-r1', 'read', 'calls.py', 'test_app.py']
+        with patch.object(cops_source, 'document', wraps=cops_source.document) as document:
+            page = self.invoke('529', *args, '--save', 'all.json')
+            self.assertEqual(document.call_count, 2)
+        page.pop('saved_to')
+        self.assertEqual(page, self.invoke('529', *args))
+        self.assertEqual((page['more_definitions'], page['more_references']), (1, 3))
+        self.assertEqual(page['references'], [dict(path='calls.py', line=3, scope='run')])
+        self.assertEqual(page['reference_windows'], [dict(path='calls.py', first=2, last=3, matches=[3],
+                                                         lines=['def run():', '    read()'])])
+        self.assertEqual(self.invoke('29', *args),
+                         'calls.py\n1\ndef read(): pass\nrefs\n@@2-3:3 run\ndef run():\n    read()\n'
+                         '+1 definitions\n+3 references\n')
+        saved = json.loads(Path('all.json').read_text())
+        self.assertEqual(saved, self.invoke('529', '-aC2', 'read', 'calls.py', 'test_app.py'))
+        self.assertEqual([(w['path'], w['first'], w['last'], w['matches']) for w in saved['reference_windows']],
+                         [('calls.py', 2, 4, [3, 4]), ('calls.py', 6, 6, [6]), ('test_app.py', 1, 2, [2])])
+
+    def test_reference_context_groups_same_scope_and_stops_at_unshown_definition(self):
+        Path('two.py').write_text('def read(): pass\ndef driver():\n    read()\n    read()\n'
+                                  'def read(): return 999\n')
+        args = ['-sC4', '-n1', '-r2', 'read', 'two.py', 'test_app.py']
+        text = self.invoke('29', *args)
+        self.assertIn('@@2-4:3,4 driver\ndef driver():\n    read()\n    read()\n', text)
+        self.assertNotIn('999', text)
+        page = self.invoke('529', *args, '--save', 'all.json')
+        page.pop('saved_to')
+        self.assertEqual(page, self.invoke('529', *args))
+        self.assertEqual(page['more_references'], 1)
+        self.assertEqual(len(page['reference_windows']), 1)
+        self.assertEqual(len(json.loads(Path('all.json').read_text())['reference_windows']), 2)
+
     def test_focus_bodies_references_missing_and_word_boundaries(self):
         result = self.invoke('529', 'Client.read', 'app.py', 'test_app.py', 'app.py')
         row, = result['definitions']
@@ -139,6 +199,23 @@ class NavigationTests(unittest.TestCase):
         for bad in ('*', 'Client.*', 'r*d', 'read**'):
             self.invoke('29', bad, 'app.py', status=2)
         self.invoke('29', '-d', 'read*', 'app.py', 'more.py', status=2)
+
+    def test_prefix_location_runs_stop_at_gaps_scopes_and_page_limits(self):
+        Path('calls.py').write_text(
+            'def read_one(): pass\ndef read_two(): pass\n'
+            'def run():\n    read_one()\n    read_two()\n    read_later()\n'
+            '    pass\n    read_one()\n    read_two()\n'
+            'read_one()\nread_two()\nread_later()\n')
+        args = ['read*', 'calls.py']
+        preview = self.invoke('29', '-l', '-n1', '-r7', *args)
+        self.assertEqual(preview, '1 read_one\nrefs\n4-6,8,9 run\n10,11\n+1 definitions\n+1 references\n')
+        self.assertEqual(self.invoke('29', '-l', '-n1', '-r7', *args, '--save', 'all.json'),
+                         preview + f'Saved: {Path("all.json").absolute()}\n')
+        self.assertEqual(self.invoke('29', '-la', *args),
+                         '1 read_one\n2 read_two\nrefs\n4-6,8,9 run\n10-12\n')
+        saved = json.loads(Path('all.json').read_text())
+        self.assertEqual(saved, self.invoke('529', '-la', *args))
+        self.assertEqual([r['line'] for r in saved['references']], [4, 5, 6, 8, 9, 10, 11, 12])
 
     def test_module_assignments_with_functions_and_lexical_references(self):
         Path('exports.py').write_text(
@@ -238,6 +315,7 @@ class NavigationTests(unittest.TestCase):
         cli = ROOT / 'cops.py'
         for number, words in [('27', args), ('527', args), ('28', ['app.py']), ('528', ['app.py']),
                               ('29', args), ('529', args + ['-a']), ('29', ['-a'] + args),
+                              ('29', ['-sC2'] + args), ('529', ['-C2', '-r1'] + args),
                               ('528', ['app.py', '-m', 're', '-s1', '-n2']),
                               ('29', ['-r0', 'read', '-n1', 'app.py', 'use.py']),
                               ('529', ['read', '-r', '1', 'app.py', 'use.py', '-n2'])]:

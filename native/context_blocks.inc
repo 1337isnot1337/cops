@@ -3,7 +3,8 @@
 
 /* A frame names its restored line count. Only complete LF-terminated lines can be
  * referenced. Byte and row limits apply to both generated and untrusted frames. */
-enum { BLOCK_BYTES = 65536, BLOCK_ROWS = 512, BLOCK_MIN_BYTES = 100, BLOCK_BUCKETS = 1024 };
+enum { BLOCK_BYTES = 65536, BLOCK_ROWS = 512, BLOCK_MIN_BYTES = 100, BLOCK_SHORT_BYTES = 32,
+       BLOCK_BUCKETS = 1024 };
 
 struct block_window {
     char data[BLOCK_BYTES];
@@ -13,21 +14,27 @@ struct block_window {
 /* A long divider may cost only two tokens. Reserve single-line references
  * for diagnostics with several words or identifiers. */
 static bool block_message(const char *p, size_t n) {
-    size_t words = 0;
-    bool word = false;
+    size_t words = 0, marks = 0;
+    bool word = false, mark = false;
     for (size_t i = 0; i < n; ++i) {
         unsigned char c = (unsigned char)p[i];
         bool next = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
                     (c >= 'A' && c <= 'Z') || c >= 128;
         if (next && !word && ++words >= 12) return true;
+        bool punctuation = !next && c > ' ';
+        /* A punctuation run may be one token. A space before a number
+         * typically costs a separate token. */
+        if ((punctuation && !mark) || (i && p[i - 1] == ' ' && isdigit(c))) ++marks;
+        mark = punctuation;
         word = next;
     }
-    return false;
+    return n < BLOCK_MIN_BYTES && words >= 5 && words + marks >= 8;
 }
 
 static bool find_blocks(const struct block_window *w, const uint32_t *hash, size_t anchor,
                         unsigned short *start, unsigned short *length) {
-    if (w->count < 2 * anchor || w->ends[w->count] < 2 * BLOCK_MIN_BYTES) return false;
+    size_t minimum = anchor == 1 ? 3 * BLOCK_SHORT_BYTES : 2 * BLOCK_MIN_BYTES;
+    if (w->count < 2 * anchor || w->ends[w->count] < minimum) return false;
     unsigned short recent[BLOCK_BUCKETS][5] = {{0}};
     bool matched = false;
     size_t next = 0;
@@ -49,12 +56,23 @@ static bool find_blocks(const struct block_window *w, const uint32_t *hash, size
                 }
                 if (n > best) { best = n; source = prev; }
             }
+            size_t bytes = w->ends[i + 1] - w->ends[i];
             if (best >= anchor && w->ends[i + best] - w->ends[i] >= BLOCK_MIN_BYTES &&
-                (best > 1 || block_message(w->data + w->ends[i], w->ends[i + 1] - w->ends[i]))) {
+                (best > 1 || block_message(w->data + w->ends[i], bytes))) {
                 start[i] = (unsigned short)(source + 1);
                 length[i] = (unsigned short)best;
                 next = i + best;
                 matched = true;
+            } else if (anchor == 1 && best && bytes >= BLOCK_SHORT_BYTES && bytes < BLOCK_MIN_BYTES &&
+                       block_message(w->data + w->ends[i], bytes)) {
+                /* Leave the second copy pending until a third pays for the frame.
+                 * Never shorten a multi-line reference selected earlier. */
+                start[i] = start[source] ? start[source] : (unsigned short)(source + 1);
+                if (start[source]) {
+                    if (!length[source]) length[source] = 1;
+                    length[i] = 1;
+                    matched = true;
+                }
             }
         }
         /* Keep the first occurrence too. On a long run the four most
@@ -68,7 +86,7 @@ static bool find_blocks(const struct block_window *w, const uint32_t *hash, size
 
 static void emit_block_window(struct block_window *w) {
     uint32_t hash[BLOCK_ROWS];
-    unsigned short start[BLOCK_ROWS], length[BLOCK_ROWS] = {0};
+    unsigned short start[BLOCK_ROWS] = {0}, length[BLOCK_ROWS] = {0};
     for (size_t i = 0; i < w->count; ++i) {
         uint32_t h = UINT32_C(2166136261);
         for (size_t b = w->ends[i]; b < w->ends[i + 1]; ++b)
@@ -82,8 +100,14 @@ static void emit_block_window(struct block_window *w) {
     if (matched) printf("@@=%zu\n", w->count);
     for (size_t i = 0; i < w->count && !closed_pipe;) {
         if (length[i]) {
-            printf("@@=%hu+%hu\n", start[i], length[i]);
-            i += length[i];
+            /* Neighboring warnings and notes can point to one contiguous
+             * span. Every copied line must precede this reference. */
+            size_t n = length[i];
+            while (i + n < w->count && length[i + n] && start[i + n] == start[i] + n &&
+                   start[i] - 1u + n + length[i + n] <= i)
+                n += length[i + n];
+            printf("@@=%hu+%zu\n", start[i], n);
+            i += n;
         } else {
             literal(w->data + w->ends[i], w->ends[i + 1] - w->ends[i]);
             ++i;

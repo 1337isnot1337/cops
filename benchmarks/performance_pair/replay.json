@@ -1,0 +1,347 @@
+{
+  "baseline": "59d0f39828a173c898b1bc62824a9d6b7c811a93",
+  "source": "60fa15307682530e46eb0a9246c190b38c02ca39",
+  "search": {
+    "tiktoken": "0.14.0",
+    "rg": "ripgrep 14.1.0",
+    "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "binaries": {
+      "before": "c5af84224c0e1059726287a949ad5aaca2224fb784c3ab9f931e8b55ca49dfb1",
+      "after": "0a50ae4fb747aa89eac52258e04d2c7d84933cb201154583efae09fcf1e4f809"
+    },
+    "diagnostics": {
+      "compiler": {
+        "sha256": "9f4396226a74f7e67da2db98f739121dec616e737f0f525541da500cc40d0f1f",
+        "raw": 3360,
+        "before": 1234,
+        "after": 1234
+      },
+      "short_compiler": {
+        "sha256": "2d8a534f62fb521bbd46a02980b2fa7182fa86a10941a5af455a7b564a721051",
+        "raw": 2640,
+        "before": 2643,
+        "after": 1225
+      },
+      "waiting": {
+        "sha256": "e844ba5fbf2d21b2c85b6d37c3a3530d30e09a9583a9e0c365a7cb6601d6ea99",
+        "raw": 3000,
+        "before": 73,
+        "after": 73
+      },
+      "distinct": {
+        "sha256": "f4b94c9ec40a317c0076da31636ac83584e440ed66909e8a3bef4a6a5962888e",
+        "raw": 2500,
+        "before": 2503,
+        "after": 2503
+      }
+    },
+    "long_listings": {
+      "calls": 104,
+      "shorter": 67,
+      "same": 37,
+      "longer": 0,
+      "raw": 35171,
+      "before": 24156,
+      "after": 19104
+    },
+    "modes": {
+      "--files": {
+        "calls": 7,
+        "shorter": 2,
+        "same": 5,
+        "longer": 0,
+        "raw": 9512,
+        "before": 5081,
+        "after": 5069
+      },
+      "-l": {
+        "calls": 84,
+        "shorter": 20,
+        "same": 64,
+        "longer": 0,
+        "raw": 37247,
+        "before": 21613,
+        "after": 21504
+      },
+      "-c": {
+        "calls": 84,
+        "shorter": 20,
+        "same": 64,
+        "longer": 0,
+        "raw": 45051,
+        "before": 29417,
+        "after": 29308
+      },
+      "--files-without-match": {
+        "calls": 84,
+        "shorter": 15,
+        "same": 69,
+        "longer": 0,
+        "raw": 72639,
+        "before": 40314,
+        "after": 40212
+      },
+      "--count-matches": {
+        "calls": 84,
+        "shorter": 20,
+        "same": 64,
+        "longer": 0,
+        "raw": 45220,
+        "before": 29586,
+        "after": 29477
+      },
+      "-n": {
+        "calls": 84,
+        "shorter": 12,
+        "same": 72,
+        "longer": 0,
+        "raw": 2163336,
+        "before": 1346397,
+        "after": 1345736
+      },
+      "-n -C2": {
+        "calls": 84,
+        "shorter": 77,
+        "same": 7,
+        "longer": 0,
+        "raw": 6762180,
+        "before": 3422656,
+        "after": 3314199
+      }
+    },
+    "projects": {
+      "cops": {
+        "calls": 49,
+        "shorter": 10,
+        "same": 39,
+        "longer": 0,
+        "raw": 41680,
+        "before": 27389,
+        "after": 27325
+      },
+      "click": {
+        "calls": 49,
+        "shorter": 4,
+        "same": 45,
+        "longer": 0,
+        "raw": 9372,
+        "before": 6139,
+        "after": 6125
+      },
+      "wheel": {
+        "calls": 49,
+        "shorter": 21,
+        "same": 28,
+        "longer": 0,
+        "raw": 15717,
+        "before": 11406,
+        "after": 11352
+      },
+      "dotenv": {
+        "calls": 49,
+        "shorter": 3,
+        "same": 46,
+        "longer": 0,
+        "raw": 2920,
+        "before": 2303,
+        "after": 2285
+      },
+      "packaging": {
+        "calls": 49,
+        "shorter": 15,
+        "same": 34,
+        "longer": 0,
+        "raw": 7444,
+        "before": 5491,
+        "after": 5408
+      },
+      "fmt": {
+        "calls": 49,
+        "shorter": 0,
+        "same": 49,
+        "longer": 0,
+        "raw": 16327,
+        "before": 13158,
+        "after": 13158
+      },
+      "yaml": {
+        "calls": 49,
+        "shorter": 24,
+        "same": 25,
+        "longer": 0,
+        "raw": 116209,
+        "before": 60125,
+        "after": 59917
+      }
+    },
+    "listings": {
+      "calls": 343,
+      "shorter": 77,
+      "same": 266,
+      "longer": 0,
+      "raw": 209669,
+      "before": 126011,
+      "after": 125570
+    },
+    "numbered": {
+      "calls": 168,
+      "shorter": 89,
+      "same": 79,
+      "longer": 0,
+      "raw": 8925516,
+      "before": 4769053,
+      "after": 4659935
+    }
+  },
+  "additional_context": {
+    "source": "173882250e64e09a5f49fb645079c5b417040f66",
+    "raw_sha256": "f3d9bfa5680006a3fbbb7cab95b246a0d41535a83a5c7259ac3f09c8d0cb07d9",
+    "all": {
+      "cases": 194,
+      "shorter": 28,
+      "same": 166,
+      "longer": 0,
+      "delta": -23093,
+      "median_delta": 0.0,
+      "raw": {
+        "command": 3155,
+        "output": 12814475,
+        "total": 12817630
+      },
+      "before": {
+        "command": 3955,
+        "output": 8907024,
+        "total": 8910979
+      },
+      "after": {
+        "command": 3955,
+        "output": 8883931,
+        "total": 8887886
+      }
+    }
+  },
+  "history": {
+    "173882250e64e09a5f49fb645079c5b417040f66": {
+      "files": 33,
+      "steps": 158,
+      "shorter": 26,
+      "longer": 0,
+      "before": {
+        "tokens": 225090,
+        "rereads": 33815,
+        "references": 628,
+        "with_recovery": 1244050
+      },
+      "after": {
+        "tokens": 224450,
+        "rereads": 33175,
+        "references": 662,
+        "with_recovery": 1244528
+      }
+    },
+    "2f7503484171b5d09ad4b420b63e2859012410f2": {
+      "files": 27,
+      "steps": 116,
+      "shorter": 14,
+      "longer": 0,
+      "before": {
+        "tokens": 190847,
+        "rereads": 21509,
+        "references": 369,
+        "with_recovery": 817704
+      },
+      "after": {
+        "tokens": 190485,
+        "rereads": 21147,
+        "references": 386,
+        "with_recovery": 817946
+      }
+    },
+    "59d0f39828a173c898b1bc62824a9d6b7c811a93": {
+      "files": 56,
+      "steps": 218,
+      "shorter": 35,
+      "longer": 0,
+      "before": {
+        "tokens": 338933,
+        "rereads": 45003,
+        "references": 781,
+        "with_recovery": 1527647
+      },
+      "after": {
+        "tokens": 338091,
+        "rereads": 44161,
+        "references": 827,
+        "with_recovery": 1528309
+      }
+    }
+  },
+  "checks": {
+    "help": {
+      "before": 192,
+      "after": 186
+    },
+    "batch": {
+      "before": 360,
+      "after": 360
+    },
+    "operands": {
+      "before": 97,
+      "after": 97
+    },
+    "same_error": {
+      "before": 108,
+      "after": 108,
+      "status": 1,
+      "log_sha256": "a0281ed77b857808a4466ab1f0591ee503bb1f8d8a70018c601fbaa5a2af09f0"
+    },
+    "parameters": {
+      "before": 156,
+      "after": 156,
+      "status": 1,
+      "log_sha256": "3f081d54afe656693a3641091be86a6391633c179dba009ceec164dee40f3b9e"
+    },
+    "mixed": {
+      "before": 141,
+      "after": 116,
+      "status": 1,
+      "log_sha256": "d72a6b08cd61a2d0f89d34dc684943c6f7c7274fe3eb811586758114e8177188"
+    },
+    "imports": {
+      "before": 83,
+      "after": 83,
+      "status": 2,
+      "log_sha256": "83081d3da469b99eaaf7369cf39ce8bc847950beb37e7c9d7b93e0e2d89c39ab"
+    },
+    "distinct": {
+      "before": 72,
+      "after": 72,
+      "status": 1,
+      "log_sha256": "b92527cba277bc08c9f4bd3d776a7f33387d5750f2e6fbfb7ab6851ddb8cb9bf"
+    },
+    "passing": {
+      "before": 14,
+      "after": 14,
+      "status": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "examples": {
+    "mixed_dates": {
+      "before": 250,
+      "after": 162
+    },
+    "warning_pairs": {
+      "before": 643,
+      "after": 229
+    },
+    "add": {
+      "before": 612,
+      "after": 469
+    },
+    "test": {
+      "before": 124,
+      "after": 124
+    }
+  }
+}

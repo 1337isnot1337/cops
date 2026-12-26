@@ -139,4 +139,6 @@ jobs:
           (cd benchmarks/rg_file_lists && jq -es --slurpfile study search-rules.json -f check-rules.jq sessions.jsonl > /dev/null)
           python benchmarks/maintenance/report.py --request 1
           python benchmarks/maintenance/report.py benchmarks/maintenance/profile-results.jsonl --request 1
+          python benchmarks/reference_context/report.py
+          python benchmarks/reference_context/coding.py
           python benchmarks/token_receipts.py --check

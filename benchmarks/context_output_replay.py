@@ -13,8 +13,6 @@ import re
 import shlex
 import subprocess
 
-import tiktoken
-
 
 def summarize(rows):
     delta = [c0 + o0 - c1 - o1 for _, _, c0, c1, o0, o1, _ in rows]
@@ -28,12 +26,29 @@ def emitted_blocks(packed):
     # Consume the counted literal body so header-shaped source cannot become a new block.
     lines = io.BytesIO(packed)
     path = context = b''
+    width = 0
     for line in lines:
         header = line
         if context and re.fullmatch(rb'@@[1-9][0-9]*\n', line):
             header = line[:-1] + b' ' + context + b'\n'
         plain = re.fullmatch(rb'@@([1-9][0-9]*)([: ])(.+)\n', header)
         context = plain[3] if plain and plain[2] == b' ' and header == line else b''
+        files = re.fullmatch(rb'@@([1-9][0-9]*)\t(.*/|.*\*\.[a-zA-Z0-9]+)\n', line)
+        sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t(.+:)\n', line)
+        if plain or sparse or files:
+            width, path = 0, b''
+        if files:
+            rows = [next(lines) for _ in range(int(files[1]))]
+            if files[2].endswith(b'/'):
+                source = [files[2] + row for row in rows]
+            else:
+                stem, suffix = files[2].split(b'*')
+                source = []
+                for row in rows:
+                    name, colon, count = row[:-1].partition(b':')
+                    source.append(stem + name + suffix + colon + count + b'\n')
+            yield b''.join(source), line + b''.join(rows)
+            continue
         if plain:
             rows = [next(lines) for _ in range(int(plain[1]))]
             source = []
@@ -47,7 +62,6 @@ def emitted_blocks(packed):
                     source.append(plain[3] + prefix + row)
             yield b''.join(source), line + b''.join(rows)
             continue
-        sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t(.+:)\n', line)
         if sparse:
             source, rows, previous = [], [], 0
             while len(source) < int(sparse[1]):
@@ -59,13 +73,20 @@ def emitted_blocks(packed):
                     source.append(sparse[2] + str(previous).encode() + b':' + body)
             yield b''.join(source), line + b''.join(rows)
             continue
-        centered = re.fullmatch(rb'@@([1-9][0-9]*)\xc2\xb1([1-9][0-9]*)((?:\t.*)?\n)', line)
         header = line
-        if centered:
-            hit, width = int(centered[1]), int(centered[2])
-            header = b'@@%d-%d:%d' % (hit - width, hit + width, hit) + centered[3]
+        centered = re.fullmatch(rb'@@([1-9][0-9,-]*)(?:\xc2\xb1([1-9][0-9]*))?((?:\t.*)?\n)', line)
+        if centered and (centered[2] or width):
+            numbers = centered[1]
+            width = int(centered[2] or width)
+            first = int(numbers.split(b',')[0].split(b'-')[0]) - width
+            last = int(numbers.split(b',')[-1].split(b'-')[-1]) + width
+            header = b'@@%d-%d:' % (first, last) + numbers + centered[3]
+        elif line != b'--\n':
+            width = 0
         h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,-]*)(?:\t(.*))?\n', header)
         if h is None:
+            if line != b'--\n':
+                path = b''
             continue
         if h[4] is not None:
             path = h[4]
@@ -88,6 +109,7 @@ def emitted_blocks(packed):
 
 
 def replay(records, binary):
+    import tiktoken
     enc = tiktoken.get_encoding('o200k_base')
 
     def count(value):

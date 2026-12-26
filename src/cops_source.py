@@ -48,7 +48,7 @@ def add_source(commands):
             p.add_argument('-e', '--grep', metavar='PATTERN',
                            help='numbered lines matching a Python regex in each definition (-le for numbers only)')
             p.add_argument('-C', '--context', type=page_number, metavar='N',
-                           help='include N nearby lines within each definition selected by --grep')
+                           help='N lines per side of references or --grep hits within definitions')
             p.add_argument('-i', '--no-overloads', action='store_true',
                            help='skip Python @overload declarations before applying limits')
             p.add_argument('-p', '--per-name', type=positive_int, metavar='N',
@@ -80,13 +80,13 @@ def plain_source(command, operands, json_mode):
                            signatures=False, count=False, git=False, tree=False)
     if any(word.startswith('-') for word in argv):
         long_flags = ['hidden', 'glob=', 'json', 'locations', 'count', 'limit=', 'git']
-        long_flags += (['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads'] if focus else
+        long_flags += (['signatures', 'refs=', 'all-refs', 'per-name=', 'no-overloads', 'context='] if focus else
                        ['match=', 'skip=', 'expand=', 'tree', 'prototypes'])
         allowed = {f.rstrip('=') for f in long_flags}
         if any(word.startswith('--') and word[2:].partition('=')[0] not in allowed for word in argv):
             return None
         from getopt import GetoptError, getopt
-        flags = ('Glcn:g:' + ('aisr:p:' if focus else 'ptm:s:x:'), long_flags)
+        flags = ('Glcn:g:' + ('aisr:p:C:' if focus else 'ptm:s:x:'), long_flags)
         try:
             options, argv = getopt(argv, *flags)
             if focus and argv:
@@ -104,7 +104,7 @@ def plain_source(command, operands, json_mode):
         except GetoptError:
             return None
         short = {'--all-refs': '-a', '--refs': '-r', '--limit': '-n', '--match': '-m', '--skip': '-s',
-                 '--per-name': '-p'}
+                 '--per-name': '-p', '--context': '-C'}
         options = [(short.get(flag, flag), value) for flag, value in options]
         if {'-r', '-a'} <= {flag for flag, _ in options}:
             return None
@@ -141,7 +141,8 @@ def plain_source(command, operands, json_mode):
                 number = int(value)
                 if flag in ('-n', '-p') and not number:
                     return None
-                setattr(args, {'-r': 'refs', '-s': 'skip', '-n': 'limit', '-p': 'per_name'}[flag], number)
+                key = {'-r': 'refs', '-s': 'skip', '-n': 'limit', '-p': 'per_name', '-C': 'context'}[flag]
+                setattr(args, key, number)
             else:
                 return None
     if args.locations + args.signatures + args.count + args.tree > 1:
@@ -663,7 +664,23 @@ def tree_lines(rows, single):
         parents.append((start, end, name))
 
 
-def render(rows, refs, single):
+def reference_locations(group):
+    def span(first, last):
+        if first == last:
+            return str(first)
+        return f'{first},{last}' if last == first + 1 else f'{first}-{last}'
+
+    first = last = next(group)['line']
+    for ref in group:
+        line = ref['line']
+        if line != last + 1:
+            yield span(first, last)
+            first = line
+        last = line
+    yield span(first, last)
+
+
+def render(rows, refs, single, windows=()):
     shown_above = body_tracker()
     previous = None
     for row in rows:
@@ -695,13 +712,26 @@ def render(rows, refs, single):
         yield 'refs'
     if len({row['path'] for row in rows}) > 1:
         previous = None
+    if windows:
+        from itertools import groupby
+        scopes = (ref['scope'] for ref in refs)
+        for window in windows:
+            if not single and window['path'] != previous:
+                yield display(window['path'])
+                previous = window['path']
+            labels = []
+            for scope, group in groupby(zip(window['matches'], scopes), key=lambda pair: pair[1]):
+                labels.append(','.join(str(n) for n, _ in group) + (' ' + scope if scope else ''))
+            yield f"@@{window['first']}-{window['last']}:" + ','.join(labels)
+            yield from window['lines']
+        return
     if refs and 'text' not in refs[0]:
         from itertools import groupby
         for (path, name), group in groupby(refs, key=lambda r: (r['path'], r['scope'])):
             if not single and path != previous:
                 yield display(path)
                 previous = path
-            yield ','.join(str(r['line']) for r in group) + (' ' + name if name else '')
+            yield ','.join(reference_locations(group)) + (' ' + name if name else '')
         return
     for ref in refs:
         if not single and ref['path'] != previous:
@@ -739,6 +769,7 @@ def collect_references(path, lines, symbols, selected, search, refs, limit, loca
     # A selected declaration excludes its whole body, including nested scopes.
     # Beyond the displayed page we only need the count, not the enclosing name.
     active = []
+    context_end = None
     index = excluded = count = 0
     for n, line in enumerate(lines, 1):
         if n <= excluded or not search(line):
@@ -754,6 +785,8 @@ def collect_references(path, lines, symbols, selected, search, refs, limit, loca
             continue
         count += 1
         if len(refs) >= limit:
+            if context_end is None:
+                context_end = n - 1
             continue
         while active and active[-1]['end'] < n:
             active.pop()
@@ -762,7 +795,7 @@ def collect_references(path, lines, symbols, selected, search, refs, limit, loca
         if not locations:
             row['text'] = line
         refs.append(row)
-    return count
+    return count, context_end
 
 
 def focus_diff(args, rows):
@@ -799,16 +832,30 @@ def focus_diff(args, rows):
     return 0
 
 
-def grep_blocks(path, start, end, lines, matches, radius):
+def grep_blocks(path, start, end, lines, matches, radius, excluded=None):
     blocks = []
+    # Grep matches already use normalized lines. References share the raw
+    # Tree-sitter input with definition bodies, so trim only the output slice.
+    trim_cr = excluded is not None and language(path) != 'python'
+    excluded = iter(excluded or ())
+    following = next(excluded, None)
     for n in matches:
+        # References lie between selected definitions, including those off the page.
+        while following and following['start'] <= n:
+            start = max(start, following['end'] + 1)
+            following = next(excluded, None)
         first, last = max(start, n - radius), min(end, n + radius)
+        if following:
+            last = min(last, following['start'] - 1)
         if not blocks or first > blocks[-1]['last'] + 1:
             blocks.append(dict(path=path, first=first, matches=[]))
         blocks[-1]['matches'].append(n)
         blocks[-1]['last'] = last
     for block in blocks:
         block['lines'] = lines[block['first'] - 1:block['last']]
+        if trim_cr:
+            for i in range(len(block['lines']) - (block['last'] == len(lines))):
+                block['lines'][i] = block['lines'][i].removesuffix('\r')
     return blocks
 
 
@@ -826,8 +873,11 @@ def python_overload(lines, item):
 
 
 def source_read(args, *, plain_budget=0, candidates=None):
-    if getattr(args, 'context', None) is not None and (getattr(args, 'grep', None) is None or args.locations):
-        raise ValueError('--context requires --grep without --locations')
+    if getattr(args, 'context', None) is not None:
+        if args.locations or args.count or getattr(args, 'diff', False):
+            raise ValueError('--context does not accept --locations, --count or --diff')
+        if args.refs == 0 and getattr(args, 'grep', None) is None:
+            raise ValueError('--context requires references or --grep')
     if getattr(args, 'grep', None) is not None and (args.diff or args.signatures or args.count):
         raise ValueError('--grep does not accept --diff, --signatures or --count')
     if getattr(args, 'diff', False):
@@ -884,6 +934,7 @@ def read_sources(args, plain_budget, candidates, git=None):
     focus = args.command == 'focus'
     diff = getattr(args, 'diff', False)
     grep = getattr(args, 'grep', None)
+    ref_context = getattr(args, 'context', None) if grep is None else None
     tree = getattr(args, 'tree', False)
     locations = args.locations or tree or grep is not None
     counting = args.count
@@ -940,6 +991,7 @@ def read_sources(args, plain_budget, candidates, git=None):
         print(f'cops: {exc}', file=sys.stderr)
         return 124
     rows, refs, errors, found = [], [], [], set()
+    windows, all_windows = [], []
     per_name = getattr(args, 'per_name', None)
     remaining = dict.fromkeys(names, per_name) if per_name else {}
     sample = []
@@ -999,7 +1051,7 @@ def read_sources(args, plain_budget, candidates, git=None):
             # after parsing, and preserve a final CR without a newline.
             for i in range(len(lines) - 1):
                 lines[i] = lines[i].removesuffix('\r')
-        chosen = set()
+        chosen = {}
         for item in symbols:
             name = item['name']
             if focus:
@@ -1011,7 +1063,7 @@ def read_sources(args, plain_budget, candidates, git=None):
                         matches.extend(key for key, hit in patterns.items() if hit(name))
                 if not matches:
                     continue
-                chosen.add(id(item))
+                chosen[id(item)] = item
                 if skip_overloads and python_overload(lines, item):
                     continue
                 found.update(matches)
@@ -1056,7 +1108,23 @@ def read_sources(args, plain_budget, candidates, git=None):
         if focus and args.refs:
             expr = dollar if language(path) in ('javascript', 'typescript', 'tsx', 'java') else pattern
             limit = sys.maxsize if save else 0 if counting else args.refs
-            total_refs += collect_references(path, lines, symbols, chosen, expr, refs, limit, locations)
+            before = len(refs)
+            count, last = collect_references(path, lines, symbols, chosen, expr, refs, limit,
+                                             locations or ref_context)
+            total_refs += count
+            if ref_context and before < len(refs):
+                if last is None:
+                    last = len(lines) - (lines[-1] == '')
+                numbers = [ref['line'] for ref in refs[before:]]
+                blocks = grep_blocks(path, 1, last, lines, numbers, ref_context, chosen.values())
+                all_windows.extend(blocks)
+                if len(refs) <= args.refs:
+                    windows.extend(blocks)
+                elif before < args.refs:
+                    # With --save only one file can straddle the visible reference limit.
+                    cut = args.refs - before
+                    windows.extend(grep_blocks(path, 1, numbers[cut] - 1, lines, numbers[:cut],
+                                               ref_context, chosen.values()))
         if not focus and not save and not counting and len(rows) > args.limit + args.skip:
             break
     batch.flush()
@@ -1074,9 +1142,13 @@ def read_sources(args, plain_budget, candidates, git=None):
                 if focus else str(total_rows)]
     else:
         result = {field: shown}
-        text = list(tree_lines(shown, single) if tree else render(shown, refs[:args.refs] if focus else [], single))
+        page_refs = refs[:args.refs] if focus else []
+        text = [] if getattr(args, 'json', False) else list(
+            tree_lines(shown, single) if tree else render(shown, page_refs, single, windows))
         if focus:
-            result['references'] = refs[:args.refs]
+            result['references'] = page_refs
+            if ref_context:
+                result['reference_windows'] = windows
             for key, count in [('definitions', total_rows), ('references', total_refs)]:
                 extra = count - len(result[key])
                 if extra:
@@ -1100,6 +1172,8 @@ def read_sources(args, plain_budget, candidates, git=None):
     raw = {field: rows}
     if focus:
         raw['references'] = refs
+        if ref_context:
+            raw['reference_windows'] = all_windows
     raw.update({key: result[key] for key in ('missing', 'partial', 'errors') if key in result})
     if not plain_output(args, plain_budget, result, text):
         from cops import emit
