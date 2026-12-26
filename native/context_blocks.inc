@@ -100,8 +100,14 @@ static void emit_block_window(struct block_window *w) {
     if (matched) printf("@@=%zu\n", w->count);
     for (size_t i = 0; i < w->count && !closed_pipe;) {
         if (length[i]) {
-            printf("@@=%hu+%hu\n", start[i], length[i]);
-            i += length[i];
+            /* Neighboring warnings and notes can point to one contiguous
+             * span. Every copied line must precede this reference. */
+            size_t n = length[i];
+            while (i + n < w->count && length[i + n] && start[i + n] == start[i] + n &&
+                   start[i] - 1u + n + length[i + n] <= i)
+                n += length[i + n];
+            printf("@@=%hu+%zu\n", start[i], n);
+            i += n;
         } else {
             literal(w->data + w->ends[i], w->ends[i + 1] - w->ends[i]);
             ++i;

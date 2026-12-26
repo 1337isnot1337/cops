@@ -70,6 +70,13 @@ class DiagnosticBlocks(unittest.TestCase):
                 restored = self.run_mode(['--unpack'], packed.stdout)
                 self.assertEqual((restored.returncode, restored.stdout), (0, raw))
 
+    def test_adjacent_short_warning_and_note_share_one_reference(self):
+        pair = b'api.h:1:2: warning: missing value in call\napi.h:2:7: note: declared here in macro\n'
+        raw = b''.join(b'unit %d\n' % i + pair for i in range(3))
+        packed = self.run_mode(['----'], raw)
+        self.assertEqual(packed.stdout, b'@@=9\nunit 0\n' + pair + b'unit 1\n@@=2+2\nunit 2\n@@=2+2\n')
+        self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, raw)
+
     def test_short_diagnostics_preserve_larger_matches_and_skip_cheap_rows(self):
         detail = b'ninja: build stopped: subcommand failed.\n'
         block = detail + self.block

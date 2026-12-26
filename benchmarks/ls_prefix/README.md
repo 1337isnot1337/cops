@@ -2,7 +2,7 @@
 
 `g --ls ls -la DIR` runs the original command and groups consecutive output rows with identical permissions, link count, owner and group. The optional `List -la DIR` name runs the same external ls with fewer invocation tokens. [Name and pipeline comparison](names.md). A header without a star, `@@L3<TAB>PREFIX`, means each of the next three literal lines begins with the displayed prefix, including its trailing space. Size, timestamp, filename, symlink target and sort order stay visible. `g --unpack` or the optional `Decode` command restores the original bytes.
 
-When the whole group has the same English month, day and time or year,
+When consecutive rows have the same English month, day and time or year,
 the header can also share that text. In the following example replace
 `*` with the padded size at the start of each row, then append the rest of
 that row after the timestamp. The first size includes three leading spaces.
@@ -14,8 +14,9 @@ that row after the timestamp. The first size includes three leading spaces.
   16 config
 ```
 
-Mixed timestamps, nondecimal sizes and unfamiliar dates retain the prefix-only
-form. Use a matching decoder for starred headers. The measurements below
+A run within a mixed listing gets its own header only when the repeated
+timestamps cover the extra headers and an eight-byte margin. Nondecimal
+sizes and unfamiliar dates retain their original text. Use a matching decoder for starred headers. The measurements below
 used the earlier prefix-only encoder.
 
 For an existing `ls -la DIR | head -20` display, use `ls -la DIR | g --ls head -20`. The original consumer selects its 20 input lines before packing. The child wrapper looks up its executable on PATH, retains its exit status and passes stderr directly to the caller. Shell aliases and functions need to stay in the originating shell. Plain `g --ls` reads stdin. The encoder buffers up to 64 rows or 64 KiB per group. Literal lines starting with `@@` receive an extra escape byte. Unrecognized layouts pass through as literals.

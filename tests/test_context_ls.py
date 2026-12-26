@@ -53,6 +53,38 @@ class LongListingTests(unittest.TestCase):
             self.assertLess(len(encoded), len(legacy))
             self.assertEqual(self.run_filter('--unpack', legacy).stdout, data)
 
+    def test_short_or_expensive_stamp_runs_keep_one_header(self):
+        for prefix, count in ((PREFIX, 2), (PREFIX[:-1] + b'x' * 100 + b' ', 8)):
+            rows = [b'  1' + stamp + b' a\n' for stamp in (STAMP, b' Dec 25 18:20')
+                    for _ in range(count)]
+            data = b''.join(prefix + row for row in rows)
+            self.assertEqual(self.roundtrip(data), MARK + str(len(rows)).encode() +
+                             b'\t' + prefix + b'\n' + b''.join(rows))
+
+    def test_mixed_timestamp_runs_share_each_date(self):
+        data = expected = b''
+        for start, stamp in ((0, STAMP), (8, b' Jan  1  2025')):
+            expected += MARK + b'8\t' + PREFIX + b'*' + stamp + b'\n'
+            for i in range(start, start + 8):
+                size = f'{i:4}'.encode()
+                name = f' file-{i}\n'.encode()
+                data += PREFIX + size + stamp + name
+                expected += size + name
+        self.assertEqual(self.roundtrip(data), expected)
+
+    def test_interior_stamp_run_keeps_opaque_names_and_unusual_neighbors(self):
+        before = PREFIX + b'1.5K' + STAMP + b' first\n'
+        after = PREFIX + b'@@L2\tlast'
+        name = b'  @@L2\t\x00\xff\r\n'
+        data = before + (PREFIX + b' 12' + STAMP + name) * 8 + after
+        self.assertEqual(self.roundtrip(data), before + MARK + b'8\t' + PREFIX +
+                         b'*' + STAMP + b'\n' + (b' 12' + name) * 8 + after)
+
+        invalid = b' 12 Dec 25 18:60' + name
+        data = before + (PREFIX + invalid) * 8 + after
+        self.assertEqual(self.roundtrip(data), MARK + b'10\t' + PREFIX + b'\n' +
+                         before[len(PREFIX):] + invalid * 8 + after[len(PREFIX):])
+
     def test_mixed_or_unusual_fields_keep_prefix_only(self):
         first = b'   8' + STAMP + b' a\n'
         for second in (b'1234 Dec 25 18:20 b\n', b'1.5K' + STAMP + b' b\n',

@@ -62,27 +62,13 @@ struct ls_group {
     size_t end[LS_ROWS + 1], count, prefix;
 };
 
-static const char *ls_shared_stamp(const struct ls_group *g, size_t widths[LS_ROWS]) {
-    const char *stamp = NULL;
-    for (size_t i = 0; i < g->count; ++i) {
-        size_t start = g->end[i] + g->prefix;
-        const char *row = g->data + start;
-        widths[i] = ls_size(row, g->end[i + 1] - start, LS_STAMP);
-        if (!widths[i]) return NULL;
-        const char *candidate = row + widths[i];
-        if (stamp && memcmp(stamp, candidate, LS_STAMP)) return NULL;
-        stamp = candidate;
-    }
-    return stamp && ls_stamp(stamp) ? stamp : NULL;
-}
-
-static void flush_ls(struct ls_group *g) {
-    if (!g->count) return;
+static void write_ls(const struct ls_group *g, size_t first, size_t end,
+                     const char *stamp, const size_t widths[LS_ROWS]) {
+    size_t count = end - first;
+    if (!count) return;
     char header[16];
-    size_t n = (size_t)snprintf(header, sizeof(header), "@@L%zu\t", g->count);
-    if ((g->count - 1) * g->prefix >= n + 1 + 8) {
-        size_t widths[LS_ROWS];
-        const char *stamp = ls_shared_stamp(g, widths);
+    size_t n = (size_t)snprintf(header, sizeof(header), "@@L%zu\t", count);
+    if ((count - 1) * g->prefix >= n + 1 + 8) {
         write_bytes(header, n);
         write_bytes(g->data, g->prefix);
         if (stamp) {
@@ -90,7 +76,7 @@ static void flush_ls(struct ls_group *g) {
             write_bytes(stamp, LS_STAMP);
         }
         write_bytes("\n", 1);
-        for (size_t i = 0; i < g->count; ++i) {
+        for (size_t i = first; i < end; ++i) {
             size_t start = g->end[i] + g->prefix;
             if (stamp) {
                 write_bytes(g->data + start, widths[i]);
@@ -100,8 +86,36 @@ static void flush_ls(struct ls_group *g) {
         }
     } else {
         /* These rows all start with a mode character. No marker needs escaping. */
-        write_bytes(g->data, g->end[g->count]);
+        write_bytes(g->data + g->end[first], g->end[end] - g->end[first]);
     }
+}
+
+static void flush_ls(struct ls_group *g) {
+    if (!g->count) return;
+    size_t widths[LS_ROWS], first = 0, run = 0;
+    const char *stamp = NULL;
+    for (size_t i = 0; i <= g->count; ++i) {
+        const char *next = NULL;
+        if (i < g->count) {
+            size_t start = g->end[i] + g->prefix;
+            const char *row = g->data + start;
+            widths[i] = ls_size(row, g->end[i + 1] - start, LS_STAMP);
+            if (widths[i]) next = row + widths[i];
+        }
+        if (stamp && next && !memcmp(stamp, next, LS_STAMP)) continue;
+        /* Each nonempty side costs at most another @@L64 header. Keep the
+         * eight-byte margin after paying for those headers and the star. */
+        size_t sides = (first < run) + (i < g->count);
+        if (stamp && (i - run - 1) * LS_STAMP >= sides * (g->prefix + 7) + 1 + 8 &&
+            ls_stamp(stamp)) {
+            write_ls(g, first, run, NULL, widths);
+            write_ls(g, run, i, stamp, widths);
+            first = i;
+        }
+        run = i;
+        stamp = next;
+    }
+    write_ls(g, first, g->count, NULL, widths);
     g->count = 0;
 }
 
