@@ -101,6 +101,16 @@ class NativeSymbols(unittest.TestCase):
         if shutil.which('rg'):
             self.compare('529', '-r0', 'fet*', '.')
 
+    def test_prefix_location_runs_reset_at_file_boundaries(self):
+        self.main.write_text('# padding\n' * 60 + 'def fetch_one(): pass\n' + 'fetch_one()\n' * 3)
+        self.second.write_text('# padding\n' * 64 + 'fetch_two()\n' * 4 +
+                               'def run():\n' + '    fetch_one()\n' * 3 + '\n    fetch_two()\n')
+        args = ['fetch*', 'first.py', 'second.py']
+        self.assertEqual(self.compare('29', '-la', *args)[1],
+                         b'first.py\n61 fetch_one\nrefs\n62-64\nsecond.py\n65-68\n70-72,74 run\n')
+        self.compare('29', '-lr5', *args)
+        self.compare('529', '-la', *args)
+
     def test_module_assignments_share_a_separate_index_across_queries(self):
         self.main.write_text(self.code + "__all__ = [\n    'fetch',\n]\nLIMIT: int = 10\nprint(LIMIT)\n")
         self.compare('28', '-l', 'first.py')

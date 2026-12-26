@@ -644,6 +644,14 @@ static bool python_overload(char **lines, const struct declaration *d) {
     return false;
 }
 
+/* NULL continues a scope after a gap. An empty name ends a module-level group. */
+static void reference_run(struct output *out, long first, long last, const char *scope) {
+    append(out, "%ld", first);
+    if (last > first) append(out, last == first + 1 ? ",%ld" : "-%ld", last);
+    if (scope) append(out, "%s%s\n", *scope ? " " : "", scope);
+    else append(out, ",");
+}
+
 static bool symbol_file(struct symbol_query *q, const char *lang, const char *path, char *data, char *rows,
                         struct symbol_page *page, struct output *out) {
     struct declaration spans[SPAN_ROWS];
@@ -737,6 +745,7 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     bool dollar = !strcmp(lang, "javascript") || !strcmp(lang, "typescript") ||
                   !strcmp(lang, "tsx") || !strcmp(lang, "java");
     const char *group = NULL;
+    long first = 0, last = 0;
     /* Enter each declaration at most once. Only materialize the scopes of
      * visible references, counting later hits outside all selected bodies. */
     size_t depth = 0, index = 0;
@@ -779,12 +788,13 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
         page->prev_ref = path;
         if (q->locations) {
             if (!scope) scope = "";
-            if (group && !strcmp(scope, group)) append(&page->references, ",%ld", n);
-            else {
-                if (group) append(&page->references, "%s%s\n", *group ? " " : "", group);
-                append(&page->references, "%ld", n);
+            bool same = group && !strcmp(scope, group);
+            if (!same || n != last + 1) {
+                if (group) reference_run(&page->references, first, last, same ? NULL : group);
                 group = scope;
+                first = n;
             }
+            last = n;
             ok = !page->references.overflow;
             continue;
         }
@@ -796,7 +806,7 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
         append(&page->references, "%ld%s%s: %s\n", n, scope ? " " : "", scope ? scope : "", line);
         if (page->references.overflow) ok = false;
     }
-    if (group) append(&page->references, "%s%s\n", *group ? " " : "", group);
+    if (group) reference_run(&page->references, first, last, group);
     free(lines);
     return ok && !page->references.overflow;
 }

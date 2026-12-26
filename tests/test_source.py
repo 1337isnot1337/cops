@@ -200,6 +200,23 @@ class NavigationTests(unittest.TestCase):
             self.invoke('29', bad, 'app.py', status=2)
         self.invoke('29', '-d', 'read*', 'app.py', 'more.py', status=2)
 
+    def test_prefix_location_runs_stop_at_gaps_scopes_and_page_limits(self):
+        Path('calls.py').write_text(
+            'def read_one(): pass\ndef read_two(): pass\n'
+            'def run():\n    read_one()\n    read_two()\n    read_later()\n'
+            '    pass\n    read_one()\n    read_two()\n'
+            'read_one()\nread_two()\nread_later()\n')
+        args = ['read*', 'calls.py']
+        preview = self.invoke('29', '-l', '-n1', '-r7', *args)
+        self.assertEqual(preview, '1 read_one\nrefs\n4-6,8,9 run\n10,11\n+1 definitions\n+1 references\n')
+        self.assertEqual(self.invoke('29', '-l', '-n1', '-r7', *args, '--save', 'all.json'),
+                         preview + f'Saved: {Path("all.json").resolve()}\n')
+        self.assertEqual(self.invoke('29', '-la', *args),
+                         '1 read_one\n2 read_two\nrefs\n4-6,8,9 run\n10-12\n')
+        saved = json.loads(Path('all.json').read_text())
+        self.assertEqual(saved, self.invoke('529', '-la', *args))
+        self.assertEqual([r['line'] for r in saved['references']], [4, 5, 6, 8, 9, 10, 11, 12])
+
     def test_module_assignments_with_functions_and_lexical_references(self):
         Path('exports.py').write_text(
             "raise RuntimeError('never import this file')\n"

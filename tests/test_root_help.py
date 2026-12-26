@@ -40,8 +40,15 @@ class RootHelpTests(unittest.TestCase):
         short = self.invoke(self.python, '--help')
         self.assertEqual(short, self.invoke(self.python, '-h'))
         self.assertEqual(short[1].splitlines()[0], self.invoke(self.python)[1].rstrip(b'\n'))
-        for hint in (b'cops GROUP', b'8 KEY', b'cops q KEY', b'-o', b'8 -f 29 refs',
-                     b'8 -q 10 29 operands', b'cops q ID', b'+500', b'--json', b'--save', b'cops -hh'):
+        # The live command list can grow. Keep the examples readable at 80 columns.
+        examples = short[1].splitlines()[1:]
+        self.assertLessEqual(max(map(len, examples)), 80)
+        for hint in (b'10 -C2 search', b'28 outline', b'29 NAME definitions + refs', b'51 -p Git review',
+                     b'53 quiet check', b'113 Markdown', b'114 FILE:LINES', b'115-118 JSON',
+                     b'119 head + tail', b'125 line counts', b'126 file info', b'watch JSONL',
+                     b'--save FILE', b'--save-gz FILE', b'SSH log', b'cops GROUP',
+                     b'8 KEY', b'cops q KEY', b'-o', b'8 -f 29 refs',
+                     b'8 -q 10 29 operands', b'cops q ID', b'+500', b'--json', b'cops -hh'):
             self.assertIn(hint, short[1])
         self.assertEqual(full, self.invoke(self.python, '-hh'))
         self.assertIn(b'usage:', full[1])

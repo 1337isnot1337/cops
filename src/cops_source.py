@@ -48,7 +48,7 @@ def add_source(commands):
             p.add_argument('-e', '--grep', metavar='PATTERN',
                            help='numbered lines matching a Python regex in each definition (-le for numbers only)')
             p.add_argument('-C', '--context', type=page_number, metavar='N',
-                           help='include N nearby lines around references or around --grep hits within definitions')
+                           help='N lines per side of references or --grep hits within definitions')
             p.add_argument('-i', '--no-overloads', action='store_true',
                            help='skip Python @overload declarations before applying limits')
             p.add_argument('-p', '--per-name', type=positive_int, metavar='N',
@@ -664,6 +664,22 @@ def tree_lines(rows, single):
         parents.append((start, end, name))
 
 
+def reference_locations(group):
+    def span(first, last):
+        if first == last:
+            return str(first)
+        return f'{first},{last}' if last == first + 1 else f'{first}-{last}'
+
+    first = last = next(group)['line']
+    for ref in group:
+        line = ref['line']
+        if line != last + 1:
+            yield span(first, last)
+            first = line
+        last = line
+    yield span(first, last)
+
+
 def render(rows, refs, single, windows=()):
     shown_above = body_tracker()
     previous = None
@@ -715,7 +731,7 @@ def render(rows, refs, single, windows=()):
             if not single and path != previous:
                 yield display(path)
                 previous = path
-            yield ','.join(str(r['line']) for r in group) + (' ' + name if name else '')
+            yield ','.join(reference_locations(group)) + (' ' + name if name else '')
         return
     for ref in refs:
         if not single and ref['path'] != previous:
