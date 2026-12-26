@@ -215,6 +215,66 @@ class SourceReads(unittest.TestCase):
         self.assertEqual(moved, b'import sys\n# now\n@1\n# changed\n')
         self.assertEqual(self.expand(moved), updated)
 
+    def test_shifted_two_line_code_at_byte_floor(self):
+        code = b'left = load(first, key)\nright = load(last, key)\n'
+        self.assertEqual(len(code), 48)
+        self.file.write_bytes(code)
+        self.assertEqual(self.read(self.file), code)
+        self.file.write_bytes(b'# added\n' + code)
+        moved = self.read(self.file, 2, 3)
+        self.assertEqual(moved, b'@1\n')
+        self.assertEqual(self.expand(moved), code)
+
+    def test_unique_dense_line_moves_but_a_repeated_line_stays_literal(self):
+        line = b'result = solve(source, flags, env, retries=2, report=on_error)\n'
+        self.file.write_bytes(line)
+        self.assertEqual(self.read(self.file), line)
+        self.file.write_bytes(b'# new\n' + line)
+        moved = self.read(self.file, 2, 2)
+        self.assertEqual(moved, b'@1\n')
+        self.assertEqual(self.expand(moved), line)
+        self.file.write_bytes(b'# new\n' + line * 2)
+        self.assertEqual(self.read(self.file, 3, 3), line)
+
+    def test_short_overlapping_move_does_not_split_the_longer_reference(self):
+        block = (b'    for path, data in indexed:\n'
+                 b'        if not data or (not short and data in seen):\n'
+                 b'            continue\n')
+        tail = b'        return this_particular_result_from_the_cache\n'
+        original = block + b'        if missing:\n            continue\n' + tail
+        self.file.write_bytes(original)
+        self.read(self.file)
+        changed = b'# header\n' + block + tail
+        self.file.write_bytes(changed)
+        moved = self.read(self.file)
+        self.assertIn(b'@1:1-3\n', moved)
+        self.assertEqual(self.expand(moved), changed)
+
+    def test_moved_line_surrounded_by_changed_lines_does_not_split_a_reference(self):
+        line = b'result = solve(source, flags, env, retries=2, report=on_error)\n'
+        self.file.write_bytes(b'# old\n# first\n' + line + b'# last\n')
+        self.read(self.file)
+        updated = b'# new\n' + line + b'# end\n'
+        self.file.write_bytes(updated)
+        moved = self.read(self.file)
+        self.assertEqual(moved, b'# new\n@1:3-3\n# end\n')
+        self.assertEqual(self.expand(moved), updated)
+
+    def test_shifted_short_ranges_stay_raw_when_ambiguous_or_cheap(self):
+        code = b'left = load(first, key)\nright = load(last, key)\n'
+        self.file.write_bytes(code * 2)
+        self.assertEqual(self.read(self.file, 1, 2), code)
+        self.file.write_bytes(b'# added\n' + code)
+        self.assertEqual(self.read(self.file, 2, 3), code)
+        self.file.write_bytes(b'# added\n' * 2 + code * 2)
+        self.assertEqual(self.read(self.file, 3, 4), code)
+
+        cheap = b'-' * 24 + b'\n' + b'=' * 24 + b'\n'
+        self.file.write_bytes(cheap)
+        self.assertEqual(self.read(self.file), cheap)
+        self.file.write_bytes(b'# added\n' + cheap)
+        self.assertEqual(self.read(self.file, 2, 3), cheap)
+
     def test_runs_of_punctuation_are_cheaper_as_source(self):
         data = (b'-' * 64 + b'\n') * 2
         self.file.write_bytes(data)

@@ -77,6 +77,20 @@ class SourceBatches(unittest.TestCase):
         recovered = self.read('@1:9990-10000', '@1:320-329', '@1:5080-5090', '@1')
         self.assertEqual(recovered.stdout, b''.join(lines[9989:] + lines[319:329] + lines[5079:5090]) + full)
 
+    def test_shift_scan_budget_is_shared_by_disjoint_ranges(self):
+        lines = [f'value_{i} = compute(source, flags, mode, retries=3, on_error=report)\n'.encode()
+                 for i in range(12000)]
+        full = b''.join(lines)
+        path = self.root / 'a'
+        path.write_bytes(full)
+        self.assertEqual(self.read('a').stdout, full)
+        path.write_bytes(b'# moved\n' + full)
+        # The old record fits twice in the 2 MiB search budget. The third
+        # slice must still return the requested bytes without a third scan.
+        shown = self.read('a', '2-2', '4-4', '6-6')
+        self.assertEqual(shown.stdout, b'@1:1-1\n@1:3-3\n' + lines[4])
+        self.assertEqual(self.read('@1:1-1', '@1:3-3').stdout, lines[0] + lines[2])
+
     def test_concurrent_batches_and_history_limit(self):
         lines = self.data * 30
         (self.root / 'a').write_bytes(b''.join(lines))

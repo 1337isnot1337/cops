@@ -28,8 +28,7 @@ struct header {
 };
 #define RECORD_MAGIC UINT32_C(0x43535231)
 #define INDEXED_MAGIC UINT32_C(0x43535232)
-#define SHIFT_LINES 3
-#define SHIFT_BYTES 80
+#define MIN_REFERENCE_BYTES 48
 #define SHIFT_BUDGET (2 * SOURCE_LIMIT)
 
 struct record {
@@ -327,7 +326,7 @@ static int recover(struct history *s, uint64_t id, uint64_t first, uint64_t last
 
 /* A conservative byte/word floor avoids replacing cheap whitespace or small snippets. */
 static bool worthwhile(const char *p, size_t n, size_t marker) {
-    if (n < 48 || n <= marker) return false;
+    if (n < MIN_REFERENCE_BYTES || n <= marker) return false;
     if (n > 128 * (marker + 1)) return true;
     size_t words = 0;
     /* One whitespace-delimited word can be a whole call or a JSON row.
@@ -438,12 +437,12 @@ static bool same_line(const struct record *r, const size_t *past, size_t j,
 }
 
 static bool continues(const struct origin *at) {
-    return at->id == at[-1].id && at->line == at[-1].line + 1;
+    return at->id > 0 && at->id == at[-1].id && at->line == at[-1].line + 1;
 }
 
-/* A shifted run needs a unique line in both whole-file versions. Prefer newer
-   references unless the old block supplies missing lines or joins more fragments
-   than it splits. Return the number of lines still missing. */
+/* A shifted run needs a unique line in both whole-file versions. Don't
+   split a previous match just to supply one more line. Return the number
+   of lines still missing. */
 static size_t shifted(const struct record *r, int id, unsigned first, size_t count,
                       const char *data, const size_t *lines, const struct index *index,
                       struct origin *owners, size_t missing) {
@@ -470,14 +469,14 @@ static size_t shifted(const struct record *r, int id, unsigned first, size_t cou
             ++right;
             ++end;
         }
-        if (right - left >= SHIFT_LINES && lines[end] - lines[dest] >= SHIFT_BYTES) {
+        if (lines[end] - lines[dest] >= MIN_REFERENCE_BYTES) {
             size_t supplied = 0, joins = 0;
             for (size_t k = dest; k < end; ++k) {
                 supplied += owners[k].id <= 0;
                 joins += k > dest && !continues(&owners[k]);
             }
             size_t splits = (dest && continues(&owners[dest])) + (end < count && continues(&owners[end]));
-            if (supplied || joins > splits) {
+            if (supplied > splits || joins > splits) {
                 missing -= supplied;
                 for (size_t k = 0; k < right - left; ++k)
                     owners[dest + k] = (struct origin){id, (unsigned)(r->h.first + left + k)};
@@ -545,7 +544,7 @@ struct source {
     struct index index;
     struct history history;
     bool loaded, valid;
-    size_t additions, growth, indexed;
+    size_t additions, growth, scanned;
 };
 
 static bool writable(struct source *src) {
@@ -593,7 +592,7 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
                  fflush(stdout);
         goto done;
     }
-    bool movable = !literal && count >= SHIFT_LINES && end - begin >= SHIFT_BYTES;
+    bool movable = !literal && end - begin >= MIN_REFERENCE_BYTES;
     bool fresh = true;
     size_t missing = count;
     if (latest || (movable && s->count)) {
@@ -619,12 +618,13 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
             for (size_t i = 0; i < count; ++i)
                 if (src->index.unique[first + i]) unique[i / 8] |= 1u << (i % 8);
         }
-        size_t budget = SHIFT_BUDGET - src->indexed;
+        /* Charge every history scan to this operand, including a second
+           pass over the same record for another disjoint range. */
         for (size_t k = s->count; k > 0 && missing; --k) {
             struct record *r = &s->records[k - 1];
             if (!r->unique || r->h.path_size != path_size || memcmp(path, r->path, path_size)) continue;
-            if (r->h.data_size > budget) break;
-            budget -= r->h.data_size;
+            if (r->h.data_size > SHIFT_BUDGET - src->scanned) break;
+            src->scanned += r->h.data_size;
             missing = shifted(r, (int)k, (unsigned)first, count, data, lines, &src->index, owners, missing);
         }
     }
@@ -638,7 +638,6 @@ static int deliver(struct source *src, unsigned first, size_t count, size_t begi
         else {
             src->growth += bytes;
             ++src->additions;
-            if (unique) src->indexed += end - begin;
         }
     }
 done:
