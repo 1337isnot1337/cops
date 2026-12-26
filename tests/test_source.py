@@ -210,7 +210,7 @@ class NavigationTests(unittest.TestCase):
         preview = self.invoke('29', '-l', '-n1', '-r7', *args)
         self.assertEqual(preview, '1 read_one\nrefs\n4-6,8,9 run\n10,11\n+1 definitions\n+1 references\n')
         self.assertEqual(self.invoke('29', '-l', '-n1', '-r7', *args, '--save', 'all.json'),
-                         preview + f'Saved: {Path("all.json").resolve()}\n')
+                         preview + f'Saved: {Path("all.json").absolute()}\n')
         self.assertEqual(self.invoke('29', '-la', *args),
                          '1 read_one\n2 read_two\nrefs\n4-6,8,9 run\n10-12\n')
         saved = json.loads(Path('all.json').read_text())
