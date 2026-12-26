@@ -1,8 +1,10 @@
 # What changed in the terminal
 
-On seven pinned projects, `g` saved another 32,298 tokens across 511
+On seven pinned projects, `g` saved another 109,559 tokens across 511
 searches and file listings. Most of the difference came from numbered
-context. Consecutive windows in one file can share the context radius.
+context. The formatter lists the hits and gives the width on either side
+once. For instance, `@@12-14,16±2` covers lines 10 through 18. The next
+window in that file can reuse the same width.
 The output still shows the source lines and which ones matched.
 
 These are local counts with tiktoken 0.14.0 and `o200k_base`. They include
@@ -17,17 +19,17 @@ https://github.com/1337isnot1337/cops/tree/main/benchmarks/reference_context
 | Workload | Calls | Unpacked | Before | After | Shorter / tied / longer vs before |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Filenames and counts | 343 | 209,669 | 126,011 | 125,570 | 77 / 266 / 0 |
-| Numbered hits and context | 168 | 8,925,516 | 4,769,053 | 4,737,196 | 88 / 80 / 0 |
-| Combined | 511 | 9,135,185 | 4,895,064 | 4,862,766 | 165 / 346 / 0 |
+| Numbered hits and context | 168 | 8,925,516 | 4,769,053 | 4,659,935 | 89 / 79 / 0 |
+| Combined | 511 | 9,135,185 | 4,895,064 | 4,785,505 | 166 / 345 / 0 |
 | Long listings, output only | 104 | 35,171 | 24,156 | 19,104 | 67 / 37 / 0 |
 
 The first three rows compare commands invoking ripgrep 14.1.0 directly
 and through `g`. The test checks status, stderr and byte-for-byte recovery.
 The new decoder also restored streams from the previous build. Use the new
-decoder for new streams. The 84 searches with `-n -C2` saved 31,196 tokens
+decoder for new streams. The 84 searches with `-n -C2` saved 108,457 tokens
 against the previous build. The remaining 84 with `-n` saved 661. The
 largest trees contribute most to the totals. A separate, overlapping COPS
-replay of 194 searches fell from 8,910,979 to 8,904,945 tokens. Twenty-six
+replay of 194 searches fell from 8,910,979 to 8,887,886 tokens. Twenty-eight
 improved, none grew.
 
 The last row feeds identical `ls -la` output to each build. The snapshots
@@ -73,7 +75,7 @@ to the agent. Start a fresh session when that context has been discarded.
 ## Reproduce the comparisons
 
 The baseline is `59d0f39828a173c898b1bc62824a9d6b7c811a93`. The measured
-command implementations are in `a4333eea85bf4cac47b5b92a17ddd67c964be005`.
+command implementations are in `60fa15307682530e46eb0a9246c190b38c02ca39`.
 The summary records the binaries, project and mode breakdowns, full history
 revisions and control cases.
 

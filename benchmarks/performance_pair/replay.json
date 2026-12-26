@@ -1,13 +1,13 @@
 {
   "baseline": "59d0f39828a173c898b1bc62824a9d6b7c811a93",
-  "source": "a4333eea85bf4cac47b5b92a17ddd67c964be005",
+  "source": "60fa15307682530e46eb0a9246c190b38c02ca39",
   "search": {
     "tiktoken": "0.14.0",
     "rg": "ripgrep 14.1.0",
     "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
     "binaries": {
       "before": "c5af84224c0e1059726287a949ad5aaca2224fb784c3ab9f931e8b55ca49dfb1",
-      "after": "fae673309e2a0680d4287681e04d5ce7d3eb3a22b320d21818f8bb6bc6fed11a"
+      "after": "0a50ae4fb747aa89eac52258e04d2c7d84933cb201154583efae09fcf1e4f809"
     },
     "diagnostics": {
       "compiler": {
@@ -101,12 +101,12 @@
       },
       "-n -C2": {
         "calls": 84,
-        "shorter": 76,
-        "same": 8,
+        "shorter": 77,
+        "same": 7,
         "longer": 0,
         "raw": 6762180,
         "before": 3422656,
-        "after": 3391460
+        "after": 3314199
       }
     },
     "projects": {
@@ -185,12 +185,12 @@
     },
     "numbered": {
       "calls": 168,
-      "shorter": 88,
-      "same": 80,
+      "shorter": 89,
+      "same": 79,
       "longer": 0,
       "raw": 8925516,
       "before": 4769053,
-      "after": 4737196
+      "after": 4659935
     }
   },
   "additional_context": {
@@ -198,10 +198,10 @@
     "raw_sha256": "f3d9bfa5680006a3fbbb7cab95b246a0d41535a83a5c7259ac3f09c8d0cb07d9",
     "all": {
       "cases": 194,
-      "shorter": 26,
-      "same": 168,
+      "shorter": 28,
+      "same": 166,
       "longer": 0,
-      "delta": -6034,
+      "delta": -23093,
       "median_delta": 0.0,
       "raw": {
         "command": 3155,
@@ -215,8 +215,8 @@
       },
       "after": {
         "command": 3955,
-        "output": 8900990,
-        "total": 8904945
+        "output": 8883931,
+        "total": 8887886
       }
     }
   },
