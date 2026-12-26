@@ -57,6 +57,31 @@ class DiagnosticBlocks(unittest.TestCase):
         self.assertLess(len(packed.stdout), 350)
         self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, repeated)
 
+    def test_recurring_short_diagnostics_share_single_line_references(self):
+        for detail in (b'ninja: build stopped: subcommand failed.\n',
+                       b'    at Module._compile (node:internal/modules/cjs/loader:1256:14)\n',
+                       b'E       AssertionError: assert 1 == 2\r\n'):
+            with self.subTest(detail=detail):
+                raw = b''.join(b'case %d\n' % i + detail for i in range(4))
+                packed = self.run_mode(['--blocks'], raw)
+                self.assertEqual(packed.returncode, 0)
+                self.assertEqual(packed.stdout.count(detail), 1)
+                self.assertEqual(packed.stdout.count(b'@@=2+1\n'), 3)
+                restored = self.run_mode(['--unpack'], packed.stdout)
+                self.assertEqual((restored.returncode, restored.stdout), (0, raw))
+
+    def test_short_diagnostics_preserve_larger_matches_and_skip_cheap_rows(self):
+        detail = b'ninja: build stopped: subcommand failed.\n'
+        block = detail + self.block
+        raw = block + b'one\n' + block + b'two\n' + detail + b'three\n' + detail
+        packed = self.run_mode(['--blocks'], raw)
+        self.assertIn(b'@@=1+9\n', packed.stdout)
+        self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, raw)
+        for row in (b' ' * 60 + b'\n', b'-=' * 32 + b'\n', b' ' * 50 + b'OK\n',
+                    b'This is a simple configuration...\n'):
+            raw = detail + b''.join(b'case %d\n' % i + row for i in range(8)) + detail
+            self.assertEqual(self.run_mode(['--blocks'], raw).stdout, raw)
+
     def test_single_dividers_and_similar_diagnostics_stay_literal(self):
         divider = b'=' * 128 + b'\n'
         warning = b'warning: ' + b'a long explanation ' * 7

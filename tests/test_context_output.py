@@ -55,6 +55,16 @@ class ContextOutput(unittest.TestCase):
                      b'1,4294967296:x\n', b'1,02:x\n', b'1,2:no lf', b'1,2:' + b'x' * 32768 + b'\n'):
             self.assertEqual(self.run_tool(['--unpack'], b'@@2\t' + prefix + b'\n' + rows).returncode, 2)
 
+    def test_equal_sparse_hits_can_include_adjacent_lines_and_short_statements(self):
+        prefix = b'lib/signals/reader.c:'
+        hits = [(1, b'    return event->next;\n'), (2, b'    return event->next;\n'),
+                (7, b'    break;\n'), (11, b'    break;\n'), (12, b'    continue;\n')]
+        raw = b''.join(prefix + b'%d:' % n + body for n, body in hits)
+        result = self.run_tool(['--pack'], raw)
+        self.assertEqual(result.stdout, b'@@5\t' + prefix +
+                         b'\n1,2:    return event->next;\n7,11:    break;\n:    continue;\n')
+        self.assertEqual(self.run_tool(['--unpack'], result.stdout).stdout, raw)
+
     def test_centered_numbered_windows_and_legacy_ranges(self):
         path = b'lib/signals/reader.c'
         for center, width in ((2, 1), (1002, 2), (4294967264, 31)):
@@ -305,9 +315,11 @@ class ContextOutput(unittest.TestCase):
         packed = self.run_tool(['--pack'], raw)
         self.assertEqual(packed.stdout.count(a), 1)
         self.assertEqual(packed.stdout.count(b), 1)
-        self.assertIn('--\n@@31±1\n'.encode(), packed.stdout)
-        self.assertIn('--\n@@100±1\n'.encode(), packed.stdout)
+        self.assertIn(b'--\n@@31\n', packed.stdout)
+        self.assertIn(b'--\n@@100\n', packed.stdout)
         self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
+        legacy = packed.stdout.replace(b'@@31\n', '@@31±1\n'.encode())
+        self.assertEqual(self.run_tool(['--unpack'], legacy).stdout, raw)
         many = b'--\n'.join(window(a, n) for n in range(1, 231, 10))
         packed = self.run_tool(['--pack'], many).stdout
         self.assertEqual(packed.count(a), 2)
@@ -316,6 +328,23 @@ class ContextOutput(unittest.TestCase):
         first = b'@@1-2:*\tfile\nhello\nworld\n'
         for invalid in (bare, first + b'unrelated\n' + bare, first + b'@@1-64:*\n' + b'x\n' * 64):
             self.assertEqual(self.run_tool(['--unpack'], invalid).returncode, 2)
+
+    def test_inherited_radius_is_bounded_by_the_last_numbered_window(self):
+        path = b'src/long_name.py'
+        def window(hit, radius):
+            return b''.join(path + sep + str(n).encode() + sep + b'@@15\n'
+                            for n in range(hit - radius, hit + radius + 1)
+                            for sep in [b':' if n == hit else b'-'])
+        raw = b'--\n'.join([window(5, 1), window(15, 2), window(25, 2), window(35, 1)])
+        packed = self.run_tool(['--pack'], raw).stdout
+        self.assertIn('--\n@@15±2\n'.encode(), packed)
+        self.assertIn(b'--\n@@25\n', packed)
+        self.assertIn('--\n@@35±1\n'.encode(), packed)
+        self.assertEqual(self.run_tool(['--unpack'], packed).stdout, raw)
+        for replacement in (b'@@2\n', b'@@4294967294\n', b'@@025\n', b'@@25\tother\n',
+                            b'unrelated\n@@25\n', b'@@22-23:*\na\nb\n@@25\n'):
+            bad = packed.replace(b'@@25\n', replacement)
+            self.assertEqual(self.run_tool(['--unpack'], bad).returncode, 2)
 
     def test_long_search_rows_stay_literal_and_recover_the_next_group(self):
         prefix = b'src/deep/module.cc:'
@@ -456,6 +485,29 @@ class ContextOutput(unittest.TestCase):
                                  b''.join(name + count + b'\n' for name, count in cases))
                 decoded = self.run_tool(['--unpack'], packed.stdout)
                 self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_small_groups_share_a_long_pattern_but_not_a_short_suffix_alone(self):
+        for directory in (b'', b'src/'):
+            raw = b''.join(directory + b'test_command_' + stem + b'.py:3\n'
+                           for stem in (b'one', b'two', b'three', b'four'))
+            packed = self.run_tool(['--pack-paths'], raw).stdout
+            self.assertEqual(packed, b'@@4\t' + directory + b'test_command_*.py\none:3\ntwo:3\nthree:3\nfour:3\n')
+            self.assertEqual(self.run_tool(['--unpack'], packed).stdout, raw)
+        for raw in (b'a.c\nb.c\nc.c\n', b'd/a.c\nd/b.c\nd/c.c\n', b'@@a.c\n@@b.c\n',
+                    b'a.example\nb.example\nc.example\n', b'test_a.py\ntest_b.py\ntest_c.py\n'):
+            packed = self.run_tool(['--pack-paths'], raw).stdout
+            self.assertNotIn(b'*.', packed)
+            self.assertEqual(self.run_tool(['--unpack'], packed).stdout, raw)
+        # The first stem can end at the prefix shared by the other names.
+        raw = b'tests/test_.py\n' + b'tests/test_more.py\n' * 5
+        packed = self.run_tool(['--pack-paths'], raw).stdout
+        self.assertEqual(self.run_tool(['--unpack'], packed).stdout, raw)
+
+    def test_bare_pattern_after_an_unrelated_name(self):
+        raw = b'README\n' + b''.join(b'test_command_%d.py\n' % i for i in range(3))
+        packed = self.run_tool(['--pack-paths'], raw).stdout
+        self.assertEqual(packed, b'README\n@@3\ttest_command_*.py\n0\n1\n2\n')
+        self.assertEqual(self.run_tool(['--unpack'], packed).stdout, raw)
 
     def test_shared_extensions_do_not_reinterpret_punctuation_or_unusual_names(self):
         old = b'@@6\tsrc/*/\n' + b'original.py\n' * 6

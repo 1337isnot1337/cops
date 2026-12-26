@@ -139,7 +139,7 @@ static bool copy_line(FILE *input, int first);
 
 /* Reprint the path at least every 64 source rows, even for many short windows. */
 struct range_path {
-    size_t length, rows;
+    size_t length, rows, radius;
     char name[65536];
 };
 
@@ -177,8 +177,15 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
         hits += g->rows[i].sep == ':';
     }
     bool centered = hits == 1 && middle && g->size % 2 && g->rows[middle].sep == ':';
-    int len = centered ? snprintf(header, sizeof(header), "@@%u±%zu", g->rows[middle].num, middle)
-                       : snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num, only_matches ? "*" : "");
+    bool repeat = first->path && first->path == previous->length && previous->rows + g->size <= 64 &&
+                  !memcmp(first->data, previous->name, first->path);
+    int len;
+    if (centered && repeat && previous->radius == middle)
+        len = snprintf(header, sizeof(header), "@@%u", g->rows[middle].num);
+    else if (centered)
+        len = snprintf(header, sizeof(header), "@@%u±%zu", g->rows[middle].num, middle);
+    else
+        len = snprintf(header, sizeof(header), "@@%u-%u:%s", first->num, last->num, only_matches ? "*" : "");
     for (size_t i = 0; !only_matches && !centered && i < g->size; ++i) {
         struct row *r = &g->rows[i];
         if (r->sep != ':') continue;
@@ -192,8 +199,6 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
         }
     }
     /* 64 decimal unsigned IDs, commas and the range fit in header. */
-    bool repeat = first->path && first->path == previous->length && previous->rows + g->size <= 64 &&
-                  !memcmp(first->data, previous->name, first->path);
     bool packed = prefixes >= (size_t)len + 1 + (repeat ? 0 : 1 + first->path) + 8;
     if (packed) {
         write_bytes(header, (size_t)len);
@@ -205,6 +210,7 @@ static void flush(struct group *g, bool only_matches, struct range_path *previou
             previous->rows = 0;
         }
         previous->rows += g->size;
+        previous->radius = centered ? middle : 0;
         write_bytes("\n", 1);
     } else previous->length = 0;
     for (size_t i = 0; i < g->size; ++i) {
@@ -326,10 +332,11 @@ static void output_paths(struct row *rows, size_t count, size_t prefix, char mar
         else if (packed) {
             /* A bare ':' continues the previous hit on the next line. */
             size_t skip = i && row->num && row->num == rows[i - 1].num + 1 ? row->body - 1 : prefix;
-            /* For repeated sparse hits, share the exact body after a list
-             * of source locations. The header still counts restored rows. */
-            while (row->num && skip == prefix && i + 1 < count && row[1].num > row->num + 1 &&
-                   row->length - row->body >= 12 && row->length - row->body == row[1].length - row[1].body &&
+            /* A gap already costs a line number. For consecutive hits,
+             * share only longer bodies to pay for the extra digits. */
+            while (row->num && skip == prefix && i + 1 < count &&
+                   row->length - row->body >= (row[1].num == row->num + 1 ? 12u : 4u) &&
+                   row->length - row->body == row[1].length - row[1].body &&
                    !memcmp(row->data + row->body, row[1].data + row[1].body, row->length - row->body)) {
                 write_bytes(row->data + prefix, row->body - 1 - prefix);
                 write_bytes(",", 1);
@@ -366,7 +373,7 @@ static bool extension(const char *s, size_t n) {
  * in one pattern, e.g. tests/test_*.py followed by one stem per row. */
 static bool pattern_paths(struct group *g, size_t dir) {
     const char *first = g->rows[0].data;
-    if (g->size < 6 || memchr(first, '*', dir)) return false;
+    if (g->size < 3 || memchr(first, '*', dir)) return false;
     size_t prefix = 0, suffix = 0, ends[64];
     for (size_t i = 0; i < g->size; ++i) {
         struct row *r = &g->rows[i];
@@ -381,7 +388,7 @@ static bool pattern_paths(struct group *g, size_t dir) {
             while (dot && name[dot - 1] != '.') --dot;
             if (!dot || !extension(name + dot - 1, n - dot + 1)) return false;
             suffix = n - dot + 1;
-            prefix = dir + n - suffix;
+            prefix = dir + n - suffix - 1;
         }
         if (n <= suffix) return false;
         ends[i] = dir + n - suffix;
@@ -391,6 +398,10 @@ static bool pattern_paths(struct group *g, size_t dir) {
         prefix = j;
     }
     while (prefix > dir && first[prefix - 1] != '_' && first[prefix - 1] != '-') --prefix;
+    /* A bare listing must pay for the entire header. Even a long suffix
+     * like ".example" can be a single token. */
+    if (!dir && ((prefix == 0 && g->size < 7) || (g->size == 3 && prefix < 8))) return false;
+    if (g->size < 6 && (g->size - 1) * (prefix - dir + suffix) < 16) return false;
     printf("@@%zu\t", g->size);
     write_bytes(first, prefix);
     write_bytes("*", 1);
@@ -499,18 +510,19 @@ static bool copy_line(FILE *input, int first) {
 
 static int path_record(struct group *g, char *data, size_t n, bool complete) {
     size_t prefix = 0;
-    if (complete && n <= 65536) {
+    bool valid = complete && n > 1 && n <= 65536;
+    if (valid) {
         for (size_t i = 0; i + 1 < n; ++i) {
             unsigned char c = (unsigned char)data[i];
-            if (c < 32 || c == 127) { prefix = 0; break; }
+            if (c < 32 || c == 127) { valid = false; break; }
             if (c == '/') prefix = i + 1;
         }
-        if (prefix + 1 == n) prefix = 0;
+        if (prefix + 1 == n || (!prefix && !memchr(data, '.', n))) valid = false;
     }
-    if (g->size && (!prefix || g->size == 64 || g->bytes + n > 65536 ||
+    if (g->size && (!valid || g->size == 64 || g->bytes + n > 65536 ||
                     g->rows[0].path != prefix || memcmp(g->rows[0].data, data, prefix)))
         flush_paths(g, g->rows[0].path);
-    if (!prefix) {
+    if (!valid) {
         literal_lines(data, n);
     } else {
         char *copy = malloc(n);
@@ -559,7 +571,7 @@ static int unpack_paths(FILE *input, unsigned count, const char *prefix, size_t 
     size_t suffix_len = 0;
     if (marker == '\t' && !numbered && prefix[n - 2] != '/') {
         const char *star = memchr(prefix, '*', n - 1);
-        if (!star || !memchr(prefix, '/', (size_t)(star - prefix))) return 2;
+        if (!star) return 2;
         suffix = star + 1;
         suffix_len = n - 1 - (size_t)(suffix - prefix);
         if (!extension(suffix, suffix_len)) return 2;
@@ -702,9 +714,14 @@ static int unpack(FILE *input) {
             continue;
         }
         bool hits[64] = {0};
-        if (start && i + 2 < n && !memcmp(data + i, "±", 2)) {
-            i += 2;
-            unsigned radius = number(data, n, &i);
+        unsigned radius = 0;
+        bool inherit = start && i + 1 == n && previous.length && previous.radius;
+        if (inherit || (start && i + 2 < n && !memcmp(data + i, "±", 2))) {
+            if (inherit) radius = (unsigned)previous.radius;
+            else {
+                i += 2;
+                radius = number(data, n, &i);
+            }
             if (!radius || radius > 31 || start <= radius || start > UINT_MAX - radius ||
                 i >= n || (data[i] != '\t' && data[i] != '\n')) return 2;
             end = start + radius;
@@ -737,6 +754,7 @@ static int unpack(FILE *input) {
             previous.rows = 0;
             memcpy(previous.name, data + i + 1, previous.length);
         } else if (!previous.length) { result = 2; break; }
+        previous.radius = radius;
         previous.rows += end - start + 1;
         if (previous.rows > 64) { result = 2; break; }
         size_t bytes = 0;
