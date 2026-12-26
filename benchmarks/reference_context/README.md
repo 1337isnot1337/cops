@@ -28,6 +28,12 @@ first-request cache hits with the signature alone and zero with context.
 We measured no prices or charges. Provider load and profile differences
 can affect timing.
 
+We also tried source excerpts and batching on 100 coding assignments.
+Those runs include implementation and test writing. They had separate
+grading, including follow-up checks that exposed gaps in both groups.
+
+https://github.com/1337isnot1337/cops/blob/main/benchmarks/reference_context/CODING.md
+
 ## Which lookups benefited
 
 Each row combines both profiles. In each pair of columns the first number
