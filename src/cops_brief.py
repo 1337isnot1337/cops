@@ -42,14 +42,15 @@ def prompt_file(item):
     return (header + '\n' + item['text']).removesuffix('\n')
 
 
+EDIT_GUIDE = ('Batch independent reads into one tool call. Group related edits into one patch per step. '
+              'Review the diff together and avoid rereading unchanged text. '
+              'Test edge cases during review. Wait for results, fix failures and recheck. ')
+
+
 def task_prompt(task, paths, files):
-    parts = [task.rstrip(),
-             'Minimize model round trips. Aim for one combined discovery call to check working changes '
-             'and get missing context. Reuse the indexed evidence where current. Make related edits '
-             'across implementation, tests and docs in one patch or script. Run tests and review '
-             'changes together, with a long enough wait for the result. Fix failures and recheck as '
-             'needed. Keep output brief, retain required coverage. With COPS installed use '
-             'cops 51 -u for status, stats and whitespace including new files.']
+    parts = [task.rstrip(), 'Check working changes before using indexed files. ' + EDIT_GUIDE +
+             'Keep output brief and retain required coverage. With COPS, use cops 51 -u for status, '
+             'stats and whitespace including new files.']
     if paths:
         parts.append('Git index candidates, relative to the current directory\n' + '\n'.join(paths))
     if files:
@@ -255,11 +256,8 @@ def indexed_sources(paths, files):
 def compact_prompt(task, paths, files, *, guidance=None, clean=None):
     if clean is None:
         clean = clean_worktree()
-    parts = [task.rstrip(), guidance or
-             'Collect missing context together if needed. Batch related edits to source, tests and docs. '
-             'Run focused tests and review together, waiting for both. Inspect uncertain hunks, fix failures '
-             'and recheck. Use cops 51 -uS once for status, tracked scopes, stats and whitespace including '
-             'new files. New files have summaries only.',
+    parts = [task.rstrip(), guidance or EDIT_GUIDE +
+             'Review with cops 51 -uS. Inspect uncertain hunks. New files have summaries only.',
              'Git status was clean at capture.' if clean else
              'Check working changes before editing. Indexed content may differ.']
     if paths:
