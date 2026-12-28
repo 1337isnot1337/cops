@@ -218,6 +218,7 @@ static void text_emit_match(struct output *out, const char *path, int64_t number
     }
 }
 
+#ifdef COPS_JANSSON
 /* Keep just one complete match until its text or file changes. Column
  * previews and context windows have their own per-line rendering. */
 static void text_match(struct text_window *w, struct output *out, const char *path,
@@ -235,7 +236,6 @@ static void text_match(struct text_window *w, struct output *out, const char *pa
     hit_number(out, &w->hits, number);
 }
 
-#ifdef COPS_JANSSON
 /* Columns count bytes. Walk complete UTF-8 characters in either direction. */
 static bool match_window(struct output *out, const char *path, int64_t number, const char *line,
                          size_t length, size_t offset, size_t dropped, long radius, bool first) {
