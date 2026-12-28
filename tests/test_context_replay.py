@@ -7,6 +7,25 @@ from context_output_replay import emitted_blocks
 
 
 class ContextReplay(unittest.TestCase):
+    def test_numbered_repetition_consumes_one_opaque_row(self):
+        frame = b'@@3-5:=\tname\n@@2\tfile:\n'
+        raw = b''.join(b'name:%d:@@2\tfile:\n' % n for n in (3, 4, 5))
+        self.assertEqual(list(emitted_blocks(frame)), [(raw, frame)])
+
+    def test_single_file_sparse_frame_has_an_empty_path(self):
+        frame = b'@@6\t\n*4\tcall_with_argument(*\n3:x\n:y\n8:z\n:a\n11,13:other\n'
+        raw = (b''.join(b'%d:call_with_argument(%s\n' % (n, s)
+                        for n, s in zip((3, 4, 8, 9), (b'x', b'y', b'z', b'a'))) +
+               b'11:other\n13:other\n')
+        self.assertEqual(list(emitted_blocks(frame)), [(raw, frame)])
+
+    def test_sparse_prefix_expires_before_the_next_match(self):
+        frame = b'@@6\tfile.py:\n*4\t    self.assertEqual(*\n3:x\n:y\n8:z\n:a\n11,13:other\n'
+        raw = (b''.join(b'file.py:%d:    self.assertEqual(%s\n' % (n, s)
+                        for n, s in zip((3, 4, 8, 9), (b'x', b'y', b'z', b'a'))) +
+               b'file.py:11:other\nfile.py:13:other\n')
+        self.assertEqual(list(emitted_blocks(frame)), [(raw, frame)])
+
     def test_patterns_and_directory_frames_consume_the_counted_body(self):
         for frame, raw in [
             (b'@@2\t/\na\nb\n', b'/a\n/b\n'),

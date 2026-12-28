@@ -84,6 +84,33 @@ static bool find_blocks(const struct block_window *w, const uint32_t *hash, size
     return matched;
 }
 
+/* A progress message can repeat hundreds of times. Copy one earlier line
+ * in a single step, without splitting a longer reference at either end. */
+static bool fold_runs(const struct block_window *w, const uint32_t *hash,
+                      unsigned short *start, unsigned short *length) {
+    bool matched = false;
+    for (size_t i = 1; i < w->count;) {
+        size_t bytes = w->ends[i] - w->ends[i - 1], end = i;
+        while (end < w->count && hash[end] == hash[i - 1] &&
+               w->ends[end + 1] - w->ends[end] == bytes &&
+               !memcmp(w->data + w->ends[i - 1], w->data + w->ends[end], bytes))
+            ++end;
+        size_t next = i;
+        do next += length[next] ? length[next] : 1; while (next < end);
+        /* Short runs must also pay for a frame and count. Blank lines
+         * and long dividers often cost very few tokens. */
+        const char *row = w->data + w->ends[i - 1];
+        if (next == end && end - i >= 3 && w->ends[end] - w->ends[i - 1] >= BLOCK_MIN_BYTES &&
+            ((end - i >= 12 && bytes > 2) || block_message(row, bytes))) {
+            start[i] = 0; /* repeat the preceding row */
+            length[i] = (unsigned short)(end - i);
+            matched = true;
+        }
+        i = next;
+    }
+    return matched;
+}
+
 static void emit_block_window(struct block_window *w) {
     uint32_t hash[BLOCK_ROWS];
     unsigned short start[BLOCK_ROWS] = {0}, length[BLOCK_ROWS] = {0};
@@ -97,16 +124,21 @@ static void emit_block_window(struct block_window *w) {
     bool matched = find_blocks(w, hash, 4, start, length);
     if (find_blocks(w, hash, 2, start, length)) matched = true;
     if (find_blocks(w, hash, 1, start, length)) matched = true;
+    if (fold_runs(w, hash, start, length)) matched = true;
     if (matched) printf("@@=%zu\n", w->count);
     for (size_t i = 0; i < w->count && !closed_pipe;) {
-        if (length[i]) {
+        if (length[i] && !start[i]) {
+            printf("@@+%zu*%hu\n", i, length[i]);
+            i += length[i];
+        } else if (length[i]) {
             /* Neighboring warnings and notes can point to one contiguous
              * span. Every copied line must precede this reference. */
             size_t n = length[i];
             while (i + n < w->count && length[i + n] && start[i + n] == start[i] + n &&
                    start[i] - 1u + n + length[i + n] <= i)
                 n += length[i + n];
-            printf("@@=%hu+%zu\n", start[i], n);
+            if (n == 1) printf("@@+%hu\n", start[i]);
+            else printf("@@=%hu+%zu\n", start[i], n);
             i += n;
         } else {
             literal(w->data + w->ends[i], w->ends[i + 1] - w->ends[i]);
@@ -180,6 +212,25 @@ static int unpack_blocks(FILE *in, unsigned wanted) {
         if (!n || row[n - 1] != '\n') return 2;
         size_t here = w.ends[w.count];
         const char *src = row;
+        if (n >= 3 && !memcmp(row, "@@+", 3)) {
+            size_t at = 3;
+            unsigned line = number(row, n, &at), copies = 1;
+            if (at < n && row[at] == '*') {
+                ++at;
+                copies = number(row, n, &at);
+            }
+            if (at != n - 1 || !line || line > w.count || !copies || copies > wanted - w.count)
+                return 2;
+            size_t from = w.ends[line - 1], bytes = w.ends[line] - from;
+            if (copies > (BLOCK_BYTES - here) / bytes) return 2;
+            for (unsigned i = 0; i < copies; ++i) {
+                memcpy(w.data + here, w.data + from, bytes);
+                here += bytes;
+                w.ends[++w.count] = here;
+            }
+            write_bytes(w.data + here - bytes * copies, bytes * copies);
+            continue;
+        }
         if (n >= 3 && !memcmp(row, "@@=", 3)) {
             size_t at = 3;
             unsigned start = number(row, n, &at), count = 0;

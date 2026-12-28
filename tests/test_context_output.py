@@ -65,6 +65,78 @@ class ContextOutput(unittest.TestCase):
                          b'\n1,2:    return event->next;\n7,11:    break;\n:    continue;\n')
         self.assertEqual(self.run_tool(['--unpack'], result.stdout).stdout, raw)
 
+    def test_sparse_code_prefix_is_local_and_keeps_opaque_tails(self):
+        path = b'code/long_test_name.py:'
+        start = b'    self.assertEqual('
+        tails = [b'alpha, 1)\n', b'beta, 2)\r\n', b'@@9:literal\n', b'\0\xff\n', b'*5\tend*']
+        numbers = (7, 8, 40, 53, 54)
+        raw = path + b'2:other()\n' + b''.join(path + b'%d:' % n + start + tail
+                                               for n, tail in zip(numbers, tails))
+        packed = (b'@@6\t' + path + b'\n2:other()\n*5\t' + start + b'*\n' +
+                  b''.join(label + tail for label, tail in zip((b'7:', b':', b'40:', b'53:', b':'), tails)))
+        result = self.run_tool(['--pack'], raw)
+        self.assertEqual((result.returncode, result.stdout), (0, packed))
+        decoded = self.run_tool(['--unpack'], packed)
+        self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
+
+    def test_sparse_prefix_rejects_bad_counts_and_limits_expansion(self):
+        frame = b'@@4\tlib.c:\n'
+        rows = b'1:a\n2:b\n3:c\n4:d\n'
+        for header in (b'*0\tabc*\n', b'*1\tabc*\n', b'*5\tabc*\n', b'*4\t*\n', b'*4\tabc\n',
+                       b'*4\tabs*cd*\n', b'*4\tbad\0*\n', b'*4\t' + b'x' * 129 + b'*\n'):
+            self.assertEqual(self.run_tool(['--unpack'], frame + header + rows).returncode, 2, header)
+        prefix = b'*4\tshared_code(*\n'
+        for remaining in (prefix + rows, b'1,2:a\n3:c\n4:d\n', rows[:-4],
+                          rows[:-4] + b'4:' + b'x' * 65470 + b'\n'):
+            self.assertEqual(self.run_tool(['--unpack'], frame + prefix + remaining).returncode, 2)
+
+    def test_single_file_shares_numbered_bodies_without_a_filename(self):
+        template = b'        self.assertEqual('
+        raw = b''.join(b'%d:' % (i * 3) + template + b'%d, result)\n' % i for i in range(1, 9))
+        raw += b'28:    value = get_default_value()\n40:    value = get_default_value()\n'
+        packed = self.run_tool(['--pack'], raw).stdout
+        self.assertTrue(packed.startswith(b'@@10\t\n*8\t' + template + b'*\n'))
+        self.assertTrue(packed.endswith(b'28,40:    value = get_default_value()\n'))
+        self.assertEqual(self.run_tool(['--unpack'], packed).stdout, raw)
+        for malformed in (b'@@2\t\n:a\n:b\n', b'@@2\t\n3:a\n', b'@@2\t\n1,3:a'):
+            self.assertEqual(self.run_tool(['--unpack'], malformed).returncode, 2)
+
+    def test_single_file_with_unrelated_hits_keeps_contiguous_ranges(self):
+        divider = b'-' * 64 + b'\n'
+        pair = b'1:' + divider + b'7:' + divider
+        self.assertEqual(self.run_tool(['--pack'], pair).stdout, pair)
+        first = b''.join(b'%d:item %d\n' % (i, i) for i in range(101, 121))
+        last = b'180:short\n230:note\n'
+        packed = self.run_tool(['--pack'], first + last).stdout
+        self.assertEqual(packed, self.run_tool(['--pack'], first).stdout + last)
+        self.assertEqual(self.run_tool(['--unpack'], packed).stdout, first + last)
+        # An earlier gap should not split this six-line run at row 64.
+        prefix = b''.join(b'%d:x%d\n' % (2 * i, i) for i in range(1, 62))
+        run = b''.join(b'%d:y%d\n' % (i, i) for i in range(725, 731))
+        self.assertEqual(self.run_tool(['--pack'], prefix + run).stdout,
+                         prefix + self.run_tool(['--pack'], run).stdout)
+
+    def test_identical_numbered_runs_need_one_literal_body(self):
+        for path in (b'', b'src/reader.c'):
+            lead = path + b':' if path else b''
+            body = b'@@13:literal\x00\xff\r\n'
+            raw = b''.join(lead + b'%d:' % n + body for n in range(11, 75))
+            packed = b'@@11-74:=\t' + path + b'\n' + body
+            self.assertEqual(self.run_tool(['--pack'], raw).stdout, packed)
+            for stream in (packed, b'@@11-74:*\t' + path + b'\n' + body * 64):
+                result = self.run_tool(['--unpack'], stream)
+                self.assertEqual((result.returncode, result.stdout), (0, raw))
+            partial = self.run_tool(['--pack'], raw[:-1]).stdout
+            self.assertNotIn(b':=\t', partial)
+            self.assertEqual(self.run_tool(['--unpack'], partial).stdout, raw[:-1])
+        for data in (b'@@1-2:=\t\ntruncated', b'@@1-1:=\tp\nx\n', b'@@1-65:=\tp\nx\n',
+                     b'@@1-64:=\tp\n' + b'x' * 1024 + b'\n',
+                     b'@@10-73:=\tp\n' + b'x' * 1019 + b'\n'):
+            self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
+        boundary = b'@@10-73:=\tp\n' + b'x' * 1018 + b'\n'
+        result = self.run_tool(['--unpack'], boundary)
+        self.assertEqual((result.returncode, len(result.stdout)), (0, 65536))
+
     def test_centered_numbered_windows_and_legacy_ranges(self):
         path = b'lib/signals/reader.c'
         for center, width in ((2, 1), (1002, 2), (4294967264, 31)):
@@ -284,9 +356,10 @@ class ContextOutput(unittest.TestCase):
             self.assertEqual((decoded.returncode, decoded.stdout), (0, raw))
 
     def test_every_line_matched(self):
-        raw = b''.join(b'project/lib/tool.py:%d:code\n' % n for n in range(110, 150))
+        raw = b''.join(b'project/lib/tool.py:%d:code%d\n' % (n, n) for n in range(110, 150))
         packed = self.run_tool(['--pack'], raw)
-        self.assertEqual(packed.stdout, b'@@110-149:*\tproject/lib/tool.py\n' + b'code\n' * 40)
+        self.assertEqual(packed.stdout, b'@@110-149:*\tproject/lib/tool.py\n' +
+                         b''.join(b'code%d\n' % n for n in range(110, 150)))
         self.assertEqual(self.run_tool(['--unpack'], packed.stdout).stdout, raw)
         for field in (b'**', b'1,*', b'*,2', b'*2'):
             data = b'@@1-2:' + field + b'\tfile\na\nb\n'

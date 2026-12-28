@@ -50,12 +50,34 @@ class DiagnosticBlocks(unittest.TestCase):
         detail = b'@@warning: ' + b'cannot resolve the requested member of this type in module std.io ' * 2 + b'\r\n'
         raw = b'one\n' + detail + b'two\n' + detail + b'end\n'
         packed = self.run_mode(['--blocks'], raw)
-        self.assertEqual(packed.stdout, b'@@=5\none\n@' + detail + b'two\n@@=2+1\nend\n')
+        self.assertEqual(packed.stdout, b'@@=5\none\n@' + detail + b'two\n@@+2\nend\n')
         self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, raw)
+        legacy = packed.stdout.replace(b'@@+2\n', b'@@=2+1\n')
+        self.assertEqual(self.run_mode(['--unpack'], legacy).stdout, raw)
         repeated = b'waiting for a build slot\n' * 500
         packed = self.run_mode(['--blocks'], repeated)
-        self.assertLess(len(packed.stdout), 350)
+        self.assertEqual(packed.stdout, b'@@=500\nwaiting for a build slot\n@@+1*499\n')
         self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, repeated)
+
+    def test_runs_restore_literal_markers_and_end_before_changed_bytes(self):
+        row = b'@@+1*18\twarning: still waiting for the build lock\0\xff\r\n'
+        raw = b'begin\n' + row * 9 + row[:-2] + b'\n' + b'retry\n' * 20 + b'retry'
+        packed = self.run_mode(['----'], raw)
+        self.assertEqual(packed.stdout, b'@@=31\nbegin\n@' + row + b'@@+2*8\n@' + row[:-2] +
+                         b'\nretry\n@@+12*19\nretry')
+        self.assertEqual(self.run_mode(['--unpack'], packed.stdout).stdout, raw)
+        # A new reference can point back into an expanded run.
+        nested = b'@@=6\nx\n@@+1*2\n@@+3\n@@=3+2\n'
+        self.assertEqual(self.run_mode(['--unpack'], nested).stdout, b'x\n' * 6)
+
+    def test_run_boundaries_checked_before_expanding(self):
+        for bad in (b'0', b'2', b'1*0', b'1*', b'1*2*2', b'1*4', b'1*4294967296', b'1*03'):
+            result = self.run_mode(['--unpack'], b'@@=4\nfirst\n@@+' + bad + b'\n')
+            self.assertEqual((result.returncode, result.stdout), (2, b'first\n'), bad)
+        for length in (128, 129):
+            row = b'x' * (length - 1) + b'\n'
+            result = self.run_mode(['--unpack'], b'@@=512\n' + row + b'@@+1*511\n')
+            self.assertEqual((result.returncode, result.stdout), (0, row * 512) if length == 128 else (2, row))
 
     def test_recurring_short_diagnostics_share_single_line_references(self):
         for detail in (b'ninja: build stopped: subcommand failed.\n',
@@ -66,7 +88,7 @@ class DiagnosticBlocks(unittest.TestCase):
                 packed = self.run_mode(['--blocks'], raw)
                 self.assertEqual(packed.returncode, 0)
                 self.assertEqual(packed.stdout.count(detail), 1)
-                self.assertEqual(packed.stdout.count(b'@@=2+1\n'), 3)
+                self.assertEqual(packed.stdout.count(b'@@+2\n'), 3)
                 restored = self.run_mode(['--unpack'], packed.stdout)
                 self.assertEqual((restored.returncode, restored.stdout), (0, raw))
 
@@ -94,6 +116,9 @@ class DiagnosticBlocks(unittest.TestCase):
         warning = b'warning: ' + b'a long explanation ' * 7
         raw = divider + warning + b'1\n' + divider + warning + b'2\n'
         self.assertEqual(self.run_mode(['--blocks'], raw).stdout, raw)
+        for row in (b' ' * 40 + b'\n', b'=' * 48 + b'\n', b'\t' * 30 + b'\n'):
+            self.assertEqual(self.run_mode(['--blocks'], row * 4).stdout, row * 4)
+        self.assertEqual(self.run_mode(['--blocks'], b'\n' * 128).stdout, b'\n' * 128)
 
     def test_bad_and_partial_frames_preserve_only_verified_prefix(self):
         for frame in (b'@@=513\n', b'@@=2\n@@=1+1\n', b'@@=4\na\n@@=1+3\n',
