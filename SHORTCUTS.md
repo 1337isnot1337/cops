@@ -24,6 +24,7 @@ Use `8 -q 10 28 29 51 113 115 116 125` for the arguments to eight common command
 | Compare a function in HEAD, the index and the working tree | `29 -Gr0 NAME HEAD:FILE :FILE FILE` |
 | Read just the changes to one definition | `29 -Gd NAME HEAD:FILE FILE` or `29 -d NAME OLD NEW` |
 | List declarations in a Git revision | `28 -Gl REV:FILE` |
+| Find pytest fixtures without knowing their names | `28 -x @fixture FILE` shows their bodies alongside test signatures |
 | Read selected bodies in an outline | `28 -x NAME[,NAME...] FILE` or `28 -lx NAME[,NAME...] FILE` for names and ranges around them |
 | Map declarations and their line ranges | `28 FILE` or `28 -m TERM DIR` |
 | Find files containing text | `10 -f PATTERN DIR` or `10 -fc` for the total and first page |
@@ -94,7 +95,8 @@ Use `c id repo` for Git operations and their IDs. Use `--help` when you need the
 | Command | Answer |
 | --- | --- |
 | `8 WORD ...` · `8 ID [ID ...]` | Matching IDs and operands, or full signatures in the requested order. Add `-o` for flags on keyword results and `-n N` for more than eight. |
-| `10 -C N PATTERN [PATH ...]` | Merge overlapping or adjacent windows. `@@20-27:22,25` covers lines 20–27 with hits on 22 and 25. `-w` matches whole words, `-F` uses a literal, `-n N` caps hits globally. |
+| `10 PATTERN [PATH ...]` | Equal hits in a file can share one row. `2-4,7:retry` preserves all four locations. `510` keeps separate matches. |
+| `10 -C N PATTERN [PATH ...]` | Merge overlapping or adjacent windows. `@@22,25±2` covers lines 20–27 with hits on 22 and 25. `-w` matches whole words, `-F` uses a literal, `-n N` caps hits globally. |
 | `10 -f PATTERN [PATH ...]` | Show only paths with matching contents. Use `-fc` to count and page by file, `-fn0` for just the total. |
 | `10 -p N PATTERN [PATH ...]` | Take the first N matching lines in each input before counting, paging and saving. Use `10 -cp1` to see how many files match, plus one example from each of the first 20. |
 | `10 -W N PATTERN [PATH ...]` | Show the first hit per line as `LINE:COLUMN:TEXT`. Count bytes from 1 for the column. Keep N characters before the hit and N from it, with `…` at cut edges. `--save FILE` keeps full lines. |
