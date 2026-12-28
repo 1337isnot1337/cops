@@ -70,6 +70,18 @@ class NativeTextTests(unittest.TestCase):
             source.write_bytes('# Héading\nother\n## Last'.encode(codec))
             self.compare('610', 'bom')
 
+    def test_repeated_headings_and_declarations_keep_every_hit(self):
+        source = self.work / 'presets'
+        self.addCleanup(source.unlink)
+        for name, line in [('110', '# Intro'), ('111', 'def read():'), ('112', 'def x := 1')]:
+            with self.subTest(name=name):
+                source.write_text((line + '\n') * 3 + '\n' + line)
+                page = self.compare(name, source.name, in_process=True)
+                self.assertEqual(page.stdout, f'1-3,5:{line}\n'.encode())
+                self.compare(name, '-n2', source.name, in_process=True)
+                self.compare(name, source.name, 'empty')
+                self.compare(str(int(name) + 500), source.name, in_process=True)
+
     def test_reference_parity_with_only_ripgrep_on_path(self):
         for args in [
             ('110', 'notes'), ('c', '--json', 'text', 'headings', 'notes'), ('610', 'notes', '-n', 1),

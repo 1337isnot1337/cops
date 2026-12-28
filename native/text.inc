@@ -476,6 +476,7 @@ static int text_prefixes(int id, const char *path, const struct search_options *
     text_begin(o, out);
     long number = 1, hits = 0, stop = search_stop(o);
     char *p = data;
+    struct text_window w = {.lines.capacity = 8192};
     if (id == 112) {
         size_t depth = 0;
         bool string = false;
@@ -483,29 +484,31 @@ static int text_prefixes(int id, const char *path, const struct search_options *
             char *next = strchr(p, '\n');
             if (next) *next++ = 0;
             if (lean_scan(p, &depth, &string) && ++hits <= o->limit)
-                text_emit_match(out, path, number, p, hits == 1, 0);
+                text_match(&w, out, path, number, p, hits == 1);
             p = next;
             ++number;
         }
-        free(data);
-        return text_finish(o, out, hits);
-    }
-    while (p && hits < stop && !out->overflow) {
-        /* A literal space is mandatory in every prefix. Count intervening
-         * lines in bulk, even in a file with hundreds of thousands of rows. */
-        char *space = strchr(p, ' ');
-        if (!space) break;
-        char *prev = memrchr(p, '\n', (size_t)(space - p));
-        if (prev) {
-            number += block_newlines(p, (size_t)(prev + 1 - p));
-            p = prev + 1;
+    } else {
+        while (p && hits < stop && !out->overflow) {
+            /* A literal space is mandatory in every prefix. Count intervening
+             * lines in bulk, even in a file with hundreds of thousands of rows. */
+            char *space = strchr(p, ' ');
+            if (!space) break;
+            char *prev = memrchr(p, '\n', (size_t)(space - p));
+            if (prev) {
+                number += block_newlines(p, (size_t)(prev + 1 - p));
+                p = prev + 1;
+            }
+            char *next = strchr(space, '\n');
+            if (next) *next++ = 0;
+            if (text_prefix(id, p) && ++hits <= o->limit)
+                text_match(&w, out, path, number, p, hits == 1);
+            p = next;
+            ++number;
         }
-        char *next = strchr(space, '\n');
-        if (next) *next++ = 0;
-        if (text_prefix(id, p) && ++hits <= o->limit) text_emit_match(out, path, number, p, hits == 1, 0);
-        p = next;
-        ++number;
     }
+    text_flush(&w, out);
+    free(w.lines.large);
     free(data);
     return text_finish(o, out, hits);
 }

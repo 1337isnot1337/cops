@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdbool.h>
@@ -1071,6 +1072,17 @@ int main(int argc, char **argv) {
         line_mode = file_results(argc, argv);
         cmd = argv;
         cmd[0] = "rg";
+    }
+    /* Once the reader has gone, even one buffered group can hide EPIPE
+     * until rg has already exited. Let rg see the original pipe directly. */
+    if (paths || (!run_ls && cmd == argv)) {
+        struct pollfd sink = {.fd = STDOUT_FILENO, .events = POLLOUT};
+        if (poll(&sink, 1, 0) > 0 && (sink.revents & (POLLERR | POLLHUP))) {
+            execvp(cmd[0], cmd);
+            int code = errno == ENOENT ? 127 : 126;
+            perror(cmd[0]);
+            return code;
+        }
     }
     int ends[2];
     if (pipe(ends)) return 2;

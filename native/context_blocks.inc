@@ -1,4 +1,3 @@
-#include <poll.h>
 #include <stdint.h>
 
 /* A frame names its restored line count. Only complete LF-terminated lines can be

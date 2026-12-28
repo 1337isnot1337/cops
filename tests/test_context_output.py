@@ -683,6 +683,19 @@ class ContextOutput(unittest.TestCase):
                      b'@@2\tdir/\na/b\nc\n', b'@@2\tdir/\na\nb', b'@@65\tdir/\n'):
             self.assertEqual(self.run_tool(['--unpack'], data).returncode, 2)
 
+    def test_search_sees_an_already_closed_pipe_on_its_first_write(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            rg = pathlib.Path(tmp) / 'rg'
+            rg.write_text("#!/bin/sh\ntrap '' PIPE\nprintf x 2>/dev/null || exit 23\n")
+            rg.chmod(0o700)
+            read_fd, write_fd = os.pipe()
+            os.close(read_fd)
+            with os.fdopen(write_fd, 'wb') as sink:
+                p = subprocess.run([BINARY, '-n', 'target'], env={**os.environ, 'PATH': tmp},
+                                   stdout=sink, stderr=subprocess.PIPE, timeout=5)
+            self.assertEqual((p.returncode, p.stderr), (23, b''))
+
     @unittest.skipUnless(shutil.which('rg'), 'requires ripgrep')
     def test_closed_reader_preserves_ripgrep_search_status(self):
         import os
