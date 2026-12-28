@@ -56,13 +56,25 @@ def formatter(root):
     return root / 'build/cops-context'
 
 
-def search(tree, binaries, dirs, words):
+def search(tree, binaries, dirs, words, *, modes=MODES):
     env = benchmark_env(tree)
     env.pop('RIPGREP_CONFIG_PATH', None)
     env['LC_ALL'] = 'C'
-    for mode in MODES:
+    for mode in modes:
         for term in ([None] if mode == '--files' else words.split('|')):
-            args = ['--sort', 'path', *mode.split(), *(['-F', term] if term else []), *dirs]
+            if mode == 'single':
+                # Pick the file with the most matching lines. Break ties by path.
+                lookup = ['rg', '-Hc', '--sort', 'path', '-F', term, *dirs]
+                rc, counts, err = run(lookup, tree, env)
+                if rc not in (0, 1) or err:
+                    raise ValueError((lookup, rc, err))
+                if rc == 1:
+                    continue
+                pairs = (line.rsplit(':', 1) for line in counts.decode().splitlines())
+                _, path = max((int(n), path) for path, n in pairs)
+                args = ['-n', '-F', term, path]
+            else:
+                args = ['--sort', 'path', *mode.split(), *(['-F', term] if term else []), *dirs]
             status, raw, err = run(['rg', *args], tree, env)
             if status not in (0, 1) or err:
                 raise ValueError((args, status, err))
@@ -148,16 +160,18 @@ def main():
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument('--fixtures', type=Path, help='optional directory of six other Git repositories')
     parser.add_argument('--rows', type=Path)
+    parser.add_argument('--single', action='store_true', help='also search one high-hit file per term')
     parser.add_argument('--ls', action='store_true', help='also compare long listings in every directory')
     args = parser.parse_args()
     binaries = {k: formatter(getattr(args, k).resolve()) for k in ('before', 'after')}
     rows, listings = [], []
+    modes = (*MODES, 'single') if args.single else MODES
     for project, (revision, dirs, words) in PROJECTS.items():
         if project != 'cops' and not args.fixtures:
             continue
         repo = args.repo if project == 'cops' else args.fixtures / project
         with snapshot(repo, revision, dirs.split()) as tree:
-            rows.extend(dict(project=project, **r) for r in search(tree, binaries, dirs.split(), words))
+            rows.extend(dict(project=project, **r) for r in search(tree, binaries, dirs.split(), words, modes=modes))
             if args.ls:
                 listings.extend(long_listings(tree, binaries))
     if args.rows:
@@ -168,7 +182,7 @@ def main():
                           binaries={k: sha256(b.read_bytes()).hexdigest() for k, b in binaries.items()},
                           diagnostics=diagnostics(binaries),
                           **(dict(long_listings=total(listings)) if args.ls else {}),
-                          modes={m: total([r for r in rows if r['mode'] == m]) for m in MODES},
+                          modes={m: total([r for r in rows if r['mode'] == m]) for m in modes},
                           projects={p: total([r for r in rows if r['project'] == p and r['mode'] in MODES[:5]])
                                     for p in PROJECTS if args.fixtures or p == 'cops'},
                           listings=total([r for r in rows if r['mode'] in MODES[:5]]),

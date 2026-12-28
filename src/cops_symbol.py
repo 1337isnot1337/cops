@@ -121,7 +121,7 @@ def module_bindings(tree, offset=0):
         yield name, offset + node.lineno, offset + node.end_lineno, node
 
 
-def section_spans(path, lines, keep, bindings=False):
+def section_spans(path, lines, keep, bindings=False, keep_decorators=False):
     """Bound the live AST on large modules, keeping only declaration headers.
 
     A possible boundary can be inside a string or a continuation. Each
@@ -191,19 +191,20 @@ def section_spans(path, lines, keep, bindings=False):
                 records[i] = (name, first, end, None)
             else:
                 node.body.clear()
-                node.decorator_list.clear()
+                if not keep_decorators:
+                    node.decorator_list.clear()
         start = stop
     return records
 
 
-def python_spans(path, lines, text, slot, *, keep=None, bindings=False):
+def python_spans(path, lines, text, slot, *, keep=None, bindings=False, keep_decorators=False):
     import ast
     if len(text) >= 65536 and len(lines) > 128:
         import warnings
         # Report any diagnostics once, against the complete source.
         with warnings.catch_warnings(record=True) as probe:
             try:
-                records = section_spans(path, lines, keep if slot else None, bindings)
+                records = section_spans(path, lines, keep if slot else None, bindings, keep_decorators)
                 if records is not None and not probe:
                     return records, slot
                 del records

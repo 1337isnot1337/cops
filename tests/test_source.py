@@ -124,6 +124,25 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(self.invoke('29', '-sC2', 'read', 'calls.py'), '2-3 read(x)\n' + refs)
         self.assertEqual(self.invoke('529', '-C2', 'run', 'calls.py')['reference_windows'], [])
 
+    def test_reference_labels_restart_at_files_and_module_lines(self):
+        calls = ('def process_items():\n    read(1)\n    read(2)\n    read(3)\n'
+                 '    other()\n    read(4)\nread(5)\n')
+        Path('a.py').write_text('def read(x): pass\n' + calls)
+        Path('b.py').write_text(calls)
+        args = ['-sa', 'read', 'a.py', 'b.py']
+        self.assertEqual(self.invoke('29', *args),
+                         'a.py\n1 read(x)\nrefs\n3 process_items: read(1)\n 4: read(2)\n'
+                         ' 5: read(3)\n 7: read(4)\n8: read(5)\nb.py\n'
+                         '2 process_items: read(1)\n 3: read(2)\n 4: read(3)\n 6: read(4)\n7: read(5)\n')
+        refs = self.invoke('529', *args)['references']
+        self.assertEqual([r['scope'] for r in refs], (['process_items'] * 4 + [None]) * 2)
+        self.assertIn('@@2-8:3-5,7 process_items,8\n' + calls,
+                      self.invoke('29', '-saC1', 'read', 'a.py'))
+        self.assertIn('@@3-5±1 process_items\n' + ''.join(calls.splitlines(True)[:5]),
+                      self.invoke('29', '-sr3', '-C1', 'read', 'a.py'))
+        self.assertEqual(self.invoke('29', '-le', 'read', 'process_items', 'a.py'),
+                         '2-7 process_items:3-5,7\n')
+
     @unittest.skipUnless((ROOT / 'build/grammars/tree_sitter_c').is_dir(), 'needs C grammar')
     def test_reference_context_cleans_crlf_without_changing_definition_source(self):
         Path('calls.c').write_bytes(b'int pick(void) { return 1; }\r\nint run(void) {\r\n    return pick();\r\n}\r\n')

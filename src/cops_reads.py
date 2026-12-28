@@ -448,13 +448,14 @@ def rg_text(field, *, path=False):
 
 
 def render_blocks(blocks, single_file):
+    from cops_source import window_header
     previous = None
     for block in blocks:
         path = block['path']
         if not single_file and path != previous:
             yield path if path.isprintable() else json.dumps(path, ensure_ascii=False)
             previous = path
-        yield f"@@{block['first']}-{block['last']}:" + ','.join(map(str, block['matches']))
+        yield window_header(block)
         yield from block['lines']
 
 
@@ -480,6 +481,19 @@ def add_match(rows, field, path, number, line, match):
             rows[-1]['matches'].append(number)
     else:
         rows.append(dict(path=path, line=number, text=line))
+
+
+def match_runs(rows):
+    """Fold equal displayed lines only. Counts, pages and saved rows stay per hit."""
+    from cops_source import hit_numbers
+    for (path, text), matches in groupby(rows, key=lambda r: (r['path'], r['text'])):
+        numbers = []
+        for row in matches:
+            if numbers and row['line'] <= numbers[-1]:  # repeated path operand
+                yield dict(path=path, text=text, line=hit_numbers(numbers))
+                numbers.clear()
+            numbers.append(row['line'])
+        yield dict(path=path, text=text, line=hit_numbers(numbers))
 
 
 def render_matches(rows, field, single):
@@ -1076,7 +1090,8 @@ def text_match(args, *, json_records=False):
         field = 'paths'
         lines = path_preview(args, hits, counted)
     elif not getattr(args, 'json', False):
-        lines = render_matches(hits, field, single_file)
+        rows = match_runs(hits) if field == 'matches' and not window else hits
+        lines = render_matches(rows, field, single_file)
     return emit_search(args, 'locations' if ranges else field, hits, lines, sources=searched, error=error,
                        total=count if counted else None, more=count > end, full=full, saved_to=saved_to)
 

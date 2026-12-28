@@ -429,7 +429,7 @@ static bool nested_body(const struct declaration *outer, const struct declaratio
 
 /* Read each verified source slice. A plus joins with a space and a leading
  * exclamation mark selects the parser's canonical single quotes. */
-static bool declaration_header(struct output *out, struct declaration *d, char **lines) {
+static bool declaration_header(struct output *out, struct declaration *d, char **lines, const char *name) {
     char *p = d->header;
     if (p && !strcmp(p, "v")) {
         append(out, out->json ? ",\"signature\":\"%s =\"" : " %s =\n", d->name);
@@ -466,7 +466,7 @@ static bool declaration_header(struct output *out, struct declaration *d, char *
             if (text[i] == '"') text[i] = '\'';
     append(out, out->json ? ",\"signature\":\"" : " ");
     if (kind != 't' && kind != 'm')
-        append(out, "%s%s", kind == 'c' ? "class " : kind == 'a' ? "async " : "", d->name);
+        append(out, "%s%s", kind == 'c' ? "class " : kind == 'a' ? "async " : "", name);
     if (out->json) {
         write_json_body(out, text);
         append(out, "\"");
@@ -487,7 +487,7 @@ static bool declaration_json(struct output *out, const struct symbol_query *q, c
         append(out, ",\"kind\":\"%s\"", kind);
     }
     append(out, ",\"start\":%ld,\"end\":%ld", d->first, d->last);
-    if (details && !declaration_header(out, d, lines)) return false;
+    if (details && !declaration_header(out, d, lines, d->name)) return false;
     if (body) {
         append(out, ",\"source\":\"");
         for (long j = d->first; j <= d->last && !out->overflow; ++j) {
@@ -668,7 +668,7 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     }
     bool single = !q->scan && q->paths_count == 1;
     const char *label = (q->focus || q->outline) && !strncmp(path, "./", 2) ? path + 2 : path;
-    const struct declaration *shown = NULL;
+    const struct declaration *shown = NULL, *owner = NULL;
     /* The reference pass below reuses this stack after the outline. */
     struct declaration *active[COUNT(spans)];
     size_t indent = 0;
@@ -725,7 +725,13 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
         append(out, "%ld", d->first);
         if (d->last != d->first) append(out, "-%ld", d->last);
         if (q->signatures && !body) {
-            if (!declaration_header(out, d, lines)) {
+            const char *name = d->name;
+            if (q->outline && d->header && *d->header == 'c' && !strchr(name, '.')) owner = d;
+            else if (nested_body(owner, d)) {
+                size_t len = strlen(owner->name);
+                if (!strncmp(name, owner->name, len) && name[len] == '.') name += len;
+            }
+            if (!declaration_header(out, d, lines, name)) {
                 free(lines);
                 return false;
             }
@@ -744,7 +750,7 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
     bool ok = !out->overflow;
     bool dollar = !strcmp(lang, "javascript") || !strcmp(lang, "typescript") ||
                   !strcmp(lang, "tsx") || !strcmp(lang, "java");
-    const char *group = NULL;
+    const char *group = NULL, *caller = NULL;
     long first = 0, last = 0;
     /* Enter each declaration at most once. Only materialize the scopes of
      * visible references, counting later hits outside all selected bodies. */
@@ -803,7 +809,11 @@ static bool symbol_file(struct symbol_query *q, const char *lang, const char *pa
         while (len && (isspace((unsigned char)line[len - 1]) || (line[len - 1] >= 28 && line[len - 1] <= 31)))
             line[--len] = 0;
         if (!len || (unsigned char)*line >= 128 || (unsigned char)line[len - 1] >= 128) ok = false;
-        append(&page->references, "%ld%s%s: %s\n", n, scope ? " " : "", scope ? scope : "", line);
+        if (caller && scope && !strcmp(caller, scope))
+            append(&page->references, " %ld: %s\n", n, line);
+        else
+            append(&page->references, "%ld%s%s: %s\n", n, scope ? " " : "", scope ? scope : "", line);
+        caller = scope;
         if (page->references.overflow) ok = false;
     }
     if (group) reference_run(&page->references, first, last, group);

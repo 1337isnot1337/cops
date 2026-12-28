@@ -80,7 +80,7 @@ class SearchReadTests(unittest.TestCase):
             scope = root.name
             visible = self.compare('10', '-g', '*.py', '-g', '!**/.internal/**', 'marker', scope)
             self.assertEqual((visible.returncode, visible.stdout.decode().splitlines()),
-                             (0, [f'{scope}/visible.py', '1:marker', '2:marker']))
+                             (0, [f'{scope}/visible.py', '1,2:marker']))
             flags = ('--hidden', '--glob=*.py', '-g!**/visible.py', '-g!**/skip.py',
                      '-g!**/keep.py', '-g=**/keep.py')
             selected = self.compare('510', *flags, 'marker', scope)

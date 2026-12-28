@@ -13,12 +13,13 @@ enum window_scope { NO_SCOPE, SCOPE_BODY, SCOPE_LOCATION };
 
 #ifdef COPS_CRYPTO
 static void scope_hits(struct output *out, const struct window_file *file, uint64_t hits) {
-    const char *sep = "";
+    struct hit_run run = {0};
     for (size_t i = 0; hits; ++i, hits >>= 1) {
         if (!(hits & 1)) continue;
-        append(out, "%s%ld", sep, file->spans[i].first);
-        sep = ",";
+        if (out->json) append(out, "%ld%s", file->spans[i].first, hits == 1 ? "" : ",");
+        else hit_number(out, &run, file->spans[i].first);
     }
+    if (!out->json) hit_number(out, &run, 0);
 }
 
 static void emit_scope(struct output *out, struct text_window *w, const struct declaration *d, char **lines,

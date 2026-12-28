@@ -102,13 +102,31 @@ static bool scope_path(const struct search_options *o, const char *path) {
 }
 #endif
 
+/* Plain headers use 1,2 for a pair and 1-3 for longer runs. A zero
+ * finishes the pending run and resets the separator for the next list. */
+struct hit_run { int64_t first, last; };
+
+static void hit_number(struct output *out, struct hit_run *run, int64_t n) {
+    if (run->first && run->last != n - 1) {
+        if (run->first != run->last)
+            append(out, "%c%" PRId64, run->first == run->last - 1 ? ',' : '-', run->last);
+        run->first = 0;
+    }
+    if (n && !run->first) {
+        append(out, "%s%" PRId64, run->last ? "," : "", n);
+        run->first = n;
+    }
+    run->last = n;
+}
+
 /* The literal reader (54) shares the formatters without linking Jansson.
  * With context, only the current contiguous range needs to be buffered.
  * Its header includes the last line and all selected matching line numbers. */
 struct text_window {
     char path[TEXT_LIMIT + 1];
-    int64_t first, last, range, omit_through;
+    int64_t first, last, range, omit_through, first_hit;
     struct output lines, matches;
+    struct hit_run hits;
     bool emitted, numbered;
     struct recent_page *recent;
 };
@@ -121,7 +139,20 @@ static void text_flush(struct text_window *w, struct output *out) {
         w->range = 0;
         return;
     }
-    if (!w->first) return;
+    if (!w->first) {
+        if (w->hits.first) {
+            hit_number(out, &w->hits, 0);
+            append(out, ":%s\n", output_text(&w->lines));
+            w->lines.size = 0;
+        }
+        return;
+    }
+    int64_t radius = 0;
+    if (w->hits.first) {
+        if (w->first_hit - w->first == w->last - w->hits.last) radius = w->first_hit - w->first;
+        hit_number(&w->matches, &w->hits, 0);
+        if (w->matches.overflow) out->overflow = true;
+    }
     const char *lines = w->lines.large ? w->lines.large : w->lines.bytes;
     const char *numbers = w->matches.large ? w->matches.large : w->matches.bytes;
     if (out->json) {
@@ -135,8 +166,11 @@ static void text_flush(struct text_window *w, struct output *out) {
                                     w->last + 1, w->omit_through);
         append(out, "}");
     } else {
-        append(out, "@@%" PRId64 "-%" PRId64, w->first, w->last);
-        if (w->matches.size) append(out, ":%s", numbers);
+        if (radius) append(out, "@@%s±%" PRId64, numbers, radius);
+        else {
+            append(out, "@@%" PRId64 "-%" PRId64, w->first, w->last);
+            if (w->matches.size) append(out, ":%s", numbers);
+        }
         append(out, "\n%s", lines);
         if (w->omit_through) append(out, "... %" PRId64 "-%" PRId64 "\n",
                                     w->last + 1, w->omit_through);
@@ -151,8 +185,13 @@ static void text_add_line(struct text_window *w, struct output *out, int64_t num
                           const char *line, bool match) {
     if (!w->first) w->first = number;
     w->last = number;
-    if (match)
-        append(&w->matches, "%s%" PRId64, w->matches.size ? "," : "", number);
+    if (match) {
+        if (out->json) append(&w->matches, "%s%" PRId64, w->matches.size ? "," : "", number);
+        else {
+            if (!w->matches.size) w->first_hit = number;
+            hit_number(&w->matches, &w->hits, number);
+        }
+    }
     if (out->json) {
         if (w->lines.size) append(&w->lines, ",");
         write_json_string(&w->lines, line);
@@ -177,6 +216,23 @@ static void text_emit_match(struct output *out, const char *path, int64_t number
     } else {
         append(out, "%" PRId64 ":%s\n", number, line);
     }
+}
+
+/* Keep just one complete match until its text or file changes. Column
+ * previews and context windows have their own per-line rendering. */
+static void text_match(struct text_window *w, struct output *out, const char *path,
+                       int64_t number, const char *line, bool first) {
+    if (out->json) {
+        text_emit_match(out, path, number, line, first, 0);
+        return;
+    }
+    if (w->hits.first && (number <= w->hits.last || strcmp(output_text(&w->lines), line)))
+        text_flush(w, out);
+    if (!w->hits.first) {
+        append_bytes(&w->lines, line, strlen(line));
+        if (w->lines.overflow) out->overflow = true;
+    }
+    hit_number(out, &w->hits, number);
 }
 
 #ifdef COPS_JANSSON
@@ -214,6 +270,7 @@ static bool match_window(struct output *out, const char *path, int64_t number, c
 static bool text_path(struct text_window *w, struct output *out, const char *path, bool single) {
     if (!strcmp(w->path, path)) return true;
     if (strlen(path) > TEXT_LIMIT) return false;
+    if (w->hits.first) text_flush(w, out);
     strcpy(w->path, path);
     if (!out->json && !single) {
         if (py_printable(path)) append(out, "%s", path);
@@ -329,7 +386,7 @@ static int text_match_record(json_t *event, bool single, bool first, const struc
     if (context)
         text_add_line(w, out, number, line, match && !tail);
     else
-        text_emit_match(out, path, number, line, first, 0);
+        text_match(w, out, path, number, line, first);
     return match ? 1 : 0;
 }
 
@@ -419,6 +476,7 @@ static int text_prefixes(int id, const char *path, const struct search_options *
     text_begin(o, out);
     long number = 1, hits = 0, stop = search_stop(o);
     char *p = data;
+    struct text_window w = {.lines.capacity = 8192};
     if (id == 112) {
         size_t depth = 0;
         bool string = false;
@@ -426,29 +484,31 @@ static int text_prefixes(int id, const char *path, const struct search_options *
             char *next = strchr(p, '\n');
             if (next) *next++ = 0;
             if (lean_scan(p, &depth, &string) && ++hits <= o->limit)
-                text_emit_match(out, path, number, p, hits == 1, 0);
+                text_match(&w, out, path, number, p, hits == 1);
             p = next;
             ++number;
         }
-        free(data);
-        return text_finish(o, out, hits);
-    }
-    while (p && hits < stop && !out->overflow) {
-        /* A literal space is mandatory in every prefix. Count intervening
-         * lines in bulk, even in a file with hundreds of thousands of rows. */
-        char *space = strchr(p, ' ');
-        if (!space) break;
-        char *prev = memrchr(p, '\n', (size_t)(space - p));
-        if (prev) {
-            number += block_newlines(p, (size_t)(prev + 1 - p));
-            p = prev + 1;
+    } else {
+        while (p && hits < stop && !out->overflow) {
+            /* A literal space is mandatory in every prefix. Count intervening
+             * lines in bulk, even in a file with hundreds of thousands of rows. */
+            char *space = strchr(p, ' ');
+            if (!space) break;
+            char *prev = memrchr(p, '\n', (size_t)(space - p));
+            if (prev) {
+                number += block_newlines(p, (size_t)(prev + 1 - p));
+                p = prev + 1;
+            }
+            char *next = strchr(space, '\n');
+            if (next) *next++ = 0;
+            if (text_prefix(id, p) && ++hits <= o->limit)
+                text_match(&w, out, path, number, p, hits == 1);
+            p = next;
+            ++number;
         }
-        char *next = strchr(space, '\n');
-        if (next) *next++ = 0;
-        if (text_prefix(id, p) && ++hits <= o->limit) text_emit_match(out, path, number, p, hits == 1, 0);
-        p = next;
-        ++number;
     }
+    text_flush(&w, out);
+    free(w.lines.large);
     free(data);
     return text_finish(o, out, hits);
 }
@@ -601,7 +661,7 @@ static bool recent_emit(const struct recent_page *p, const struct search_options
         else if (o->window) ok = match_window(out, path, r->number, line, strlen(line), r->offset,
                                                r->dropped, o->window, first);
         else if (!valid_utf8(line)) ok = false;
-        else text_emit_match(out, path, r->number, line, first, 0);
+        else text_match(w, out, path, r->number, line, first);
     }
     if (ok) text_flush(w, out);
     context_clear(&page);
@@ -709,7 +769,7 @@ static bool read_columns(int fd, bool single, const struct search_options *o, st
                 } else {
                     if (memchr(colon + 1, 0, (size_t)(lf - colon - 1)) ||
                         !valid_utf8(colon + 1) || !text_path(w, out, p, single)) return false;
-                    text_emit_match(out, p, number, colon + 1, *count == o->skip, 0);
+                    text_match(w, out, p, number, colon + 1, *count == o->skip);
                 }
             }
             ++*count;

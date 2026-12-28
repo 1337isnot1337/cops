@@ -139,7 +139,7 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(self.invoke('10', '-itn0', pattern, 'input'), '4 matches\n')
             self.assertEqual(self.invoke('10', '-itn2', '-s4', pattern, 'input', status=1), '4 matches\n')
             self.assertEqual(self.invoke('10', '-itn1', '-s1', '-C2', pattern, 'input'),
-                             '4 matches\n@@7-11:9\n7\n8\nneedleX\nNeedle\r\nlast\n+ -s 2\n')
+                             '4 matches\n@@9±2\n7\n8\nneedleX\nNeedle\r\nlast\n+ -s 2\n')
         Path('dense').write_text('a\n' * 700 + 'last')
         for pattern in ('a', '[a]'):
             block = json.loads(self.invoke('510', '-tcC2', '-n1', '-s1', pattern, 'dense'))['blocks'][0]
@@ -183,18 +183,53 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(subprocess.check_output([BINARY, *args], env=dict(os.environ, PATH='')), b'1:error\n')
         # An earlier match (and its context) can exceed a single input block.
         Path('log').write_text('🔥' + 'q' * 150000 + 'err\nmore\n\nstop\nerr\nfinal')
-        self.assertEqual(self.invoke('10', '-tn1', '-C1', 'e[r]r', 'log'), '@@4-6:5\nstop\nerr\nfinal\n+ -s 1\n')
+        self.assertEqual(self.invoke('10', '-tn1', '-C1', 'e[r]r', 'log'), '@@5±1\nstop\nerr\nfinal\n+ -s 1\n')
+
+    def test_consecutive_hit_ranges_only_in_text_headers(self):
+        source = 'def run():\n    hit(1)\n    hit(2)\n    hit(3)\n    gap()\n    hit(4)\n    hit(5)\n'
+        Path('calls.py').write_text(source)
+        for flag in ('-C1', '-tC1', '-FC1'):
+            args = (flag, 'hit', 'calls.py')
+            self.assertEqual(self.invoke('10', *args), '@@1-7:2-4,6,7\n' + source)
+            block, = json.loads(self.invoke('510', *args))['blocks']
+            self.assertEqual(block['matches'], [2, 3, 4, 6, 7])
+            self.assertEqual(block['lines'], source.splitlines())
+        self.assertEqual(self.invoke('10', '-Sl', 'hit', 'calls.py', standalone=False), '1-7:2-4,6,7 run\n')
+        self.assertEqual(self.invoke('10', '-S', 'hit', 'calls.py', standalone=False), '@@1-7:2-4,6,7 run\n' + source)
+        self.assertEqual(self.invoke('10', '-l', 'hit', 'calls.py'), 'calls.py:2,3,4,6,7\n')
+
+    def test_repeated_hits_keep_locations_pages_and_file_boundaries(self):
+        Path('a').write_bytes(b'hit\nhit\nhit\nskip\nhit\nhit\nhit!\nhit\r\nhit\n')
+        Path('b').write_bytes(b'hit\nhit\nhit')
+        body = 'a\n1-3,5,6:hit\n7:hit!\n8:hit\r\n9:hit\nb\n1-3:hit\n'
+        for pattern in ('hit', 'h[i]t'):
+            args = (pattern, 'a', 'b')
+            self.assertEqual(self.invoke('10', *args), body)
+            self.assertEqual(self.invoke('10', '-cn4', *args), '11 matches\na\n1-3,5:hit\n+ -s 4\n')
+            self.assertEqual(self.invoke('10', '-tn4', *args), 'a\n9:hit\nb\n1-3:hit\n+ -s 4\n')
+            self.assertEqual(self.invoke('10', '-s1', '-n4', *args), '11 matches\na\n2,3,5,6:hit\n+ -s 5\n')
+        preview = self.invoke('10', '-cn3', 'hit', 'a', '--save', 'all', standalone=False)
+        self.assertEqual(preview, f'8 matches\n1-3:hit\n+ -s 3\nSaved: {self.root}/all\n')
+        saved = json.loads(Path('all').read_text())
+        self.assertEqual(saved, json.loads(self.invoke('510', '-c', 'hit', 'a')))
+        self.assertEqual([m['line'] for m in saved['matches']], [1, 2, 3, 5, 6, 7, 8, 9])
+        self.assertEqual(self.invoke('10', '-W1', 'hit', 'b'), '1:1:h…\n2:1:h…\n3:1:h…\n')
+
+    def test_repeated_hits_do_not_force_a_full_log(self):
+        line = 'retry: ' + 'x' * 700
+        Path('log').write_text((line + '\n') * 120)
+        self.assertEqual(self.invoke('10', '-n120', 'retry', 'log'), '1-120:' + line + '\n')
 
     def test_overlap_separate_blocks_crlf_and_whole_word(self):
         text = self.invoke('match', '-iwC1', 'needle', 'input')
-        self.assertEqual(text, '@@1-5:2,4\nfirst\nneedle\n  between\nneedle\n\n@@9-11:10\nneedleX\nNeedle\r\nlast\n')
+        self.assertEqual(text, '@@2,4±1\nfirst\nneedle\n  between\nneedle\n\n@@10±1\nneedleX\nNeedle\r\nlast\n')
         blocks = json.loads(self.invoke('510', '-i', '-w', '--context=1', 'needle', 'input'))['blocks']
         self.assertEqual(blocks, [
             dict(path='input', first=1, last=5, matches=[2, 4], lines=['first', 'needle', '  between', 'needle', '']),
             dict(path='input', first=9, last=11, matches=[10], lines=['needleX', 'Needle\r', 'last']),
         ])
-        self.assertEqual(self.invoke('10', '-w', 'needle', 'input'), '2:needle\n4:needle\n')
-        self.assertEqual(self.invoke('10', '-C0', 'needle', 'input'), '2:needle\n4:needle\n9:needleX\n')
+        self.assertEqual(self.invoke('10', '-w', 'needle', 'input'), '2,4:needle\n')
+        self.assertEqual(self.invoke('10', '-C0', 'needle', 'input'), '2,4:needle\n9:needleX\n')
 
     def test_limit_preserves_tail_and_does_not_cross_files(self):
         self.assertEqual(self.invoke('10', '-n1', '-C', '2', 'needle', 'input'),
@@ -283,7 +318,7 @@ class ContextTests(unittest.TestCase):
         Path('sub').mkdir()
         Path('sub/a\nb.txt').write_text('first\nword.*\nlast\n')
         args = ('-FC1', '-g*.txt', 'word.*', 'sub')
-        self.assertEqual(self.invoke('10', *args), '"sub/a\\nb.txt"\n@@1-3:2\nfirst\nword.*\nlast\n')
+        self.assertEqual(self.invoke('10', *args), '"sub/a\\nb.txt"\n@@2±1\nfirst\nword.*\nlast\n')
         self.assertEqual(self.invoke('10', '-C1', 'absent', 'input', status=1), '')
         self.assertEqual(json.loads(self.invoke('510', '-C1', 'absent', 'input', status=1)), {'blocks': []})
         data = json.loads(self.invoke('510', *args, '--save', 'out', standalone=False))
@@ -399,7 +434,7 @@ class ContextTests(unittest.TestCase):
         Path('a.py').write_text('hit()\ndef f():\n    hit()\n    hit()\n    done()\n'
                                 '    pause()\n    done()\n    hit()\ndef g(): hit()\n')
         self.assertEqual(self.invoke('10', '-SC1', 'hit', 'a.py', standalone=False),
-                         '1 <module>\n1:hit()\n2-8 f\n@@2-5:3,4\ndef f():\n    hit()\n    hit()\n'
+                         '1 <module>\n1:hit()\n2-8 f\n@@3,4±1\ndef f():\n    hit()\n    hit()\n'
                          '    done()\n@@7-8:8\n    done()\n    hit()\n9 g\n9:def g(): hit()\n')
         self.assertEqual(self.invoke('10', '-SC0', '-p2', 'hit', 'a.py', standalone=False),
                          '1 <module>\n1:hit()\n2-8 f\n3:    hit()\n')

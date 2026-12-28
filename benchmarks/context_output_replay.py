@@ -34,7 +34,7 @@ def emitted_blocks(packed):
         plain = re.fullmatch(rb'@@([1-9][0-9]*)([: ])(.+)\n', header)
         context = plain[3] if plain and plain[2] == b' ' and header == line else b''
         files = re.fullmatch(rb'@@([1-9][0-9]*)\t(.*/|.*\*\.[a-zA-Z0-9]+)\n', line)
-        sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t(.+:)\n', line)
+        sparse = re.fullmatch(rb'@@([1-9][0-9]*)\t((?:.+:)?)\n', line)
         if plain or sparse or files:
             width, path = 0, b''
         if files:
@@ -64,10 +64,24 @@ def emitted_blocks(packed):
             continue
         if sparse:
             source, rows, previous = [], [], 0
+            prefix, left = b'', 0
             while len(source) < int(sparse[1]):
                 row = next(lines)
                 rows.append(row)
+                if row.startswith(b'*'):
+                    rule = re.fullmatch(rb'\*([1-9][0-9]*)\t([\t -~]{1,128})\*\n', row)
+                    if (left or not rule or b'*' in rule[2] or
+                            not 4 <= int(rule[1]) <= int(sparse[1]) - len(source)):
+                        raise ValueError('invalid code prefix')
+                    prefix, left = rule[2], int(rule[1])
+                    row = next(lines)
+                    rows.append(row)
                 numbers, body = row.split(b':', 1)
+                if left:
+                    if b',' in numbers:
+                        raise ValueError('multiple hits on a prefixed row')
+                    body = prefix + body
+                    left -= 1
                 for number in numbers.split(b','):
                     previous = int(number) if number else previous + 1
                     source.append(sparse[2] + str(previous).encode() + b':' + body)
@@ -83,7 +97,7 @@ def emitted_blocks(packed):
             header = b'@@%d-%d:' % (first, last) + numbers + centered[3]
         elif line != b'--\n':
             width = 0
-        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):(\*|[0-9,-]*)(?:\t(.*))?\n', header)
+        h = re.fullmatch(rb'@@([1-9][0-9]*)-([1-9][0-9]*):([*=]|[0-9,-]*)(?:\t(.*))?\n', header)
         if h is None:
             if line != b'--\n':
                 path = b''
@@ -91,6 +105,13 @@ def emitted_blocks(packed):
         if h[4] is not None:
             path = h[4]
         first, last = int(h[1]), int(h[2])
+        if h[3] == b'=':
+            body = next(lines)
+            if not first < last < first + 64 or not body.endswith(b'\n'):
+                raise ValueError('invalid repeated hit range')
+            prefix = path + b':' if path else b''
+            yield b''.join(prefix + b'%d:' % i + body for i in range(first, last + 1)), line + body
+            continue
         matches = set()
         if h[3] not in (b'', b'*'):
             for part in h[3].split(b','):
