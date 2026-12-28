@@ -231,7 +231,7 @@ static char *literal_line(char *line, long number, const char *path, bool contex
         at_row(out, number, line, hit, w->last, out->json);
         w->last = number;
     } else if (context) text_add_line(w, out, number, line, hit);
-    else text_emit_match(out, path, number, line, first, 0);
+    else text_match(w, out, path, number, line, first);
     if (lf) *end = '\n';
     return end + lf;
 }

@@ -36,7 +36,7 @@ def add_source(commands):
             detail.add_argument('-t', '--tree', action='store_true', help='indent nested names and omit line ranges')
             p.add_argument('-p', '--prototypes', action='store_true', help='include C and C++ function prototypes')
             p.add_argument('-x', '--expand', action='append', metavar='NAME[,NAME...]',
-                           help='include the bodies of these names, repeatable')
+                           help='include bodies by name or Python @decorator, repeatable')
             p.add_argument('-m', '--match', action='append', default=[], metavar='TEXT[,TEXT...]',
                            help='qualified name contains any term, ignoring case, repeatable')
             p.add_argument('-s', '--skip', type=int, default=0, help='skip this many matching definitions')
@@ -292,16 +292,34 @@ def python_symbols(nodes, wanted, match, *, simple=False, prefetch=False):
         yield dict(name=name, kind=kind, start=start, end=end, signature=sig)
 
 
-def document(path, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=(), prototypes=False):
+def decorated_by(node, selectors):
+    """Match @name and @module.name, with or without call arguments."""
+    import ast
+    for decorator in node.decorator_list:
+        expr = decorator.func if isinstance(decorator, ast.Call) else decorator
+        parts = []
+        while isinstance(expr, ast.Attribute):
+            parts.append(expr.attr)
+            expr = expr.value
+        if isinstance(expr, ast.Name):
+            parts.append(expr.id)
+            if parts[0] in selectors or '.'.join(reversed(parts)) in selectors:
+                return True
+    return False
+
+
+def document(path, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=(), prototypes=False,
+             decorators=()):
     with open(path, 'rb') as stream:
         data = stream.read(65536)
         if len(data) == 65536:
             data += stream.read(MAX_BYTES + 1 - len(data))
     return source_document(path, data, wanted, batch, match, focus_name=focus_name, ranges=ranges,
-                           bindings=bindings, prototypes=prototypes)
+                           bindings=bindings, prototypes=prototypes, decorators=decorators)
 
 
-def source_document(path, data, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=(), prototypes=False):
+def source_document(path, data, wanted=None, batch=None, match='', *, focus_name='', ranges=(), bindings=(),
+                    prototypes=False, decorators=()):
     """The caller supplies the exact bytes being inspected, including Git blobs."""
     import cops_index
     lang = language(path)
@@ -324,8 +342,9 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
             if not any(term in folded for term in batch.literals):
                 return (), ()
     lines = text.split('\n')
-    # Prototype rows must never enter the shared definition index.
-    slot = None if prototypes else cops_index.location(data, lang, batch)
+    # The ordinary index has ranges and signatures, not decorator expressions.
+    inspect_decorators = bool(decorators) and lang == 'python' and '@' in text
+    slot = None if prototypes or inspect_decorators else cops_index.location(data, lang, batch)
     # Python can normalize Unicode identifiers. Only rule out absent names
     # in ASCII files so the ordinary index remains usable in mixed queries.
     bindings = bool(bindings) and lang == 'python' and (not text.isascii() or any(k in text for k in bindings))
@@ -357,7 +376,8 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
             if focus_name:
                 return name == focus_name or name.endswith('.' + focus_name)
             return wanted is None or name.rsplit('.', 1)[-1] in wanted
-        records, slot = python_spans(path, lines, text, slot, keep=keep, bindings=bindings)
+        records, slot = python_spans(path, lines, text, slot, keep=keep, bindings=bindings,
+                                     keep_decorators=inspect_decorators)
         all_records = records
         oversized = slot and cops_index.oversize(records)
         if oversized and (selector and match or focus_name):
@@ -372,6 +392,11 @@ def source_document(path, data, wanted=None, batch=None, match='', *, focus_name
         from cops_trees import tree_symbols
         nodes = tree_symbols(lang, data, prototypes=prototypes)
     symbols = sorted(nodes, key=lambda x: x['start'])
+    if inspect_decorators:
+        selected = {start for _, start, _, node in records if decorated_by(node, decorators)}
+        for symbol in symbols:
+            if symbol['start'] in selected:
+                symbol['_expand'] = True
     if batch and batch.literals:
         batch.checked.add(lang)
     if slot and not any('incomplete' in s for s in symbols):
@@ -571,7 +596,7 @@ def render_scopes(blocks, single):
         if block.get('incomplete'):
             span += '?'
         if 'matches' in block and first != last and 'windows' not in block:
-            span += ':' + ','.join(map(str, block['matches']))
+            span += ':' + hit_numbers(block['matches'])
         header = f'{span} {display(name) if name else "<module>"}'
         if body and shown_above(path, first, last, block['lines']):
             yield header + ' [above]'
@@ -664,25 +689,47 @@ def tree_lines(rows, single):
         parents.append((start, end, name))
 
 
-def reference_locations(group):
+def hit_numbers(numbers):
+    """Format ordered hits. Keep pairs explicit, as short as a range."""
     def span(first, last):
         if first == last:
             return str(first)
         return f'{first},{last}' if last == first + 1 else f'{first}-{last}'
 
-    first = last = next(group)['line']
-    for ref in group:
-        line = ref['line']
+    numbers = iter(numbers)
+    first = last = next(numbers, None)
+    if first is None:
+        return ''
+    parts = []
+    for line in numbers:
         if line != last + 1:
-            yield span(first, last)
+            parts.append(span(first, last))
             first = line
         last = line
-    yield span(first, last)
+    parts.append(span(first, last))
+    return ','.join(parts)
 
 
-def render(rows, refs, single, windows=()):
+def window_header(block, scopes=None):
+    """Use the same symmetric context notation as g, including at page edges."""
+    first, last, hits = block['first'], block['last'], block['matches']
+    radius = hits[0] - first
+    if scopes is None:
+        groups = [(hit_numbers(hits), None)]
+    else:
+        from itertools import groupby
+        groups = [(hit_numbers(n for n, _ in group), scope)
+                  for scope, group in groupby(zip(hits, scopes), key=lambda pair: pair[1])]
+    if radius and radius == last - hits[-1] and len(groups) == 1:
+        numbers, scope = groups[0]
+        return f'@@{numbers}±{radius}' + (' ' + scope if scope else '')
+    labels = (numbers + (' ' + scope if scope else '') for numbers, scope in groups)
+    return f'@@{first}-{last}:' + ','.join(labels)
+
+
+def render(rows, refs, single, windows=(), *, outline=False):
     shown_above = body_tracker()
-    previous = None
+    previous = owner = None
     for row in rows:
         if not single and row['path'] != previous:
             yield display(row['path'])
@@ -700,9 +747,17 @@ def render(rows, refs, single, windows=()):
             else:
                 yield span + '\n' + row['source']
         elif 'lines' in row:
-            yield span + ' ' + row['name'] + ':' + ','.join(map(str, row['lines']))
+            yield span + ' ' + row['name'] + ':' + hit_numbers(row['lines'])
         else:
-            yield span + ' ' + row.get('signature', row['name'])
+            signature = row.get('signature', row['name'])
+            if outline and 'signature' in row:
+                # A leading dot refers to the top-level class printed on this page.
+                if row.get('kind') == 'class' and '.' not in row['name']:
+                    owner = row
+                elif (owner and owner['path'] == row['path'] and row['end'] <= owner['end']
+                      and owner['start'] < row['start'] and row['name'].startswith(owner['name'] + '.')):
+                    signature = signature.replace(owner['name'] + '.', '.', 1)
+            yield span + ' ' + signature
             if 'blocks' in row:
                 from cops_reads import render_blocks
                 yield from render_blocks(row['blocks'], True)
@@ -713,16 +768,12 @@ def render(rows, refs, single, windows=()):
     if len({row['path'] for row in rows}) > 1:
         previous = None
     if windows:
-        from itertools import groupby
         scopes = (ref['scope'] for ref in refs)
         for window in windows:
             if not single and window['path'] != previous:
                 yield display(window['path'])
                 previous = window['path']
-            labels = []
-            for scope, group in groupby(zip(window['matches'], scopes), key=lambda pair: pair[1]):
-                labels.append(','.join(str(n) for n, _ in group) + (' ' + scope if scope else ''))
-            yield f"@@{window['first']}-{window['last']}:" + ','.join(labels)
+            yield window_header(window, scopes)
             yield from window['lines']
         return
     if refs and 'text' not in refs[0]:
@@ -731,14 +782,21 @@ def render(rows, refs, single, windows=()):
             if not single and path != previous:
                 yield display(path)
                 previous = path
-            yield ','.join(reference_locations(group)) + (' ' + name if name else '')
+            yield hit_numbers(ref['line'] for ref in group) + (' ' + name if name else '')
         return
+    caller = None
     for ref in refs:
         if not single and ref['path'] != previous:
             yield display(ref['path'])
             previous = ref['path']
-        scope = ' ' + ref['scope'] if ref['scope'] else ''
-        yield f"{ref['line']}{scope}: {ref['text'].strip()}"
+            caller = None
+        scope = ref['scope']
+        if scope and scope == caller:
+            yield f" {ref['line']}: {ref['text'].strip()}"
+        else:
+            label = ' ' + scope if scope else ''
+            yield f"{ref['line']}{label}: {ref['text'].strip()}"
+        caller = scope
 
 
 def reference_search(terms, dollar, prefixes=()):
@@ -940,13 +998,19 @@ def read_sources(args, plain_budget, candidates, git=None):
     counting = args.count
     signatures = focus and args.signatures
     expand = getattr(args, 'expand', None)
+    decorators = ()
     if expand:
         if tree:
             raise ValueError('--tree cannot be combined with --expand')
-        expand = set(','.join(expand).split(','))
-        if counting or any(not part.replace('$', '_').isidentifier() for key in expand for part in key.split('.')):
+        selectors = ','.join(expand).split(',')
+        decorators = {key[1:] for key in selectors if key.startswith('@')}
+        expanded_names = {key for key in selectors if not key.startswith('@')}
+        if any(not part.isidentifier() for key in decorators for part in key.split('.')):
+            raise ValueError('--expand expects @name or @module.name for Python decorators')
+        if counting or any(not part.replace('$', '_').isidentifier()
+                           for key in expanded_names for part in key.split('.')):
             raise ValueError('--expand requires symbol names and cannot be used with --count')
-        suffixes = tuple('.' + key for key in expand)
+        suffixes = tuple('.' + key for key in expanded_names)
     filters = ','.join(args.match).casefold().split(',') if not focus and args.match else []
     if '' in filters:
         raise ValueError('--match requires nonempty comma-separated terms')
@@ -1015,10 +1079,11 @@ def read_sources(args, plain_budget, candidates, git=None):
         try:
             if git and is_git_path(path):
                 lines, symbols = source_document(path, git(path), wanted, batch, match,
-                                                 focus_name=focus_name, bindings=bindings, prototypes=prototypes)
+                                                 focus_name=focus_name, bindings=bindings, prototypes=prototypes,
+                                                 decorators=decorators)
             else:
                 lines, symbols = document(path, wanted, batch, match, focus_name=focus_name,
-                                          bindings=bindings, prototypes=prototypes)
+                                          bindings=bindings, prototypes=prototypes, decorators=decorators)
         except (SyntaxError, ValueError, OSError, RecursionError) as error:
             if diff:
                 raise ValueError(f'{display(path)}: {error}') from None
@@ -1089,10 +1154,11 @@ def read_sources(args, plain_budget, candidates, git=None):
                 total_rows += 1
                 if counting and not save:
                     continue
+            decorated = bool(decorators) and item.pop('_expand', False)
             if locations:
                 item = {k: v for k, v in item.items() if k in ('name', 'start', 'end', 'incomplete')}
             if (expand and (save or args.skip < total_rows <= args.skip + args.limit)
-                    and (name in expand or name.endswith(suffixes))):
+                    and (decorated or name in expanded_names or name.endswith(suffixes))):
                 item['source'] = '\n'.join(lines[item['start'] - 1:item['end']])
             if grep is not None:
                 matches = (n for n in range(item['start'], item['end'] + 1) if grep.search(lines[n - 1]))
@@ -1144,7 +1210,7 @@ def read_sources(args, plain_budget, candidates, git=None):
         result = {field: shown}
         page_refs = refs[:args.refs] if focus else []
         text = [] if getattr(args, 'json', False) else list(
-            tree_lines(shown, single) if tree else render(shown, page_refs, single, windows))
+            tree_lines(shown, single) if tree else render(shown, page_refs, single, windows, outline=not focus))
         if focus:
             result['references'] = page_refs
             if ref_context:

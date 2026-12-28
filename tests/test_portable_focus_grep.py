@@ -80,7 +80,7 @@ class FocusGrepTests(unittest.TestCase):
     def test_separated_context_blocks(self):
         (self.root / 'long.py').write_text('def run():\n    first()\n' + '    step()\n' * 4 + '    last()\n')
         self.assertEqual(self.invoke('29', '-C1', '-e', 'first|last', 'run', 'long.py').stdout,
-                         '1-7 run\n@@1-3:2\ndef run():\n    first()\n    step()\n'
+                         '1-7 run\n@@2±1\ndef run():\n    first()\n    step()\n'
                          '@@6-7:7\n    step()\n    last()\n')
 
     def test_page_and_save_keep_matching_lines_only(self):

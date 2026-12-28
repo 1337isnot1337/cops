@@ -78,6 +78,16 @@ class NativeSymbols(unittest.TestCase):
         self.assertEqual(self.compare('528', '-mCALL,fetch', '--match=extra', '-xcaller', '--expand=extra', 'first.py'),
                          self.command(('528', '-mCALL,fetch,extra', '-xcaller,extra', 'first.py'), reference=True))
 
+    def test_visible_class_prefix_only_on_outline_signatures(self):
+        self.assertEqual(self.compare('28', '-n4', 'first.py')[1],
+                         b'61-66 class Client\n62-65 async .fetch(cls, n=1)\n64 .fetch.inner()\n'
+                         b'66 .caller(self)\n+ -s 4\n')
+        self.assertIn(b'async Client.fetch(', self.compare('28', '-s1', 'first.py')[1])
+        self.assertIn(b'Client.caller(self)', self.compare('28', '-mcaller', 'first.py')[1])
+        self.assertIn(b'62-65 Client.fetch\n', self.compare('28', '-l', 'first.py')[1])
+        self.assertIn(b'async Client.fetch(', self.compare('29', '-sr0', 'Client.fetch', 'first.py')[1])
+        self.assertIn(b'async Client.fetch(', self.compare('528', 'first.py')[1])
+
     @unittest.skipUnless((ROOT / 'build/grammars').is_dir(), 'make parsers for C and C++')
     def test_header_cache_does_not_reuse_c_ranges_for_identical_bytes(self):
         source = 'int keep(void) { return 1; }\ntemplate<class T>\nint fetch(T x) { return 1; }\n'
@@ -191,6 +201,10 @@ class NativeSymbols(unittest.TestCase):
         self.compare('529', '-Gr0', 'Client.fe*,extra', *paths)
         self.compare('528', '-Glmfetch', *paths)
         self.compare('27', '-G', 'Client.fetch', *paths)
+        code, out, err = self.compare('28', '-Gx', '@classmethod', ':first.py', native=False)
+        self.assertEqual((code, err), (0, b''))
+        self.assertIn(b'    @classmethod\n    async def fetch(cls, n=1):', out)
+        self.assertIn(b'66 .caller(self)\n', out)
         git('add', 'first.py')
         code, out, err = self.compare('527', '--git', 'fetch', ':first.py')
         self.assertEqual((code, err), (0, b''))
@@ -312,6 +326,17 @@ class NativeSymbols(unittest.TestCase):
         self.compare('529', '-la', 'show', path)
         self.compare('529', '-sa', 'show', path)
 
+    def test_repeated_named_callers_reset_across_files_and_scope_changes(self):
+        code = 'def outer():\n    fetch(1)\n    fetch(2)\n    fetch(3)\n'
+        self.main.write_text('def fetch(x): pass\n' + code)
+        self.second.write_text(code + 'fetch(4)\n')
+        args = ['fetch', 'first.py', 'second.py']
+        _, out, _ = self.compare('29', '-sa', *args)
+        self.assertEqual(out, b'first.py\n1 fetch(x)\nrefs\n3 outer: fetch(1)\n 4: fetch(2)\n 5: fetch(3)\n'
+                              b'second.py\n2 outer: fetch(1)\n 3: fetch(2)\n 4: fetch(3)\n5: fetch(4)\n')
+        self.compare('29', '-r4', *args)
+        self.compare('529', '-sa', *args)
+
     def test_reference_scopes_after_nested_definitions_and_hidden_matches(self):
         self.main.write_text('''def target():
     def nested():
@@ -371,7 +396,7 @@ class Another:
         self.main.write_text(code)
         self.compare('28', '-l', 'first.py')
         old = self.compare('28', 'first.py')
-        self.assertIn(b"async Client.fetch(cls, n='PRIVATE_DEFAULT')", old[1])
+        self.assertIn(b"class Client\n62-65 async .fetch(cls, n='PRIVATE_DEFAULT')", old[1])
         self.compare('29', '--signatures', 'Client.fetch', 'first.py')
         slot = self.directory / DIRECTORY / sha256(self.main.read_bytes()).hexdigest()[:2]
         self.assertNotIn(b'PRIVATE_DEFAULT', slot.read_bytes())
@@ -502,4 +527,4 @@ class Another:
                            env=self.env, timeout=20)
         self.assertNotEqual(old.st_ino, (build / 'cops').stat().st_ino)
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn(b'Client.fetch', p.stdout)
+        self.assertIn(b'class Client\n62-65 async .fetch(', p.stdout)
