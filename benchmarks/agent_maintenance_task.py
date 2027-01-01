@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 import agent_adapter
-from agent_adapter import parse
+from agent_adapter import parse as parse
 from agent_click_task import _sandbox
 from agent_lookup_task import REV
 from lookup_packets import attach
